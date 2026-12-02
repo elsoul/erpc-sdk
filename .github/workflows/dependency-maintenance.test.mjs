@@ -674,9 +674,16 @@ test("candidate validation preserves SDK identity, floors, and non-dependency me
 test("candidate validation rejects a coherent SDK baseline bump beyond the reviewed source identity", () => {
   const { before, after } = snapshots();
   const next = { ...after };
-  next["packages/typescript/package.json"] = next["packages/typescript/package.json"].replace('"version": "0.11.0"', '"version": "0.11.1"');
-  next["packages/rust/Cargo.toml"] = next["packages/rust/Cargo.toml"].replace(/^version\s*=\s*"0\.11\.0"$/mu, 'version = "0.11.1"');
-  next["packages/python/pyproject.toml"] = next["packages/python/pyproject.toml"].replace(/^version\s*=\s*"0\.11\.0"$/mu, 'version = "0.11.1"');
+  const tsPath = "packages/typescript/package.json";
+  const ts = JSON.parse(next[tsPath]);
+  const current = ts.version;
+  const target = nextPatch(current);
+  next[tsPath] = JSON.stringify({ ...ts, version: target }, null, 2) + "\n";
+  for (const path of ["packages/rust/Cargo.toml", "packages/python/pyproject.toml"]) {
+    const original = next[path];
+    next[path] = original.replace(`version = "${current}"`, `version = "${target}"`);
+    assert.notEqual(next[path], original, `fixture must change the SDK version in ${path}`);
+  }
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: next }), /identity|version|floor|metadata/u);
 });
 
@@ -696,11 +703,20 @@ test("candidate validation follows a trusted future Ruby baseline and rejects on
   const root = detachedFixture();
   try {
     const versionPath = join(root, "packages/ruby/lib/erpc_sdk/version.rb");
-    writeFileSync(versionPath, readFileSync(versionPath, "utf8").replace('VERSION = "0.11.0"', 'VERSION = "0.12.0"'), { flag: "w" });
+    const versionSource = readFileSync(versionPath, "utf8");
+    const version = /^  VERSION = "(\d+\.\d+\.\d+)"$/mu.exec(versionSource);
+    assert.ok(version, "fixture requires the Ruby SDK version declaration");
+    const current = version[1];
+    const future = nextMinor(current);
+    writeFileSync(versionPath, versionSource.replace(version[0], `  VERSION = "${future}"`), { flag: "w" });
     const baseline = readCandidateFiles(root);
-    baseline["packages/ruby/Gemfile.lock"] = baseline["packages/ruby/Gemfile.lock"].replace("erpc-sdk (0.11.0)", "erpc-sdk (0.12.0)");
+    const lockPath = "packages/ruby/Gemfile.lock";
+    const currentEntry = `erpc-sdk (${current})`;
+    const futureEntry = `erpc-sdk (${future})`;
+    assert.ok(baseline[lockPath].includes(currentEntry), "fixture requires the matching PATH gem");
+    baseline[lockPath] = baseline[lockPath].replace(currentEntry, futureEntry);
     assert.doesNotThrow(() => validateCandidateFiles({ root, before: baseline, after: { ...baseline } }));
-    const drift = { ...baseline, "packages/ruby/Gemfile.lock": baseline["packages/ruby/Gemfile.lock"].replace("erpc-sdk (0.12.0)", "erpc-sdk (0.12.1)") };
+    const drift = { ...baseline, [lockPath]: baseline[lockPath].replace(futureEntry, `erpc-sdk (${nextPatch(future)})`) };
     assert.throws(() => validateCandidateFiles({ root, before: baseline, after: drift }), /identity|PATH|lock|version/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
