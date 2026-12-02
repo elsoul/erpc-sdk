@@ -44,6 +44,46 @@ approved. The current `.github/workflows/release-rust.yml` and
 push, schedule, or release-published trigger. A merge to `main` never
 publishes anything.
 
+## Finish the original 0.12.0 publication
+
+The [original publisher](https://github.com/elsoul/erpc-sdk/actions/runs/46986189332)
+uploaded both Python files. Its observer could not import the attestation
+tools from the runner's user site under its isolated Python environment.
+The standard PyPI publisher now installs those tools in a Python 3.12
+virtual environment. The recovery uses the same isolation, verifies the
+original PyPI signatures and installs both distributions in clean consumers.
+
+The package and tag commit is `4cf5d135c887aa619aa12573ffc23e7b31f71015`.
+The original [preparation](https://github.com/elsoul/erpc-sdk/actions/runs/46985456487)
+and publication are both attempt 1. Their package hashes and original
+publisher identities are immutable. Both recovery jobs check the reviewed
+controller commit and its successful main CI. The controller may change only
+the recovery code, workflow, tests and release instructions. Its run and
+commit are recorded separately from the original publication.
+
+Dispatch the reviewed control revision from main after its required CI succeeds.
+
+```sh
+gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
+  -f expected_commit="$REVIEWED_CONTROL_COMMIT" -f expected_version=0.12.0 \
+  -f recovery_mode=finish-0.12.0 -f mode=publish -f release_set_mode=disabled \
+  -f release_set_plan_sha256=60ff79e1a19f1d2cc76bd6e3d6c3549ded631e7de19a6252d62d6135ef112109
+```
+
+The first job authenticates the original bundle, binding, npm and RubyGems
+receipts and PyPI upload outcome. It observes the public Python and Rust
+artifacts with read permissions. After those proofs pass, the finisher can
+create the two approved tags at the package commit, verify the Go module,
+and publish the exact 13 assets. Neither job has a registry credential or
+an OIDC token permission.
+
+After an interruption, dispatch the full recovery again. Matching tags are
+reused. The first uploaded draft asset identifies its immutable manifest and
+receipt snapshot, so a partially staged draft can continue with the same
+receipt bytes. Conflicting refs, assets or checkpoints stop the operation.
+An already complete release is verified using authenticated and anonymous
+reads of the numeric Release, Latest and each asset.
+
 ## Manual Rust 0.11.0 release
 
 Use `release-rust.yml` for the Rust crate only. It is dispatched from `main`
