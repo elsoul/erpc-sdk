@@ -45,6 +45,22 @@ erpc.close()
 JSON-RPC method calls return pending requests. Call `.send()` to perform the
 network request.
 
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```ts
+const accounts = await erpc.solana.rpc.getMultipleAccounts(
+  addresses, { encoding: 'base64', commitment: 'confirmed' },
+).send()
+console.log(accounts.context.slot, accounts.value)
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
+
 ## Direct RPC endpoints (introduced in 0.8.0)
 
 Caller-owned direct endpoint overrides were introduced in `0.8.0` and require

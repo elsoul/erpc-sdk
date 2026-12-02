@@ -94,6 +94,15 @@ class BitcoinCodecTest < Minitest::Test
     assert_equal BigDecimal("1e1000"), result.fetch("huge")
   end
 
+  class Receipt
+    def self.json_create(*) = raise("RPC JSON must remain data")
+  end
+
+  def test_json_class_is_returned_as_an_ordinary_rpc_field
+    payload = '{"jsonrpc":"2.0","id":1,"result":{"json_class":"BitcoinCodecTest::Receipt","amount":7.8}}'
+    assert_equal({ "json_class" => "BitcoinCodecTest::Receipt", "amount" => BigDecimal("7.8") }, codec.decode(payload, 1))
+  end
+
   def test_block_count_requires_unsigned_integer_token_and_u64_range
     ["0", "1", "18446744073709551615"].each do |token|
       value = codec.decode(

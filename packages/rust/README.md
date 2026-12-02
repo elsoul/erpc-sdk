@@ -111,6 +111,22 @@ async fn read_two_families() -> erpc_sdk::Result<()> {
 }
 ```
 
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```rust
+let accounts = erpc.solana.rpc.get_multiple_accounts(serde_json::json!([
+    addresses, { "encoding": "base64", "commitment": "confirmed" }
+]))?.send().await?;
+println!("slot {}: {}", accounts.context.slot, accounts.value);
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
+
 ## Wallets and signing
 
 `ErpcClient` and `MayanSwiftV2BridgeClient` do not load wallet keys or sign

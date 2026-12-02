@@ -1478,7 +1478,7 @@ class RpcNetworkContractTest < Minitest::Test
         source_json = nil
         unless entry["clientContractId"] == "client-sui-grpc"
           begin
-            source_json = JSON.parse(run[:response_bytes], create_additions: false, decimal_class: BigDecimal)
+            source_json = JSON.parse(run[:response_bytes], decimal_class: BigDecimal)
           rescue JSON::ParserError, JSON::NestingError
             source_json = nil
           end

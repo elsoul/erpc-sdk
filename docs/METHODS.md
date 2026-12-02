@@ -1,20 +1,53 @@
 # Method availability
 
-Last reviewed: 2026-09-04
+Solana migration guidance reviewed 2026-12-02.
 
-“Available” means the method is exposed by the current ERPC service and has a
-typed SDK entry point. The raw request API remains available for forward
-compatibility.
+The TypeScript, Rust, Python, Go, and Ruby packages share the ordered wire
+catalogs below. Each package exposes idiomatic helpers or generic requests.
+Availability depends on the configured endpoint, its indexes and its RPC
+configuration. Check the [ERPC API reference](https://erpc.global/en/api-doc/)
+for the service you use.
 
-The TypeScript, Rust, Python, Go, and Ruby packages share these ordered wire
-catalogs. Each package exposes idiomatic helper names while preserving the
-method strings shown below at the JSON-RPC boundary.
+## Solana account reads on Agave v4.5
+
+If you already know the addresses, use `getAccountInfo` for one or
+`getMultipleAccounts` for several. Both work on Agave v4.5 nodes running
+without `--full-rpc-api`. A single `getMultipleAccounts` call returns the
+accounts in input order under one context slot. A missing account occupies
+its position with `null`. The usual per-call limit is 100 keys; a provider
+may set a lower limit. Separate calls can observe different slots.
+[Solana RPC reference](https://solana.com/docs/rpc/http/getmultipleaccounts)
+
+Agave v4.5 deprecates six validator-side scans and plans to remove them in
+v5.0. Existing SDK calls remain available during the transition. A provider
+can serve a method from its own index, independently of the validator version.
+
+| Current call | What to use for a new integration |
+| --- | --- |
+| `getProgramAccounts` | To discover accounts owned by a program, use a provider that indexes your program and supports the filters you need. On endpoints offering `getProgramAccountsV2`, consume every page using its `paginationKey`. For subsequent reads of known addresses, use `getMultipleAccounts`. |
+| `getTokenAccountsByOwner`, `getTokenAccountsByDelegate` | Use an owner or delegate token index when you need discovery. Verify the mint or token-program filter (including Token-2022), pagination, response fields and indexed slot. Fetch raw account data by address when your application needs it. |
+| `getLargestAccounts`, `getTokenLargestAccounts` | Use a ranked snapshot at the required slot. SOL account rankings and token-account rankings for one mint are different datasets. Reading balances for a known subset cannot establish a global ranking. |
+| `getSupply` | Use an indexed SOL supply snapshot that exposes the total, circulating and non-circulating fields your application needs. `getTokenSupply` answers a different question about a single token mint. |
+
+The HTTP route `/v0/circulating-supply` is also deprecated upstream. It is
+separate from JSON-RPC. Applications that maintain a live view can seed it
+from a snapshot, apply account subscription updates, and refresh after a
+disconnect. Confirm index freshness and commitment before combining results.
+[Anza’s v4.5 activation update](https://www.anza.xyz/blog/solana-mainnet-activation-update-agave-v4-5)
+
+### Block reads, simulation and fees
+
+- Pass a configuration object such as `{ commitment: 'finalized', minContextSlot: 120 }` to block-range reads. In v4.5 `getBlocksWithLimit` can return `-32016` if the finalized context has not reached that slot, including when historical storage is available. The minimum applies to the node's context, not the first block in the requested range.
+- For `simulateTransaction`, request `innerInstructions: true` and set `innerInstructionsEncoding: "json"` to consume compiled instruction indices and data. The default encoding is `"jsonParsed"`.
+- `getFeeForMessage` computes a fee from the message alone on v4.5. A fee estimate does not establish blockhash freshness, nonce validity or lookup-table availability. Older endpoints can return a null fee.
+- If block revenue sharing is active for an epoch, `getInflationReward.amount` includes the block component, which is also reported as `blockRewardAmount`. Older endpoints may omit that field. In a block, one stake account can receive separate reward entries.
+- Transaction readers that support v1 can already pass `maxSupportedTransactionVersion: 1`. No endpoint upgrade implies a cluster feature is active. See the [five-language transaction v1 guide](../packages/typescript/docs/solana-v1.md) and [Agave v4.5 changelog](https://github.com/anza-xyz/agave/blob/v4.5/CHANGELOG.md).
 
 ## Available now
 
 ### Solana JSON-RPC
 
-Standard and edge-compatible methods (`erpc.solana.rpc`, 55):
+Solana RPC wire methods (`erpc.solana.rpc`, 55):
 
 ```text
 getAccountInfo

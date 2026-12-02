@@ -403,6 +403,7 @@ export {
   type SlotStatsOptions,
   type SlotStatsRow,
   type SolanaAnalyticsSchema,
+  type SolanaBlockRangeConfig,
   type SolanaClient,
   type SolanaCommitment,
   type SolanaConfig,

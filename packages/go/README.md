@@ -14,7 +14,7 @@ This guide documents the `v0.11.0` package. Use `@latest` for the latest
 available module, or use `@v0.11.0` when that version is available in the
 registry; check the [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions) before selecting a version. The historical `0.9.0` module and its features remain documented below.
 
-Go 1.22 or later is supported.
+The published v0.11.0 module supports Go 1.22 and later. The development tree and the next module release require Go 1.26 or later.
 
 ## Quick start
 
@@ -54,6 +54,29 @@ func main() {
 
 Every network method accepts `context.Context`. HTTP calls are attempted once;
 transaction submission and other state-changing calls are never retried.
+
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request. The Go snippet uses `encoding/json` and `fmt`.
+
+```go
+var accounts struct {
+    Context struct { Slot uint64 }
+    Value []json.RawMessage
+}
+err = client.Solana.RPC.Request(context.Background(), "getMultipleAccounts", []any{
+    addresses, map[string]any{"encoding": "base64", "commitment": "confirmed"},
+}, &accounts)
+if err != nil {
+    panic(err)
+}
+fmt.Println(accounts.Context.Slot, len(accounts.Value))
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
 ## Caller-owned RPC endpoints (introduced in 0.8.0)
 

@@ -69,6 +69,39 @@ const capturedCalls = (
   })
 
 describe('ERPC client', () => {
+  it('sends block range configs and preserves the order of known-account reads', async () => {
+    const calls: { method: string; params: unknown }[] = []
+    const account = { lamports: 42, data: ['', 'base64'] }
+    const client = createErpcClient({
+      apiKey: 'test-secret',
+      fetch: async (_input, init) => {
+        const { method, params, id } = JSON.parse(String(init?.body))
+        calls.push({ method, params })
+        const result = method === 'getMultipleAccounts'
+          ? { context: { slot: 120 }, value: [null, account] }
+          : [100, 103]
+        return Response.json({ jsonrpc: '2.0', id, result })
+      },
+    })
+    const config = { commitment: 'confirmed', minContextSlot: 120 } as const
+    try {
+      await client.solana.rpc.getBlocks(100, config).send()
+      await client.solana.rpc.getBlocks(100, 110, config).send()
+      await client.solana.rpc.getBlocksWithLimit(100, 2, config).send()
+      const addresses = ['missing', 'present']
+      const result = await client.solana.rpc.getMultipleAccounts(addresses, config).send()
+      expect(result.value.map(entry => entry?.lamports ?? null)).toEqual([null, 42])
+      expect(calls).toEqual([
+        { method: 'getBlocks', params: [100, config] },
+        { method: 'getBlocks', params: [100, 110, config] },
+        { method: 'getBlocksWithLimit', params: [100, 2, config] },
+        { method: 'getMultipleAccounts', params: [addresses, config] },
+      ])
+    } finally {
+      client.close()
+    }
+  })
+
   it('routes Solana, Ethereum, and Avalanche calls from one client', async () => {
     const requests: Array<{ readonly body: unknown; readonly url: string }> = []
     const client = createErpcClient({
