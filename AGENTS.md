@@ -19,10 +19,10 @@ Run node scripts/agent-harness.mjs check (or pnpm agent:check) and node --test s
 ## macOS self-hosted runner
 
 - Target it with `runs-on: [self-hosted, macOS, ARM64]` (the elsoul self-hosted macOS runner, a Mac mini). At most 2 jobs run concurrently; keep macOS jobs short.
-- Preinstalled: Rust stable via rustup (targets aarch64-apple-darwin and x86_64-apple-darwin), Node.js LTS with npm, Xcode Command Line Tools (no Xcode.app), git, sccache. There is no Homebrew; do not add setup-node, Rust toolchain actions, or brew installs to macOS jobs unless a pinned version is required.
+- Preinstalled: Rust stable via rustup (targets aarch64-apple-darwin and x86_64-apple-darwin), Node.js LTS with npm, Xcode Command Line Tools (no Xcode.app), git, sccache, Rosetta 2, and Homebrew at `/opt/homebrew` with gnupg and openssl@3. The runner sets `LANG`/`LC_ALL=en_US.UTF-8` and puts `/opt/homebrew/bin` on `PATH`. Do not add setup-node, Rust toolchain actions, or brew installs to macOS jobs unless a pinned version is required.
 - Do not use actions/cache, Swatinem/rust-cache, or setup-node `cache:` on macOS jobs. The runner sets `RUSTC_WRAPPER=sccache` and `CARGO_INCREMENTAL=0` and keeps local cargo and npm caches; checkout cleans `target/` every run.
 - Install npm dependencies with `npm ci --prefer-offline --no-audit --no-fund`. Set `MACOSX_DEPLOYMENT_TARGET` in the job env (existing value, else 11.0).
 - No global installs (`npm i -g`, `cargo install`); if a tool is required, pin its version and install it under `$RUNNER_TEMP`. Never write secrets outside the job work directory.
 - Keychain code signing or notarization jobs must use `concurrency:`, create a temporary keychain inside the job, and delete it at the end.
-- Never run fork pull requests on self-hosted runners: fall back to `macos-latest` or skip, and never combine `pull_request_target` with a fork checkout on this runner.
+- Never run fork pull requests or Dependabot/Renovate runs on self-hosted runners: fall back to `macos-latest` or skip, and never combine `pull_request_target` with a fork checkout on this runner. Fork pull requests from outside contributors also wait for a maintainer's approval, and the runner group admits only erpc-cli and erpc-sdk.
 - Debug cache behaviour with an `if: always()` `sccache --show-stats` step. If the hardware is unavailable, roll back by setting `runs-on: macos-latest`.
