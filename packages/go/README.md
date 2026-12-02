@@ -7,14 +7,13 @@ subscriptions, price streams, account information, usage, and Cloud APIs.
 ## Install
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@latest
+go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0
 ```
 
-This guide documents the `v0.11.0` package. Use `@latest` for the latest
-available module, or use `@v0.11.0` when that version is available in the
-registry; check the [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions) before selecting a version. The historical `0.9.0` module and its features remain documented below.
-
-The published v0.11.0 module supports Go 1.22 and later. The development tree and the next module release require Go 1.26 or later.
+This guide covers `v0.12.0`, which requires Go 1.26 or later. Check the
+[available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
+before installing. Use `@latest` to select the latest available module.
+The historical `v0.11.0` module supports Go 1.22.
 
 ## Quick start
 

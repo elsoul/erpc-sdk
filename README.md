@@ -25,7 +25,7 @@ your own RPC endpoints, with explicit requests and language-specific APIs.
 For TypeScript or JavaScript on Node.js 20 or later:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.11.0
+npm install @elsoul/erpc-sdk@0.12.0
 ```
 
 Set `ERPC_API_KEY` in your environment using a key from your ERPC account.
@@ -53,21 +53,21 @@ without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
 
 ## Choose your language
 
-The `0.11.0` release is available in all five languages. Each guide includes
+These commands select version `0.12.0` when it is available in the linked registries. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
-| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.11.0` | [TypeScript guide](packages/typescript/README.md) |
-| Rust | `cargo add erpc-sdk@0.11.0` | [Rust guide](packages/rust/README.md) |
-| Python | `python -m pip install erpc-sdk==0.11.0` | [Python guide](packages/python/README.md) |
-| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.11.0` | [Go guide](packages/go/README.md) |
-| Ruby | `gem install erpc-sdk -v 0.11.0` | [Ruby guide](packages/ruby/README.md) |
+| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.12.0` | [TypeScript guide](packages/typescript/README.md) |
+| Rust | `cargo add erpc-sdk@0.12.0` | [Rust guide](packages/rust/README.md) |
+| Python | `python -m pip install erpc-sdk==0.12.0` | [Python guide](packages/python/README.md) |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0` | [Go guide](packages/go/README.md) |
+| Ruby | `gem install erpc-sdk -v 0.12.0` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for the published 0.11.0 packages: Node.js 20, Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1. The next Go SDK release requires Go 1.26.
-Package version badges link to the live registries. The Rust `0.11.0` artifact
-is the immutable release from October 23; see the
-[release details](#packages) for the five-language publication history.
+Minimum runtimes for 0.12.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
+[Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
+[release details](#packages) for the recorded five-language publication history.
 
 ## What you can build
 
@@ -135,7 +135,7 @@ behavior and bridge boundaries documented below.
 
 ## Packages
 
-| Language | Package | Current public release | Status |
+| Language | Package | Recorded October 2026 release | Status |
 | --- | --- | --- | --- |
 | TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.11.0` | Published |
 | Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.11.0` | Published; immutable reuse from 2026-10-23 |
@@ -174,47 +174,44 @@ surface; the four new facades expose the bounded named-read boundary.
 TypeScript:
 
 ```bash
-npm install @elsoul/erpc-sdk
-# or: pnpm add @elsoul/erpc-sdk
-# or: yarn add @elsoul/erpc-sdk
-# or: bun add @elsoul/erpc-sdk
+npm install @elsoul/erpc-sdk@0.12.0
+# or: pnpm add @elsoul/erpc-sdk@0.12.0
+# or: yarn add @elsoul/erpc-sdk@0.12.0
+# or: bun add @elsoul/erpc-sdk@0.12.0
 ```
 
 The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
-published `0.11.0` package uses `@noble/curves`, `@noble/hashes`, and
-`lossless-json@4.3.3` for its bounded numeric JSON path.
+`0.12.0` package uses `@noble/curves`, `@noble/hashes`, and
+`lossless-json@4.3.4` for its bounded numeric JSON path.
 
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.11.0
+cargo add erpc-sdk@0.12.0
 ```
-
-The registry install resolves the published Rust `0.11.0` crate; use that
-released crate for the APIs described below.
 
 Python:
 
 ```bash
-python -m pip install erpc-sdk
+python -m pip install erpc-sdk==0.12.0
 ```
 
 Go:
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@latest
+go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0
 ```
 
 Ruby:
 
 ```bash
-gem install erpc-sdk
+gem install erpc-sdk -v 0.12.0
 ```
 
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.11.0 are Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1. Building the Go development tree requires Go 1.26.
+versions for 0.12.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
@@ -277,8 +274,7 @@ stream, transaction, signing, or broadcast surface.
 
 This no-run example uses actual Rust APIs and placeholder caller-owned
 endpoints, so it requires no credential or live request to read. It exercises
-two sealed EVM reads and the bounded Sui read client. Use it with the Rust
-`0.11.0` crate from crates.io.
+two sealed EVM reads and the bounded Sui read client in the Rust `0.12.0` API.
 
 ```rust,no_run
 use erpc_sdk::{

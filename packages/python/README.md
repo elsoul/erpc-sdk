@@ -6,15 +6,15 @@ WebSocket subscriptions, price REST and server-sent events, account usage, and
 scoped Cloud reads.
 
 ```bash
-# Install version 0.11.0 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.11.0
+# Install version 0.12.0 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.12.0
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.11.0`. Check the
+This guide documents `erpc-sdk` version `0.12.0`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.
@@ -57,7 +57,7 @@ account. For program or token-account discovery, see the
 
 ## Bitcoin, Base, and Arbitrum read clients
 
-The `0.11.0` source client exposes explicit read-only facades for Bitcoin,
+The `0.12.0` source client exposes explicit read-only facades for Bitcoin,
 Base, and Arbitrum. Bitcoin uses the configured shared ERPC endpoint at
 `/bitcoin` with Bearer authentication; Base and Arbitrum use their configured
 hosted roots with `api-key` query authentication.
