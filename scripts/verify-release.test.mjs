@@ -275,7 +275,7 @@ test('current tree passes split cohorts while strict aggregate verification fail
 
 test('Rust verification binds the unique source-free local lock entry and MSRV', async () => {
   const data = await readReleaseData(root.pathname)
-  const currentRustVersions = new Set(['0.11.0'])
+  const currentRustVersions = new Set([CURRENT_RUST_VERSION])
   assert.ok(currentRustVersions.has(data.cargoVersion))
   assert.equal((await findLocalCargoPackage(data.cargoLock)).version, data.cargoVersion)
   for (const version of currentRustVersions) {
@@ -297,7 +297,7 @@ test('Rust verification binds the unique source-free local lock entry and MSRV',
     }, { scope: 'rust', expectedVersion: version }), /Rust source Cargo\.toml MSRV mismatch|Unexpected Rust MSRV/)
     await assert.rejects(() => findLocalCargoPackage(`[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n\n[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n`), /exactly one source-free erpc-sdk/)
   }
-  const unsupportedTransition = '0.12.0'
+  const unsupportedTransition = '0.13.0'
   assert.equal(currentRustVersions.has(unsupportedTransition), false)
   await assert.rejects(
     () => findLocalCargoPackage('[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n\n[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n'),
@@ -339,19 +339,19 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
     const data = await readReleaseData(directory, 'rust')
     return () => validateReleaseData(data, { scope: 'rust', expectedVersion: expected })
   }
-  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.11.0"\n"""').replace('version = "0.11.0"\nedition', 'version = "0.12.0"\nedition')
-  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.11.0/)
-  const mixedManifest = originalManifest.replace('version = "0.11.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
-  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.11\.0"/, '$10.10.0"')
-  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.11.0/)
-  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.11\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.11.0"\n"""\nversion = "0.10.0"')
+  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.12.0"\n"""').replace('version = "0.12.0"\nedition', 'version = "0.13.0"\nedition')
+  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.12.0/)
+  const mixedManifest = originalManifest.replace('version = "0.12.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
+  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.12\.0"/, '$10.10.0"')
+  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.12.0/)
+  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.12\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.12.0"\n"""\nversion = "0.10.0"')
   await assert.rejects(() => validate(originalManifest, fakeLock), /Cargo\.lock must contain exactly one source-free erpc-sdk/)
   await writeFile(manifestPath, originalManifest)
   await writeFile(lockPath, originalLock)
   await rm(join(directory, 'packages/rust/src/config.rs'))
   const missingSupport = await readReleaseData(directory, 'rust')
   assert.throws(() => validateReleaseData(missingSupport, { scope: 'rust', expectedVersion: CURRENT_RUST_VERSION }), /Rust 0\.11 source is missing src\/config\.rs/)
-  await writeFile(manifestPath, originalManifest.replace('version = "0.11.0"', 'version = "0.11.0"\nversion = "0.12.0"'))
+  await writeFile(manifestPath, originalManifest.replace(`version = "${CURRENT_RUST_VERSION}"`, `version = "${CURRENT_RUST_VERSION}"\nversion = "0.0.0"`))
   await assert.rejects(() => readReleaseData(directory, 'rust'), /TOML/)
 })
 
@@ -1109,13 +1109,13 @@ process.stdout.write(status)
   await execFileAsync('gem', ['build', 'erpc-sdk.gemspec'], { cwd: secondGemRoot })
   await cp(join(secondGemRoot, secondNames.rubygems), join(secondBundle, secondNames.rubygems))
   const template2 = structuredClone(template)
-  template2.versions = { nonRustVersion: secondVersion, rustVersion: CURRENT_RUST_VERSION }
+  template2.versions = { nonRustVersion: secondVersion, rustVersion: '0.11.0' }
   template2.artifacts = RELEASE_SET_ARTIFACT_KINDS.map(kind => ({ ...template.artifacts.find(artifact => artifact.kind === kind), kind, filename: secondNames[kind], version: secondVersion, name: kind === 'npm' ? '@elsoul/erpc-sdk' : 'erpc-sdk', sha256: 'a'.repeat(64), files: ['unmeasured-placeholder'] }))
   template2.go = { ...template.go, version: `v${secondVersion}`, tag: `packages/go/v${secondVersion}`, sourceCommit, inventory: template.go.inventory }
-  template2.rust = { mode: 'reuse', version: CURRENT_RUST_VERSION, sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, reuse: { registry: 'crates.io', downloadUrl: `https://crates.io/api/v1/crates/erpc-sdk/${CURRENT_RUST_VERSION}/download`, sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, sizeInBytes: RUST_011_REUSE_SIZE, yanked: false } }
+  template2.rust = { mode: 'reuse', version: '0.11.0', sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, reuse: { registry: 'crates.io', downloadUrl: `https://crates.io/api/v1/crates/erpc-sdk/0.11.0/download`, sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, sizeInBytes: RUST_011_REUSE_SIZE, yanked: false } }
   template2.licenseProfile = { nonRust: RELEASE_SET_NON_RUST_LICENSE_PROFILE, rust: 'MIT AND Apache-2.0' }
   template2.tags = { release: `non-rust-v${secondVersion}`, go: `packages/go/v${secondVersion}`, commit: sourceCommit }
-  template2.githubRelease = { title: `SDK release set: non-Rust ${secondVersion} / Rust ${CURRENT_RUST_VERSION}`, tag: `non-rust-v${secondVersion}`, body: template.githubRelease.body, bodySha256: template.githubRelease.bodySha256, latest: true }
+  template2.githubRelease = { title: `SDK release set: non-Rust ${secondVersion} / Rust 0.11.0`, tag: `non-rust-v${secondVersion}`, body: template.githubRelease.body, bodySha256: template.githubRelease.bodySha256, latest: true }
   template2.approval.publicAssets = template.approval.publicAssets.filter(asset => asset.role !== 'rust-crate').map(asset => RELEASE_SET_ARTIFACT_KINDS.includes(asset.role) ? { ...asset, filename: secondNames[asset.role] } : asset)
   template2.approval.bundleFiles = [...RELEASE_SET_ARTIFACT_KINDS.map(kind => secondNames[kind]), 'release-set-plan.json', 'release-set-plan.sha256', 'release-body.md', 'go-inventory.json', 'checksums.txt']
   const template2File = join(directory, 'plan-template-0.12.json')
@@ -2804,7 +2804,7 @@ test('clean Cargo metadata may omit dirty while true or malformed values fail', 
 const makeRust011ArchiveFixture = async (t, options = {}) => {
   const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-rust-011-archive-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const rootName = 'erpc-sdk-0.11.0'
+  const rootName = `erpc-sdk-${CURRENT_RUST_VERSION}`
   const crateRoot = join(directory, rootName)
   await cp(new URL('../packages/rust/', import.meta.url), crateRoot, { recursive: true })
   await cp(new URL('../Cargo.lock', import.meta.url), join(crateRoot, 'Cargo.lock'))
@@ -2895,7 +2895,7 @@ test('Rust 0.11 archive control reads genuine bytes and records full licence/mod
   assert.deepEqual(evidence.suiMembers, [...RUST_011_SUI_MEMBERS])
   assert.deepEqual(evidence.examples, [...RUST_011_REQUIRED_EXAMPLES])
   assert.deepEqual(evidence.tests, [...RUST_011_REQUIRED_TESTS])
-  for (const member of ['erpc-sdk-0.11.0/LICENSES/Apache-2.0.txt', 'erpc-sdk-0.11.0/THIRD_PARTY_NOTICES.md', 'erpc-sdk-0.11.0/src/sui_proto.rs']) assert.ok(evidence.members.includes(member))
+  for (const member of [`${fixture.rootName}/LICENSES/Apache-2.0.txt`, `${fixture.rootName}/THIRD_PARTY_NOTICES.md`, `${fixture.rootName}/src/sui_proto.rs`]) assert.ok(evidence.members.includes(member))
 })
 
 test('Rust 0.11 archive control accepts Cargo-shaped no-directory, lock, normalized-table, and omitted-dirty conventions', async t => {
@@ -2955,7 +2955,7 @@ test('Rust 0.11 archive control rejects changed licence bytes, links, missing Su
     }],
     ['lock version string spoof', async fixture => {
       const lock = await readFile(join(fixture.crateRoot, 'Cargo.lock'), 'utf8')
-      await writeFile(join(fixture.crateRoot, 'Cargo.lock'), lock.replace('name = "erpc-sdk"\nversion = "0.11.0"', 'name = "erpc-sdk"\nextra = """\nversion = "0.11.0"\n"""\nversion = "0.10.0"'))
+      await writeFile(join(fixture.crateRoot, 'Cargo.lock'), lock.replace('name = "erpc-sdk"\nversion = "0.12.0"', 'name = "erpc-sdk"\nextra = """\nversion = "0.12.0"\n"""\nversion = "0.10.0"'))
     }],
     ['original git source selector', async fixture => {
       const original = await readFile(join(fixture.crateRoot, 'Cargo.toml.orig'), 'utf8')
@@ -2980,7 +2980,7 @@ test('Rust 0.11 archive control rejects changed licence bytes, links, missing Su
 
 test('the exported archive operation requires raw bytes for the current profile', () => {
   assert.throws(() => verifyArchiveContents({
-    fileList: 'erpc-sdk-0.11.0/Cargo.toml',
+    fileList: `erpc-sdk-${CURRENT_RUST_VERSION}/Cargo.toml`,
     manifest: '[package]\nname = "erpc-sdk"\nversion = "0.11.0"\n',
     vcsInfo: JSON.stringify({ git: { sha1: 'c'.repeat(40) }, path_in_vcs: 'packages/rust' }),
     expectedVersion: CURRENT_RUST_VERSION,
