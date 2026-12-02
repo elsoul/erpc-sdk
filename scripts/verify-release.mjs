@@ -12,7 +12,9 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.11.0'
+export const CURRENT_RUST_VERSION = '0.12.0'
+const RUST_011_VERSION = '0.11.0'
+const requiresRustArchiveBytes = version => version === CURRENT_RUST_VERSION || version === RUST_011_VERSION
 export const RUST_TOOLCHAIN = '1.85.0'
 export const CRATE_NAME = 'erpc-sdk'
 export const EXPECTED_REPOSITORY = 'elsoul/erpc-sdk'
@@ -647,7 +649,7 @@ const validateRust = (data, expectedVersion) => {
   requireEqual(packageTable.version, data.cargoVersion, 'Parsed Rust package version mirror mismatch')
   requireEqual(data.cargoName, packageTable.name, 'Parsed Rust package name mirror mismatch')
   if (!STABLE_VERSION.test(packageTable.version ?? '')) fail('Unexpected Rust crate version')
-  requireEqual(packageTable.version, CURRENT_RUST_VERSION, 'Current Rust source must be 0.11.0')
+  requireEqual(packageTable.version, CURRENT_RUST_VERSION, `Current Rust source must be ${CURRENT_RUST_VERSION}`)
   requireEqual(data.cargoLockPackage?.name, CRATE_NAME, 'Cargo.lock local erpc-sdk package name mismatch')
   requireEqual(data.cargoLockPackage?.version, packageTable.version, 'Cargo.lock local erpc-sdk version must match Cargo.toml')
   if (expectedVersion !== undefined) requireEqual(packageTable.version, expectedVersion, `Rust crate version ${packageTable.version} must match expected version ${expectedVersion}`)
@@ -1822,7 +1824,7 @@ export function verifyArchiveContents({
       expectedArchiveSha256,
     })
   }
-  if (expectedVersion === CURRENT_RUST_VERSION) fail('Rust 0.11 archive verification requires raw archive bytes')
+  if (requiresRustArchiveBytes(expectedVersion)) fail(`Rust ${expectedVersion} archive verification requires raw archive bytes`)
   const entries = String(fileList)
     .split(/\r?\n/)
     .map(entry => entry.trim())
@@ -1992,11 +1994,11 @@ const assertRust011TargetPolicy = (original, normalized, files, root) => {
   }
 }
 
-const assertRust011ManifestProfile = (document, label) => {
+const assertRust011ManifestProfile = (document, label, expectedVersion = CURRENT_RUST_VERSION) => {
   const packageTable = document?.package
   if (packageTable === null || typeof packageTable !== 'object') fail(`${label} semantic package table is missing`)
   requireEqual(packageTable.name, CRATE_NAME, `${label} package name mismatch`)
-  requireEqual(packageTable.version, CURRENT_RUST_VERSION, `${label} package version mismatch`)
+  requireEqual(packageTable.version, expectedVersion, `${label} package version mismatch`)
   requireEqual(packageTable.license, RUST_011_LICENSE_PROFILE, `${label} license mismatch`)
   requireEqual(packageTable.repository, 'https://github.com/elsoul/erpc-sdk', `${label} repository mismatch`)
   requireEqual(packageTable.edition, '2024', `${label} edition mismatch`)
@@ -2039,7 +2041,7 @@ export async function inspectRust011Archive({
   execution = {},
 }) {
   requireStableVersion(expectedVersion, 'Expected Rust archive version')
-  requireEqual(expectedVersion, CURRENT_RUST_VERSION, 'Rust archive inspection requires 0.11.0')
+  if (!requiresRustArchiveBytes(expectedVersion)) fail('Unsupported Rust archive version')
   requireSha(expectedCommit, 'Expected Rust archive source commit')
   const archiveSha256 = await sha256File(filePath)
   if (expectedArchiveSha256 !== undefined && expectedArchiveSha256 !== '') {
@@ -2088,10 +2090,10 @@ export async function inspectRust011Archive({
   const lockPackage = await findLocalCargoPackage(lockSource, CRATE_NAME, execution)
   requireEqual(lockPackage.version, expectedVersion, 'Rust 0.11 archive Cargo.lock version mismatch')
   const manifestToml = await parseCargoToml(manifest, 'Rust 0.11 archive Cargo.toml', execution)
-  const packageTable = assertRust011ManifestProfile(manifestToml, 'Rust 0.11 archive Cargo.toml')
+  const packageTable = assertRust011ManifestProfile(manifestToml, 'Rust archive Cargo.toml', expectedVersion)
   const originalBytes = await commandBuffer('tar', ['-xOf', filePath, `${root}/Cargo.toml.orig`], execution)
   const originalToml = await parseCargoToml(Buffer.from(originalBytes).toString('utf8'), 'Rust 0.11 archive Cargo.toml.orig', execution)
-  const originalPackageTable = assertRust011ManifestProfile(originalToml, 'Rust 0.11 archive Cargo.toml.orig')
+  const originalPackageTable = assertRust011ManifestProfile(originalToml, 'Rust archive Cargo.toml.orig', expectedVersion)
   for (const field of ['name', 'version', 'license', 'repository', 'edition', 'rust-version']) requireEqual(originalPackageTable[field], packageTable[field], `Rust 0.11 original/normalized ${field} mismatch`)
   requireEqual(canonicalJson(normalizedDependencyPolicy(originalToml)), canonicalJson(normalizedDependencyPolicy(manifestToml)), 'Rust 0.11 original/normalized dependency policy mismatch')
   assertRust011TargetPolicy(originalToml, manifestToml, files, root)
@@ -2805,7 +2807,7 @@ const releaseSetValidateRust = (rust, planSourceCommit) => {
     if (rust.version === RUST_VERSION) {
       requireEqual(rust.reuse.sourceCommit, FOUNDATION_RUST_SOURCE, 'Historical Rust reuse source mismatch')
       requireEqual(rust.reuse.sha256, FOUNDATION_RUST_SHA256, 'Historical Rust reuse checksum mismatch')
-    } else if (rust.version === CURRENT_RUST_VERSION) {
+    } else if (rust.version === RUST_011_VERSION) {
       requireEqual(rust.reuse.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust 0.11 reuse source mismatch')
       requireEqual(rust.reuse.sha256, RUST_011_REUSE_SHA256, 'Rust 0.11 reuse checksum mismatch')
       requireEqual(rust.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust 0.11 reuse archive size mismatch')
@@ -4533,7 +4535,7 @@ const rustObserverDescriptor = descriptor => {
     requireEqual(descriptor.reuse.sourceCommit, descriptor.sourceCommit, 'Rust observer reuse source mismatch')
     requireEqual(descriptor.reuse.sha256, descriptor.sha256, 'Rust observer reuse checksum mismatch')
     requireEqual(descriptor.reuse.yanked, false, 'Rust observer reuse is yanked')
-    if (descriptor.version === CURRENT_RUST_VERSION) {
+    if (descriptor.version === RUST_011_VERSION) {
       requireEqual(descriptor.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust observer 0.11 reuse source mismatch')
       requireEqual(descriptor.sha256, RUST_011_REUSE_SHA256, 'Rust observer 0.11 reuse checksum mismatch')
       requireEqual(descriptor.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust observer 0.11 reuse size mismatch')
@@ -7062,7 +7064,7 @@ const run = async arguments_ => {
   if (arguments_[0] === '--archive-check') {
     requireExactInternalMode(arguments_, '--archive-check')
     const expectedVersion = env('EXPECTED_VERSION')
-    if (expectedVersion === CURRENT_RUST_VERSION) {
+    if (requiresRustArchiveBytes(expectedVersion)) {
       const archive = await inspectRust011Archive({
         filePath: env('ARCHIVE_FILE'),
         packageList: process.env.PACKAGE_LIST_FILE === undefined ? undefined : await readFile(env('PACKAGE_LIST_FILE'), 'utf8'),

@@ -7,7 +7,7 @@ subscriptions, and account information. Base, Bitcoin, and Arbitrum are exposed
 as read-only JSON-RPC facades; caller-owned direct endpoints can be selected for
 those facades and the existing Solana, Ethereum, and Avalanche C-Chain JSON-RPC.
 
-This guide describes version `0.11.0`. Check the
+This guide describes version `0.12.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.11.0
-# or: pnpm add @elsoul/erpc-sdk@0.11.0
+npm install @elsoul/erpc-sdk@0.12.0
+# or: pnpm add @elsoul/erpc-sdk@0.12.0
 # For source validation, use this checkout and its configured local checks.
 ```
 

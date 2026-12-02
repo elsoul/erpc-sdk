@@ -1,5 +1,18 @@
 # Releasing the ERPC SDK
 
+## 0.12.0 release candidate
+
+Validate the Rust crate from the reviewed public main commit with
+`release-rust.yml`, `expected_version=0.12.0` and `publish=false`.
+The release approver checks the archive and its SHA-256 before running the
+protected publish job. Verify the crate on crates.io before preparing the
+remaining packages. Use the manual schema 2 flow with both versions set to
+0.12.0, Go 1.26 and the observed Rust 0.12.0 source, size and digest.
+The Go module version is assigned by the release tag. The historical records
+below describe releases through 0.11.0.
+
+
+
 The historical aligned release process uses one stable `X.Y.Z` version for the
 TypeScript, Rust, Python, and Ruby packages. Go uses the same version through
 its subdirectory module tag. The current reviewed release is intentionally
