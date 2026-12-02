@@ -237,7 +237,7 @@ module ERPC
     end
 
     def unwrap(raw_body, expected_id)
-      parsed = JSON.parse(raw_body.to_s, create_additions: false, allow_nan: false, decimal_class: BigDecimal)
+      parsed = JSON.parse(raw_body.to_s, allow_nan: false, decimal_class: BigDecimal)
       unless parsed.is_a?(Hash) && parsed["id"] == expected_id
         raise InvalidResponseError.new("ERPC returned an unexpected response id"), cause: nil
       end

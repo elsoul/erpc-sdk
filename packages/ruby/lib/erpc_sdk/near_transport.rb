@@ -106,7 +106,7 @@ module ERPC
         loop do
           raise_invalid! unless @text[@index] == '"'
           key_start = @index; string
-          key = JSON.parse(@text[key_start...@index], create_additions: false)
+          key = JSON.parse(@text[key_start...@index])
           skip; raise_invalid! unless @text[@index] == ":"; @index += 1
           value(path + [key]); skip
           if @text[@index] == ","
@@ -322,7 +322,7 @@ module ERPC
           raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
         end
       end
-      response = JSON.parse(text, create_additions: false, allow_nan: false, decimal_class: decimal_class)
+      response = JSON.parse(text, allow_nan: false, allow_duplicate_key: true, decimal_class: decimal_class)
       raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil unless response.is_a?(Hash) && response["id"] == expected_id
       if response.key?("error") && !response["error"].nil?
         error = response["error"]

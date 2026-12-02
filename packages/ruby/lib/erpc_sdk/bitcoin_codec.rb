@@ -251,8 +251,8 @@ module ERPC
 
       JSON.parse(
         text,
-        create_additions: false,
         allow_nan: false,
+        allow_duplicate_key: true,
         max_nesting: limits.container_depth,
         decimal_class: adapter
       )
@@ -488,7 +488,7 @@ module ERPC
       end
 
       def decode_key(raw)
-        JSON.parse(raw, create_additions: false)
+        JSON.parse(raw)
       rescue JSON::ParserError, ArgumentError, TypeError
         invalid!
       end

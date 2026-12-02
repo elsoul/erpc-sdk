@@ -35,6 +35,23 @@ ensure
 end
 ```
 
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```ruby
+accounts = erpc.solana.rpc.get_multiple_accounts(
+  addresses, { "encoding" => "base64", "commitment" => "confirmed" }
+).send
+puts accounts.fetch("context").fetch("slot")
+p accounts.fetch("value")
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
+
 ## Named Bitcoin, Base, and Arbitrum reads
 
 The C1 clients expose bounded, read-only JSON-RPC surfaces. Requests remain

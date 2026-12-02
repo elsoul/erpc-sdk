@@ -39,6 +39,22 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```python
+accounts = await erpc.solana.rpc.get_multiple_accounts(
+    addresses, {"encoding": "base64", "commitment": "confirmed"}
+).send()
+print(accounts["context"]["slot"], accounts["value"])
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
+
 ## Bitcoin, Base, and Arbitrum read clients
 
 The `0.11.0` source client exposes explicit read-only facades for Bitcoin,

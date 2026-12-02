@@ -64,7 +64,7 @@ installation, configuration, examples, and that package's exact API surface.
 | Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.11.0` | [Go guide](packages/go/README.md) |
 | Ruby | `gem install erpc-sdk -v 0.11.0` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes: Node.js 20, Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1.
+Minimum runtimes for the published 0.11.0 packages: Node.js 20, Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1. The next Go SDK release requires Go 1.26.
 Package version badges link to the live registries. The Rust `0.11.0` artifact
 is the immutable release from October 23; see the
 [release details](#packages) for the five-language publication history.
@@ -95,6 +95,7 @@ submit it through a supported RPC method. See
 | --- | --- |
 | Run examples in your language | [Five-language quick starts](#quick-starts) |
 | Connect a dedicated or self-hosted RPC | [Direct RPC endpoints](#direct-rpc-endpoints) |
+| Read Solana accounts efficiently or migrate an Agave v4.5 scan | [Account reads and migration by use case](docs/METHODS.md#solana-account-reads-on-agave-v45) |
 | Find tokens, pools, and supported DEX routes | [Token catalog](#offline-token-catalog) · [DEX catalog](registry/DEX.md) |
 | Check bridge routes and provider requirements | [Bridge capability registry](registry/BRIDGE.md) · [Mayan authentication](#mayan-authentication-layers) |
 | Subscribe to data or handle request failures | [Subscriptions](#websocket-subscriptions) · [Errors](#error-handling) |
@@ -213,7 +214,7 @@ gem install erpc-sdk
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions are Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1.
+versions for 0.11.0 are Rust 1.85, Python 3.11, Go 1.22, and Ruby 3.1. Building the Go development tree requires Go 1.26.
 
 ## Availability
 
