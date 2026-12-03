@@ -11,6 +11,7 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
+import { recovery0120 } from './recovery-0120-context.mjs'
 import {
   FOUNDATION_GO_TAG,
   FOUNDATION_RELEASE_TITLE,
@@ -2400,30 +2401,65 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
     return { root, zipPath, infoPath, goModPath, dirPath, inventory, zipSha256: await sha256File(zipPath) }
   }
   const goTool = join(directory, 'go-fixture'); const gitTool = join(directory, 'git-fixture'); const commands = []
-  for (const version of ['v1.2.3', 'v1.2.4']) {
-    const fixture = await makeFixture(version, version.replaceAll('.', '-')); const origin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: sourceCommit, Ref: `refs/tags/packages/go/${version}`, Subdir: 'packages/go' }
+  const runObserverCase = async options => {
+    const { version, name, caseSourceCommit = sourceCommit, shouldComplete = true } = options
+    const planSha256 = Object.hasOwn(options, 'planSha256') ? options.planSha256 : 'a'.repeat(64)
+    const proxyOriginRef = Object.hasOwn(options, 'proxyOriginRef') ? options.proxyOriginRef : `refs/tags/packages/go/${version}`
+    const directOriginRef = Object.hasOwn(options, 'directOriginRef') ? options.directOriginRef : proxyOriginRef
+    const fixture = await makeFixture(version, name); const origin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: caseSourceCommit, Subdir: 'packages/go' }
     const run = async (command, args, options = {}) => {
       commands.push({ command, args, options })
       if (args[0] === '--version') return { exitCode: 0, stdout: 'Python 3.12.11\n', stderr: '' }
       if (args[0] === 'version') return { exitCode: 0, stdout: 'go version go1.26.11 linux/arm64\n', stderr: '' }
-      if (args.includes('ls-remote')) return { exitCode: 0, stdout: `${sourceCommit}\trefs/tags/packages/go/${version}\n`, stderr: '' }
+      if (args.includes('ls-remote')) return { exitCode: 0, stdout: `${caseSourceCommit}\trefs/tags/packages/go/${version}\n`, stderr: '' }
       if (args[0] === 'mod' && args[1] === 'download' && args[2] === '-json') {
-        const cacheRoot = options.env.GOMODCACHE; const receiptRoot = join(cacheRoot, 'download'); await mkdir(receiptRoot, { recursive: true }); const cacheName = version.replaceAll('.', '-'); const zip = join(receiptRoot, `${cacheName}.zip`); const info = join(receiptRoot, `${cacheName}.info`); const goMod = join(receiptRoot, `${cacheName}.mod`); const dir = join(cacheRoot, 'pkg', cacheName); await cp(fixture.zipPath, zip); await cp(fixture.infoPath, info); await cp(fixture.goModPath, goMod); await mkdir(dir, { recursive: true }); return { exitCode: 0, stdout: JSON.stringify({ Path: module, Version: version, Info: info, GoMod: goMod, Zip: zip, Dir: dir, Sum: sum, GoModSum: sum, Origin: origin, Reuse: false }), stderr: '' }
+        const cacheRoot = options.env.GOMODCACHE; const receiptRoot = join(cacheRoot, 'download'); await mkdir(receiptRoot, { recursive: true }); const cacheName = version.replaceAll('.', '-'); const zip = join(receiptRoot, `${cacheName}.zip`); const info = join(receiptRoot, `${cacheName}.info`); const goMod = join(receiptRoot, `${cacheName}.mod`); const dir = join(cacheRoot, 'pkg', cacheName); await cp(fixture.zipPath, zip); await cp(fixture.infoPath, info); await cp(fixture.goModPath, goMod); await mkdir(dir, { recursive: true }); return { exitCode: 0, stdout: JSON.stringify({ Path: module, Version: version, Info: info, GoMod: goMod, Zip: zip, Dir: dir, Sum: sum, GoModSum: sum, Origin: { ...origin, Ref: options.env.GOPROXY === 'direct' ? directOriginRef : proxyOriginRef }, Reuse: false }), stderr: '' }
       }
       if (args[0] === 'mod' && (args[1] === 'tidy' || args[1] === 'download')) return { exitCode: 0, stdout: '', stderr: '' }
       if (args[0] === 'run') return { exitCode: 0, stdout: '', stderr: '' }
       throw new Error(`unexpected Go fixture command ${command} ${args.join(' ')}`)
     }
-    const input = { descriptor: { module, version, tag: `packages/go/${version}`, sourceCommit, inventory: fixture.inventory }, planSha256: 'a'.repeat(64), preparation: { sourceCommit: '8'.repeat(40), runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit: '8'.repeat(40) }, workDir: join(directory, `work-${version}`), outputFile: join(directory, `receipt-${version}.json`), toolPaths: { go: goTool, git: gitTool, python3: '/usr/bin/python3' } }
-    await mkdir(input.workDir); const receipt = await observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} })
-    assert.equal(receipt.state, 'observed'); assert.equal(receipt.complete, true); assert.equal(receipt.proxy.sum, sum); assert.equal(receipt.direct.goModSum, sum); assert.match(receipt.proxy.runtimeVersion, /^go version go1\.26\./); assert.match(receipt.direct.runtimeVersion, /^go version go1\.26\./); assert.equal(receipt.proxy.consumerExitCode, 0); assert.equal(receipt.direct.consumerExitCode, 0); assert.deepEqual(receipt.proxy.inventory, receipt.direct.inventory); assert.ok(receipt.proxy.zipSha256)
+    const input = { descriptor: { module, version, tag: `packages/go/${version}`, sourceCommit: caseSourceCommit, inventory: fixture.inventory }, planSha256, preparation: { sourceCommit: '8'.repeat(40), runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: planSha256 ?? 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit: '8'.repeat(40) }, workDir: join(directory, `work-${name}`), outputFile: join(directory, `receipt-${name}.json`), toolPaths: { go: goTool, git: gitTool, python3: '/usr/bin/python3' } }
+    await mkdir(input.workDir)
+    if (shouldComplete) {
+      const receipt = await observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} })
+      assert.equal(receipt.state, 'observed'); assert.equal(receipt.complete, true); assert.equal(receipt.proxy.sum, sum); assert.equal(receipt.direct.goModSum, sum); assert.match(receipt.proxy.runtimeVersion, /^go version go1\.26\./); assert.match(receipt.direct.runtimeVersion, /^go version go1\.26\./); assert.equal(receipt.proxy.consumerExitCode, 0); assert.equal(receipt.direct.consumerExitCode, 0); assert.deepEqual(receipt.proxy.inventory, receipt.direct.inventory); assert.ok(receipt.proxy.zipSha256)
+      const persisted = JSON.parse(await readFile(input.outputFile, 'utf8'))
+      assert.equal(persisted.proxy.consumerExitCode, 0); assert.equal(persisted.direct.consumerExitCode, 0)
+      return { input, receipt, persisted }
+    }
+    await assert.rejects(() => observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }))
+    await assert.rejects(() => readFile(input.outputFile), { code: 'ENOENT' })
+  }
+  for (const version of ['v1.2.3', 'v1.2.4']) {
+    const result = await runObserverCase({ version, name: version.replaceAll('.', '-') })
     const runtimeCommands = commands.filter(command => command.args[0] === 'version')
     assert.equal(runtimeCommands.length, (version === 'v1.2.3' ? 2 : 4))
     assert.ok(runtimeCommands.every(command => command.options.env.GOTOOLCHAIN === 'local'))
-    const persisted = JSON.parse(await readFile(input.outputFile, 'utf8'))
-    assert.equal(persisted.proxy.consumerExitCode, 0); assert.equal(persisted.direct.consumerExitCode, 0)
+    assert.equal(result.receipt.proxy.origin.Ref, `refs/tags/packages/go/${version}`)
+    assert.equal(result.receipt.direct.origin.Ref, `refs/tags/packages/go/${version}`)
   }
   assert.equal(commands.filter(command => command.args[0] === 'mod' && command.args[1] === 'tidy').length, 4)
+
+  const recoveryVersion = 'v0.12.0'
+  const recoveryProxyRef = 'refs/tags/non-rust-v0.12.0'
+  const recoveryDirectRef = 'refs/tags/packages/go/v0.12.0'
+  const recoveryAlias = await runObserverCase({ version: recoveryVersion, name: 'recovery-proxy-alias', caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, proxyOriginRef: recoveryProxyRef, directOriginRef: recoveryDirectRef })
+  assert.equal(recoveryAlias.receipt.proxy.origin.Ref, recoveryProxyRef)
+  assert.equal(recoveryAlias.receipt.direct.origin.Ref, recoveryDirectRef)
+  assert.equal(recoveryAlias.persisted.proxy.origin.Ref, recoveryProxyRef)
+  assert.equal(recoveryAlias.persisted.direct.origin.Ref, recoveryDirectRef)
+  await runObserverCase({ version: recoveryVersion, name: 'recovery-canonical', caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryDirectRef })
+  const recoveryCaseDefaults = { version: recoveryVersion, caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, directOriginRef: recoveryDirectRef }
+  for (const options of [
+    { name: 'recovery-unrelated-ref', proxyOriginRef: 'refs/tags/non-rust-v0.11.0' },
+    { name: 'recovery-missing-ref', proxyOriginRef: undefined },
+    { name: 'recovery-wrong-plan', planSha256: 'a'.repeat(64), proxyOriginRef: recoveryProxyRef },
+    { name: 'recovery-missing-plan', planSha256: undefined, proxyOriginRef: recoveryProxyRef },
+    { name: 'recovery-direct-alias', proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryProxyRef },
+    { name: 'recovery-wrong-source', caseSourceCommit: '7'.repeat(40), proxyOriginRef: recoveryProxyRef },
+    { name: 'recovery-other-version', version: 'v0.11.0', proxyOriginRef: recoveryProxyRef, directOriginRef: 'refs/tags/packages/go/v0.11.0' },
+  ]) await runObserverCase({ ...recoveryCaseDefaults, ...options, shouldComplete: false })
 
   const negativeFixture = await makeFixture('v1.2.5', 'negative-base')
   const negativeOrigin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: sourceCommit, Ref: 'refs/tags/packages/go/v1.2.5', Subdir: 'packages/go' }

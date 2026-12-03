@@ -4704,6 +4704,7 @@ const goRepositoryUrl = 'https://github.com/elsoul/erpc-sdk'
 const goProxyOrigin = 'https://proxy.golang.org'
 const goSumOrigin = 'sum.golang.org'
 const goObserverMaxPropagationRetries = 20
+const goRecoveryProxyOriginRef = 'refs/tags/non-rust-v0.12.0'
 
 const goObserverDescriptor = descriptor => {
   releaseSetKeys(descriptor, ['module', 'version', 'tag', 'sourceCommit', 'inventory'], 'Go observer descriptor')
@@ -4824,7 +4825,23 @@ const goObserverPath = async (path, root, label) => {
   return canonicalPath
 }
 
-const goObserverReceipt = (receipt, descriptor, expectedCommit, root, label) => {
+const goOriginRefDecision = ({ origin, descriptor, expectedCommit, planSha256, label }) => {
+  if (origin?.Ref === `refs/tags/${descriptor.tag}`) return
+  const recoveryProxyAlias =
+    label === 'proxy' &&
+    origin?.Ref === goRecoveryProxyOriginRef &&
+    planSha256 === recovery0120.planSha256 &&
+    descriptor.module === goModuleName &&
+    descriptor.version === 'v0.12.0' &&
+    descriptor.tag === 'packages/go/v0.12.0' &&
+    descriptor.sourceCommit === recovery0120.sourceM &&
+    expectedCommit === recovery0120.sourceM
+  requireEqual(recoveryProxyAlias, true, `Go ${label} origin ref mismatch`)
+  requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
+  requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
+}
+
+const goObserverReceipt = (receipt, descriptor, expectedCommit, planSha256, root, label) => {
   const required = ['Path', 'Version', 'Info', 'GoMod', 'Zip', 'Dir', 'Sum', 'GoModSum']
   if (receipt?.Error || required.some(key => typeof receipt?.[key] !== 'string' || receipt[key].length === 0) || receipt?.Origin === null || typeof receipt?.Origin !== 'object') fail(`go-observe-${label}-receipt-incomplete`)
   requireEqual(receipt.Path, descriptor.module, `Go ${label} module mismatch`)
@@ -4834,7 +4851,7 @@ const goObserverReceipt = (receipt, descriptor, expectedCommit, root, label) => 
   requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
   requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
   requireEqual(origin?.Hash, expectedCommit, `Go ${label} origin source mismatch`)
-  requireEqual(origin?.Ref, `refs/tags/${descriptor.tag}`, `Go ${label} origin ref mismatch`)
+  goOriginRefDecision({ origin, descriptor, expectedCommit, planSha256, label })
   requireEqual(origin?.Subdir, 'packages/go', `Go ${label} origin subdirectory mismatch`)
   if (!/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.Sum) || !/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.GoModSum)) fail(`go-observe-${label}-checksum-invalid`)
   return { ...receipt, origin, root, label }
@@ -4937,7 +4954,7 @@ export async function observeGoModule(input, adapters = {}) {
       if (!await goObserverSleep(sleep, now, deadline, `${runtime.kind}-download-absent`)) return goObserverIncomplete({ input: normalized, sourceCommit, tagRef, stage: `${runtime.kind}-download`, status: 404, reason: 'module-absent' })
     }
     const receipt = goObserverJson(downloaded, `${runtime.kind}-download`)
-    const checked = goObserverReceipt(receipt, normalized.descriptor, sourceCommit, runtime.moduleCache, runtime.kind)
+    const checked = goObserverReceipt(receipt, normalized.descriptor, sourceCommit, normalized.planSha256, runtime.moduleCache, runtime.kind)
     checked.info = await goObserverPath(receipt.Info, runtime.moduleCache, `${runtime.kind} info`)
     checked.goMod = await goObserverPath(receipt.GoMod, runtime.moduleCache, `${runtime.kind} go.mod`)
     checked.zip = await goObserverPath(receipt.Zip, runtime.moduleCache, `${runtime.kind} ZIP`)
@@ -5365,9 +5382,11 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     requireEqual(receipt.version, plan.go.version, 'Go receipt version mismatch')
     requireEqual(receipt.sourceCommit, plan.sourceCommit, 'Go receipt source mismatch')
     const expectedInventory = releaseSetExpectedGoInventory(plan)
+    const planSha256 = releaseSetPlanDigest(plan)
     for (const label of ['proxy', 'direct']) {
       const branch = receipt[label]
-      if (branch?.consumerExitCode !== 0 || !branch?.origin || branch.origin.Hash !== plan.sourceCommit || branch.origin.Ref !== `refs/tags/${plan.go.tag}` || branch.origin.Subdir !== 'packages/go') fail(`Go receipt ${label} proof is incomplete`)
+      if (branch?.consumerExitCode !== 0 || !branch?.origin || branch.origin.Hash !== plan.sourceCommit || branch.origin.Subdir !== 'packages/go') fail(`Go receipt ${label} proof is incomplete`)
+      goOriginRefDecision({ origin: branch.origin, descriptor: plan.go, expectedCommit: plan.sourceCommit, planSha256, label })
       requireEqual(canonicalJson(branch.inventory), canonicalJson(expectedInventory), `Go receipt ${label} inventory mismatch`)
       if (branch.sum !== undefined && receipt.proxy?.sum !== undefined) requireEqual(branch.sum, receipt.proxy.sum, `Go receipt ${label} checksum mismatch`)
     }
