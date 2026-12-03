@@ -1,3 +1,4 @@
+import { recovery0120, validate0120Options, bind0120Receipt } from './recovery-0120-context.mjs'
 import { createHash } from 'node:crypto'
 import { execFile as execFileCallback, spawn } from 'node:child_process'
 import { closeSync } from 'node:fs'
@@ -5202,6 +5203,7 @@ const validateReleaseSetRecoveryOptions = (options = {}) => {
   }
   if (options.context === undefined) fail('Release-set recovery requires the validated publication recovery context')
   const suppliedContext = options.context
+  if (suppliedContext.kind === recovery0120.kind) return validate0120Options(options)
   const context = validatePublicationRecoveryContext(suppliedContext, { requireCiProof: true })
   requireArchiveSha(options.contextSha256, 'Release-set recovery context hash')
   requireEqual(options.contextSha256, context.contextSha256, 'Release-set recovery context hash is not authenticated')
@@ -5243,6 +5245,9 @@ const releaseSetReceiptCommon = (receipt, kind, plan, preparation, options = {})
   if (typeof receipt.observedAt !== 'string' || Number.isNaN(Date.parse(receipt.observedAt))) fail(`${kind} receipt timestamp is invalid`)
   if (options.recovery) {
     const filename = kind === 'rubygems-public-observation' ? 'rubygems-proof.json' : kind === 'npm-public-observation' ? 'npm-proof.json' : kind === 'pypi-public-observation' ? 'pypi-proof.json' : kind === 'rust-artifact-observation' ? 'rust-proof.json' : kind === 'tag-public-observation' ? 'tag-proof.json' : 'go-proof.json'
+    if (options.context.kind === recovery0120.kind) {
+      bind0120Receipt(filename, receipt, Buffer.from(canonicalJson(receipt) + '\n'), releaseSetPlanDigest(plan), options.context)
+    }
     const historical = options.historicalReceiptFiles?.includes(filename) === true
     if (receipt.recoveryContextSha256 === undefined) {
       if (!historical || options.observerSources?.[filename] !== plan.sourceCommit) fail(`${kind} receipt lacks an authenticated recovery context`)
@@ -5371,6 +5376,15 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
   return receipt
 }
 
+// A finite recovery can authenticate individual receipts before it creates
+// either immutable tag. Whole snapshots undergo the same checks again.
+export function validate0120Receipt(bytes, filename, plan, preparation, options) {
+  const checked = validate0120Options(options)
+  const receipt = JSON.parse(bytes.toString('utf8'))
+  bind0120Receipt(filename, receipt, bytes, releaseSetPlanDigest(plan), checked.context)
+  return releaseSetValidateReceipt(receipt, filename, { plan, preparation, recoveryOptions: checked })
+}
+
 export function validateReleaseSetProofReceipts({ plan, preparation, receipts, receiptBytes, recoveryOptions = {} }) {
   recoveryOptions = validateReleaseSetRecoveryOptions(recoveryOptions)
   const normalized = validateReleaseSetPlan(plan)
@@ -5386,6 +5400,9 @@ export function validateReleaseSetProofReceipts({ plan, preparation, receipts, r
     if (!Buffer.isBuffer(bytes)) fail(`Release-set ${filename} raw bytes are invalid`)
     let parsed = value
     if (parsed === undefined) { try { parsed = JSON.parse(bytes.toString('utf8')) } catch { fail(`Release-set ${filename} JSON is invalid`) } }
+    if (recoveryOptions.context?.kind === recovery0120.kind) {
+      bind0120Receipt(filename, parsed, bytes, releaseSetPlanDigest(normalized), recoveryOptions.context)
+    }
     releaseSetValidateReceipt(parsed, filename, { plan: normalized, preparation: checkedPreparation, recoveryOptions })
     digests[filename] = sha256Hex(bytes)
     normalizedReceipts[filename] = parsed

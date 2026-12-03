@@ -1,3 +1,6 @@
+import './recovery-0120-controller.test.mjs'
+import './recovery-0120-evidence.test.mjs'
+import './recovery-0120-github.test.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
@@ -1999,6 +2002,7 @@ test('B1 canonical output boundary preserves a sentinel behind a symlinked repos
   await mkdir(join(fakeRepo, 'registry'), { recursive: true })
   await mkdir(join(fakeRepo, 'work'), { recursive: true })
   await cp(new URL('../scripts/verify-release.mjs', import.meta.url), join(fakeRepo, 'scripts', 'verify-release.mjs'))
+  await cp(new URL('../scripts/recovery-0120-context.mjs', import.meta.url), join(fakeRepo, 'scripts', 'recovery-0120-context.mjs'))
   await cp(new URL('../registry/ruby-lockfile.mjs', import.meta.url), join(fakeRepo, 'registry', 'ruby-lockfile.mjs'))
   const alias = join(fixture, 'external-alias')
   await symlink(fakeRepo, alias, 'dir')
