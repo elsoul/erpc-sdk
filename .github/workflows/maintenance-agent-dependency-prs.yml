@@ -11,7 +11,11 @@ name: Maintenance agent - dependency PRs
 # is exchanged for a short-lived Anthropic token under a federation rule that
 # matches only this repository's main branch, workflow files named
 # maintenance-agent-*.yml, and the schedule and workflow_dispatch events.
-# The rule and organization IDs are repository variables, not secrets.
+# The rule and organization IDs are repository variables, not secrets. The
+# one secret, DISCORD_MAINTENANCE_WEBHOOK, is optional: when set, the report
+# job posts a notice linking the updated issue to that Discord channel. It is
+# not put in a GitHub environment, which would change the OIDC subject the
+# federation rule matches.
 
 on:
   schedule:
@@ -41,7 +45,7 @@ jobs:
       actions: read
       checks: read
     steps:
-      - uses: elsoul/erpc-cli/.github/actions/maintenance@4e2ae6691ada1b33cded6cd582a2dc97bb8a2c42 # main, 2026-12-04
+      - uses: elsoul/erpc-cli/.github/actions/maintenance@30765f730c2ede2d0a80eea8e6b0ac87c0558b73 # main, 2026-12-04
         with:
           phase: collect
           task: dependency-prs
@@ -59,10 +63,11 @@ jobs:
       id-token: write
       issues: write
     steps:
-      - uses: elsoul/erpc-cli/.github/actions/maintenance@4e2ae6691ada1b33cded6cd582a2dc97bb8a2c42 # main, 2026-12-04
+      - uses: elsoul/erpc-cli/.github/actions/maintenance@30765f730c2ede2d0a80eea8e6b0ac87c0558b73 # main, 2026-12-04
         with:
           phase: report
           task: dependency-prs
           federation-rule-id: ${{ vars.ANTHROPIC_MAINTENANCE_FEDERATION_RULE_ID }}
           organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          discord-webhook: ${{ secrets.DISCORD_MAINTENANCE_WEBHOOK }}
           dry-run: ${{ inputs.dry-run == true }}
