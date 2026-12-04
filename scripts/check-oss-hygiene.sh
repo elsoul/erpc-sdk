@@ -194,6 +194,8 @@ for f in "${files[@]}"; do
     # admit any private sibling whose name starts with the same prefix.
     case "$match" in
       elsoul/erpc-sdk|elsoul/erpc-sdk.git) continue;;
+      # Public repository whose maintenance action a workflow pins by commit.
+      elsoul/erpc-cli) continue;;
     esac
     report "$f" "$ln" "internal reference: $match"
   done < <(grep -noE '(elsoul/[A-Za-z0-9_.-]+|\.claude/docs/|/Users/[A-Za-z0-9_.-]+/)' "$scan" 2>/dev/null)

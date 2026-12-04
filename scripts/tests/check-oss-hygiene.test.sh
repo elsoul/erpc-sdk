@@ -130,6 +130,12 @@ check "reviewer team is not an own-repository reference" "internal reference:" "
 check "a sibling sharing this repository's prefix is still blocked" "internal reference:" "$sample_dir/h2c.md" \
   'See elsoul/erpc-sdk-internal for the runbook.'
 
+check "the public erpc-cli repository is not an internal reference" allow "$sample_dir/h2d.yml" \
+  '      - uses: elsoul/erpc-cli/.github/actions/maintenance@4e2ae6691ada1b33cded6cd582a2dc97bb8a2c42'
+
+check "erpc-cli's private sibling is still blocked" "internal reference:" "$sample_dir/h2e.md" \
+  'See elsoul/erpc-cli-private for the runbook.'
+
 check "mixed-case internal host" "non-public erpc.global host:" "$sample_dir/h3.rs" \
   'const U: &str = "https://ops-internal.ERPC.global/";'
 
