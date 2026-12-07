@@ -433,6 +433,17 @@ func TestMayanSwiftV2BridgeFixtures(t *testing.T) {
 				cancel()
 			})
 			config := goBridgeConfig(t, fixtureCase, server.URL)
+			if fixtureCase.CaseID == "quote-timeout" {
+				// Record the outbound request before waiting for its deadline. A
+				// loopback dial can consume the whole one-millisecond test budget.
+				config.HTTPClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+					if request.Body != nil {
+						defer request.Body.Close()
+					}
+					server.Config.Handler.ServeHTTP(httptest.NewRecorder(), request)
+					return nil, request.Context().Err()
+				})}
+			}
 			client, err := NewMayanSwiftV2BridgeClient(config)
 			if err != nil {
 				server.Close()

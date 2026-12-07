@@ -1,3 +1,4 @@
+import { recovery0120, validate0120Options, bind0120Receipt } from './recovery-0120-context.mjs'
 import { createHash } from 'node:crypto'
 import { execFile as execFileCallback, spawn } from 'node:child_process'
 import { closeSync } from 'node:fs'
@@ -12,7 +13,9 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.11.0'
+export const CURRENT_RUST_VERSION = '0.12.0'
+const RUST_011_VERSION = '0.11.0'
+const requiresRustArchiveBytes = version => version === CURRENT_RUST_VERSION || version === RUST_011_VERSION
 export const RUST_TOOLCHAIN = '1.85.0'
 export const CRATE_NAME = 'erpc-sdk'
 export const EXPECTED_REPOSITORY = 'elsoul/erpc-sdk'
@@ -647,7 +650,7 @@ const validateRust = (data, expectedVersion) => {
   requireEqual(packageTable.version, data.cargoVersion, 'Parsed Rust package version mirror mismatch')
   requireEqual(data.cargoName, packageTable.name, 'Parsed Rust package name mirror mismatch')
   if (!STABLE_VERSION.test(packageTable.version ?? '')) fail('Unexpected Rust crate version')
-  requireEqual(packageTable.version, CURRENT_RUST_VERSION, 'Current Rust source must be 0.11.0')
+  requireEqual(packageTable.version, CURRENT_RUST_VERSION, `Current Rust source must be ${CURRENT_RUST_VERSION}`)
   requireEqual(data.cargoLockPackage?.name, CRATE_NAME, 'Cargo.lock local erpc-sdk package name mismatch')
   requireEqual(data.cargoLockPackage?.version, packageTable.version, 'Cargo.lock local erpc-sdk version must match Cargo.toml')
   if (expectedVersion !== undefined) requireEqual(packageTable.version, expectedVersion, `Rust crate version ${packageTable.version} must match expected version ${expectedVersion}`)
@@ -735,7 +738,7 @@ const validateNonRust = (data, expectedVersion) => {
   ) {
     fail('Unexpected Python package repository')
   }
-  if (!/^go 1\.22$/m.test(data.goManifest)) {
+  if (!/^go 1\.26\.0$/m.test(data.goManifest)) {
     fail('Unexpected minimum Go version')
   }
   if (!/^\s*spec\.required_ruby_version = ">= 3\.1"$/m.test(data.rubyManifest)) {
@@ -1822,7 +1825,7 @@ export function verifyArchiveContents({
       expectedArchiveSha256,
     })
   }
-  if (expectedVersion === CURRENT_RUST_VERSION) fail('Rust 0.11 archive verification requires raw archive bytes')
+  if (requiresRustArchiveBytes(expectedVersion)) fail(`Rust ${expectedVersion} archive verification requires raw archive bytes`)
   const entries = String(fileList)
     .split(/\r?\n/)
     .map(entry => entry.trim())
@@ -1992,11 +1995,11 @@ const assertRust011TargetPolicy = (original, normalized, files, root) => {
   }
 }
 
-const assertRust011ManifestProfile = (document, label) => {
+const assertRust011ManifestProfile = (document, label, expectedVersion = CURRENT_RUST_VERSION) => {
   const packageTable = document?.package
   if (packageTable === null || typeof packageTable !== 'object') fail(`${label} semantic package table is missing`)
   requireEqual(packageTable.name, CRATE_NAME, `${label} package name mismatch`)
-  requireEqual(packageTable.version, CURRENT_RUST_VERSION, `${label} package version mismatch`)
+  requireEqual(packageTable.version, expectedVersion, `${label} package version mismatch`)
   requireEqual(packageTable.license, RUST_011_LICENSE_PROFILE, `${label} license mismatch`)
   requireEqual(packageTable.repository, 'https://github.com/elsoul/erpc-sdk', `${label} repository mismatch`)
   requireEqual(packageTable.edition, '2024', `${label} edition mismatch`)
@@ -2039,7 +2042,7 @@ export async function inspectRust011Archive({
   execution = {},
 }) {
   requireStableVersion(expectedVersion, 'Expected Rust archive version')
-  requireEqual(expectedVersion, CURRENT_RUST_VERSION, 'Rust archive inspection requires 0.11.0')
+  if (!requiresRustArchiveBytes(expectedVersion)) fail('Unsupported Rust archive version')
   requireSha(expectedCommit, 'Expected Rust archive source commit')
   const archiveSha256 = await sha256File(filePath)
   if (expectedArchiveSha256 !== undefined && expectedArchiveSha256 !== '') {
@@ -2088,10 +2091,10 @@ export async function inspectRust011Archive({
   const lockPackage = await findLocalCargoPackage(lockSource, CRATE_NAME, execution)
   requireEqual(lockPackage.version, expectedVersion, 'Rust 0.11 archive Cargo.lock version mismatch')
   const manifestToml = await parseCargoToml(manifest, 'Rust 0.11 archive Cargo.toml', execution)
-  const packageTable = assertRust011ManifestProfile(manifestToml, 'Rust 0.11 archive Cargo.toml')
+  const packageTable = assertRust011ManifestProfile(manifestToml, 'Rust archive Cargo.toml', expectedVersion)
   const originalBytes = await commandBuffer('tar', ['-xOf', filePath, `${root}/Cargo.toml.orig`], execution)
   const originalToml = await parseCargoToml(Buffer.from(originalBytes).toString('utf8'), 'Rust 0.11 archive Cargo.toml.orig', execution)
-  const originalPackageTable = assertRust011ManifestProfile(originalToml, 'Rust 0.11 archive Cargo.toml.orig')
+  const originalPackageTable = assertRust011ManifestProfile(originalToml, 'Rust archive Cargo.toml.orig', expectedVersion)
   for (const field of ['name', 'version', 'license', 'repository', 'edition', 'rust-version']) requireEqual(originalPackageTable[field], packageTable[field], `Rust 0.11 original/normalized ${field} mismatch`)
   requireEqual(canonicalJson(normalizedDependencyPolicy(originalToml)), canonicalJson(normalizedDependencyPolicy(manifestToml)), 'Rust 0.11 original/normalized dependency policy mismatch')
   assertRust011TargetPolicy(originalToml, manifestToml, files, root)
@@ -2805,7 +2808,7 @@ const releaseSetValidateRust = (rust, planSourceCommit) => {
     if (rust.version === RUST_VERSION) {
       requireEqual(rust.reuse.sourceCommit, FOUNDATION_RUST_SOURCE, 'Historical Rust reuse source mismatch')
       requireEqual(rust.reuse.sha256, FOUNDATION_RUST_SHA256, 'Historical Rust reuse checksum mismatch')
-    } else if (rust.version === CURRENT_RUST_VERSION) {
+    } else if (rust.version === RUST_011_VERSION) {
       requireEqual(rust.reuse.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust 0.11 reuse source mismatch')
       requireEqual(rust.reuse.sha256, RUST_011_REUSE_SHA256, 'Rust 0.11 reuse checksum mismatch')
       requireEqual(rust.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust 0.11 reuse archive size mismatch')
@@ -2894,7 +2897,10 @@ export function validateReleaseSetPlan(plan) {
   const expectedRustLicense = rust.mode === 'reuse' && rust.version === RUST_VERSION ? 'MIT' : RUST_011_LICENSE_PROFILE
   requireEqual(plan.licenseProfile.rust, expectedRustLicense, 'Release-set Rust license profile does not match the bound artifact')
   releaseSetKeys(plan.toolchain, ['node', 'python', 'go', 'ruby', 'rust'], 'Release-set toolchain')
-  const requiredToolchain = { node: '24', python: '3.12', go: '1.22', ruby: '3.1', rust: '1.85.0' }
+  // The published 0.11.0 bundle binds the Go 1.22 toolchain into its signed evidence.
+  const frozenPlan = plan.sourceCommit === PUBLICATION_RECOVERY_SOURCE_M
+    && sha256Hex(canonicalJson(plan)) === PUBLICATION_RECOVERY_PLAN_SHA256
+  const requiredToolchain = { node: '24', python: '3.12', go: frozenPlan ? '1.22' : '1.26', ruby: '3.1', rust: '1.85.0' }
   for (const [tool, value] of Object.entries(requiredToolchain)) requireEqual(plan.toolchain[tool], value, `Release-set ${tool} toolchain mismatch`)
   releaseSetKeys(plan.approval, ['environments', 'effects', 'publicAssets', 'bundleFiles'], 'Release-set approval')
   releaseSetKeys(plan.approval.environments, ['npm', 'pypi', 'rubygems', 'cratesIo'], 'Release-set environments')
@@ -4530,7 +4536,7 @@ const rustObserverDescriptor = descriptor => {
     requireEqual(descriptor.reuse.sourceCommit, descriptor.sourceCommit, 'Rust observer reuse source mismatch')
     requireEqual(descriptor.reuse.sha256, descriptor.sha256, 'Rust observer reuse checksum mismatch')
     requireEqual(descriptor.reuse.yanked, false, 'Rust observer reuse is yanked')
-    if (descriptor.version === CURRENT_RUST_VERSION) {
+    if (descriptor.version === RUST_011_VERSION) {
       requireEqual(descriptor.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust observer 0.11 reuse source mismatch')
       requireEqual(descriptor.sha256, RUST_011_REUSE_SHA256, 'Rust observer 0.11 reuse checksum mismatch')
       requireEqual(descriptor.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust observer 0.11 reuse size mismatch')
@@ -4698,6 +4704,7 @@ const goRepositoryUrl = 'https://github.com/elsoul/erpc-sdk'
 const goProxyOrigin = 'https://proxy.golang.org'
 const goSumOrigin = 'sum.golang.org'
 const goObserverMaxPropagationRetries = 20
+const goRecoveryProxyOriginRef = 'refs/tags/non-rust-v0.12.0'
 
 const goObserverDescriptor = descriptor => {
   releaseSetKeys(descriptor, ['module', 'version', 'tag', 'sourceCommit', 'inventory'], 'Go observer descriptor')
@@ -4818,7 +4825,23 @@ const goObserverPath = async (path, root, label) => {
   return canonicalPath
 }
 
-const goObserverReceipt = (receipt, descriptor, expectedCommit, root, label) => {
+const goOriginRefDecision = ({ origin, descriptor, expectedCommit, planSha256, label }) => {
+  if (origin?.Ref === `refs/tags/${descriptor.tag}`) return
+  const recoveryProxyAlias =
+    label === 'proxy' &&
+    origin?.Ref === goRecoveryProxyOriginRef &&
+    planSha256 === recovery0120.planSha256 &&
+    descriptor.module === goModuleName &&
+    descriptor.version === 'v0.12.0' &&
+    descriptor.tag === 'packages/go/v0.12.0' &&
+    descriptor.sourceCommit === recovery0120.sourceM &&
+    expectedCommit === recovery0120.sourceM
+  requireEqual(recoveryProxyAlias, true, `Go ${label} origin ref mismatch`)
+  requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
+  requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
+}
+
+const goObserverReceipt = (receipt, descriptor, expectedCommit, planSha256, root, label) => {
   const required = ['Path', 'Version', 'Info', 'GoMod', 'Zip', 'Dir', 'Sum', 'GoModSum']
   if (receipt?.Error || required.some(key => typeof receipt?.[key] !== 'string' || receipt[key].length === 0) || receipt?.Origin === null || typeof receipt?.Origin !== 'object') fail(`go-observe-${label}-receipt-incomplete`)
   requireEqual(receipt.Path, descriptor.module, `Go ${label} module mismatch`)
@@ -4828,7 +4851,7 @@ const goObserverReceipt = (receipt, descriptor, expectedCommit, root, label) => 
   requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
   requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
   requireEqual(origin?.Hash, expectedCommit, `Go ${label} origin source mismatch`)
-  requireEqual(origin?.Ref, `refs/tags/${descriptor.tag}`, `Go ${label} origin ref mismatch`)
+  goOriginRefDecision({ origin, descriptor, expectedCommit, planSha256, label })
   requireEqual(origin?.Subdir, 'packages/go', `Go ${label} origin subdirectory mismatch`)
   if (!/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.Sum) || !/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.GoModSum)) fail(`go-observe-${label}-checksum-invalid`)
   return { ...receipt, origin, root, label }
@@ -4915,9 +4938,9 @@ export async function observeGoModule(input, adapters = {}) {
   for (const runtime of runtimes) {
     await mkdir(runtime.consumer, { recursive: true }); await mkdir(runtime.goPath, { recursive: true }); await mkdir(runtime.goCache, { recursive: true }); await mkdir(runtime.moduleCache, { recursive: true }); await writeFile(runtime.goEnv, '')
     const version = await goObserverRun(run, input.toolPaths.go, ['version'], { cwd: runtime.consumer, env: runtime.env }, `${runtime.kind}-version`, deadlineControl)
-    if (!/^go version go1\.22\./.test(String(version.stdout).trim())) fail(`go-observe-${runtime.kind}-tool-version-mismatch`)
+    if (!/^go version go1\.26\./.test(String(version.stdout).trim())) fail(`go-observe-${runtime.kind}-tool-version-mismatch`)
     const runtimeVersion = String(version.stdout).trim()
-    await writeFile(join(runtime.consumer, 'go.mod'), `module example.invalid/${runtime.kind}-consumer\n\ngo 1.22\n\nrequire ${normalized.descriptor.module} ${normalized.descriptor.version}\n`)
+    await writeFile(join(runtime.consumer, 'go.mod'), `module example.invalid/${runtime.kind}-consumer\n\ngo 1.26.0\n\nrequire ${normalized.descriptor.module} ${normalized.descriptor.version}\n`)
     let downloaded
     let absentAttempts = 0
     while (true) {
@@ -4931,7 +4954,7 @@ export async function observeGoModule(input, adapters = {}) {
       if (!await goObserverSleep(sleep, now, deadline, `${runtime.kind}-download-absent`)) return goObserverIncomplete({ input: normalized, sourceCommit, tagRef, stage: `${runtime.kind}-download`, status: 404, reason: 'module-absent' })
     }
     const receipt = goObserverJson(downloaded, `${runtime.kind}-download`)
-    const checked = goObserverReceipt(receipt, normalized.descriptor, sourceCommit, runtime.moduleCache, runtime.kind)
+    const checked = goObserverReceipt(receipt, normalized.descriptor, sourceCommit, normalized.planSha256, runtime.moduleCache, runtime.kind)
     checked.info = await goObserverPath(receipt.Info, runtime.moduleCache, `${runtime.kind} info`)
     checked.goMod = await goObserverPath(receipt.GoMod, runtime.moduleCache, `${runtime.kind} go.mod`)
     checked.zip = await goObserverPath(receipt.Zip, runtime.moduleCache, `${runtime.kind} ZIP`)
@@ -5197,6 +5220,7 @@ const validateReleaseSetRecoveryOptions = (options = {}) => {
   }
   if (options.context === undefined) fail('Release-set recovery requires the validated publication recovery context')
   const suppliedContext = options.context
+  if (suppliedContext.kind === recovery0120.kind) return validate0120Options(options)
   const context = validatePublicationRecoveryContext(suppliedContext, { requireCiProof: true })
   requireArchiveSha(options.contextSha256, 'Release-set recovery context hash')
   requireEqual(options.contextSha256, context.contextSha256, 'Release-set recovery context hash is not authenticated')
@@ -5238,6 +5262,9 @@ const releaseSetReceiptCommon = (receipt, kind, plan, preparation, options = {})
   if (typeof receipt.observedAt !== 'string' || Number.isNaN(Date.parse(receipt.observedAt))) fail(`${kind} receipt timestamp is invalid`)
   if (options.recovery) {
     const filename = kind === 'rubygems-public-observation' ? 'rubygems-proof.json' : kind === 'npm-public-observation' ? 'npm-proof.json' : kind === 'pypi-public-observation' ? 'pypi-proof.json' : kind === 'rust-artifact-observation' ? 'rust-proof.json' : kind === 'tag-public-observation' ? 'tag-proof.json' : 'go-proof.json'
+    if (options.context.kind === recovery0120.kind) {
+      bind0120Receipt(filename, receipt, Buffer.from(canonicalJson(receipt) + '\n'), releaseSetPlanDigest(plan), options.context)
+    }
     const historical = options.historicalReceiptFiles?.includes(filename) === true
     if (receipt.recoveryContextSha256 === undefined) {
       if (!historical || options.observerSources?.[filename] !== plan.sourceCommit) fail(`${kind} receipt lacks an authenticated recovery context`)
@@ -5355,15 +5382,26 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     requireEqual(receipt.version, plan.go.version, 'Go receipt version mismatch')
     requireEqual(receipt.sourceCommit, plan.sourceCommit, 'Go receipt source mismatch')
     const expectedInventory = releaseSetExpectedGoInventory(plan)
+    const planSha256 = releaseSetPlanDigest(plan)
     for (const label of ['proxy', 'direct']) {
       const branch = receipt[label]
-      if (branch?.consumerExitCode !== 0 || !branch?.origin || branch.origin.Hash !== plan.sourceCommit || branch.origin.Ref !== `refs/tags/${plan.go.tag}` || branch.origin.Subdir !== 'packages/go') fail(`Go receipt ${label} proof is incomplete`)
+      if (branch?.consumerExitCode !== 0 || !branch?.origin || branch.origin.Hash !== plan.sourceCommit || branch.origin.Subdir !== 'packages/go') fail(`Go receipt ${label} proof is incomplete`)
+      goOriginRefDecision({ origin: branch.origin, descriptor: plan.go, expectedCommit: plan.sourceCommit, planSha256, label })
       requireEqual(canonicalJson(branch.inventory), canonicalJson(expectedInventory), `Go receipt ${label} inventory mismatch`)
       if (branch.sum !== undefined && receipt.proxy?.sum !== undefined) requireEqual(branch.sum, receipt.proxy.sum, `Go receipt ${label} checksum mismatch`)
     }
     requireEqual(canonicalJson(receipt.proxy.inventory), canonicalJson(receipt.direct.inventory), 'Go receipt proxy/direct inventory mismatch')
   } else fail(`Unknown release-set receipt ${filename}`)
   return receipt
+}
+
+// A finite recovery can authenticate individual receipts before it creates
+// either immutable tag. Whole snapshots undergo the same checks again.
+export function validate0120Receipt(bytes, filename, plan, preparation, options) {
+  const checked = validate0120Options(options)
+  const receipt = JSON.parse(bytes.toString('utf8'))
+  bind0120Receipt(filename, receipt, bytes, releaseSetPlanDigest(plan), checked.context)
+  return releaseSetValidateReceipt(receipt, filename, { plan, preparation, recoveryOptions: checked })
 }
 
 export function validateReleaseSetProofReceipts({ plan, preparation, receipts, receiptBytes, recoveryOptions = {} }) {
@@ -5381,6 +5419,9 @@ export function validateReleaseSetProofReceipts({ plan, preparation, receipts, r
     if (!Buffer.isBuffer(bytes)) fail(`Release-set ${filename} raw bytes are invalid`)
     let parsed = value
     if (parsed === undefined) { try { parsed = JSON.parse(bytes.toString('utf8')) } catch { fail(`Release-set ${filename} JSON is invalid`) } }
+    if (recoveryOptions.context?.kind === recovery0120.kind) {
+      bind0120Receipt(filename, parsed, bytes, releaseSetPlanDigest(normalized), recoveryOptions.context)
+    }
     releaseSetValidateReceipt(parsed, filename, { plan: normalized, preparation: checkedPreparation, recoveryOptions })
     digests[filename] = sha256Hex(bytes)
     normalizedReceipts[filename] = parsed
@@ -7059,7 +7100,7 @@ const run = async arguments_ => {
   if (arguments_[0] === '--archive-check') {
     requireExactInternalMode(arguments_, '--archive-check')
     const expectedVersion = env('EXPECTED_VERSION')
-    if (expectedVersion === CURRENT_RUST_VERSION) {
+    if (requiresRustArchiveBytes(expectedVersion)) {
       const archive = await inspectRust011Archive({
         filePath: env('ARCHIVE_FILE'),
         packageList: process.env.PACKAGE_LIST_FILE === undefined ? undefined : await readFile(env('PACKAGE_LIST_FILE'), 'utf8'),

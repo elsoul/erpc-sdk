@@ -2,7 +2,7 @@
 
 Async Rust client for ERPC.
 
-This guide documents the Rust 0.11 API; see
+This guide documents the Rust 0.12 API. See
 [crates.io](https://crates.io/crates/erpc-sdk) for available versions. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
@@ -20,7 +20,7 @@ configuration with the same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.11"
+erpc-sdk = "0.12.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -110,6 +110,22 @@ async fn read_two_families() -> erpc_sdk::Result<()> {
     Ok(())
 }
 ```
+
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```rust
+let accounts = erpc.solana.rpc.get_multiple_accounts(serde_json::json!([
+    addresses, { "encoding": "base64", "commitment": "confirmed" }
+]))?.send().await?;
+println!("slot {}: {}", accounts.context.slot, accounts.value);
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
 ## Wallets and signing
 

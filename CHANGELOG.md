@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Document migration paths for the six account scans deprecated in Agave v4.5,
+  including grouped reads for known addresses and indexed discovery.
+- TypeScript block-range calls accept configuration objects with `minContextSlot`.
+  The `getMultipleAccounts` declaration exposes the ordered list and null entries.
+- Restore Ruby response parsing with JSON 3.1 while preserving exact decimal values
+  and the documented handling of duplicate keys in Bitcoin and NEAR responses.
+- Refresh the Rust curve, URL and async networking dependencies and the
+  TypeScript lossless JSON parser and development-tool lockfile.
+
+- Raise the Go module's minimum Go version from 1.22 to 1.26 and update
+  `golang.org/x/crypto` from v0.31.0 to v0.59.0 (with `golang.org/x/sys`
+  v0.50.0). This clears the open Dependabot alerts for `golang.org/x/crypto`,
+  all of which are in the `ssh`, `ssh/agent`, and `ssh/knownhosts` packages;
+  the SDK only imports `golang.org/x/crypto/sha3`. Go 1.22 through 1.25 no
+  longer receive upstream security fixes, and current `golang.org/x/crypto`
+  releases require Go 1.26. CI, release, and dependency-maintenance workflows
+  now run Go 1.26.
+
 ## 0.11.0 — 2026-10-24 (public SDK release)
 
 - Publish the TypeScript, Python, Go, and Ruby packages at the reviewed

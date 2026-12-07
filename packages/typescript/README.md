@@ -7,7 +7,7 @@ subscriptions, and account information. Base, Bitcoin, and Arbitrum are exposed
 as read-only JSON-RPC facades; caller-owned direct endpoints can be selected for
 those facades and the existing Solana, Ethereum, and Avalanche C-Chain JSON-RPC.
 
-This guide describes version `0.11.0`. Check the
+This guide describes version `0.12.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.11.0
-# or: pnpm add @elsoul/erpc-sdk@0.11.0
+npm install @elsoul/erpc-sdk@0.12.0
+# or: pnpm add @elsoul/erpc-sdk@0.12.0
 # For source validation, use this checkout and its configured local checks.
 ```
 
@@ -44,6 +44,22 @@ erpc.close()
 
 JSON-RPC method calls return pending requests. Call `.send()` to perform the
 network request.
+
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```ts
+const accounts = await erpc.solana.rpc.getMultipleAccounts(
+  addresses, { encoding: 'base64', commitment: 'confirmed' },
+).send()
+console.log(accounts.context.slot, accounts.value)
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
 ## Direct RPC endpoints (introduced in 0.8.0)
 

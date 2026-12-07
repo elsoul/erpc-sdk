@@ -13,6 +13,7 @@ on:
           - recover-0.11.0
           - finish-0.11.0
           - verify-0.11.0
+          - finish-0.12.0
       staged_checkpoint_artifact_id:
         description: Immutable staging checkpoint artifact ID required for verify-0.11.0
         required: false
@@ -182,7 +183,7 @@ jobs:
       - name: Install pinned Go tooling
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
           cache: false
       - name: Install pinned Ruby tooling
         uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
@@ -1864,7 +1865,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
           cache: false
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
         with:
@@ -2361,7 +2362,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
           cache: false
       - name: Download authenticated preparation and package receipts
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
@@ -3473,8 +3474,16 @@ jobs:
         with:
           name: release-set-verified-preparation-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-verified
+      - name: Set up Python 3.12 for the PyPI observer
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - name: Install pinned PyPI observer tooling
-        run: python -m pip install --disable-pip-version-check build==1.6.0 pypi-attestations==0.0.30 sigstore==4.5.1 cryptography==50.0.2
+        run: |
+          python -m venv "$RUNNER_TEMP/pypi-observer-tools"
+          "$RUNNER_TEMP/pypi-observer-tools/bin/python" -m pip install --disable-pip-version-check build==1.6.0 pypi-attestations==0.0.30 sigstore==4.5.1 cryptography==50.0.2
+          "$RUNNER_TEMP/pypi-observer-tools/bin/python" -I -c 'import cryptography, pypi_attestations'
+          echo "$RUNNER_TEMP/pypi-observer-tools/bin" >> "$GITHUB_PATH"
       - name: Recheck PyPI files and stage only verified missing bytes
         id: preflight
         env:
@@ -4688,7 +4697,7 @@ jobs:
       - name: Install Go and patched isolated Python runtime for final public proof
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
           cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -5157,5 +5166,140 @@ jobs:
         with:
           name: publication-recovery-verified-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/recovery-github-proof.json
+          if-no-files-found: error
+          retention-days: 365
+
+  recover-0120-observe:
+    name: Observe the four published 0.12.0 packages
+    if: ${{ inputs.recovery_mode == 'finish-0.12.0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pypi: ${{ steps.pypi.outputs.artifact-id }}
+      rust: ${{ steps.rust.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install and verify the isolated attestation tools
+        run: |
+          python -m venv "$RUNNER_TEMP/pypi-tools"
+          "$RUNNER_TEMP/pypi-tools/bin/python" -m pip install --disable-pip-version-check build==1.6.0 pypi-attestations==0.0.30 sigstore==4.5.1 cryptography==50.0.2
+          "$RUNNER_TEMP/pypi-tools/bin/python" -I -c 'import cryptography, pypi_attestations'
+      - name: Authenticate immutable inputs and observe PyPI and Rust
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: RECOVERY_PYTHON="$RUNNER_TEMP/pypi-tools/bin/python" node scripts/recovery-0120-controller.mjs observe
+      - id: pypi
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-pypi-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/receipts/pypi-proof.json
+          if-no-files-found: error
+          retention-days: 365
+      - id: rust
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-rust-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/receipts/rust-proof.json
+          if-no-files-found: error
+          retention-days: 365
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-0120-recovery-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/context.json
+          if-no-files-found: error
+          retention-days: 365
+
+  recover-0120-finalize:
+    name: Complete and verify the original 0.12.0 tag and Release effects
+    needs: recover-0120-observe
+    if: ${{ inputs.recovery_mode == 'finish-0.12.0' && needs.recover-0120-observe.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RECOVERY_PYPI_ID: ${{ needs.recover-0120-observe.outputs.pypi }}
+      RECOVERY_RUST_ID: ${{ needs.recover-0120-observe.outputs.rust }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Verify the registry proofs, ensure both tags target the package source, and observe Go
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: RECOVERY_GO="$(command -v go)" RECOVERY_GIT="$(command -v git)" RECOVERY_PYTHON="$(command -v python)" node scripts/recovery-0120-controller.mjs tags
+      - id: tag
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-tag-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/receipts/tag-proof.json
+          if-no-files-found: error
+          retention-days: 365
+      - id: go
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-go-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/receipts/go-proof.json
+          if-no-files-found: error
+          retention-days: 365
+      - id: snapshot
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-proof-receipts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/receipts
+          if-no-files-found: error
+          retention-days: 365
+      - name: Validate the six receipt ZIPs and snapshot and build the canonical manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_TAG_ID: ${{ steps.tag.outputs.artifact-id }}
+          RECOVERY_GO_ID: ${{ steps.go.outputs.artifact-id }}
+          RECOVERY_SNAPSHOT_ID: ${{ steps.snapshot.outputs.artifact-id }}
+        run: node scripts/recovery-0120-controller.mjs manifest
+      - id: manifest
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-set-proof-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/release-set-proof-manifest.json
+          if-no-files-found: error
+          retention-days: 365
+      - name: Reconcile the numeric Release and verify all assets with and without authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_TAG_ID: ${{ steps.tag.outputs.artifact-id }}
+          RECOVERY_GO_ID: ${{ steps.go.outputs.artifact-id }}
+          RECOVERY_SNAPSHOT_ID: ${{ steps.snapshot.outputs.artifact-id }}
+          RECOVERY_MANIFEST_ID: ${{ steps.manifest.outputs.artifact-id }}
+        run: node scripts/recovery-0120-controller.mjs publish
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-0120-github-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-0120/github-proof.json
           if-no-files-found: error
           retention-days: 365

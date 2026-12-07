@@ -12,6 +12,11 @@ export type SolanaCommitment = 'confirmed' | 'finalized' | 'processed'
 export type SolanaEncoding = 'base58' | 'base64' | 'base64+zstd' | 'jsonParsed'
 export type SolanaConfig = Readonly<Record<string, unknown>>
 
+export interface SolanaBlockRangeConfig {
+  readonly commitment?: 'confirmed' | 'finalized'
+  readonly minContextSlot?: number
+}
+
 export interface SolanaContext {
   readonly apiVersion?: string
   readonly slot: number
@@ -57,11 +62,19 @@ export interface SolanaRpcSchema {
     number | null
   >
   readonly getBlocks: RpcMethodSpec<
-    readonly [startSlot: number, endSlot?: number, commitment?: SolanaCommitment],
+    readonly [
+      startSlot: number,
+      endSlotOrConfig?: number | null | SolanaBlockRangeConfig,
+      config?: SolanaBlockRangeConfig | SolanaCommitment,
+    ],
     readonly number[]
   >
   readonly getBlocksWithLimit: RpcMethodSpec<
-    readonly [startSlot: number, limit: number, commitment?: SolanaCommitment],
+    readonly [
+      startSlot: number,
+      limit: number,
+      config?: SolanaBlockRangeConfig | SolanaCommitment,
+    ],
     readonly number[]
   >
   readonly getClusterNodes: RpcMethodSpec<readonly [], JsonValue>
@@ -108,7 +121,7 @@ export interface SolanaRpcSchema {
   >
   readonly getMultipleAccounts: RpcMethodSpec<
     readonly [addresses: readonly string[], config?: SolanaConfig],
-    SolanaContextResult<JsonValue>
+    SolanaContextResult<readonly (JsonObject | null)[]>
   >
   readonly getParsedTransaction: RpcMethodSpec<
     readonly [signature: string, config?: SolanaConfig],

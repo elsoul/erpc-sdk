@@ -6,15 +6,15 @@ WebSocket subscriptions, price REST and server-sent events, account usage, and
 scoped Cloud reads.
 
 ```bash
-# Install version 0.11.0 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.11.0
+# Install version 0.12.0 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.12.0
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.11.0`. Check the
+This guide documents `erpc-sdk` version `0.12.0`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.
@@ -39,9 +39,25 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```python
+accounts = await erpc.solana.rpc.get_multiple_accounts(
+    addresses, {"encoding": "base64", "commitment": "confirmed"}
+).send()
+print(accounts["context"]["slot"], accounts["value"])
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
+
 ## Bitcoin, Base, and Arbitrum read clients
 
-The `0.11.0` source client exposes explicit read-only facades for Bitcoin,
+The `0.12.0` source client exposes explicit read-only facades for Bitcoin,
 Base, and Arbitrum. Bitcoin uses the configured shared ERPC endpoint at
 `/bitcoin` with Bearer authentication; Base and Arbitrum use their configured
 hosted roots with `api-key` query authentication.

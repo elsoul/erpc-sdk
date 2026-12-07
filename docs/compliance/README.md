@@ -120,3 +120,26 @@ Review this page manually on **2026-11-25** or earlier when a release,
 security event, distribution or monetisation change, support commitment, or
 official source update makes the evidence stale. No automation or regulatory
 filing is created by this page.
+
+## 2026-12-02 dependency review for the next SDK release
+
+The five published 0.11.0 packages retain their original requirements. The
+next Go module requires Go 1.26.0, the minimum declared by x/crypto v0.59.0.
+The Rust MSRV remains 1.85. Python and Ruby keep their supported ranges.
+
+| Component | Evidence and scope |
+| --- | --- |
+| Go | On Go 1.26.11 the SDK imports x/crypto/sha3. The previously flagged SSH packages do not appear in its dependency graph. The v0.59.0 x/crypto module and v0.50.0 x/sys module carry the Go Authors' BSD-3-Clause license. [Go module metadata](https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.mod) |
+| Rust | The locked Cargo audit went from eight vulnerability findings to zero. Updating Tokio also cleared its AsyncFd unsoundness warning. The SDK directly uses curve25519-dalek only to decompress a point when deriving an address. The advisory covers AVX-512 scalar multiplication. Version 5.1.0 retains BSD-3-Clause and adds a Beneficial AI Foundation copyright notice. Preserve it in any redistribution of the library. url, quinn-proto and quinn-udp retain their MIT/Apache-2.0 choices. Quinn is present in the lockfile but absent from the default native reverse dependency tree. Tokio uses MIT. [Dalek advisory](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) · [URL advisory](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) · [Tokio advisory](https://rustsec.org/advisories/RUSTSEC-2026-0386.html) |
+| TypeScript | pnpm audit went from seven development-tool findings to zero with vite 8.2.4 and source-map-js 1.2.2. The runtime lossless-json update is MIT. Keep the complete license for any redistribution of Vite and the BSD-3-Clause notice for source-map-js. [Vite advisory](https://github.com/advisories/GHSA-587h-7wmj-h5pm) · [source-map-js advisory](https://github.com/advisories/GHSA-68fv-2mgg-jv7q) |
+| Python and Ruby | Exact-version OSV checks returned no direct matches for HTTPX 0.29.0, websockets 16.1.1, pycryptodome 3.24.1, base64 0.2.0, bigdecimal 4.1.3 and digest-keccak 0.0.7. Recheck the resolved environment before publication. [OSV](https://osv.dev/) |
+
+Cargo still reports unmaintained pin-utils and rustls-pemfile. Dependency
+maintainers should review upstream replacement paths before the next release.
+Release engineering should verify notices in the actual distributed archives.
+Applicability, legal role, classification and formal compliance status remain
+undetermined. The operational support policy is confirmed; contractual terms
+and a fixed support period are open. Accountable human and due date for these
+decisions: TBD — human assignment required. Next manual review: before
+publication or 2026-12-09, whichever comes first.
+[Commission open-source guidance](https://digital-strategy.ec.europa.eu/en/policies/cra-open-source)

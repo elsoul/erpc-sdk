@@ -24,7 +24,7 @@ if (packageJson.name !== '@elsoul/erpc-sdk' || packageJson.private === true) {
 const approvedDependencies = {
   '@noble/curves': '1.9.7',
   '@noble/hashes': '1.8.0',
-  'lossless-json': '4.3.3',
+  'lossless-json': '4.3.4',
 }
 const runtimeDependencies = packageJson.dependencies ?? {}
 if (

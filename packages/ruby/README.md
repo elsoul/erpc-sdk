@@ -5,15 +5,15 @@ Avalanche C/P/X-chain JSON-RPC, indexed data, analytics, WebSocket subscriptions
 price REST and server-sent events, account usage, and scoped Cloud reads.
 
 ```bash
-# Install the 0.11.0 gem:
-gem install erpc-sdk -v 0.11.0
+# Install the 0.12.0 gem:
+gem install erpc-sdk -v 0.12.0
 # Historical public 0.9.0 remains available for compatibility checks.
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
 approved native `digest-keccak` 0.0.7 runtime dependency.
 
-This guide documents version `0.11.0`. Check the [RubyGems release
+This guide documents version `0.12.0`. Check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 
@@ -34,6 +34,23 @@ ensure
   erpc&.close
 end
 ```
+
+## Read known Solana accounts
+
+With the client from the quick start, put your base58 account addresses in
+`addresses` and fetch them in one request.
+
+```ruby
+accounts = erpc.solana.rpc.get_multiple_accounts(
+  addresses, { "encoding" => "base64", "commitment" => "confirmed" }
+).send
+puts accounts.fetch("context").fetch("slot")
+p accounts.fetch("value")
+```
+
+The result preserves address order, including a null entry for a missing
+account. For program or token-account discovery, see the
+[Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
 ## Named Bitcoin, Base, and Arbitrum reads
 
@@ -284,7 +301,7 @@ See the [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/
 
 `MayanSwiftV2BridgeClient` is an explicit standalone adapter for the reviewed issued EURC
 routes between Ethereum mainnet and Solana mainnet. The public `0.9.0` gem contains
-the native USDC and local-builder additions alongside EURC. This `0.11.0` guide
+the native USDC and local-builder additions alongside EURC. This `0.12.0` guide
 documents these APIs; check the [RubyGems release metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json)
 for available versions.
 
@@ -346,7 +363,7 @@ quotes = bridge.quote_exact_input(
 ```
 
 The public `0.9.0` gem supports the EURC bridge, native USDC, and local-builder
-support. This `0.11.0` guide documents these APIs; check the [RubyGems release
+support. This `0.12.0` guide documents these APIs; check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 
