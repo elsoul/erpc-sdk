@@ -30,6 +30,7 @@ import {
   validateSourceBinding,
   createGitHubApi,
   dispatchOrReuseCi,
+  CI_OBSERVE_ATTEMPTS,
   evaluateRepository,
   evaluateTypescript,
   parseGemOutdated,
@@ -1671,6 +1672,37 @@ test("CI dispatch observes an accepted transport failure once without a blind se
   assert.equal(result.status, "SAFE_REUSE_AFTER_AMBIGUOUS_DISPATCH");
   assert.equal(listings, 2);
   assert.equal(calls.filter((entry) => entry.path.endsWith("/dispatches") && entry.method === "POST").length, 1);
+});
+
+test("CI dispatch waits for a run that becomes visible after several listings", async () => {
+  const headSha = "8".repeat(40);
+  const run = { id: 808, run_attempt: 1, head_sha: headSha, head_branch: BOT_BRANCH, path: ".github/workflows/ci.yml", event: "workflow_dispatch", display_title: `CI dependency head=${headSha} base=${sourceSha}`, status: "queued" };
+  let listings = 0;
+  let dispatches = 0;
+  const api = async (path, { method = "GET" } = {}) => {
+    if (path.includes("/runs?")) { listings += 1; return { workflow_runs: listings < 8 ? [] : [run] }; }
+    if (path.endsWith("/dispatches") && method === "POST") { dispatches += 1; return null; }
+    throw new Error(`unexpected delayed dispatch API call: ${method} ${path}`);
+  };
+  const result = await dispatchOrReuseCi(api, { headSha, baseSha: sourceSha, observeIntervalMs: 0 });
+  assert.equal(result.status, "DISPATCH");
+  assert.equal(result.runId, run.id);
+  assert.equal(listings, 8);
+  assert.equal(dispatches, 1);
+});
+
+test("CI dispatch stays ambiguous when the run never becomes visible", async () => {
+  const headSha = "9".repeat(40);
+  let listings = 0;
+  let dispatches = 0;
+  const api = async (path, { method = "GET" } = {}) => {
+    if (path.includes("/runs?")) { listings += 1; return { workflow_runs: [] }; }
+    if (path.endsWith("/dispatches") && method === "POST") { dispatches += 1; return null; }
+    throw new Error(`unexpected invisible dispatch API call: ${method} ${path}`);
+  };
+  await assert.rejects(() => dispatchOrReuseCi(api, { headSha, baseSha: sourceSha, observeIntervalMs: 0 }), (error) => error instanceof DependencyMaintenanceError && error.code === "AMBIGUOUS_API_WRITE");
+  assert.equal(listings, 1 + CI_OBSERVE_ATTEMPTS);
+  assert.equal(dispatches, 1);
 });
 
 test("CI reuses an exact successful head/base/title run with zero dispatch POSTs", async () => {
