@@ -1671,6 +1671,11 @@ const REGISTRY_USER_AGENT = "erpc-sdk-dependency-maintenance (https://github.com
 // The proxy index and the checksum database are written moments apart; this
 // margin keeps the boundary record safely older than the cooldown.
 const GO_INDEX_MARGIN_MS = 6 * 60 * 60 * 1000;
+// The boundary uses the lowest record among this many index entries, and
+// must sit at least this many records below the current tree size: a record
+// created by the bot's own lookup would sit at the top of the tree.
+const GO_BOUNDARY_SAMPLES = 5;
+const GO_BOUNDARY_MIN_DEPTH = 10_000;
 export const ECOSYSTEM_PATHS = Object.freeze({
   typescript: Object.freeze(["package.json", "packages/typescript/package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]),
   rust: Object.freeze(["packages/rust/Cargo.toml", "Cargo.lock"]),
@@ -1692,9 +1697,10 @@ function sameVersion(left, right) {
 /*
  * The gate's own ordering. It compares purely numeric dotted versions
  * segment by segment, so 7.1.3, 7.1.3.1 and 7.1.3.4 are distinct. A version
- * with any other part (pre-release, post-release, build metadata, a Go
- * pseudo-version) is not comparable: it can still pass on its own age, but
- * it is never "the lowest fix" and never a hold target.
+ * with any other part is not comparable, so it is never "the lowest fix" and
+ * never a hold target. Of those, one containing "-" or "+" has no publish
+ * time (parseVersion rejects it) and is always held. Others, such as
+ * 1.10.0rc1, can pass on their own age.
  */
 function gateVersion(value) {
   const plain = plainVersion(value);
@@ -1709,7 +1715,12 @@ function compareGateVersions(left, right) {
     const difference = (a[index] ?? 0) - (b[index] ?? 0);
     if (difference !== 0) return difference;
   }
-  return 0;
+  // 7.1.3 and 7.1.3.0 are distinct releases if a registry lists both; the
+  // shorter spelling sorts first, so the order stays total and exact.
+  if (a.length !== b.length) return a.length - b.length;
+  const leftText = plainVersion(left);
+  const rightText = plainVersion(right);
+  return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
 }
 
 // classifyUpdate reads three segments, so a step in a fourth segment comes
@@ -1807,11 +1818,17 @@ function sumdbRecord(module, version, root, options) {
   return Number(first);
 }
 
-function timeMap(entries) {
+/*
+ * A listed version whose publish time is missing or unreadable stays in the
+ * map as published `now`. Dropping it would let the next young release pass
+ * as the lowest fix.
+ */
+function timeMap(entries, now) {
   const releases = new Map();
   for (const [version, published] of entries) {
-    const time = Date.parse(published);
-    if (!parseVersion(plainVersion(version)) || !Number.isFinite(time)) continue;
+    const parsed = Date.parse(published);
+    const time = Number.isFinite(parsed) ? parsed : now;
+    if (!parseVersion(plainVersion(version))) continue;
     const key = plainVersion(version);
     if (!releases.has(key) || releases.get(key) > time) releases.set(key, time);
   }
@@ -1833,13 +1850,19 @@ export function createNativeReleaseLookup(root, options) {
     if (goBoundary !== undefined) return goBoundary;
     goBoundary = null;
     try {
+      const treeSize = Number(curlText("https://sum.golang.org/latest", root, options, { accept: "text/plain" }).split("\n")[1]?.trim());
+      if (!Number.isSafeInteger(treeSize) || treeSize <= 0) return goBoundary;
       const cutoff = now - RELEASE_AGE_DAYS * DAY_MS - GO_INDEX_MARGIN_MS;
-      const line = curlText(`https://index.golang.org/index?since=${encodeURIComponent(new Date(cutoff).toISOString())}&limit=1`, root, options).trim().split("\n", 1)[0];
-      const entry = parseJson(line, "Go module index");
-      const seen = Date.parse(entry?.Timestamp);
-      if (typeof entry?.Path === "string" && typeof entry?.Version === "string" && Number.isFinite(seen) && seen <= now - RELEASE_AGE_DAYS * DAY_MS) {
-        goBoundary = sumdbRecord(entry.Path, entry.Version, root, options);
+      const lines = curlText(`https://index.golang.org/index?since=${encodeURIComponent(new Date(cutoff).toISOString())}&limit=${GO_BOUNDARY_SAMPLES}`, root, options).trim().split("\n");
+      const records = [];
+      for (const line of lines.slice(0, GO_BOUNDARY_SAMPLES)) {
+        const entry = parseJson(line, "Go module index");
+        const seen = Date.parse(entry?.Timestamp);
+        if (typeof entry?.Path !== "string" || typeof entry?.Version !== "string" || !Number.isFinite(seen) || seen > now - RELEASE_AGE_DAYS * DAY_MS) continue;
+        try { records.push(sumdbRecord(entry.Path, entry.Version, root, options)); } catch { /* skip this sample */ }
       }
+      const lowest = records.length > 0 ? Math.min(...records) : null;
+      if (lowest !== null && lowest <= treeSize - GO_BOUNDARY_MIN_DEPTH) goBoundary = lowest;
     } catch {
       goBoundary = null;
     }
@@ -1853,7 +1876,7 @@ export function createNativeReleaseLookup(root, options) {
       const view = commandResult("corepack", ["pnpm", "view", name, "time", "--json", "--no-color"], nativeOptions(root, options));
       if (view.status !== 0) fail(`pnpm time lookup failed for ${name}`, "LOOKUP_FAILED");
       const data = parseJson(view.stdout.trim(), `pnpm time ${name}`);
-      value = timeMap(Object.entries(data ?? {}).filter(([version]) => !["created", "modified"].includes(version)));
+      value = timeMap(Object.entries(data ?? {}).filter(([version]) => !["created", "modified"].includes(version)), now);
     } else if (ecosystem === "rust") {
       const entries = [];
       let query = "?per_page=100";
@@ -1863,17 +1886,20 @@ export function createNativeReleaseLookup(root, options) {
         const next = data?.meta?.next_page;
         query = typeof next === "string" && /^\?[\w=&%.-]+$/u.test(next) ? next : null;
       }
-      value = timeMap(entries);
+      value = timeMap(entries, now);
     } else if (ecosystem === "python") {
       const data = curlJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`, root, options);
       const entries = [];
       for (const [version, files] of Object.entries(data?.releases ?? {})) {
-        for (const file of Array.isArray(files) ? files : []) if (!file.yanked) entries.push([version, file.upload_time_iso_8601]);
+        const listed = Array.isArray(files) ? files : [];
+        if (listed.length > 0 && listed.every((file) => file.yanked)) continue;
+        if (listed.length === 0) entries.push([version, null]);
+        for (const file of listed) if (!file.yanked) entries.push([version, file.upload_time_iso_8601]);
       }
-      value = timeMap(entries);
+      value = timeMap(entries, now);
     } else if (ecosystem === "ruby") {
       const data = curlJson(`https://rubygems.org/api/v1/versions/${encodeURIComponent(name)}.json`, root, options);
-      value = timeMap((Array.isArray(data) ? data : []).filter((version) => !version.yanked).map((version) => [version.number, version.created_at]));
+      value = timeMap((Array.isArray(data) ? data : []).filter((version) => !version.yanked).map((version) => [version.number, version.created_at]), now);
     } else if (ecosystem === "go") {
       const goRoot = join(root, "packages/go");
       const list = commandResult("go", ["list", "-m", "-versions", "-json", name], nativeOptions(goRoot, options, { GOTOOLCHAIN: "local" }));
@@ -1888,15 +1914,16 @@ export function createNativeReleaseLookup(root, options) {
       const entries = [];
       for (const version of versions) {
         const info = commandResult("go", ["list", "-m", "-json", `${name}@${version}`], nativeOptions(goRoot, options, { GOTOOLCHAIN: "local" }));
-        if (info.status !== 0) continue;
-        const parsed = parseJson(info.stdout.trim(), `go module ${name}@${version}`);
-        if (!parsed?.Time) continue;
+        // A listed version whose details cannot be read is kept as young.
+        let parsed = null;
+        try { parsed = info.status === 0 ? parseJson(info.stdout.trim(), `go module ${name}@${version}`) : null; } catch { parsed = null; }
+        if (!parsed?.Time) { entries.push([version, null]); continue; }
         let record = null;
         try { record = sumdbRecord(name, version, root, options); } catch { record = null; }
         const recordedEarly = boundary !== null && record !== null && record < boundary;
         entries.push([version, recordedEarly ? parsed.Time : new Date(Math.max(now, Date.parse(parsed.Time) || 0)).toISOString()]);
       }
-      value = timeMap(entries);
+      value = timeMap(entries, now);
     } else fail(`unknown ecosystem ${ecosystem}`, "LOOKUP_INVALID");
     releaseCache.set(key, value);
     return value;

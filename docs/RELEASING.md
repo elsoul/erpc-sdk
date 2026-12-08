@@ -503,9 +503,11 @@ evaluation leaves behind is checked, whatever status the evaluation reports.
 Publish times come from the registries' own records: the npm registry,
 crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
 the commit time, which the author controls. A Go version therefore counts as
-aged only when the checksum database (sum.golang.org) recorded it before a
-module the proxy index first saw 14 days ago. Otherwise it is treated as
-published on the day of the run, so its `eligibleOn` date is an upper bound.
+aged only when the checksum database (sum.golang.org) recorded it before the
+modules the proxy index first saw 14 days ago. The boundary is the lowest
+record among five such modules, and it must sit well below the current tree
+size. Otherwise the Go version is treated as published on the day of the
+run, so its `eligibleOn` date is an upper bound.
 
 The one exception is the lowest release that fixes a reviewed advisory
 affecting the version it replaces; that release goes in at once. Advisories
@@ -525,13 +527,29 @@ version it replaces, so duplicate copies of one package are held
 independently. If that does not converge, or a new package has no older
 version to hold at, the ecosystem is left out of that week's candidate.
 
-An unknown publish time holds the change, and so does a version string the
-registry does not list exactly, pre-release and post-release parts included.
+An unknown publish time holds the change. A version the registry lists
+without a readable time counts as published on the day of the run, so it
+still blocks a later young release from passing as the lowest fix. A
+version string the registry does not list exactly is held, pre-release and
+post-release parts included.
+
 The gate orders versions by all of their numeric segments, so 7.1.3.1 is
-above 7.1.3. A version with any other part (a pre-release, a post-release,
-a Go pseudo-version) can still pass on its own age, but it is never taken as
-the lowest fix or as a hold target. A failed advisory lookup grants no
-exemption.
+above 7.1.3. When two spellings pad to the same numbers, the shorter one
+sorts first.
+
+Versions with other parts are handled more strictly:
+
+- A version containing `-` or `+` is always held. That covers semver
+  pre-releases, build metadata and Go pseudo-versions.
+- Other suffixed versions, such as PyPI's `1.10.0rc1` or `1.2.3.post1`, can
+  pass on their own age.
+- Neither kind is ever taken as the lowest fix or as a hold target.
+
+Yanked releases (crates.io, PyPI, RubyGems) and retracted Go versions are
+not candidates. If the lowest fix was withdrawn, the next release that fixes
+the advisory is the lowest fix.
+
+A failed advisory lookup grants no exemption.
 
 The SDK's published TypeScript runtime dependencies are pinned in
 `packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,

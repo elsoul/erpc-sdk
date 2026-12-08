@@ -2230,13 +2230,14 @@ test("native lookup queries OSV with the Go version prefix and reports a failed 
 
 test("native Go lookup ignores a backdated commit time unless the checksum database recorded the version early", () => {
   const since = new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString();
-  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(since)}&limit=1`;
+  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(since)}&limit=5`;
   const backdated = "2025-01-01T00:00:00Z";
   const routes = (index) => ({
     "go list -m -versions -json example.com/Dep": { Path: "example.com/Dep", Versions: ["v1.0.0", "v1.0.1"] },
     "go list -m -json example.com/Dep@v1.0.0": { Version: "v1.0.0", Time: backdated },
     "go list -m -json example.com/Dep@v1.0.1": { Version: "v1.0.1", Time: backdated },
     ...(index ? { [indexUrl]: `${JSON.stringify({ Path: "example.org/ref", Version: "v0.1.0", Timestamp: new Date(NOW - 15 * 24 * 60 * 60 * 1000).toISOString() })}\n` } : {}),
+    "https://sum.golang.org/latest": "go.sum database tree\n100000\nhash=\n",
     "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\nexample.org/ref v0.1.0 h1:x=\n",
     "https://sum.golang.org/lookup/example.com/!dep@v1.0.0": "1000\nexample.com/Dep v1.0.0 h1:x=\n",
     "https://sum.golang.org/lookup/example.com/!dep@v1.0.1": "9000\nexample.com/Dep v1.0.1 h1:x=\n",
@@ -2318,10 +2319,11 @@ test("native TypeScript evaluator moves a young target back to the newest aged r
 });
 
 test("native Go lookup rejects a boundary whose index entry is too recent or whose sumdb answer is not a record number", () => {
-  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString())}&limit=1`;
+  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString())}&limit=5`;
   const base = {
     "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: ["v1.0.0"] },
     "go list -m -json example.com/dep@v1.0.0": { Version: "v1.0.0", Time: "2025-01-01T00:00:00Z" },
+    "https://sum.golang.org/latest": "go.sum database tree\n100000\nhash=\n",
     "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\n",
     "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "1000\n",
   };
@@ -2331,4 +2333,48 @@ test("native Go lookup rejects a boundary whose index entry is too recent or who
   assert.equal(read({ ...base, ...index(3) }), NOW);
   assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "not-a-record\n" }), NOW);
   assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "\n" }), NOW);
+  // A boundary near the top of the tree may be a record the bot's own lookup just created.
+  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/latest": "go.sum database tree\n12000\nhash=\n" }), NOW);
+  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/latest": "go.sum database tree\nnot-a-size\n" }), NOW);
+});
+
+test("a listed release whose publish time cannot be read stays young and still blocks a later young fix", () => {
+  const go = createNativeReleaseLookup("/nonexistent", { now: NOW, env: {}, runner: registryRunner({
+    "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: ["v1.0.0", "v1.0.1", "v1.0.2"] },
+    "go list -m -json example.com/dep@v1.0.0": { Version: "v1.0.0", Time: "2025-01-01T00:00:00Z" },
+    "go list -m -json example.com/dep@v1.0.1": () => ({ status: 1, stdout: "", stderr: "lookup failed" }),
+    "go list -m -json example.com/dep@v1.0.2": { Version: "v1.0.2", Time: new Date(daysAgo(1)).toISOString() },
+  }) }).releases("go", "example.com/dep", { from: "1.0.0", to: "1.0.2" });
+  assert.deepEqual([...go.keys()].sort(), ["1.0.0", "1.0.1", "1.0.2"]);
+  assert.equal(go.get("1.0.1"), NOW);
+  const goDecision = decideRelease({ now: NOW, from: "1.0.0", to: "1.0.2", releases: go, advisories: [{ id: "GO-2026-0001", fixed: "1.0.1" }] });
+  assert.equal(goDecision.accept, false);
+  assert.equal(goDecision.hold, "1.0.1");
+  const ruby = createNativeReleaseLookup("/nonexistent", { now: NOW, env: {}, runner: registryRunner({
+    "https://rubygems.org/api/v1/versions/gem.json": [
+      { number: "1.0.2", created_at: new Date(daysAgo(1)).toISOString() },
+      { number: "1.0.1", created_at: null },
+      { number: "1.0.0", created_at: new Date(daysAgo(400)).toISOString() },
+    ],
+  }) }).releases("ruby", "gem");
+  const rubyDecision = decideRelease({ now: NOW, from: "1.0.0", to: "1.0.2", releases: ruby, advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "1.0.1" }] });
+  assert.equal(rubyDecision.accept, false);
+});
+
+test("differently padded spellings are ordered exactly", () => {
+  for (const order of [[["7.1.3.0", daysAgo(1)], ["7.1.3", daysAgo(60)]], [["7.1.3", daysAgo(60)], ["7.1.3.0", daysAgo(1)]]]) {
+    const decision = decideRelease({ now: NOW, from: "7.1.2", to: "7.1.3.0", releases: new Map([...order, ["7.1.2", daysAgo(400)]]), advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "7.1.3" }] });
+    assert.equal(decision.accept, false);
+    assert.equal(decision.hold, "7.1.3");
+  }
+});
+
+test("an advisory with several ranges is fixed by the lowest fixed version above the current one", () => {
+  const advisories = reviewedAdvisories([{ id: "GHSA-aaaa-bbbb-cccc", database_specific: { github_reviewed: true }, affected: [{ package: { ecosystem: "npm", name: "pkg" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "1.2.4" }, { introduced: "1.3.0" }, { fixed: "1.3.2" }] }] }] }], "typescript", "pkg", "1.2.0");
+  assert.deepEqual(advisories, [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "1.2.4" }]);
+  const releases = new Map([["1.2.0", daysAgo(400)], ["1.2.4", daysAgo(3)], ["1.3.2", daysAgo(1)]]);
+  const young = decideRelease({ now: NOW, from: "1.2.0", to: "1.3.2", releases, advisories });
+  assert.equal(young.accept, false);
+  assert.equal(young.hold, "1.2.4");
+  assert.equal(decideRelease({ now: NOW, from: "1.2.0", to: "1.2.4", releases, advisories }).reason, "security");
 });
