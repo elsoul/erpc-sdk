@@ -38,6 +38,8 @@ import {
   releaseAgeSummary,
   reviewedAdvisories,
   RELEASE_AGE_DAYS,
+  createNativeReleaseLookup,
+  evaluateWithReleaseAge,
   evaluateTypescript,
   parseGemOutdated,
   parsePythonRequirements,
@@ -181,7 +183,16 @@ function nativeFixtureVersions(root) {
   return { files, versions, cargo, go, python, ruby };
 }
 
-function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["esbuild"], pipIndexFailure = null, pipIndexInvalid = null, rubyRows = [], rubyResolved = {}, trace = null } = {}) {
+function setCargoLockVersion(root, name, from, to) {
+  const lockPath = join(root, "Cargo.lock");
+  const lock = readFileSync(lockPath, "utf8");
+  const needle = `name = "${name}"\nversion = "${from}"\n`;
+  if (!lock.includes(needle)) return false;
+  writeFileSync(lockPath, lock.replace(needle, `name = "${name}"\nversion = "${to}"\n`), { flag: "w" });
+  return true;
+}
+
+function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["esbuild"], pipIndexFailure = null, pipIndexInvalid = null, rubyRows = [], rubyResolved = {}, cargoBump = {}, trace = null } = {}) {
   const fixture = nativeFixtureVersions(root);
   let pnpmLists = 0;
   const writePnpmCandidate = () => {
@@ -240,6 +251,15 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
         const name = args[args.length - 1];
         return { status: 0, stdout: `${name} = \"${fixture.cargo.get(name) ?? "1.0.0"}\"\n`, stderr: "" };
       }
+      if (args[0] === "update" && args[1] === "--package") {
+        const [name, from] = args[2].split("@");
+        const precise = args[args.indexOf("--precise") + 1];
+        return setCargoLockVersion(root, name, from, precise) ? { status: 0, stdout: "", stderr: "" } : { status: 101, stdout: "", stderr: `package ${args[2]} not found` };
+      }
+      if (args[0] === "update" && args.length === 1) {
+        for (const [name, target] of Object.entries(cargoBump)) setCargoLockVersion(root, name, fixture.cargo.get(name), target);
+        return { status: 0, stdout: "", stderr: "" };
+      }
       if (args[0] === "update" || args[0] === "metadata") return { status: 0, stdout: args[0] === "metadata" ? "{}" : "", stderr: "" };
     }
     if (command === "python3" && args[0] === "-m" && args[1] === "pip" && args[2] === "index") {
@@ -282,14 +302,19 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
 
 const LONG_AGO = Date.parse("2020-01-01T00:00:00Z");
 
-// Every version counts as published long ago unless `published` names it.
-class FixtureReleases extends Map {
+// Tests that are not about the gate treat every version as published long ago.
+class EverythingAged extends Map {
   get(version) { return super.has(version) ? super.get(version) : LONG_AGO; }
 }
 
-function agedReleaseLookup({ published = {}, advisories = {}, advisoryFailure = false } = {}) {
+// Gate tests are strict like production: a version `published` does not name
+// has no publish time, so it is held.
+function agedReleaseLookup({ published = {}, advisories = {}, advisoryFailure = false, everythingAged = false } = {}) {
   return {
-    releases: (ecosystem, name) => new FixtureReleases(Object.entries(published[name] ?? {}).map(([version, time]) => [version, Date.parse(time)])),
+    releases: (ecosystem, name) => {
+      const entries = Object.entries(published[name] ?? {}).map(([version, time]) => [version, Date.parse(time)]);
+      return everythingAged ? new EverythingAged(entries) : new Map(entries);
+    },
     advisories: (ecosystem, name, version) => advisoryFailure ? { ok: false, advisories: [] } : { ok: true, advisories: advisories[`${name}@${version}`] ?? [] },
   };
 }
@@ -947,7 +972,7 @@ test("CI dispatch reuse binds exact head and base, with bounded visibility", asy
 test("native evaluator keeps Python integer-bound requirements unchanged", () => {
   const root = detachedFixture();
   try {
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root), runId: 8101, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root), runId: 8101, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const python = artifact.ecosystems.find((entry) => entry.ecosystem === "python");
     assert.equal(python.status, "no-update");
     assert.equal(artifact.evaluationStatus, "no-update");
@@ -964,7 +989,7 @@ test("native evaluator keeps pip index failures and invalid JSON blocked despite
   for (const options of [{ pipIndexFailure: "httpx" }, { pipIndexInvalid: "httpx" }]) {
     const root = detachedFixture();
     try {
-      const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, options), runId: 8102, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+      const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, options), runId: 8102, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
       const python = artifact.ecosystems.find((entry) => entry.ecosystem === "python");
       assert.equal(python.status, "lookup-failed");
       assert.equal(artifact.evaluationStatus, "blocked");
@@ -981,7 +1006,7 @@ test("native Python candidate relaxes the exact pycryptodome pin only after a co
   try {
     const current = nativeFixtureVersions(root).python.get("pycryptodome");
     const target = nextPatch(current);
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { pycryptodome: target }, pipLatest: { pycryptodome: "4.0.0" } }), runId: 8103, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { pycryptodome: target }, pipLatest: { pycryptodome: "4.0.0" } }), runId: 8103, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const python = artifact.ecosystems.find((entry) => entry.ecosystem === "python");
     assert.equal(python.status, "eligible");
     assert.deepEqual(artifact.candidate.changedPaths, ["packages/python/pyproject.toml"]);
@@ -999,7 +1024,7 @@ test("native Python candidate relaxes the exact pycryptodome pin only after a co
 test("native TypeScript evaluator fails closed when a declared dependency has no current inventory", () => {
   const root = detachedFixture();
   try {
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { omitPnpmInventory: ["esbuild", "vitest"] }), runId: 8104, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { omitPnpmInventory: ["esbuild", "vitest"] }), runId: 8104, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
     assert.equal(typescript.status, "lookup-failed");
     assert.equal(typescript.observations.some((entry) => entry.name === "vitest" && entry.status === "lookup-failed"), true);
@@ -1015,7 +1040,7 @@ test("native TypeScript evaluator resolves an absent outdated row and updates th
   try {
     const current = nativeFixtureVersions(root).versions.get("vitest");
     const target = nextPatch(current);
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { vitest: target } }), runId: 8105, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { vitest: target } }), runId: 8105, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
     assert.equal(typescript.status, "eligible");
     assert.deepEqual(artifact.candidate.changedPaths, ["packages/typescript/package.json", "pnpm-lock.yaml"]);
@@ -1141,7 +1166,7 @@ test("native TypeScript evaluator holds a release younger than 14 days out of th
     const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
     assert.equal(typescript.status, "no-update");
     assert.deepEqual(artifact.candidate.changedPaths, []);
-    assert.deepEqual(typescript.releaseAge.holds, { vitest: current });
+    assert.deepEqual(typescript.releaseAge.holds, [{ name: "vitest", from: current, to: target, hold: current }]);
     const decision = typescript.releaseAge.decisions.find((entry) => entry.name === "vitest");
     assert.equal(decision.accept, false);
     assert.equal(decision.hold, current);
@@ -1189,13 +1214,13 @@ test("native TypeScript evaluator holds SDK runtime dependencies for a manual al
   try {
     const current = nativeFixtureVersions(root).versions.get("@noble/hashes");
     const target = nextPatch(current);
-    const quiet = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { "@noble/hashes": target } }), runId: 8123, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup() });
+    const quiet = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { "@noble/hashes": target } }), runId: 8123, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const held = quiet.ecosystems.find((entry) => entry.ecosystem === "typescript").observations.find((entry) => entry.name === "@noble/hashes");
     assert.equal(held.status, "manual-review");
     assert.equal(held.hold, "sdk-runtime-allowlist");
     assert.equal(held.urgent, undefined);
     assert.equal(quiet.candidate.changedPaths.includes("packages/typescript/package.json"), false);
-    const urgent = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { "@noble/hashes": target } }), runId: 8124, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ advisories: { [`@noble/hashes@${current}`]: [{ id: "GHSA-dddd-eeee-ffff", fixed: target }] } }) });
+    const urgent = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { "@noble/hashes": target } }), runId: 8124, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true, advisories: { [`@noble/hashes@${current}`]: [{ id: "GHSA-dddd-eeee-ffff", fixed: target }] } }) });
     const flagged = urgent.ecosystems.find((entry) => entry.ecosystem === "typescript").observations.find((entry) => entry.name === "@noble/hashes");
     assert.equal(flagged.urgent, true);
     assert.deepEqual(flagged.advisories, ["GHSA-dddd-eeee-ffff"]);
@@ -1209,7 +1234,7 @@ test("native TypeScript evaluator includes an override-only transitive esbuild t
   try {
     const current = nativeFixtureVersions(root).versions.get("esbuild");
     const target = nextPatch(current);
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { esbuild: target } }), runId: 8106, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { esbuild: target } }), runId: 8106, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
     assert.equal(typescript.status, "eligible");
     assert.deepEqual(artifact.candidate.changedPaths, ["pnpm-lock.yaml", "pnpm-workspace.yaml"]);
@@ -1257,7 +1282,7 @@ test("native TypeScript resolution failure blocks the ecosystem instead of becom
       if (command === "corepack" && args[0] === "pnpm" && args[1] === "update" && args.at(-1) === "@types/node") return { status: 1, stdout: "", stderr: "native resolution failed" };
       return baseRunner(command, args, options);
     };
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8110, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8110, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
     assert.equal(typescript.status, "resolution-failed");
     assert.equal(artifact.evaluationStatus, "blocked");
@@ -1273,7 +1298,7 @@ test("native Ruby evaluator selects a current-major minor and restores the final
   try {
     const current = nativeFixtureVersions(root).ruby.get("bigdecimal");
     const target = nextMinor(current);
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { rubyRows: [`bigdecimal (newest 5.0.0, installed ${current})`], rubyResolved: { bigdecimal: target }, trace }), runId: 8107, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { rubyRows: [`bigdecimal (newest 5.0.0, installed ${current})`], rubyResolved: { bigdecimal: target }, trace }), runId: 8107, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const ruby = artifact.ecosystems.find((entry) => entry.ecosystem === "ruby");
     assert.equal(ruby.status, "eligible");
     assert.deepEqual(artifact.candidate.changedPaths, ["packages/ruby/Gemfile.lock", "packages/ruby/erpc-sdk.gemspec"]);
@@ -1301,7 +1326,7 @@ test("native Go inventory ignores the go directive and retains block and single-
       }
       return result;
     };
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8111, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8111, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const go = artifact.ecosystems.find((entry) => entry.ecosystem === "go");
     assert.notEqual(go.status, "lookup-failed");
     assert.equal(go.observations.some((entry) => entry.name === "go"), false);
@@ -1334,7 +1359,7 @@ test("native Go patch update uses supported go get argv and keeps GOTOOLCHAIN lo
       if (command === "go" && args[0] === "list" && args[1] === "-m" && args[2] === "-json" && args[3]?.startsWith("filippo.io/edwards25519@")) return { ...result, stdout: JSON.stringify({ Path: "filippo.io/edwards25519", Version: `v${target}` }) };
       return result;
     };
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8112, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8112, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     assert.equal(artifact.ecosystems.find((entry) => entry.ecosystem === "go").status, "eligible");
     assert.equal(getCalls.length, 1);
     assert.deepEqual(getCalls[0].args, ["get", `filippo.io/edwards25519@v${target}`]);
@@ -1374,7 +1399,7 @@ test("native Go runtime fallback preserves unrestricted latest and selects the c
       }
       return result;
     };
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8113, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8113, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const go = artifact.ecosystems.find((entry) => entry.ecosystem === "go");
     const observation = go.observations.find((entry) => entry.name === "filippo.io/edwards25519");
     assert.equal(go.status, "eligible");
@@ -1417,7 +1442,7 @@ test("native Go malformed runtime metadata fails closed without fallback lookup 
       }
       return result;
     };
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8114, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup() });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner, runId: 8114, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const go = artifact.ecosystems.find((entry) => entry.ecosystem === "go");
     assert.equal(go.status, "lookup-failed");
     assert.equal(artifact.evaluationStatus, "blocked");
@@ -1989,3 +2014,227 @@ test("writer rejects a user-modified file on an otherwise owned dependency branc
   }
 });
 
+
+test("advisory sources: GO entries count only when reviewed, PYSEC entries never", () => {
+  const affected = (ecosystem, name) => [{ package: { ecosystem, name }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "1.2.0" }] }] }];
+  const go = reviewedAdvisories([
+    { id: "GO-2026-0001", database_specific: { review_status: "REVIEWED" }, affected: affected("Go", "example.com/mod") },
+    { id: "GO-2026-0002", database_specific: { review_status: "UNREVIEWED" }, affected: affected("Go", "example.com/mod") },
+    { id: "GO-2026-0003", affected: affected("Go", "example.com/mod") },
+  ], "go", "example.com/mod", "1.1.0");
+  assert.deepEqual(go.map((advisory) => advisory.id), ["GO-2026-0001"]);
+  const python = reviewedAdvisories([
+    { id: "PYSEC-2026-1", affected: affected("PyPI", "requests") },
+    { id: "GHSA-aaaa-bbbb-cccc", database_specific: { github_reviewed: true }, affected: affected("PyPI", "requests") },
+  ], "python", "requests", "1.1.0");
+  assert.deepEqual(python.map((advisory) => advisory.id), ["GHSA-aaaa-bbbb-cccc"]);
+  const decision = decideRelease({ now: NOW, from: "1.1.0", to: "1.2.0", releases: new Map([["1.1.0", daysAgo(400)], ["1.2.0", daysAgo(1)]]), advisories: reviewedAdvisories([{ id: "GO-2026-0002", database_specific: { review_status: "UNREVIEWED" }, affected: affected("Go", "example.com/mod") }], "go", "example.com/mod", "1.1.0") });
+  assert.equal(decision.accept, false);
+});
+
+test("release changes keep pre-release and post-release version strings", () => {
+  const pnpm = releaseChanges("typescript", { "pnpm-lock.yaml": "packages:\n\n  left@1.2.3:\n    resolution: {}\n" }, { "pnpm-lock.yaml": "packages:\n\n  left@1.2.3-beta.1:\n    resolution: {}\n" });
+  assert.deepEqual(pnpm, [{ name: "left", from: "1.2.3", to: "1.2.3-beta.1" }]);
+  const python = releaseChanges("python", { "packages/python/pyproject.toml": '[project]\ndependencies = [\n  "pkg==3.24.2",\n]\n' }, { "packages/python/pyproject.toml": '[project]\ndependencies = [\n  "pkg==3.24.2.post1",\n]\n' });
+  assert.deepEqual(python, [{ name: "pkg", from: "3.24.2", to: "3.24.2.post1" }]);
+  // A suffixed version the registry lists only without its suffix has no publish time.
+  const decision = decideRelease({ now: NOW, from: "3.24.2", to: "3.24.2.post1", releases: new Map([["3.24.2", daysAgo(400)]]) });
+  assert.equal(decision.accept, false);
+  assert.equal(decision.reason, "unknown-release-time");
+});
+
+function gateRoot(files) {
+  const root = mkdtempSync(join(tmpdir(), "erpc-release-age-"));
+  for (const [relativePath, text] of Object.entries(files)) {
+    execFileSync("mkdir", ["-p", join(root, relativePath, "..")]);
+    writeFileSync(join(root, relativePath), text, { flag: "w" });
+  }
+  return root;
+}
+
+const CRATE = (name, version) => `[[package]]\nname = "${name}"\nversion = "${version}"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "${"0".repeat(64)}"\n`;
+
+test("release age gates a lockfile change even when the evaluator reports manual-review", () => {
+  // Two copies of one crate: the evaluator bumps the older copy, which its
+  // own name-keyed view misses, and reports manual-review for another reason.
+  const before = { "packages/rust/Cargo.toml": "[package]\nname = \"erpc-sdk\"\n", "Cargo.lock": `version = 4\n\n${CRATE("dup", "0.3.1")}\n${CRATE("dup", "1.0.0")}` };
+  for (const [published, kept] of [[daysAgo(2), false], [daysAgo(30), true]]) {
+    const root = gateRoot(before);
+    try {
+      const evaluate = (directory) => {
+        writeFileSync(join(directory, "Cargo.lock"), before["Cargo.lock"].replace('version = "0.3.1"', 'version = "0.3.2"'), { flag: "w" });
+        return { ecosystem: "rust", status: "manual-review", updates: [], observations: [] };
+      };
+      const lookup = agedReleaseLookup({ published: { dup: { "0.3.1": new Date(daysAgo(400)).toISOString(), "0.3.2": new Date(published).toISOString(), "1.0.0": new Date(daysAgo(400)).toISOString() } } });
+      const result = evaluateWithReleaseAge(root, "rust", evaluate, { now: NOW, releaseLookup: lookup }, before);
+      const lock = readFileSync(join(root, "Cargo.lock"), "utf8");
+      assert.equal(result.releaseAge.decisions.length, 1);
+      assert.deepEqual([result.releaseAge.decisions[0].from, result.releaseAge.decisions[0].to], ["0.3.1", "0.3.2"]);
+      if (kept) {
+        assert.equal(result.releaseAge.decisions[0].accept, true);
+        assert.match(lock, /version = "0\.3\.2"/u);
+        assert.equal(result.releaseAge.withheld, undefined);
+      } else {
+        assert.equal(result.releaseAge.withheld, true);
+        assert.equal(lock, before["Cargo.lock"]);
+        assert.ok(result.observations.some((entry) => entry.status === "cooldown" && entry.latest === "0.3.2"));
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("release age withholds a young Go module and keeps an aged one", () => {
+  const before = { "packages/go/go.mod": "module example.com/sdk\n\nrequire example.com/dep v1.0.0\n", "packages/go/go.sum": "example.com/dep v1.0.0 h1:old=\nexample.com/dep v1.0.0/go.mod h1:oldmod=\n" };
+  for (const [published, kept] of [[daysAgo(3), false], [daysAgo(20), true]]) {
+    const root = gateRoot(before);
+    try {
+      const evaluate = (directory) => {
+        writeFileSync(join(directory, "packages/go/go.mod"), before["packages/go/go.mod"].replace("v1.0.0", "v1.0.1"), { flag: "w" });
+        writeFileSync(join(directory, "packages/go/go.sum"), "example.com/dep v1.0.1 h1:new=\nexample.com/dep v1.0.1/go.mod h1:newmod=\n", { flag: "w" });
+        return { ecosystem: "go", status: "eligible", updates: [{ name: "example.com/dep", target: "v1.0.1" }], observations: [] };
+      };
+      const lookup = agedReleaseLookup({ published: { "example.com/dep": { "1.0.0": new Date(daysAgo(400)).toISOString(), "1.0.1": new Date(published).toISOString() } } });
+      const result = evaluateWithReleaseAge(root, "go", evaluate, { now: NOW, releaseLookup: lookup }, before);
+      assert.equal(result.status, kept ? "eligible" : "manual-review");
+      assert.equal(readFileSync(join(root, "packages/go/go.sum"), "utf8").includes("v1.0.1"), kept);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("native Rust evaluator holds a young transitive crate with cargo update --precise", () => {
+  for (const [published, kept] of [[daysAgo(2), false], [daysAgo(30), true]]) {
+    const root = detachedFixture();
+    const trace = [];
+    try {
+      const current = nativeFixtureVersions(root).cargo.get("itoa");
+      const target = nextPatch(current);
+      const lookup = agedReleaseLookup({ published: { itoa: { [current]: new Date(daysAgo(400)).toISOString(), [target]: new Date(published).toISOString() } } });
+      const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { cargoBump: { itoa: target }, trace }), runId: 8130, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: lookup });
+      const rust = artifact.ecosystems.find((entry) => entry.ecosystem === "rust");
+      const decision = rust.releaseAge.decisions.find((entry) => entry.name === "itoa");
+      assert.equal(decision.accept, kept);
+      const lock = artifact.candidate.files["Cargo.lock"] ?? readFileSync(join(root, "Cargo.lock"), "utf8");
+      assert.equal(lock.includes(`name = "itoa"\nversion = "${target}"`), kept);
+      const precise = trace.find((entry) => entry.command === "cargo" && entry.args.includes("--precise"));
+      if (kept) assert.equal(precise, undefined);
+      else assert.deepEqual(precise.args, ["update", "--package", `itoa@${target}`, "--precise", current]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("native Python evaluator holds a young pin", () => {
+  const root = detachedFixture();
+  try {
+    const current = nativeFixtureVersions(root).python.get("pycryptodome");
+    const target = nextPatch(current);
+    const lookup = agedReleaseLookup({ published: { pycryptodome: { [current]: new Date(daysAgo(400)).toISOString(), [target]: new Date(daysAgo(5)).toISOString() } } });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { pycryptodome: target }, pipLatest: { pycryptodome: "4.0.0" } }), runId: 8131, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: lookup });
+    const python = artifact.ecosystems.find((entry) => entry.ecosystem === "python");
+    assert.equal(artifact.candidate.changedPaths.includes("packages/python/pyproject.toml"), false);
+    assert.equal(python.observations.find((entry) => entry.name === "pycryptodome").status, "cooldown");
+    assert.deepEqual(python.releaseAge.holds, [{ name: "pycryptodome", from: current, to: target, hold: current }]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("native Ruby evaluator holds a young gem", () => {
+  const root = detachedFixture();
+  try {
+    const current = nativeFixtureVersions(root).ruby.get("bigdecimal");
+    const target = nextMinor(current);
+    const lookup = agedReleaseLookup({ published: { bigdecimal: { [current]: new Date(daysAgo(400)).toISOString(), [target]: new Date(daysAgo(4)).toISOString() } } });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { rubyRows: [`bigdecimal (newest 5.0.0, installed ${current})`], rubyResolved: { bigdecimal: target } }), runId: 8132, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: lookup });
+    const ruby = artifact.ecosystems.find((entry) => entry.ecosystem === "ruby");
+    assert.deepEqual(artifact.candidate.changedPaths.filter((relativePath) => relativePath.startsWith("packages/ruby/")), []);
+    assert.equal(ruby.observations.find((entry) => entry.name === "bigdecimal").status, "cooldown");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("SDK runtime dependencies are flagged urgent without an available update, and a failed lookup is recorded", () => {
+  const root = detachedFixture();
+  try {
+    const current = nativeFixtureVersions(root).versions.get("@noble/hashes");
+    const flagged = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root), runId: 8133, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true, advisories: { [`@noble/hashes@${current}`]: [{ id: "GHSA-dddd-eeee-ffff", fixed: null }] } }) });
+    const observation = flagged.ecosystems.find((entry) => entry.ecosystem === "typescript").observations.find((entry) => entry.name === "@noble/hashes");
+    assert.equal(observation.status, "no-update");
+    assert.equal(observation.urgent, true);
+    assert.deepEqual(releaseAgeSummary(flagged).urgent, [{ ecosystem: "typescript", name: "@noble/hashes", current, advisories: ["GHSA-dddd-eeee-ffff"] }]);
+    const failed = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root), runId: 8134, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true, advisoryFailure: true }) });
+    assert.equal(failed.ecosystems.find((entry) => entry.ecosystem === "typescript").observations.find((entry) => entry.name === "@noble/hashes").advisoryLookup, "failed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A stub for the registry, proxy and OSV calls the native lookup makes.
+function registryRunner(routes, calls = []) {
+  return (command, args) => {
+    calls.push({ command, args: [...args] });
+    const key = command === "curl" ? args[args.length - 1] : `${command} ${args.join(" ")}`;
+    const route = routes[key];
+    if (route === undefined) return { status: 22, stdout: "", stderr: `no route for ${key}` };
+    return typeof route === "function" ? route(args) : { status: 0, stdout: typeof route === "string" ? route : JSON.stringify(route), stderr: "" };
+  };
+}
+
+test("native lookup reads crates.io pages, drops yanked versions and fails on a registry error", () => {
+  const base = "https://crates.io/api/v1/crates/demo/versions";
+  const runner = registryRunner({
+    [`${base}?per_page=100`]: { versions: [{ num: "1.0.2", created_at: "2026-12-07T00:00:00Z", yanked: true }, { num: "1.0.1", created_at: "2026-11-01T00:00:00Z", yanked: false }], meta: { next_page: "?per_page=100&seek=abc" } },
+    [`${base}?per_page=100&seek=abc`]: { versions: [{ num: "1.0.0", created_at: "2025-01-01T00:00:00Z", yanked: false }], meta: { next_page: null } },
+  });
+  const lookup = createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} });
+  const releases = lookup.releases("rust", "demo");
+  assert.deepEqual([...releases.keys()].sort(), ["1.0.0", "1.0.1"]);
+  assert.equal(releases.get("1.0.1"), Date.parse("2026-11-01T00:00:00Z"));
+  const failing = createNativeReleaseLookup("/nonexistent", { runner: registryRunner({}), now: NOW, env: {} });
+  assert.throws(() => failing.releases("rust", "demo"), /registry lookup failed/u);
+});
+
+test("native lookup queries OSV with the Go version prefix and reports a failed query", () => {
+  const calls = [];
+  const runner = registryRunner({
+    "https://api.osv.dev/v1/query": { vulns: [
+      { id: "GO-2026-0001", database_specific: { review_status: "REVIEWED" }, affected: [{ package: { ecosystem: "Go", name: "example.com/mod" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "1.2.0" }] }] }] },
+      { id: "GO-2026-0002", database_specific: { review_status: "UNREVIEWED" }, affected: [{ package: { ecosystem: "Go", name: "example.com/mod" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "1.3.0" }] }] }] },
+    ] },
+  }, calls);
+  const lookup = createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} });
+  assert.deepEqual(lookup.advisories("go", "example.com/mod", "1.1.0"), { ok: true, advisories: [{ id: "GO-2026-0001", fixed: "1.2.0" }] });
+  const body = JSON.parse(calls[0].args[calls[0].args.indexOf("--data-binary") + 1]);
+  assert.deepEqual(body, { package: { name: "example.com/mod", ecosystem: "Go" }, version: "v1.1.0" });
+  const failed = createNativeReleaseLookup("/nonexistent", { runner: registryRunner({}), now: NOW, env: {} }).advisories("go", "example.com/mod", "1.1.0");
+  assert.equal(failed.ok, false);
+});
+
+test("native Go lookup ignores a backdated commit time unless the checksum database recorded the version early", () => {
+  const since = new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString();
+  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(since)}&limit=1`;
+  const backdated = "2025-01-01T00:00:00Z";
+  const routes = (index) => ({
+    "go list -m -versions -json example.com/Dep": { Path: "example.com/Dep", Versions: ["v1.0.0", "v1.0.1"] },
+    "go list -m -json example.com/Dep@v1.0.0": { Version: "v1.0.0", Time: backdated },
+    "go list -m -json example.com/Dep@v1.0.1": { Version: "v1.0.1", Time: backdated },
+    ...(index ? { [indexUrl]: `${JSON.stringify({ Path: "example.org/ref", Version: "v0.1.0", Timestamp: new Date(NOW - 15 * 24 * 60 * 60 * 1000).toISOString() })}\n` } : {}),
+    "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\nexample.org/ref v0.1.0 h1:x=\n",
+    "https://sum.golang.org/lookup/example.com/!dep@v1.0.0": "1000\nexample.com/Dep v1.0.0 h1:x=\n",
+    "https://sum.golang.org/lookup/example.com/!dep@v1.0.1": "9000\nexample.com/Dep v1.0.1 h1:x=\n",
+  });
+  const releases = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes(true)), now: NOW, env: {} }).releases("go", "example.com/Dep", { from: "1.0.0", to: "1.0.1" });
+  assert.equal(releases.get("1.0.0"), Date.parse(backdated));
+  assert.equal(releases.get("1.0.1"), NOW);
+  const decision = decideRelease({ now: NOW, from: "1.0.0", to: "1.0.1", releases });
+  assert.equal(decision.accept, false);
+  // Without the index boundary nothing counts as aged.
+  const blind = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes(false)), now: NOW, env: {} }).releases("go", "example.com/Dep", { from: "1.0.0", to: "1.0.1" });
+  assert.equal(blind.get("1.0.0"), NOW);
+});

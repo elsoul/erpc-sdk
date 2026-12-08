@@ -703,19 +703,23 @@ export function evaluateTypescript(root, options) {
     const classification = classifyUpdate(current, effective);
     let status = classification === "none" ? "no-update" : isEligibleClassification(classification) ? "eligible" : classification === "unparseable" ? "lookup-failed" : "manual-review";
     const observation = { name, current, wanted, latest, classification, status, dependencyType: row?.dependencyType ?? declaration.section, lookup: target && !row ? "pnpm-compatible-scratch" : "pnpm-outdated" };
-    if (sdkRuntime.has(name) && status === "eligible") {
+    if (sdkRuntime.has(name)) {
       // A bump here also needs the allowlist in verify-package.mjs, which the
-      // bot may not edit. Report it; flag it when the current version has a
-      // reviewed advisory.
-      observation.status = "manual-review";
-      observation.hold = "sdk-runtime-allowlist";
+      // bot may not edit. Flag the current version when it has a reviewed
+      // advisory, whether or not an update is available, and record a failed
+      // advisory lookup instead of reporting it as clean.
       const advisories = options.releaseLookup?.advisories("typescript", name, current);
+      if (advisories && !advisories.ok) observation.advisoryLookup = "failed";
       if (advisories?.ok && advisories.advisories.length > 0) {
         observation.urgent = true;
         observation.advisories = advisories.advisories.map((advisory) => advisory.id);
       }
-      observations.push(observation);
-      continue;
+      if (status === "eligible") {
+        observation.status = "manual-review";
+        observation.hold = "sdk-runtime-allowlist";
+        observations.push(observation);
+        continue;
+      }
     }
     const allowed = target && isEligibleClassification(classification) ? heldTarget(options, name, current, target) : null;
     if (target && isEligibleClassification(classification) && !allowed) {
@@ -775,13 +779,15 @@ function evaluateRust(root, options) {
     restorePaths(root, original);
     return { ecosystem: "rust", status: "resolution-failed", command: result, updates: [], observations, error: redactDiagnostic(result.error ?? result.stderr) };
   }
-  for (const [name, hold] of options.releaseHolds ?? []) {
-    const resolved = parseCargoLock(readRegularText(root, "Cargo.lock")).get(name);
-    if (!hold || !resolved || compareVersions(resolved, hold) <= 0) continue;
-    const precise = commandResult("cargo", ["update", "--package", `${name}@${resolved}`, "--precise", hold], nativeOptions(root, options, { CARGO_TERM_COLOR: "never", RUSTUP_TOOLCHAIN: "1.85.0" }));
-    if (precise.status !== 0) {
+  // A hold names the young version it replaces, so duplicate copies of one
+  // crate are held independently.
+  for (const entry of releaseHoldEntries(options)) {
+    const locked = parseCargoLockRecords(readRegularText(root, "Cargo.lock")).some((record) => record.name === entry.name && sameVersion(record.version, entry.to));
+    if (!locked) continue;
+    const precise = entry.hold ? commandResult("cargo", ["update", "--package", `${entry.name}@${entry.to}`, "--precise", entry.hold], nativeOptions(root, options, { CARGO_TERM_COLOR: "never", RUSTUP_TOOLCHAIN: "1.85.0" })) : null;
+    if (!precise || precise.status !== 0) {
       restorePaths(root, original);
-      return { ecosystem: "rust", status: "manual-review", command: precise, updates: [], observations, withheld: name };
+      return { ecosystem: "rust", status: "manual-review", command: precise, updates: [], observations, withheld: entry.name };
     }
   }
   const afterPackages = parseCargoLock(readRegularText(root, "Cargo.lock"));
@@ -1047,8 +1053,8 @@ export function evaluateRuby(root, options) {
   const updates = [];
   const declarations = parseRubyDeclarations(readRegularText(root, "packages/ruby/erpc-sdk.gemspec"));
   const exactNames = new Set(declarations.filter((declaration) => declaration.versions.some((version) => version.startsWith("="))).map((declaration) => declaration.name));
-  const holds = options.releaseHolds ?? new Map();
-  for (const observation of observations) if (holds.has(observation.name) && ["eligible", "manual-review"].includes(observation.status)) observation.status = "cooldown";
+  const heldNames = new Set(releaseHoldEntries(options).map((entry) => entry.name));
+  for (const observation of observations) if (heldNames.has(observation.name) && ["eligible", "manual-review"].includes(observation.status)) observation.status = "cooldown";
   const boundedCandidates = observations.filter((observation) => ["eligible", "manual-review"].includes(observation.status) && observation.name !== "erpc-sdk");
   relaxRubyExactDeclarations(root, declarations, new Set(boundedCandidates.map((update) => update.name).filter((name) => exactNames.has(name))));
   const resolvedExact = new Map();
@@ -1652,11 +1658,19 @@ export function buildObservation({ sourceSha, eventName = "schedule", eventRef =
  *
  * Fail directions: an unknown publish time holds the change, and a failed
  * advisory lookup grants no exemption.
+ *
+ * Go has no server-side publish time: the module proxy reports the commit
+ * time, which the author sets. A Go version therefore counts as aged only
+ * when the checksum database also recorded it before a module the proxy
+ * index first saw RELEASE_AGE_DAYS ago (sumdb record numbers only grow).
  */
 export const RELEASE_AGE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RELEASE_AGE_ROUNDS = 3;
 const REGISTRY_USER_AGENT = "erpc-sdk-dependency-maintenance (https://github.com/elsoul/erpc-sdk)";
+// The proxy index and the checksum database are written moments apart; this
+// margin keeps the boundary record safely older than the cooldown.
+const GO_INDEX_MARGIN_MS = 6 * 60 * 60 * 1000;
 export const ECOSYSTEM_PATHS = Object.freeze({
   typescript: Object.freeze(["package.json", "packages/typescript/package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]),
   rust: Object.freeze(["packages/rust/Cargo.toml", "Cargo.lock"]),
@@ -1705,31 +1719,56 @@ function osvFixedVersions(vulnerability, ecosystem, name) {
 }
 
 /*
- * Only reviewed advisories open the fast path: GitHub-reviewed GHSA entries
- * and the curated RustSec, Go and PyPA databases. Anything else (unreviewed
- * GHSA, malware reports, withdrawn entries) goes through the cooldown.
+ * Only reviewed advisories open the fast path: GHSA entries GitHub marks
+ * reviewed, RUSTSEC entries (every one goes through RustSec's pull request
+ * review), and GO entries whose review_status is REVIEWED. Anything else goes
+ * through the cooldown: unreviewed GHSA and GO entries, PYSEC entries (mostly
+ * imported from NVD by heuristics; reviewed Python advisories also appear as
+ * GHSA), malware reports and withdrawn entries.
  */
+function isReviewedAdvisory(vulnerability) {
+  if (vulnerability.id.startsWith("GHSA-")) return vulnerability.database_specific?.github_reviewed === true;
+  if (vulnerability.id.startsWith("RUSTSEC-")) return true;
+  if (vulnerability.id.startsWith("GO-")) return vulnerability.database_specific?.review_status === "REVIEWED";
+  return false;
+}
+
 export function reviewedAdvisories(vulnerabilities, ecosystem, name, version) {
   const advisories = [];
   for (const vulnerability of vulnerabilities ?? []) {
     if (!vulnerability || typeof vulnerability.id !== "string" || vulnerability.withdrawn) continue;
-    const reviewed = vulnerability.id.startsWith("GHSA-")
-      ? vulnerability.database_specific?.github_reviewed === true
-      : /^(?:RUSTSEC|GO|PYSEC)-/u.test(vulnerability.id);
-    if (!reviewed) continue;
+    if (!isReviewedAdvisory(vulnerability)) continue;
     const fixedAbove = osvFixedVersions(vulnerability, ecosystem, name).filter((fixed) => compareVersions(fixed, version) > 0).sort((a, b) => compareVersions(a, b));
     advisories.push({ id: vulnerability.id, fixed: fixedAbove[0] ?? null });
   }
   return advisories;
 }
 
-function curlJson(url, root, options, { method = "GET", body = null } = {}) {
-  const args = ["-fsSL", "--proto", "=https", "--max-time", "30", "--retry", "2", "-A", REGISTRY_USER_AGENT, "-H", "Accept: application/json"];
+function curlText(url, root, options, { method = "GET", body = null, accept = "application/json" } = {}) {
+  const args = ["-fsSL", "--proto", "=https", "--max-time", "30", "--retry", "2", "-A", REGISTRY_USER_AGENT, "-H", `Accept: ${accept}`];
   if (method !== "GET") args.push("-X", method, "-H", "Content-Type: application/json", "--data-binary", body);
-  args.push(url);
+  args.push("--", url);
   const result = commandResult("curl", args, nativeOptions(root, options));
   if (result.status !== 0) fail(`registry lookup failed for ${url}: ${redactDiagnostic(result.stderr || result.error?.message)}`, "LOOKUP_FAILED");
-  return parseJson(result.stdout, url);
+  return result.stdout;
+}
+
+function curlJson(url, root, options, request = {}) {
+  return parseJson(curlText(url, root, options, request), url);
+}
+
+/* The module proxy's case encoding: an upper-case letter becomes "!" and its lower case. */
+function goEscapedPath(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9._~/+-]+$/u.test(value) || value.includes("..")) fail(`invalid Go module path or version ${String(value)}`, "LOOKUP_INVALID");
+  return value.replace(/[A-Z]/gu, (letter) => `!${letter.toLowerCase()}`);
+}
+
+/* The checksum database's record number for module@version: the first line of its lookup. */
+function sumdbRecord(module, version, root, options) {
+  const text = curlText(`https://sum.golang.org/lookup/${goEscapedPath(module)}@${goEscapedPath(version)}`, root, options, { accept: "text/plain" });
+  const first = text.split("\n", 1)[0].trim();
+  if (!/^\d{1,15}$/u.test(first)) fail(`checksum database lookup for ${module}@${version} returned no record number`, "LOOKUP_INVALID");
+  return Number(first);
 }
 
 function timeMap(entries) {
@@ -1750,6 +1789,26 @@ function timeMap(entries) {
 export function createNativeReleaseLookup(root, options) {
   const releaseCache = new Map();
   const advisoryCache = new Map();
+  const now = options.now ?? Date.now();
+  let goBoundary;
+  // The sumdb record of a module the proxy index first saw just over
+  // RELEASE_AGE_DAYS ago. A lower record number was recorded earlier still.
+  const goAgedBoundary = () => {
+    if (goBoundary !== undefined) return goBoundary;
+    goBoundary = null;
+    try {
+      const cutoff = now - RELEASE_AGE_DAYS * DAY_MS - GO_INDEX_MARGIN_MS;
+      const line = curlText(`https://index.golang.org/index?since=${encodeURIComponent(new Date(cutoff).toISOString())}&limit=1`, root, options).trim().split("\n", 1)[0];
+      const entry = parseJson(line, "Go module index");
+      const seen = Date.parse(entry?.Timestamp);
+      if (typeof entry?.Path === "string" && typeof entry?.Version === "string" && Number.isFinite(seen) && seen <= now - RELEASE_AGE_DAYS * DAY_MS) {
+        goBoundary = sumdbRecord(entry.Path, entry.Version, root, options);
+      }
+    } catch {
+      goBoundary = null;
+    }
+    return goBoundary;
+  };
   const releases = (ecosystem, name, { from = null, to = null } = {}) => {
     const key = `${ecosystem}\0${name}\0${from ?? ""}\0${to ?? ""}`;
     if (releaseCache.has(key)) return releaseCache.get(key);
@@ -1786,12 +1845,20 @@ export function createNativeReleaseLookup(root, options) {
       const listed = parseJson(list.stdout.trim(), `go versions ${name}`)?.Versions ?? [];
       // Publish times cost one lookup each, so only the versions the change spans.
       const versions = listed.filter((version) => (!from || compareVersions(version, from) >= 0) && (!to || compareVersions(version, to) <= 0)).slice(-60);
+      // The commit time is a lower bound the author controls. A version counts
+      // as aged only when its sumdb record is older than the boundary;
+      // otherwise it is treated as published now, which holds it.
+      const boundary = goAgedBoundary();
       const entries = [];
       for (const version of versions) {
         const info = commandResult("go", ["list", "-m", "-json", `${name}@${version}`], nativeOptions(goRoot, options, { GOTOOLCHAIN: "local" }));
         if (info.status !== 0) continue;
         const parsed = parseJson(info.stdout.trim(), `go module ${name}@${version}`);
-        if (parsed?.Time) entries.push([version, parsed.Time]);
+        if (!parsed?.Time) continue;
+        let record = null;
+        try { record = sumdbRecord(name, version, root, options); } catch { record = null; }
+        const recordedEarly = boundary !== null && record !== null && record < boundary;
+        entries.push([version, recordedEarly ? parsed.Time : new Date(Math.max(now, Date.parse(parsed.Time) || 0)).toISOString()]);
       }
       value = timeMap(entries);
     } else fail(`unknown ecosystem ${ecosystem}`, "LOOKUP_INVALID");
@@ -1853,10 +1920,28 @@ function goSumModules(text) {
   return modules;
 }
 
+/*
+ * The gate reads full version strings (pre-release and post-release parts
+ * included), so it judges exactly what the candidate pins. A version the
+ * registries do not list under that string has no publish time and is held.
+ */
+function pnpmLockPairs(text) {
+  const pairs = [];
+  for (const line of text.split(/\r?\n/u)) {
+    const match = line.match(/^\s{2}['"]?((?:@[^@\s'"/]+\/)?[^@\s'"/]+)@(\d[^\s'"():]*)/u);
+    if (match) pairs.push([match[1], match[2]]);
+  }
+  return pairs;
+}
+
+function pythonPinnedVersion(spec) {
+  return String(spec).match(/(?:===|==|~=|>=|<=|>|<)\s*v?(\d[0-9A-Za-z.+!_-]*)/u)?.[1] ?? null;
+}
+
 function inventoryPairs(ecosystem, files) {
-  if (ecosystem === "typescript") return [...parsePnpmLockVersions(files["pnpm-lock.yaml"] ?? "")].flatMap(([name, versions]) => [...versions].map((version) => [name, version]));
+  if (ecosystem === "typescript") return pnpmLockPairs(files["pnpm-lock.yaml"] ?? "");
   if (ecosystem === "rust") return parseCargoLockRecords(files["Cargo.lock"] ?? "").filter((record) => record.source?.startsWith("registry+")).map((record) => [record.name, record.version]);
-  if (ecosystem === "python") return parsePythonRequirements(files["packages/python/pyproject.toml"] ?? "").map((requirement) => [requirement.name, pythonRequirementVersion(requirement.spec)]).filter(([, version]) => version);
+  if (ecosystem === "python") return parsePythonRequirements(files["packages/python/pyproject.toml"] ?? "").map((requirement) => [requirement.name, pythonPinnedVersion(requirement.spec)]).filter(([, version]) => version);
   if (ecosystem === "go") return goSumModules(files["packages/go/go.sum"] ?? "");
   if (ecosystem === "ruby") return [...parseRubyLockInventory(files["packages/ruby/Gemfile.lock"] ?? "")].filter(([name]) => name !== "erpc-sdk");
   fail(`unknown ecosystem ${ecosystem}`, "LOOKUP_INVALID");
@@ -1886,22 +1971,37 @@ function pickFiles(files, paths) {
   return Object.fromEntries(paths.map((relativePath) => [relativePath, files[relativePath]]));
 }
 
+function sameFiles(left, right, paths) {
+  return paths.every((relativePath) => (left[relativePath] ?? null) === (right[relativePath] ?? null));
+}
+
+/*
+ * Every file change an evaluator leaves behind goes through the gate,
+ * whatever status it reports: an evaluator may rewrite a lockfile and still
+ * return manual-review, and the writer ships whatever files changed.
+ */
 export function evaluateWithReleaseAge(root, ecosystem, evaluate, options, beforeFiles) {
   const paths = ECOSYSTEM_PATHS[ecosystem];
   const before = pickFiles(beforeFiles, paths);
   const lookup = options.releaseLookup;
   const now = options.now ?? Date.now();
   const holds = new Map();
+  const summary = (rounds, decisions, extra = {}) => ({ minimumDays: RELEASE_AGE_DAYS, rounds, decisions, holds: [...holds.values()], ...extra });
   let result = null;
   let decisions = [];
   for (let round = 0; round < RELEASE_AGE_ROUNDS; round += 1) {
     if (round > 0) restorePaths(root, before);
     result = evaluate(root, { ...options, releaseHolds: holds });
-    if (result.status !== "eligible" || (result.updates ?? []).length === 0) {
-      result.releaseAge = { minimumDays: RELEASE_AGE_DAYS, rounds: round + 1, decisions, holds: Object.fromEntries(holds) };
+    // The caller restores these; nothing from them ships.
+    if (["lookup-failed", "resolution-failed"].includes(result.status)) {
+      result.releaseAge = summary(round + 1, decisions);
       return result;
     }
     const after = snapshotPaths(root, paths);
+    if (sameFiles(before, after, paths)) {
+      result.releaseAge = summary(round + 1, decisions);
+      return result;
+    }
     decisions = [];
     for (const change of releaseChanges(ecosystem, before, after)) {
       let releases;
@@ -1914,13 +2014,16 @@ export function evaluateWithReleaseAge(root, ecosystem, evaluate, options, befor
     }
     const rejected = decisions.filter((decision) => !decision.accept);
     if (rejected.length === 0) {
-      result.releaseAge = { minimumDays: RELEASE_AGE_DAYS, rounds: round + 1, decisions, holds: Object.fromEntries(holds) };
+      result.releaseAge = summary(round + 1, decisions);
       return result;
     }
+    // A new package has nothing older to hold it at.
+    if (rejected.some((decision) => !decision.hold)) break;
     let progressed = false;
     for (const decision of rejected) {
-      if (holds.has(decision.name) && holds.get(decision.name) === decision.hold) continue;
-      holds.set(decision.name, decision.hold);
+      const key = `${decision.name}\0${decision.to}`;
+      if (holds.get(key)?.hold === decision.hold) continue;
+      holds.set(key, { name: decision.name, from: decision.from, to: decision.to, hold: decision.hold });
       progressed = true;
     }
     if (!progressed) break;
@@ -1928,17 +2031,28 @@ export function evaluateWithReleaseAge(root, ecosystem, evaluate, options, befor
   restorePaths(root, before);
   const observations = [...(result?.observations ?? [])];
   for (const decision of decisions.filter((entry) => !entry.accept)) observations.push({ name: decision.name, current: decision.from, latest: decision.to, classification: decision.from ? classifyUpdate(decision.from, decision.to) : "unparseable", status: "cooldown", releasedAt: decision.publishedAt, eligibleOn: decision.eligibleOn, lookup: "release-age-gate" });
-  return { ...result, status: "manual-review", updates: [], observations, releaseAge: { minimumDays: RELEASE_AGE_DAYS, rounds: RELEASE_AGE_ROUNDS, decisions, holds: Object.fromEntries(holds), withheld: true } };
+  return { ...result, status: "manual-review", updates: [], observations, releaseAge: summary(RELEASE_AGE_ROUNDS, decisions, { withheld: true }) };
 }
 
-/* The target an evaluator may use for `name` under the current holds, or null to skip it. */
+function releaseHoldEntries(options) {
+  return [...(options?.releaseHolds?.values() ?? [])];
+}
+
+/*
+ * The target an evaluator may use for `name` under the current holds, or
+ * null to skip it. Holds recorded against the current version apply; with
+ * none, any hold on the name does.
+ */
 function heldTarget(options, name, current, target) {
-  const holds = options?.releaseHolds;
-  if (!holds?.has(name)) return target;
-  const hold = holds.get(name);
-  if (!hold || !current || compareVersions(hold, current) <= 0) return null;
-  if (target && compareVersions(hold, target) >= 0) return target;
-  return hold;
+  const entries = releaseHoldEntries(options).filter((entry) => entry.name === name);
+  if (entries.length === 0) return target;
+  const matching = entries.filter((entry) => entry.from && current && sameVersion(entry.from, current));
+  let allowed = target;
+  for (const entry of matching.length > 0 ? matching : entries) {
+    if (!entry.hold || !current || compareVersions(entry.hold, current) <= 0) return null;
+    if (!allowed || compareVersions(entry.hold, allowed) < 0) allowed = entry.hold;
+  }
+  return allowed;
 }
 
 function makeLocalEvaluationRoot(root, sourceSha) {

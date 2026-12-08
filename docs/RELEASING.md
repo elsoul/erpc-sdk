@@ -498,18 +498,44 @@ Lock data is checked through the pinned controller parser tooling (Python 3.11
 errors fail closed and candidate files are never executed.
 
 Every version a candidate adds, direct or transitive, must have been public
-for at least 14 days. The one exception is the lowest release that fixes a
-reviewed advisory (a GitHub-reviewed GHSA, RustSec, Go or PyPA entry found
-through OSV) affecting the version it replaces; that release goes in at once.
+for at least 14 days. Every lockfile or manifest change an ecosystem
+evaluation leaves behind is checked, whatever status the evaluation reports.
+Publish times come from the registries' own records: the npm registry,
+crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
+the commit time, which the author controls. A Go version therefore counts as
+aged only when the checksum database (sum.golang.org) recorded it before a
+module the proxy index first saw 14 days ago. Otherwise it is treated as
+published on the day of the run, so its `eligibleOn` date is an upper bound.
+
+The one exception is the lowest release that fixes a reviewed advisory
+affecting the version it replaces; that release goes in at once. Advisories
+come from OSV, and these count as reviewed:
+
+- GHSA entries that GitHub marks reviewed;
+- RUSTSEC entries;
+- GO entries with `review_status: REVIEWED`.
+
+Unreviewed GHSA and GO entries, PYSEC entries (mostly imported from NVD by
+heuristics), malware reports and withdrawn entries do not count. Reviewed
+Python advisories also appear as GHSA entries.
+
 A change that fails the rule is held at the newest release that passes, or at
-the old version, and the ecosystem is evaluated again; if that does not
-converge, the ecosystem is left out of that week's candidate. An unknown
-publish time holds the change, and a failed advisory lookup grants no
-exemption. The SDK's published TypeScript runtime dependencies are pinned in
+the old version, and the ecosystem is evaluated again. A hold names the
+version it replaces, so duplicate copies of one package are held
+independently. If that does not converge, or a new package has no older
+version to hold at, the ecosystem is left out of that week's candidate.
+
+An unknown publish time holds the change, and so does a version string the
+registry does not list exactly, pre-release and post-release parts included.
+A failed advisory lookup grants no exemption.
+
+The SDK's published TypeScript runtime dependencies are pinned in
 `packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,
-so it holds them for a manual change and marks them urgent when their current
-version has an advisory. The PR marker's `releaseAge` field lists the
-exemptions, the held changes and the urgent runtime dependencies.
+so it holds them for a manual change. It marks one urgent whenever its current
+version has a reviewed advisory, with or without an available update, and
+records a failed advisory lookup instead of reporting the dependency as clean.
+The PR marker's `releaseAge` field lists the exemptions, the held changes and
+the urgent runtime dependencies.
 
 The scheduled run may create one managed `codex/dependency-maintenance` PR for
 eligible patch/minor candidate bytes. Manual runs default to evaluation only;
