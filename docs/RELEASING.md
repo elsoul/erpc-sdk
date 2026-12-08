@@ -497,6 +497,20 @@ Lock data is checked through the pinned controller parser tooling (Python 3.11
 `tomllib` and PyYAML 6.0.3 SafeLoader with duplicate-key rejection); parser
 errors fail closed and candidate files are never executed.
 
+Every version a candidate adds, direct or transitive, must have been public
+for at least 14 days. The one exception is the lowest release that fixes a
+reviewed advisory (a GitHub-reviewed GHSA, RustSec, Go or PyPA entry found
+through OSV) affecting the version it replaces; that release goes in at once.
+A change that fails the rule is held at the newest release that passes, or at
+the old version, and the ecosystem is evaluated again; if that does not
+converge, the ecosystem is left out of that week's candidate. An unknown
+publish time holds the change, and a failed advisory lookup grants no
+exemption. The SDK's published TypeScript runtime dependencies are pinned in
+`packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,
+so it holds them for a manual change and marks them urgent when their current
+version has an advisory. The PR marker's `releaseAge` field lists the
+exemptions, the held changes and the urgent runtime dependencies.
+
 The scheduled run may create one managed `codex/dependency-maintenance` PR for
 eligible patch/minor candidate bytes. Manual runs default to evaluation only;
 select the writer input only for an explicitly approved smoke. The writer
