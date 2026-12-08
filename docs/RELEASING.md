@@ -505,7 +505,8 @@ crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
 the commit time, which the author controls. A Go version therefore counts as
 aged only when the checksum database (sum.golang.org) recorded it before the
 modules the proxy index first saw 14 days ago. The boundary is the lowest
-record among five such modules, and it must sit well below the current tree
+record among up to five such modules, needs at least three readable
+samples, and must sit at least 10,000 records below the current tree
 size. Otherwise the Go version is treated as published on the day of the
 run, so its `eligibleOn` date is an upper bound.
 
@@ -549,7 +550,11 @@ Yanked releases (crates.io, PyPI, RubyGems) and retracted Go versions are
 not candidates. If the lowest fix was withdrawn, the next release that fixes
 the advisory is the lowest fix.
 
-A failed advisory lookup grants no exemption.
+A release lookup that cannot read every version the change spans fails
+rather than reading part of the list. That covers a crates.io listing that
+ends early, and a Go window of more than 60 orderable versions. A failed
+lookup holds the change. A failed or paged advisory lookup grants no
+exemption.
 
 The SDK's published TypeScript runtime dependencies are pinned in
 `packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,

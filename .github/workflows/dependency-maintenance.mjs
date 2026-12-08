@@ -1676,6 +1676,9 @@ const GO_INDEX_MARGIN_MS = 6 * 60 * 60 * 1000;
 // created by the bot's own lookup would sit at the top of the tree.
 const GO_BOUNDARY_SAMPLES = 5;
 const GO_BOUNDARY_MIN_DEPTH = 10_000;
+const GO_BOUNDARY_MIN_SAMPLES = 3;
+const GO_MAX_VERSION_LOOKUPS = 60;
+const CRATES_MAX_PAGES = 10;
 export const ECOSYSTEM_PATHS = Object.freeze({
   typescript: Object.freeze(["package.json", "packages/typescript/package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]),
   rust: Object.freeze(["packages/rust/Cargo.toml", "Cargo.lock"]),
@@ -1861,7 +1864,7 @@ export function createNativeReleaseLookup(root, options) {
         if (typeof entry?.Path !== "string" || typeof entry?.Version !== "string" || !Number.isFinite(seen) || seen > now - RELEASE_AGE_DAYS * DAY_MS) continue;
         try { records.push(sumdbRecord(entry.Path, entry.Version, root, options)); } catch { /* skip this sample */ }
       }
-      const lowest = records.length > 0 ? Math.min(...records) : null;
+      const lowest = records.length >= GO_BOUNDARY_MIN_SAMPLES ? Math.min(...records) : null;
       if (lowest !== null && lowest <= treeSize - GO_BOUNDARY_MIN_DEPTH) goBoundary = lowest;
     } catch {
       goBoundary = null;
@@ -1878,14 +1881,23 @@ export function createNativeReleaseLookup(root, options) {
       const data = parseJson(view.stdout.trim(), `pnpm time ${name}`);
       value = timeMap(Object.entries(data ?? {}).filter(([version]) => !["created", "modified"].includes(version)), now);
     } else if (ecosystem === "rust") {
+      // Pages come newest version first. Read until a version at or below
+      // `from`, so every release the change spans is in the map; a listing
+      // that ends early or cannot be followed fails the lookup instead.
       const entries = [];
       let query = "?per_page=100";
-      for (let page = 0; page < 5 && query; page += 1) {
+      let reachedFrom = false;
+      for (let page = 0; page < CRATES_MAX_PAGES && query && !reachedFrom; page += 1) {
         const data = curlJson(`https://crates.io/api/v1/crates/${encodeURIComponent(name)}/versions${query}`, root, options);
-        for (const version of Array.isArray(data?.versions) ? data.versions : []) if (!version.yanked) entries.push([version.num, version.created_at]);
+        for (const version of Array.isArray(data?.versions) ? data.versions : []) {
+          if (!version.yanked) entries.push([version.num, version.created_at]);
+          if (from && gateAtMost(version.num, from)) reachedFrom = true;
+        }
         const next = data?.meta?.next_page;
-        query = typeof next === "string" && /^\?[\w=&%.-]+$/u.test(next) ? next : null;
+        if (next !== null && next !== undefined && (typeof next !== "string" || !/^\?[\w=&%.-]+$/u.test(next))) fail(`crates.io returned an unusable next page for ${name}`, "LOOKUP_INVALID");
+        query = next ?? null;
       }
+      if (query && !reachedFrom) fail(`crates.io listing for ${name} is longer than ${CRATES_MAX_PAGES} pages`, "LOOKUP_INVALID");
       value = timeMap(entries, now);
     } else if (ecosystem === "python") {
       const data = curlJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`, root, options);
@@ -1906,7 +1918,10 @@ export function createNativeReleaseLookup(root, options) {
       if (list.status !== 0) fail(`go version list failed for ${name}`, "LOOKUP_FAILED");
       const listed = parseJson(list.stdout.trim(), `go versions ${name}`)?.Versions ?? [];
       // Publish times cost one lookup each, so only the versions the change spans.
-      const versions = listed.filter((version) => (!from || compareVersions(version, from) >= 0) && (!to || compareVersions(version, to) <= 0)).slice(-60);
+      // Only versions the gate can order count toward the window, and a
+      // window too long to look up fails the lookup instead of being cut.
+      const versions = listed.filter((version) => gateVersion(version) !== null && (!from || gateAtLeast(version, from)) && (!to || gateAtMost(version, to)));
+      if (versions.length > GO_MAX_VERSION_LOOKUPS) fail(`${name} has ${versions.length} versions between ${from} and ${to}`, "LOOKUP_INVALID");
       // The commit time is a lower bound the author controls. A version counts
       // as aged only when its sumdb record is older than the boundary;
       // otherwise it is treated as published now, which holds it.
@@ -1935,6 +1950,8 @@ export function createNativeReleaseLookup(root, options) {
     try {
       const query = { package: { name, ecosystem: OSV_ECOSYSTEM[ecosystem] }, version: ecosystem === "go" ? `v${plainVersion(version)}` : plainVersion(version) };
       const data = curlJson("https://api.osv.dev/v1/query", root, options, { method: "POST", body: JSON.stringify(query) });
+      // A paged answer is incomplete; treat it like a failed lookup.
+      if (data?.next_page_token) fail(`OSV returned a paged answer for ${name}@${version}`, "LOOKUP_INVALID");
       value = { ok: true, advisories: reviewedAdvisories(data?.vulns ?? [], ecosystem, name, plainVersion(version)) };
     } catch (error) {
       value = { ok: false, advisories: [], error: redactDiagnostic(error.message ?? error) };

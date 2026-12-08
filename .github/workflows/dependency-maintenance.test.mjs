@@ -2228,6 +2228,15 @@ test("native lookup queries OSV with the Go version prefix and reports a failed 
   assert.equal(failed.ok, false);
 });
 
+// Index entries first seen `days` ago, with these sumdb record numbers.
+function goBoundaryRoutes(indexUrl, days, records = [5000, 6000, 7000]) {
+  const lines = records.map((record, index) => JSON.stringify({ Path: `example.org/ref${index}`, Version: "v0.1.0", Timestamp: new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString() }));
+  return {
+    [indexUrl]: `${lines.join("\n")}\n`,
+    ...Object.fromEntries(records.map((record, index) => [`https://sum.golang.org/lookup/example.org/ref${index}@v0.1.0`, `${record}\nexample.org/ref${index} v0.1.0 h1:x=\n`])),
+  };
+}
+
 test("native Go lookup ignores a backdated commit time unless the checksum database recorded the version early", () => {
   const since = new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString();
   const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(since)}&limit=5`;
@@ -2236,9 +2245,8 @@ test("native Go lookup ignores a backdated commit time unless the checksum datab
     "go list -m -versions -json example.com/Dep": { Path: "example.com/Dep", Versions: ["v1.0.0", "v1.0.1"] },
     "go list -m -json example.com/Dep@v1.0.0": { Version: "v1.0.0", Time: backdated },
     "go list -m -json example.com/Dep@v1.0.1": { Version: "v1.0.1", Time: backdated },
-    ...(index ? { [indexUrl]: `${JSON.stringify({ Path: "example.org/ref", Version: "v0.1.0", Timestamp: new Date(NOW - 15 * 24 * 60 * 60 * 1000).toISOString() })}\n` } : {}),
+    ...(index ? goBoundaryRoutes(indexUrl, 15) : {}),
     "https://sum.golang.org/latest": "go.sum database tree\n100000\nhash=\n",
-    "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\nexample.org/ref v0.1.0 h1:x=\n",
     "https://sum.golang.org/lookup/example.com/!dep@v1.0.0": "1000\nexample.com/Dep v1.0.0 h1:x=\n",
     "https://sum.golang.org/lookup/example.com/!dep@v1.0.1": "9000\nexample.com/Dep v1.0.1 h1:x=\n",
   });
@@ -2324,15 +2332,20 @@ test("native Go lookup rejects a boundary whose index entry is too recent or who
     "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: ["v1.0.0"] },
     "go list -m -json example.com/dep@v1.0.0": { Version: "v1.0.0", Time: "2025-01-01T00:00:00Z" },
     "https://sum.golang.org/latest": "go.sum database tree\n100000\nhash=\n",
-    "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\n",
     "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "1000\n",
   };
-  const index = (days) => ({ [indexUrl]: `${JSON.stringify({ Path: "example.org/ref", Version: "v0.1.0", Timestamp: new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString() })}\n` });
+  const index = (days, records) => goBoundaryRoutes(indexUrl, days, records);
   const read = (routes) => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes), now: NOW, env: {} }).releases("go", "example.com/dep", { from: "1.0.0", to: "1.0.0" }).get("1.0.0");
   assert.equal(read({ ...base, ...index(15) }), Date.parse("2025-01-01T00:00:00Z"));
   assert.equal(read({ ...base, ...index(3) }), NOW);
   assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "not-a-record\n" }), NOW);
-  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "\n" }), NOW);
+  // Fewer than three usable samples: no boundary.
+  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.org/ref0@v0.1.0": "\n" }), NOW);
+  assert.equal(read({ ...base, ...index(15, [5000, 6000]) }), NOW);
+  // The lowest sample sets the boundary, wherever it appears.
+  const middle = { ...base, "https://sum.golang.org/latest": "go.sum database tree\n1000000\nhash=\n", "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "50000\n" };
+  assert.equal(read({ ...middle, ...index(15, [95000, 96000, 5000]) }), NOW);
+  assert.equal(read({ ...middle, ...index(15, [60000, 70000, 80000]) }), Date.parse("2025-01-01T00:00:00Z"));
   // A boundary near the top of the tree may be a record the bot's own lookup just created.
   assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/latest": "go.sum database tree\n12000\nhash=\n" }), NOW);
   assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/latest": "go.sum database tree\nnot-a-size\n" }), NOW);
@@ -2377,4 +2390,37 @@ test("an advisory with several ranges is fixed by the lowest fixed version above
   assert.equal(young.accept, false);
   assert.equal(young.hold, "1.2.4");
   assert.equal(decideRelease({ now: NOW, from: "1.2.0", to: "1.2.4", releases, advisories }).reason, "security");
+});
+
+test("native Go lookup counts only orderable versions and fails a window too long to read", () => {
+  const versions = ["v1.4.0", "v1.4.9", ...Array.from({ length: 59 }, (_, index) => `v1.5.0-rc.${index + 1}`), "v1.5.0"];
+  const routes = {
+    "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: versions },
+    "go list -m -json example.com/dep@v1.4.0": { Version: "v1.4.0", Time: new Date(daysAgo(400)).toISOString() },
+    "go list -m -json example.com/dep@v1.4.9": { Version: "v1.4.9", Time: new Date(daysAgo(60)).toISOString() },
+    "go list -m -json example.com/dep@v1.5.0": { Version: "v1.5.0", Time: new Date(daysAgo(1)).toISOString() },
+  };
+  const releases = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes), now: NOW, env: {} }).releases("go", "example.com/dep", { from: "1.4.0", to: "1.5.0" });
+  assert.deepEqual([...releases.keys()].sort(), ["1.4.0", "1.4.9", "1.5.0"]);
+  const decision = decideRelease({ now: NOW, from: "1.4.0", to: "1.5.0", releases, advisories: [{ id: "GO-2026-0001", fixed: "1.4.9" }] });
+  assert.equal(decision.accept, false);
+  assert.equal(decision.hold, "1.4.9");
+  const long = { "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: Array.from({ length: 70 }, (_, index) => `v1.0.${index}`) } };
+  assert.throws(() => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(long), now: NOW, env: {} }).releases("go", "example.com/dep", { from: "1.0.0", to: "1.0.69" }), /versions between/u);
+});
+
+test("native crates.io lookup reads until the old version and fails a listing it cannot finish", () => {
+  const base = "https://crates.io/api/v1/crates/demo/versions";
+  const page = (from, count) => Array.from({ length: count }, (_, index) => ({ num: `1.0.${from - index}`, created_at: new Date(daysAgo(1)).toISOString(), yanked: false }));
+  const endless = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`${base}${index === 0 ? "?per_page=100" : `?per_page=100&seek=${index}`}`, { versions: page(2000 - index * 100, 100), meta: { next_page: `?per_page=100&seek=${index + 1}` } }]));
+  assert.throws(() => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(endless), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.2000" }), /longer than/u);
+  const reached = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(endless), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1850", to: "1.0.2000" });
+  assert.ok(reached.has("1.0.1850"));
+  const odd = { [`${base}?per_page=100`]: { versions: page(10, 3), meta: { next_page: "https://elsewhere.example/" } } };
+  assert.throws(() => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(odd), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }), /unusable next page/u);
+});
+
+test("a paged OSV answer counts as a failed advisory lookup", () => {
+  const runner = registryRunner({ "https://api.osv.dev/v1/query": { vulns: [], next_page_token: "more" } });
+  assert.equal(createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} }).advisories("typescript", "pkg", "1.0.0").ok, false);
 });
