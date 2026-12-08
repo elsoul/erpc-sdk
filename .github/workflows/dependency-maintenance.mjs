@@ -2187,7 +2187,13 @@ function runBindsBase(run, baseSha, headSha) {
   return Boolean(run && run.head_sha === headSha && run.display_title === `CI dependency head=${headSha} base=${baseSha}`);
 }
 
-export async function dispatchOrReuseCi(api, { headSha, baseSha, branch = BOT_BRANCH }) {
+// On 2026-12-07 a dispatched run was not yet listed about 20 seconds after the
+// writer step started, beyond the old 3-second wait. Wait up to a minute for
+// it before calling the write ambiguous.
+export const CI_OBSERVE_ATTEMPTS = 30;
+export const CI_OBSERVE_INTERVAL_MS = 2_000;
+
+export async function dispatchOrReuseCi(api, { headSha, baseSha, branch = BOT_BRANCH, observeAttempts = CI_OBSERVE_ATTEMPTS, observeIntervalMs = CI_OBSERVE_INTERVAL_MS }) {
   const query = new URLSearchParams({ event: "workflow_dispatch", branch, per_page: "50" });
   const listMatching = async () => {
     const listing = await apiRequest(api, `/actions/workflows/${encodeURIComponent(CI_WORKFLOW_PATH)}/runs?${query.toString()}`);
@@ -2207,11 +2213,11 @@ export async function dispatchOrReuseCi(api, { headSha, baseSha, branch = BOT_BR
     if (observed.length === 1) return { status: "SAFE_REUSE_AFTER_AMBIGUOUS_DISPATCH", runId: observed[0].id, runAttempt: observed[0].run_attempt ?? null };
     throw error;
   }
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < observeAttempts; attempt += 1) {
     const after = await listMatching();
     if (after.length > 1) fail("multiple exact-head dependency CI runs are ambiguous", "AMBIGUOUS_API_WRITE");
     if (after.length === 1) return { status: "DISPATCH", runId: after[0].id, runAttempt: after[0].run_attempt ?? null };
-    await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+    await new Promise((resolveWait) => setTimeout(resolveWait, observeIntervalMs));
   }
   fail("CI dispatch was accepted but exact-head/base run observation did not become visible", "AMBIGUOUS_API_WRITE");
 }
