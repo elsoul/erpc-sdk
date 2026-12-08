@@ -2187,8 +2187,9 @@ function runBindsBase(run, baseSha, headSha) {
   return Boolean(run && run.head_sha === headSha && run.display_title === `CI dependency head=${headSha} base=${baseSha}`);
 }
 
-// A dispatched run took about 14 seconds to appear in the runs listing on
-// 2026-12-07, so wait up to a minute for it before calling the write ambiguous.
+// On 2026-12-07 a dispatched run was not yet listed about 20 seconds after the
+// writer step started, beyond the old 3-second wait. Wait up to a minute for
+// it before calling the write ambiguous.
 export const CI_OBSERVE_ATTEMPTS = 30;
 export const CI_OBSERVE_INTERVAL_MS = 2_000;
 

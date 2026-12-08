@@ -31,6 +31,7 @@ import {
   createGitHubApi,
   dispatchOrReuseCi,
   CI_OBSERVE_ATTEMPTS,
+  CI_OBSERVE_INTERVAL_MS,
   evaluateRepository,
   evaluateTypescript,
   parseGemOutdated,
@@ -1703,6 +1704,7 @@ test("CI dispatch stays ambiguous when the run never becomes visible", async () 
   await assert.rejects(() => dispatchOrReuseCi(api, { headSha, baseSha: sourceSha, observeIntervalMs: 0 }), (error) => error instanceof DependencyMaintenanceError && error.code === "AMBIGUOUS_API_WRITE");
   assert.equal(listings, 1 + CI_OBSERVE_ATTEMPTS);
   assert.equal(dispatches, 1);
+  assert.ok(CI_OBSERVE_ATTEMPTS * CI_OBSERVE_INTERVAL_MS >= 30_000, "the default wait for a dispatched run must cover at least 30 seconds");
 });
 
 test("CI reuses an exact successful head/base/title run with zero dispatch POSTs", async () => {
