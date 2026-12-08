@@ -311,6 +311,25 @@ func goBridgeConfig(t *testing.T, fixtureCase goBridgeFixtureCase, endpoint stri
 	return config
 }
 
+// goBridgeCaseConfig is goBridgeConfig for a case served by server. For
+// quote-timeout it records the outbound request before waiting for its
+// deadline: a loopback dial can consume the whole one-millisecond test budget,
+// and the request would then never reach the server or the trace.
+func goBridgeCaseConfig(t *testing.T, fixtureCase goBridgeFixtureCase, server *httptest.Server) MayanSwiftV2BridgeConfig {
+	t.Helper()
+	config := goBridgeConfig(t, fixtureCase, server.URL)
+	if fixtureCase.CaseID == "quote-timeout" {
+		config.HTTPClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			if request.Body != nil {
+				defer request.Body.Close()
+			}
+			server.Config.Handler.ServeHTTP(httptest.NewRecorder(), request)
+			return nil, request.Context().Err()
+		})}
+	}
+	return config
+}
+
 func goBridgeCaptureBaseQuotes(t *testing.T, fixture goBridgeFixture) map[string]MayanSwiftV2Quote {
 	t.Helper()
 	quotes := make(map[string]MayanSwiftV2Quote)
@@ -432,19 +451,7 @@ func TestMayanSwiftV2BridgeFixtures(t *testing.T) {
 			server := goBridgeFixtureServer(t, fixtureCase, &captured, func() {
 				cancel()
 			})
-			config := goBridgeConfig(t, fixtureCase, server.URL)
-			if fixtureCase.CaseID == "quote-timeout" {
-				// Record the outbound request before waiting for its deadline. A
-				// loopback dial can consume the whole one-millisecond test budget.
-				config.HTTPClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
-					if request.Body != nil {
-						defer request.Body.Close()
-					}
-					server.Config.Handler.ServeHTTP(httptest.NewRecorder(), request)
-					return nil, request.Context().Err()
-				})}
-			}
-			client, err := NewMayanSwiftV2BridgeClient(config)
+			client, err := NewMayanSwiftV2BridgeClient(goBridgeCaseConfig(t, fixtureCase, server))
 			if err != nil {
 				server.Close()
 				t.Fatalf("bridge client: %v", err)
@@ -636,7 +643,7 @@ func TestMayanSwiftV2BridgeWritesNativeParityCapture(t *testing.T) {
 		server := goBridgeFixtureServer(t, fixtureCase, &captured, func() {
 			cancel()
 		})
-		client, err := NewMayanSwiftV2BridgeClient(goBridgeConfig(t, fixtureCase, server.URL))
+		client, err := NewMayanSwiftV2BridgeClient(goBridgeCaseConfig(t, fixtureCase, server))
 		if err != nil {
 			server.Close()
 			t.Fatal(err)
