@@ -527,7 +527,11 @@ version to hold at, the ecosystem is left out of that week's candidate.
 
 An unknown publish time holds the change, and so does a version string the
 registry does not list exactly, pre-release and post-release parts included.
-A failed advisory lookup grants no exemption.
+The gate orders versions by all of their numeric segments, so 7.1.3.1 is
+above 7.1.3. A version with any other part (a pre-release, a post-release,
+a Go pseudo-version) can still pass on its own age, but it is never taken as
+the lowest fix or as a hold target. A failed advisory lookup grants no
+exemption.
 
 The SDK's published TypeScript runtime dependencies are pinned in
 `packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,

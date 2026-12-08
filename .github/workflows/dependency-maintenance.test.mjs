@@ -40,6 +40,7 @@ import {
   RELEASE_AGE_DAYS,
   createNativeReleaseLookup,
   evaluateWithReleaseAge,
+  heldTarget,
   evaluateTypescript,
   parseGemOutdated,
   parsePythonRequirements,
@@ -197,8 +198,11 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
   let pnpmLists = 0;
   const writePnpmCandidate = () => {
     let lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
-    for (const [name, target] of Object.entries(bump)) {
+    const declared = JSON.parse(readFileSync(join(root, "packages/typescript/package.json"), "utf8"));
+    for (const [name, bumped] of Object.entries(bump)) {
       const current = fixture.versions.get(name);
+      const spec = declared.dependencies?.[name] ?? declared.devDependencies?.[name];
+      const target = spec && firstVersion(spec) !== current ? firstVersion(spec) : bumped;
       if (!current || name === "esbuild") lock = lock.replaceAll(`${name}@${current}`, `${name}@${target}`);
       else {
         lock = lock.replaceAll(`${name}@${current}`, `${name}@${target}`);
@@ -207,6 +211,13 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
     }
     writeFileSync(join(root, "pnpm-lock.yaml"), lock, { flag: "w" });
   };
+  const originalLock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+  const lockedTarget = (name) => {
+    const declared = JSON.parse(readFileSync(join(root, "packages/typescript/package.json"), "utf8"));
+    const spec = declared.dependencies?.[name] ?? declared.devDependencies?.[name];
+    const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+    return spec && lock.includes(`${name}@${firstVersion(spec)}`) ? firstVersion(spec) : bump[name];
+  };
   const pnpmInventory = (compatibility = false) => {
     const projects = [
       { path: ".", devDependencies: {} },
@@ -214,7 +225,7 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
     ];
     for (const [name, version] of fixture.versions) {
       if (!compatibility && omitPnpmInventory.includes(name)) continue;
-      const selected = compatibility && bump[name] ? bump[name] : version;
+      const selected = compatibility && bump[name] ? lockedTarget(name) : version;
       const project = name === "lefthook" ? projects[0] : projects[1];
       const manifest = JSON.parse(fixture.files[project.path === "." ? "package.json" : "packages/typescript/package.json"]);
       const section = Object.entries(manifest.dependencies ?? {}).some(([dependency]) => dependency === name)
@@ -234,7 +245,8 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
       const subcommand = args[1];
       if (subcommand === "list") {
         pnpmLists += 1;
-        return { status: 0, stdout: JSON.stringify(pnpmInventory(pnpmLists > 1)), stderr: "" };
+        // The inventory reflects the lockfile, so a re-evaluation after a restore starts clean.
+        return { status: 0, stdout: JSON.stringify(pnpmInventory(readFileSync(join(root, "pnpm-lock.yaml"), "utf8") !== originalLock)), stderr: "" };
       }
       if (subcommand === "view") {
         const name = args[2];
@@ -2237,4 +2249,86 @@ test("native Go lookup ignores a backdated commit time unless the checksum datab
   // Without the index boundary nothing counts as aged.
   const blind = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes(false)), now: NOW, env: {} }).releases("go", "example.com/Dep", { from: "1.0.0", to: "1.0.1" });
   assert.equal(blind.get("1.0.0"), NOW);
+});
+
+test("release age orders four-part versions exactly and never treats a suffixed version as the lowest fix", () => {
+  const time = (days) => daysAgo(days);
+  // Rails ships security fixes as four-part versions; registries list them newest first.
+  const rails = new Map([["7.1.3.4", time(1)], ["7.1.3.2", time(20)], ["7.1.3.1", time(30)], ["7.1.3", time(60)], ["7.1.2", time(400)]]);
+  const held = decideRelease({ now: NOW, from: "7.1.2", to: "7.1.3.4", releases: rails, advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "7.1.3" }] });
+  assert.equal(held.accept, false);
+  assert.equal(held.hold, "7.1.3.2");
+  const missingFix = decideRelease({ now: NOW, from: "7.1.2", to: "7.1.3.2", releases: new Map([["7.1.3.2", time(1)], ["7.1.2", time(400)]]), advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "7.1.3.4" }] });
+  assert.equal(missingFix.accept, false);
+  const exactFix = decideRelease({ now: NOW, from: "7.1.3", to: "7.1.3.1", releases: new Map([["7.1.3.1", time(1)], ["7.1.3", time(400)]]), advisories: reviewedAdvisories([{ id: "GHSA-aaaa-bbbb-cccc", database_specific: { github_reviewed: true }, affected: [{ package: { ecosystem: "RubyGems", name: "rails" }, ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "7.1.3.1" }] }] }] }], "ruby", "rails", "7.1.3") });
+  assert.equal(exactFix.accept, true);
+  assert.equal(exactFix.reason, "security");
+  // A pre-release cannot be the fix, even when its numeric prefix matches.
+  const rc = decideRelease({ now: NOW, from: "1.9.0", to: "1.10.0rc1", releases: new Map([["1.10.0rc1", time(1)], ["1.9.0", time(400)]]), advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "1.10.0" }] });
+  assert.equal(rc.accept, false);
+  const post = decideRelease({ now: NOW, from: "1.2.3", to: "1.2.3.post1", releases: new Map([["1.2.3.post1", time(1)], ["1.2.3", time(400)]]), advisories: [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "1.2.3" }] });
+  assert.equal(post.accept, false);
+});
+
+test("release age reaches the Rails case through the native RubyGems lookup", () => {
+  const runner = registryRunner({
+    "https://rubygems.org/api/v1/versions/rails.json": [
+      { number: "7.1.3.4", created_at: new Date(daysAgo(1)).toISOString() },
+      { number: "7.1.3.1", created_at: new Date(daysAgo(30)).toISOString() },
+      { number: "7.1.3", created_at: new Date(daysAgo(60)).toISOString() },
+      { number: "7.1.2", created_at: new Date(daysAgo(400)).toISOString() },
+    ],
+    "https://api.osv.dev/v1/query": { vulns: [{ id: "GHSA-aaaa-bbbb-cccc", database_specific: { github_reviewed: true }, affected: [{ package: { ecosystem: "RubyGems", name: "rails" }, ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "7.1.3" }] }] }] }] },
+  });
+  const lookup = createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} });
+  const advisories = lookup.advisories("ruby", "rails", "7.1.2");
+  const decision = decideRelease({ now: NOW, from: "7.1.2", to: "7.1.3.4", releases: lookup.releases("ruby", "rails"), advisories: advisories.advisories });
+  assert.equal(decision.accept, false);
+  assert.equal(decision.hold, "7.1.3.1");
+});
+
+test("holds apply to the copy they replace and cap the target at the hold", () => {
+  const holds = new Map([
+    ["dup\0" + "0.3.2", { name: "dup", from: "0.3.1", to: "0.3.2", hold: "0.3.1" }],
+    ["dup\0" + "1.0.5", { name: "dup", from: "1.0.0", to: "1.0.5", hold: "1.0.3" }],
+  ]);
+  assert.equal(heldTarget({ releaseHolds: holds }, "dup", "1.0.0", "1.0.5"), "1.0.3");
+  assert.equal(heldTarget({ releaseHolds: holds }, "dup", "0.3.1", "0.3.2"), null);
+  assert.equal(heldTarget({ releaseHolds: holds }, "other", "1.0.0", "1.0.5"), "1.0.5");
+  assert.equal(heldTarget({ releaseHolds: new Map([["x\0" + "2.0.0-0", { name: "x", from: "1.0.0", to: "2.0.0-0", hold: "1.0.0-beta" }]]) }, "x", "1.0.0", "1.1.0"), null);
+});
+
+test("native TypeScript evaluator moves a young target back to the newest aged release", () => {
+  const root = detachedFixture();
+  try {
+    const current = nativeFixtureVersions(root).versions.get("vitest");
+    const middle = nextPatch(current);
+    const target = nextPatch(middle);
+    const lookup = agedReleaseLookup({ published: { vitest: { [current]: new Date(daysAgo(400)).toISOString(), [middle]: new Date(daysAgo(20)).toISOString(), [target]: new Date(daysAgo(2)).toISOString() } } });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { bump: { vitest: target } }), runId: 8135, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: lookup });
+    const typescript = artifact.ecosystems.find((entry) => entry.ecosystem === "typescript");
+    assert.equal(typescript.status, "eligible");
+    assert.equal(typescript.observations.find((entry) => entry.name === "vitest").heldAt, middle);
+    assert.ok(artifact.candidate.files["pnpm-lock.yaml"].includes(`vitest@${middle}`));
+    assert.equal(artifact.candidate.files["pnpm-lock.yaml"].includes(`vitest@${target}`), false);
+    assert.equal(typescript.releaseAge.rounds, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("native Go lookup rejects a boundary whose index entry is too recent or whose sumdb answer is not a record number", () => {
+  const indexUrl = `https://index.golang.org/index?since=${encodeURIComponent(new Date(NOW - 14 * 24 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000).toISOString())}&limit=1`;
+  const base = {
+    "go list -m -versions -json example.com/dep": { Path: "example.com/dep", Versions: ["v1.0.0"] },
+    "go list -m -json example.com/dep@v1.0.0": { Version: "v1.0.0", Time: "2025-01-01T00:00:00Z" },
+    "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "5000\n",
+    "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "1000\n",
+  };
+  const index = (days) => ({ [indexUrl]: `${JSON.stringify({ Path: "example.org/ref", Version: "v0.1.0", Timestamp: new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString() })}\n` });
+  const read = (routes) => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(routes), now: NOW, env: {} }).releases("go", "example.com/dep", { from: "1.0.0", to: "1.0.0" }).get("1.0.0");
+  assert.equal(read({ ...base, ...index(15) }), Date.parse("2025-01-01T00:00:00Z"));
+  assert.equal(read({ ...base, ...index(3) }), NOW);
+  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.com/dep@v1.0.0": "not-a-record\n" }), NOW);
+  assert.equal(read({ ...base, ...index(15), "https://sum.golang.org/lookup/example.org/ref@v0.1.0": "\n" }), NOW);
 });

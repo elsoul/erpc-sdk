@@ -1690,6 +1690,42 @@ function sameVersion(left, right) {
 }
 
 /*
+ * The gate's own ordering. It compares purely numeric dotted versions
+ * segment by segment, so 7.1.3, 7.1.3.1 and 7.1.3.4 are distinct. A version
+ * with any other part (pre-release, post-release, build metadata, a Go
+ * pseudo-version) is not comparable: it can still pass on its own age, but
+ * it is never "the lowest fix" and never a hold target.
+ */
+function gateVersion(value) {
+  const plain = plainVersion(value);
+  return typeof plain === "string" && /^\d{1,15}(?:\.\d{1,15}){0,5}$/u.test(plain) ? plain.split(".").map(Number) : null;
+}
+
+function compareGateVersions(left, right) {
+  const a = gateVersion(left);
+  const b = gateVersion(right);
+  if (!a || !b) return null;
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+// classifyUpdate reads three segments, so a step in a fourth segment comes
+// back as "none"; for a version the gate orders above `from` that is a
+// patch-level step.
+function gateStepEligible(from, version) {
+  const classification = classifyUpdate(from, version);
+  return classification === "none" || isEligibleClassification(classification);
+}
+
+const gateLess = (left, right) => { const order = compareGateVersions(left, right); return order !== null && order < 0; };
+const gateAtMost = (left, right) => { const order = compareGateVersions(left, right); return order !== null && order <= 0; };
+const gateAbove = (left, right) => { const order = compareGateVersions(left, right); return order !== null && order > 0; };
+const gateAtLeast = (left, right) => { const order = compareGateVersions(left, right); return order !== null && order >= 0; };
+
+/*
  * The SDK's published runtime dependencies are pinned in
  * verify-package.mjs, which the bot may not edit. Bumping one is a manual
  * change, so the evaluator holds them and only reports advisories.
@@ -1738,14 +1774,14 @@ export function reviewedAdvisories(vulnerabilities, ecosystem, name, version) {
   for (const vulnerability of vulnerabilities ?? []) {
     if (!vulnerability || typeof vulnerability.id !== "string" || vulnerability.withdrawn) continue;
     if (!isReviewedAdvisory(vulnerability)) continue;
-    const fixedAbove = osvFixedVersions(vulnerability, ecosystem, name).filter((fixed) => compareVersions(fixed, version) > 0).sort((a, b) => compareVersions(a, b));
+    const fixedAbove = osvFixedVersions(vulnerability, ecosystem, name).filter((fixed) => gateAbove(fixed, version)).sort((a, b) => compareGateVersions(a, b));
     advisories.push({ id: vulnerability.id, fixed: fixedAbove[0] ?? null });
   }
   return advisories;
 }
 
 function curlText(url, root, options, { method = "GET", body = null, accept = "application/json" } = {}) {
-  const args = ["-fsSL", "--proto", "=https", "--max-time", "30", "--retry", "2", "-A", REGISTRY_USER_AGENT, "-H", `Accept: ${accept}`];
+  const args = ["-q", "-fsSL", "--proto", "=https", "--max-time", "30", "--retry", "2", "-A", REGISTRY_USER_AGENT, "-H", `Accept: ${accept}`];
   if (method !== "GET") args.push("-X", method, "-H", "Content-Type: application/json", "--data-binary", body);
   args.push("--", url);
   const result = commandResult("curl", args, nativeOptions(root, options));
@@ -1897,16 +1933,16 @@ export function decideRelease({ now, from, to, releases, advisories = [] }) {
   const base = { name: null, from: from ?? null, to, publishedAt: published === null ? null : new Date(published).toISOString(), eligibleOn: published === null ? null : new Date(published + minimumAge).toISOString().slice(0, 10) };
   // The fast path covers the advisories this change can fix: it admits the
   // lowest release that fixes all of them, and nothing newer.
-  const reachable = advisories.filter((advisory) => advisory.fixed && compareVersions(advisory.fixed, to) <= 0);
-  const securityFloor = reachable.length > 0 ? reachable.map((advisory) => advisory.fixed).sort((a, b) => compareVersions(a, b)).at(-1) : null;
+  const reachable = advisories.filter((advisory) => advisory.fixed && gateAtMost(advisory.fixed, to));
+  const securityFloor = reachable.length > 0 ? reachable.map((advisory) => advisory.fixed).sort((a, b) => compareGateVersions(a, b)).at(-1) : null;
   const between = [...releases.keys()]
-    .filter((version) => (from ? compareVersions(version, from) > 0 && isEligibleClassification(classifyUpdate(from, version)) : true) && compareVersions(version, to) <= 0)
-    .sort((a, b) => compareVersions(a, b));
-  const lowestFix = securityFloor ? between.find((version) => compareVersions(version, securityFloor) >= 0) ?? null : null;
+    .filter((version) => (from ? gateAbove(version, from) && gateStepEligible(from, version) : gateVersion(version) !== null) && gateAtMost(version, to))
+    .sort((a, b) => compareGateVersions(a, b));
+  const lowestFix = securityFloor ? between.find((version) => gateAtLeast(version, securityFloor)) ?? null : null;
   if (aged(to)) return { ...base, accept: true, reason: "aged", advisories: advisories.map((advisory) => advisory.id) };
   if (lowestFix && sameVersion(lowestFix, to)) return { ...base, accept: true, reason: "security", advisories: advisories.map((advisory) => advisory.id) };
-  const agedFix = securityFloor ? between.filter((version) => compareVersions(version, securityFloor) >= 0 && aged(version)).at(-1) : null;
-  const agedAny = between.filter((version) => compareVersions(version, to) < 0 && aged(version)).at(-1) ?? null;
+  const agedFix = securityFloor ? between.filter((version) => gateAtLeast(version, securityFloor) && aged(version)).at(-1) : null;
+  const agedAny = between.filter((version) => gateLess(version, to) && aged(version)).at(-1) ?? null;
   const hold = agedFix ?? lowestFix ?? agedAny ?? (from ? plainVersion(from) : null);
   return { ...base, accept: false, reason: published === null ? "unknown-release-time" : "cooldown", hold, advisories: advisories.map((advisory) => advisory.id) };
 }
@@ -1961,8 +1997,9 @@ export function releaseChanges(ecosystem, beforeFiles, afterFiles) {
     const key = `${name}\0${plain}`;
     if (seen.has(key) || before.get(name)?.has(plain)) continue;
     seen.add(key);
-    const previous = [...(before.get(name) ?? [])].filter((candidate) => parseVersion(candidate)).sort((a, b) => compareVersions(a, b));
-    changes.push({ name, from: previous.filter((candidate) => compareVersions(candidate, plain) < 0).at(-1) ?? previous.at(-1) ?? null, to: plain });
+    const previous = [...(before.get(name) ?? [])];
+    const ordered = previous.filter((candidate) => gateVersion(candidate)).sort((a, b) => compareGateVersions(a, b));
+    changes.push({ name, from: ordered.filter((candidate) => gateLess(candidate, plain)).at(-1) ?? ordered.at(-1) ?? previous.at(-1) ?? null, to: plain });
   }
   return changes;
 }
@@ -2043,14 +2080,16 @@ function releaseHoldEntries(options) {
  * null to skip it. Holds recorded against the current version apply; with
  * none, any hold on the name does.
  */
-function heldTarget(options, name, current, target) {
+export function heldTarget(options, name, current, target) {
   const entries = releaseHoldEntries(options).filter((entry) => entry.name === name);
   if (entries.length === 0) return target;
   const matching = entries.filter((entry) => entry.from && current && sameVersion(entry.from, current));
   let allowed = target;
   for (const entry of matching.length > 0 ? matching : entries) {
-    if (!entry.hold || !current || compareVersions(entry.hold, current) <= 0) return null;
-    if (!allowed || compareVersions(entry.hold, allowed) < 0) allowed = entry.hold;
+    // A hold that is not above the current version, or cannot be ordered
+    // against it, means no update.
+    if (!entry.hold || !current || !gateAbove(entry.hold, current)) return null;
+    if (!allowed || !gateAtLeast(entry.hold, allowed)) allowed = entry.hold;
   }
   return allowed;
 }
