@@ -35,6 +35,7 @@ import {
   evaluateRepository,
   decideRelease,
   releaseChanges,
+  unclassifiedChanges,
   releaseAgeSummary,
   reviewedAdvisories,
   RELEASE_AGE_DAYS,
@@ -2423,4 +2424,53 @@ test("native crates.io lookup reads until the old version and fails a listing it
 test("a paged OSV answer counts as a failed advisory lookup", () => {
   const runner = registryRunner({ "https://api.osv.dev/v1/query": { vulns: [], next_page_token: "more" } });
   assert.equal(createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} }).advisories("typescript", "pkg", "1.0.0").ok, false);
+});
+
+test("a crates.io listing that ends before the old version fails the lookup, so a young fix is held", () => {
+  const base = "https://crates.io/api/v1/crates/demo/versions";
+  const young = [{ num: "1.0.10", created_at: new Date(daysAgo(1)).toISOString(), yanked: false }];
+  const shapes = [
+    { versions: young, meta: { next_page: null } },
+    { versions: young },
+    { versions: young, meta: {} },
+    { versions: "1.0.10", meta: { next_page: null } },
+  ];
+  for (const body of shapes) {
+    const lookup = createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100`]: body }), now: NOW, env: {} });
+    assert.throws(() => lookup.releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }), /ends before|unexpected listing/u);
+  }
+  // What the gate does with the failure: no publish times, no exemption.
+  const decision = decideRelease({ now: NOW, from: "1.0.1", to: "1.0.10", releases: new Map(), advisories: [{ id: "RUSTSEC-2026-0002", fixed: "1.0.5" }] });
+  assert.equal(decision.accept, false);
+  const complete = { versions: [...young, { num: "1.0.1", created_at: new Date(daysAgo(400)).toISOString(), yanked: false }], meta: { next_page: null } };
+  assert.ok(createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100`]: complete }), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }).has("1.0.10"));
+});
+
+test("lockfile entries the gate cannot read are reported, and a candidate that adds one is withheld", () => {
+  const cargo = `version = 4\n\n${CRATE("a", "1.0.0")}`;
+  assert.deepEqual(unclassifiedChanges("rust", { "Cargo.lock": cargo }, { "Cargo.lock": `${cargo}\n[[package]]\nname = "g"\nversion = "0.1.0"\nsource = "git+https://example.invalid/g#abc"\n` }), ["g 0.1.0 git+https://example.invalid/g#abc"]);
+  const pnpm = "lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0:\n    resolution: {integrity: sha512-x}\n";
+  assert.deepEqual(unclassifiedChanges("typescript", { "pnpm-lock.yaml": pnpm }, { "pnpm-lock.yaml": `${pnpm}\n  b@https://codeload.example.invalid/b/tar.gz/abc:\n    resolution: {tarball: x}\n` }), ["  b@https://codeload.example.invalid/b/tar.gz/abc:"]);
+  assert.deepEqual(unclassifiedChanges("typescript", { "pnpm-lock.yaml": pnpm }, { "pnpm-lock.yaml": `${pnpm}\n  '@s/c@2.0.0(a@1.0.0)':\n    resolution: {integrity: sha512-y}\n` }), []);
+  assert.deepEqual(unclassifiedChanges("python", { "packages/python/pyproject.toml": 'dependencies = [\n  "a==1.0",\n]\n' }, { "packages/python/pyproject.toml": 'dependencies = [\n  "a==1.0",\n  "b @ https://example.invalid/b.whl",\n]\n' }), ["b @ https://example.invalid/b.whl"]);
+  assert.deepEqual(unclassifiedChanges("go", { "packages/go/go.sum": "x v1.0.0 h1:a=\n" }, { "packages/go/go.sum": "x v1.0.0 h1:a=\nx v1.0.1/go.mod h1:b=\nweird line\n" }), ["weird line"]);
+  const gem = "PATH\n  remote: .\n  specs:\n    erpc-sdk (0.12.0)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n    a (1.0.0)\n\nBUNDLED WITH\n   2.4.20\n";
+  assert.deepEqual(unclassifiedChanges("ruby", { "packages/ruby/Gemfile.lock": gem }, { "packages/ruby/Gemfile.lock": gem.replace("GEM\n", "GIT\n  remote: https://example.invalid/g.git\n  revision: abc\n  specs:\n    g (0.1.0)\n\nGEM\n") }).length, 4);
+
+  const before = { "packages/rust/Cargo.toml": "[package]\nname = \"erpc-sdk\"\n", "Cargo.lock": cargo };
+  const root = gateRoot(before);
+  try {
+    const evaluate = (directory) => {
+      writeFileSync(join(directory, "Cargo.lock"), `${cargo}\n[[package]]\nname = "g"\nversion = "0.1.0"\nsource = "git+https://example.invalid/g#abc"\n`, { flag: "w" });
+      return { ecosystem: "rust", status: "eligible", updates: [{ name: "g", target: "0.1.0" }], observations: [] };
+    };
+    const result = evaluateWithReleaseAge(root, "rust", evaluate, { now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true }) }, before);
+    assert.equal(result.releaseAge.withheld, true);
+    assert.equal(result.status, "manual-review");
+    assert.deepEqual(result.updates, []);
+    assert.equal(readFileSync(join(root, "Cargo.lock"), "utf8"), cargo);
+    assert.ok(result.releaseAge.decisions.some((decision) => decision.reason === "unclassified-entry"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

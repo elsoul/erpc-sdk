@@ -1884,20 +1884,24 @@ export function createNativeReleaseLookup(root, options) {
       // Pages come newest version first. Read until a version at or below
       // `from`, so every release the change spans is in the map; a listing
       // that ends early or cannot be followed fails the lookup instead.
+      // `from` is in Cargo.lock and yanked versions stay listed, so a
+      // complete listing always reaches it.
       const entries = [];
       let query = "?per_page=100";
       let reachedFrom = false;
-      for (let page = 0; page < CRATES_MAX_PAGES && query && !reachedFrom; page += 1) {
+      let pages = 0;
+      for (; pages < CRATES_MAX_PAGES && query && !reachedFrom; pages += 1) {
         const data = curlJson(`https://crates.io/api/v1/crates/${encodeURIComponent(name)}/versions${query}`, root, options);
-        for (const version of Array.isArray(data?.versions) ? data.versions : []) {
+        if (!Array.isArray(data?.versions) || !data.meta || typeof data.meta !== "object" || !("next_page" in data.meta)) fail(`crates.io returned an unexpected listing for ${name}`, "LOOKUP_INVALID");
+        for (const version of data.versions) {
           if (!version.yanked) entries.push([version.num, version.created_at]);
           if (from && gateAtMost(version.num, from)) reachedFrom = true;
         }
-        const next = data?.meta?.next_page;
-        if (next !== null && next !== undefined && (typeof next !== "string" || !/^\?[\w=&%.-]+$/u.test(next))) fail(`crates.io returned an unusable next page for ${name}`, "LOOKUP_INVALID");
-        query = next ?? null;
+        const next = data.meta.next_page;
+        if (next !== null && (typeof next !== "string" || !/^\?[\w=&%.-]+$/u.test(next))) fail(`crates.io returned an unusable next page for ${name}`, "LOOKUP_INVALID");
+        query = next;
       }
-      if (query && !reachedFrom) fail(`crates.io listing for ${name} is longer than ${CRATES_MAX_PAGES} pages`, "LOOKUP_INVALID");
+      if (from && !reachedFrom) fail(query ? `crates.io listing for ${name} is longer than ${CRATES_MAX_PAGES} pages` : `crates.io listing for ${name} ends before ${from}`, "LOOKUP_INVALID");
       value = timeMap(entries, now);
     } else if (ecosystem === "python") {
       const data = curlJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`, root, options);
@@ -2027,6 +2031,39 @@ function inventoryPairs(ecosystem, files) {
   fail(`unknown ecosystem ${ecosystem}`, "LOOKUP_INVALID");
 }
 
+/*
+ * Lockfile entries the pair parsers above do not read: non-registry sources
+ * (git, URL, path) and lines of a shape they do not know. A candidate that
+ * adds one is withheld rather than passing the gate unseen.
+ */
+function unclassifiedEntries(ecosystem, files) {
+  if (ecosystem === "typescript") {
+    return (files["pnpm-lock.yaml"] ?? "").split(/\r?\n/u).filter((line) => /^\s{2}\S.*:\s*$/u.test(line) && /^\s{2}['"]?@?[^@\s'"]+@/u.test(line) && !pnpmLockPairs(line).length);
+  }
+  if (ecosystem === "rust") return parseCargoLockRecords(files["Cargo.lock"] ?? "").filter((record) => record.source && !record.source.startsWith("registry+")).map((record) => `${record.name} ${record.version} ${record.source}`);
+  if (ecosystem === "python") return parsePythonRequirements(files["packages/python/pyproject.toml"] ?? "").map((requirement) => requirement.spec).filter((spec) => /@|:\/\//u.test(spec));
+  if (ecosystem === "go") return (files["packages/go/go.sum"] ?? "").split(/\r?\n/u).filter((line) => line.trim() && !/^\S+\s+v\S+?(?:\/go\.mod)?\s+h1:\S+$/u.test(line));
+  if (ecosystem === "ruby") {
+    const entries = [];
+    let section = "";
+    let lines = [];
+    const flush = () => {
+      if (section === "GIT" || (section === "PATH" && !lines.some((line) => /^\s+remote:\s+\.$/u.test(line)))) entries.push(...lines.map((line) => `${section} ${line}`));
+    };
+    for (const line of (files["packages/ruby/Gemfile.lock"] ?? "").split(/\r?\n/u)) {
+      if (/^\S/u.test(line)) { flush(); section = line.trim(); lines = []; } else if (line.trim()) lines.push(line);
+    }
+    flush();
+    return entries;
+  }
+  return [];
+}
+
+export function unclassifiedChanges(ecosystem, beforeFiles, afterFiles) {
+  const before = new Set(unclassifiedEntries(ecosystem, beforeFiles));
+  return [...new Set(unclassifiedEntries(ecosystem, afterFiles))].filter((entry) => !before.has(entry));
+}
+
 /* Every (name, version) the candidate adds, with the newest version it had before. */
 export function releaseChanges(ecosystem, beforeFiles, afterFiles) {
   const before = new Map();
@@ -2093,6 +2130,7 @@ export function evaluateWithReleaseAge(root, ecosystem, evaluate, options, befor
       if (!advisoryResult.ok) decision.advisoryLookup = "failed";
       decisions.push(decision);
     }
+    for (const entry of unclassifiedChanges(ecosystem, before, after)) decisions.push({ name: entry.trim().slice(0, 200), from: null, to: null, publishedAt: null, eligibleOn: null, accept: false, reason: "unclassified-entry", hold: null, advisories: [] });
     const rejected = decisions.filter((decision) => !decision.accept);
     if (rejected.length === 0) {
       result.releaseAge = summary(round + 1, decisions);

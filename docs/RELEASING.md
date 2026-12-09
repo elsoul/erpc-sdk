@@ -500,6 +500,9 @@ errors fail closed and candidate files are never executed.
 Every version a candidate adds, direct or transitive, must have been public
 for at least 14 days. Every lockfile or manifest change an ecosystem
 evaluation leaves behind is checked, whatever status the evaluation reports.
+A new lockfile entry the gate cannot read (a git, URL or path source, or a
+line of an unknown shape) withholds the ecosystem for that week. Go
+`/go.mod`-only checksum lines are not read: those versions are not built.
 Publish times come from the registries' own records: the npm registry,
 crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
 the commit time, which the author controls. A Go version therefore counts as
@@ -552,7 +555,8 @@ the advisory is the lowest fix.
 
 A release lookup that cannot read every version the change spans fails
 rather than reading part of the list. That covers a crates.io listing that
-ends early, and a Go window of more than 60 orderable versions. A failed
+ends before the old version or has an unexpected shape, one longer than 10
+pages, and a Go window of more than 60 orderable versions. A failed
 lookup holds the change. A failed or paged advisory lookup grants no
 exemption.
 
