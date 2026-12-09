@@ -497,6 +497,83 @@ Lock data is checked through the pinned controller parser tooling (Python 3.11
 `tomllib` and PyYAML 6.0.3 SafeLoader with duplicate-key rejection); parser
 errors fail closed and candidate files are never executed.
 
+Every version a candidate adds, direct or transitive, must have been public
+for at least 14 days. Every lockfile or manifest change an ecosystem
+evaluation leaves behind is checked, whatever status the evaluation reports.
+A new lockfile entry the gate cannot read withholds the ecosystem for that
+week: a pnpm key that is not a registry version, a Cargo record with a
+non-registry source, a Python requirement given as a URL, a go.sum line of
+unknown shape, or a Gemfile.lock GIT or non-local PATH section. A new Cargo
+path dependency needs a `Cargo.toml` change, which candidate validation
+already rejects. Go `/go.mod`-only checksum lines are not read: those
+versions are not built.
+Publish times come from the registries' own records: the npm registry,
+crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
+the commit time, which the author controls. A Go version therefore counts as
+aged only when the checksum database (sum.golang.org) recorded it before the
+modules the proxy index first saw 14 days ago. The boundary is the lowest
+record among up to five such modules, needs at least three readable
+samples, and must sit at least 10,000 records below the current tree
+size. Otherwise the Go version is treated as published on the day of the
+run, so its `eligibleOn` date is an upper bound.
+
+The one exception is the lowest release that fixes a reviewed advisory
+affecting the version it replaces; that release goes in at once. Advisories
+come from OSV, and these count as reviewed:
+
+- GHSA entries that GitHub marks reviewed;
+- RUSTSEC entries;
+- GO entries with `review_status: REVIEWED`.
+
+Unreviewed GHSA and GO entries, PYSEC entries (mostly imported from NVD by
+heuristics), malware reports and withdrawn entries do not count. Reviewed
+Python advisories also appear as GHSA entries.
+
+A change that fails the rule is held at the newest release that passes, or at
+the old version, and the ecosystem is evaluated again. A hold names the
+version it replaces, so duplicate copies of one package are held
+independently. If that does not converge, or a new package has no older
+version to hold at, the ecosystem is left out of that week's candidate.
+
+An unknown publish time holds the change. A version the registry lists
+without a readable time counts as published on the day of the run, so it
+still blocks a later young release from passing as the lowest fix. A
+version string the registry does not list exactly is held, pre-release and
+post-release parts included.
+
+The gate orders versions by all of their numeric segments, so 7.1.3.1 is
+above 7.1.3. When two listed spellings pad to the same numbers, the shorter
+one sorts first. An advisory's fix version is compared by its padded numbers
+alone, since OSV, PyPI and RubyGems treat 1.5 and 1.5.0 as one release.
+
+Versions with other parts are handled more strictly:
+
+- A version containing `-` or `+` is always held. That covers semver
+  pre-releases, build metadata and Go pseudo-versions.
+- Other suffixed versions, such as PyPI's `1.10.0rc1` or `1.2.3.post1`, can
+  pass on their own age.
+- Neither kind is ever taken as the lowest fix or as a hold target.
+
+Yanked releases (crates.io, PyPI, RubyGems) and retracted Go versions are
+not candidates. If the lowest fix was withdrawn, the next release that fixes
+the advisory is the lowest fix.
+
+A release lookup that cannot read every version the change spans fails
+rather than reading part of the list. That covers a crates.io listing that
+ends before the old version or has an unexpected shape, one longer than 10
+pages (the listing is requested in semver order), and a Go window of more
+than 60 orderable versions. A failed
+lookup holds the change. A failed or paged advisory lookup grants no
+exemption.
+
+The SDK's published TypeScript runtime dependencies are pinned in
+`packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,
+so it holds them for a manual change. It marks one urgent whenever its current
+version has a reviewed advisory, with or without an available update, and
+records a failed advisory lookup instead of reporting the dependency as clean.
+The PR marker's `releaseAge` field lists the exemptions, the held changes and
+the urgent runtime dependencies.
+
 The scheduled run may create one managed `codex/dependency-maintenance` PR for
 eligible patch/minor candidate bytes. Manual runs default to evaluation only;
 select the writer input only for an explicitly approved smoke. The writer
