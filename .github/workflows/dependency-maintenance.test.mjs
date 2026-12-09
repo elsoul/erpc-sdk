@@ -2202,7 +2202,7 @@ function registryRunner(routes, calls = []) {
 test("native lookup reads crates.io pages, drops yanked versions and fails on a registry error", () => {
   const base = "https://crates.io/api/v1/crates/demo/versions";
   const runner = registryRunner({
-    [`${base}?per_page=100`]: { versions: [{ num: "1.0.2", created_at: "2026-12-07T00:00:00Z", yanked: true }, { num: "1.0.1", created_at: "2026-11-01T00:00:00Z", yanked: false }], meta: { next_page: "?per_page=100&seek=abc" } },
+    [`${base}?per_page=100&sort=semver`]: { versions: [{ num: "1.0.2", created_at: "2026-12-07T00:00:00Z", yanked: true }, { num: "1.0.1", created_at: "2026-11-01T00:00:00Z", yanked: false }], meta: { next_page: "?per_page=100&seek=abc" } },
     [`${base}?per_page=100&seek=abc`]: { versions: [{ num: "1.0.0", created_at: "2025-01-01T00:00:00Z", yanked: false }], meta: { next_page: null } },
   });
   const lookup = createNativeReleaseLookup("/nonexistent", { runner, now: NOW, env: {} });
@@ -2413,11 +2413,11 @@ test("native Go lookup counts only orderable versions and fails a window too lon
 test("native crates.io lookup reads until the old version and fails a listing it cannot finish", () => {
   const base = "https://crates.io/api/v1/crates/demo/versions";
   const page = (from, count) => Array.from({ length: count }, (_, index) => ({ num: `1.0.${from - index}`, created_at: new Date(daysAgo(1)).toISOString(), yanked: false }));
-  const endless = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`${base}${index === 0 ? "?per_page=100" : `?per_page=100&seek=${index}`}`, { versions: page(2000 - index * 100, 100), meta: { next_page: `?per_page=100&seek=${index + 1}` } }]));
+  const endless = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`${base}${index === 0 ? "?per_page=100&sort=semver" : `?per_page=100&seek=${index}`}`, { versions: page(2000 - index * 100, 100), meta: { next_page: `?per_page=100&seek=${index + 1}` } }]));
   assert.throws(() => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(endless), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.2000" }), /longer than/u);
   const reached = createNativeReleaseLookup("/nonexistent", { runner: registryRunner(endless), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1850", to: "1.0.2000" });
   assert.ok(reached.has("1.0.1850"));
-  const odd = { [`${base}?per_page=100`]: { versions: page(10, 3), meta: { next_page: "https://elsewhere.example/" } } };
+  const odd = { [`${base}?per_page=100&sort=semver`]: { versions: page(10, 3), meta: { next_page: "https://elsewhere.example/" } } };
   assert.throws(() => createNativeReleaseLookup("/nonexistent", { runner: registryRunner(odd), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }), /unusable next page/u);
 });
 
@@ -2436,14 +2436,14 @@ test("a crates.io listing that ends before the old version fails the lookup, so 
     { versions: "1.0.10", meta: { next_page: null } },
   ];
   for (const body of shapes) {
-    const lookup = createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100`]: body }), now: NOW, env: {} });
+    const lookup = createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100&sort=semver`]: body }), now: NOW, env: {} });
     assert.throws(() => lookup.releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }), /ends before|unexpected listing/u);
   }
   // What the gate does with the failure: no publish times, no exemption.
   const decision = decideRelease({ now: NOW, from: "1.0.1", to: "1.0.10", releases: new Map(), advisories: [{ id: "RUSTSEC-2026-0002", fixed: "1.0.5" }] });
   assert.equal(decision.accept, false);
   const complete = { versions: [...young, { num: "1.0.1", created_at: new Date(daysAgo(400)).toISOString(), yanked: false }], meta: { next_page: null } };
-  assert.ok(createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100`]: complete }), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }).has("1.0.10"));
+  assert.ok(createNativeReleaseLookup("/nonexistent", { runner: registryRunner({ [`${base}?per_page=100&sort=semver`]: complete }), now: NOW, env: {} }).releases("rust", "demo", { from: "1.0.1", to: "1.0.10" }).has("1.0.10"));
 });
 
 test("lockfile entries the gate cannot read are reported, and a candidate that adds one is withheld", () => {
@@ -2470,6 +2470,45 @@ test("lockfile entries the gate cannot read are reported, and a candidate that a
     assert.deepEqual(result.updates, []);
     assert.equal(readFileSync(join(root, "Cargo.lock"), "utf8"), cargo);
     assert.ok(result.releaseAge.decisions.some((decision) => decision.reason === "unclassified-entry"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an advisory fix spelled with different padding than the registry is the same release", () => {
+  const advisories = [{ id: "GHSA-aaaa-bbbb-cccc", fixed: "1.5.0" }];
+  const releases = new Map([["1.4", daysAgo(400)], ["1.5", daysAgo(100)], ["1.5.1", daysAgo(1)]]);
+  // A young release above the fix is not the lowest fix: hold at the aged one.
+  const above = decideRelease({ now: NOW, from: "1.4", to: "1.5.1", releases, advisories });
+  assert.equal(above.accept, false);
+  assert.equal(above.hold, "1.5");
+  // The young fix itself, spelled shorter than the advisory, is the security fix.
+  const young = new Map([["1.4", daysAgo(400)], ["1.5", daysAgo(1)]]);
+  const fix = decideRelease({ now: NOW, from: "1.4", to: "1.5", releases: young, advisories });
+  assert.equal(fix.accept, true);
+  assert.equal(fix.reason, "security");
+  // And the advisory's fix is not "above" a current version that pads to it.
+  const current = reviewedAdvisories([{ id: "GHSA-aaaa-bbbb-cccc", database_specific: { github_reviewed: true }, affected: [{ package: { ecosystem: "RubyGems", name: "foo" }, ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "1.5.0" }] }] }] }], "ruby", "foo", "1.5");
+  assert.deepEqual(current, [{ id: "GHSA-aaaa-bbbb-cccc", fixed: null }]);
+});
+
+test("a release lookup that throws holds the change and grants no exemption", () => {
+  const before = { "packages/rust/Cargo.toml": "[package]\nname = \"erpc-sdk\"\n", "Cargo.lock": `version = 4\n\n${CRATE("dep", "1.0.0")}` };
+  const root = gateRoot(before);
+  try {
+    const evaluate = (directory) => {
+      writeFileSync(join(directory, "Cargo.lock"), before["Cargo.lock"].replace('version = "1.0.0"', 'version = "1.0.9"'), { flag: "w" });
+      return { ecosystem: "rust", status: "eligible", updates: [{ name: "dep", target: "1.0.9" }], observations: [] };
+    };
+    const lookup = {
+      releases: () => { throw new Error("listing ended early"); },
+      advisories: () => ({ ok: true, advisories: [{ id: "RUSTSEC-2026-0003", fixed: "1.0.9" }] }),
+    };
+    const result = evaluateWithReleaseAge(root, "rust", evaluate, { now: NOW, releaseLookup: lookup }, before);
+    assert.equal(result.status, "manual-review");
+    assert.deepEqual(result.updates, []);
+    assert.equal(readFileSync(join(root, "Cargo.lock"), "utf8"), before["Cargo.lock"]);
+    assert.ok(result.releaseAge.decisions.every((decision) => !decision.accept));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

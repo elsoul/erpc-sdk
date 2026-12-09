@@ -1740,6 +1740,26 @@ const gateAbove = (left, right) => { const order = compareGateVersions(left, rig
 const gateAtLeast = (left, right) => { const order = compareGateVersions(left, right); return order !== null && order >= 0; };
 
 /*
+ * Advisory fix versions come from OSV, not from the registry listing, and
+ * OSV, PyPI and RubyGems treat 1.5 and 1.5.0 as one release. Comparisons
+ * against a fix version therefore use the padded numbers alone, without the
+ * shorter-first tie-break the listing order uses.
+ */
+function compareFixNumbers(left, right) {
+  const a = gateVersion(left);
+  const b = gateVersion(right);
+  if (!a || !b) return null;
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+const fixAtMost = (left, right) => { const order = compareFixNumbers(left, right); return order !== null && order <= 0; };
+const fixAbove = (left, right) => { const order = compareFixNumbers(left, right); return order !== null && order > 0; };
+const fixAtLeast = (left, right) => { const order = compareFixNumbers(left, right); return order !== null && order >= 0; };
+
+/*
  * The SDK's published runtime dependencies are pinned in
  * verify-package.mjs, which the bot may not edit. Bumping one is a manual
  * change, so the evaluator holds them and only reports advisories.
@@ -1788,7 +1808,7 @@ export function reviewedAdvisories(vulnerabilities, ecosystem, name, version) {
   for (const vulnerability of vulnerabilities ?? []) {
     if (!vulnerability || typeof vulnerability.id !== "string" || vulnerability.withdrawn) continue;
     if (!isReviewedAdvisory(vulnerability)) continue;
-    const fixedAbove = osvFixedVersions(vulnerability, ecosystem, name).filter((fixed) => gateAbove(fixed, version)).sort((a, b) => compareGateVersions(a, b));
+    const fixedAbove = osvFixedVersions(vulnerability, ecosystem, name).filter((fixed) => fixAbove(fixed, version)).sort((a, b) => compareFixNumbers(a, b) || compareGateVersions(a, b));
     advisories.push({ id: vulnerability.id, fixed: fixedAbove[0] ?? null });
   }
   return advisories;
@@ -1887,7 +1907,7 @@ export function createNativeReleaseLookup(root, options) {
       // `from` is in Cargo.lock and yanked versions stay listed, so a
       // complete listing always reaches it.
       const entries = [];
-      let query = "?per_page=100";
+      let query = "?per_page=100&sort=semver";
       let reachedFrom = false;
       let pages = 0;
       for (; pages < CRATES_MAX_PAGES && query && !reachedFrom; pages += 1) {
@@ -1898,7 +1918,7 @@ export function createNativeReleaseLookup(root, options) {
           if (from && gateAtMost(version.num, from)) reachedFrom = true;
         }
         const next = data.meta.next_page;
-        if (next !== null && (typeof next !== "string" || !/^\?[\w=&%.-]+$/u.test(next))) fail(`crates.io returned an unusable next page for ${name}`, "LOOKUP_INVALID");
+        if (next !== null && (typeof next !== "string" || !/^\?[\w=&%.+/-]+$/u.test(next))) fail(`crates.io returned an unusable next page for ${name}`, "LOOKUP_INVALID");
         query = next;
       }
       if (from && !reachedFrom) fail(query ? `crates.io listing for ${name} is longer than ${CRATES_MAX_PAGES} pages` : `crates.io listing for ${name} ends before ${from}`, "LOOKUP_INVALID");
@@ -1981,15 +2001,15 @@ export function decideRelease({ now, from, to, releases, advisories = [] }) {
   const base = { name: null, from: from ?? null, to, publishedAt: published === null ? null : new Date(published).toISOString(), eligibleOn: published === null ? null : new Date(published + minimumAge).toISOString().slice(0, 10) };
   // The fast path covers the advisories this change can fix: it admits the
   // lowest release that fixes all of them, and nothing newer.
-  const reachable = advisories.filter((advisory) => advisory.fixed && gateAtMost(advisory.fixed, to));
-  const securityFloor = reachable.length > 0 ? reachable.map((advisory) => advisory.fixed).sort((a, b) => compareGateVersions(a, b)).at(-1) : null;
+  const reachable = advisories.filter((advisory) => advisory.fixed && fixAtMost(advisory.fixed, to));
+  const securityFloor = reachable.length > 0 ? reachable.map((advisory) => advisory.fixed).sort((a, b) => compareFixNumbers(a, b) || compareGateVersions(a, b)).at(-1) : null;
   const between = [...releases.keys()]
     .filter((version) => (from ? gateAbove(version, from) && gateStepEligible(from, version) : gateVersion(version) !== null) && gateAtMost(version, to))
     .sort((a, b) => compareGateVersions(a, b));
-  const lowestFix = securityFloor ? between.find((version) => gateAtLeast(version, securityFloor)) ?? null : null;
+  const lowestFix = securityFloor ? between.find((version) => fixAtLeast(version, securityFloor)) ?? null : null;
   if (aged(to)) return { ...base, accept: true, reason: "aged", advisories: advisories.map((advisory) => advisory.id) };
   if (lowestFix && sameVersion(lowestFix, to)) return { ...base, accept: true, reason: "security", advisories: advisories.map((advisory) => advisory.id) };
-  const agedFix = securityFloor ? between.filter((version) => gateAtLeast(version, securityFloor) && aged(version)).at(-1) : null;
+  const agedFix = securityFloor ? between.filter((version) => fixAtLeast(version, securityFloor) && aged(version)).at(-1) : null;
   const agedAny = between.filter((version) => gateLess(version, to) && aged(version)).at(-1) ?? null;
   const hold = agedFix ?? lowestFix ?? agedAny ?? (from ? plainVersion(from) : null);
   return { ...base, accept: false, reason: published === null ? "unknown-release-time" : "cooldown", hold, advisories: advisories.map((advisory) => advisory.id) };

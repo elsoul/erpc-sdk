@@ -500,9 +500,13 @@ errors fail closed and candidate files are never executed.
 Every version a candidate adds, direct or transitive, must have been public
 for at least 14 days. Every lockfile or manifest change an ecosystem
 evaluation leaves behind is checked, whatever status the evaluation reports.
-A new lockfile entry the gate cannot read (a git, URL or path source, or a
-line of an unknown shape) withholds the ecosystem for that week. Go
-`/go.mod`-only checksum lines are not read: those versions are not built.
+A new lockfile entry the gate cannot read withholds the ecosystem for that
+week: a pnpm key that is not a registry version, a Cargo record with a
+non-registry source, a Python requirement given as a URL, a go.sum line of
+unknown shape, or a Gemfile.lock GIT or non-local PATH section. A new Cargo
+path dependency needs a `Cargo.toml` change, which candidate validation
+already rejects. Go `/go.mod`-only checksum lines are not read: those
+versions are not built.
 Publish times come from the registries' own records: the npm registry,
 crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
 the commit time, which the author controls. A Go version therefore counts as
@@ -538,8 +542,9 @@ version string the registry does not list exactly is held, pre-release and
 post-release parts included.
 
 The gate orders versions by all of their numeric segments, so 7.1.3.1 is
-above 7.1.3. When two spellings pad to the same numbers, the shorter one
-sorts first.
+above 7.1.3. When two listed spellings pad to the same numbers, the shorter
+one sorts first. An advisory's fix version is compared by its padded numbers
+alone, since OSV, PyPI and RubyGems treat 1.5 and 1.5.0 as one release.
 
 Versions with other parts are handled more strictly:
 
@@ -556,7 +561,8 @@ the advisory is the lowest fix.
 A release lookup that cannot read every version the change spans fails
 rather than reading part of the list. That covers a crates.io listing that
 ends before the old version or has an unexpected shape, one longer than 10
-pages, and a Go window of more than 60 orderable versions. A failed
+pages (the listing is requested in semver order), and a Go window of more
+than 60 orderable versions. A failed
 lookup holds the change. A failed or paged advisory lookup grants no
 exemption.
 
