@@ -194,7 +194,7 @@ function setCargoLockVersion(root, name, from, to) {
   return true;
 }
 
-function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["esbuild"], pipIndexFailure = null, pipIndexInvalid = null, rubyRows = [], rubyResolved = {}, cargoBump = {}, trace = null } = {}) {
+function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["esbuild"], pipIndexFailure = null, pipIndexInvalid = null, rubyRows = [], rubyResolved = {}, cargoBump = {}, cargoSearch = {}, trace = null } = {}) {
   const fixture = nativeFixtureVersions(root);
   let pnpmLists = 0;
   const writePnpmCandidate = () => {
@@ -262,7 +262,7 @@ function nativeRunner(root, { bump = {}, pipLatest = {}, omitPnpmInventory = ["e
     if (command === "cargo") {
       if (args[0] === "search") {
         const name = args[args.length - 1];
-        return { status: 0, stdout: `${name} = \"${fixture.cargo.get(name) ?? "1.0.0"}\"\n`, stderr: "" };
+        return { status: 0, stdout: `${name} = \"${cargoSearch[name] ?? fixture.cargo.get(name) ?? "1.0.0"}\"\n`, stderr: "" };
       }
       if (args[0] === "update" && args[1] === "--package") {
         const [name, from] = args[2].split("@");
@@ -2140,6 +2140,42 @@ test("native Rust evaluator holds a young transitive crate with cargo update --p
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }
+});
+
+test("a pre-release that cargo search names as latest is reported, and the stable update still goes ahead", () => {
+  const root = detachedFixture();
+  try {
+    const fixture = nativeFixtureVersions(root);
+    const current = fixture.cargo.get("itoa");
+    const target = nextPatch(current);
+    const direct = [...fixture.cargo.keys()].find((name) => readFileSync(join(root, "packages/rust/Cargo.toml"), "utf8").match(new RegExp(`^${name}\\s*=`, "mu")) && name !== "yoke-derive");
+    const prerelease = `${nextMinor(fixture.cargo.get(direct))}-dev.3`;
+    const lookup = agedReleaseLookup({ everythingAged: true });
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { cargoBump: { itoa: target }, cargoSearch: { [direct]: prerelease } }), runId: 8132, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: lookup });
+    const rust = artifact.ecosystems.find((entry) => entry.ecosystem === "rust");
+    const observation = rust.observations.find((entry) => entry.name === direct);
+    assert.equal(observation.latest, prerelease);
+    assert.equal(observation.classification, "prerelease");
+    assert.equal(observation.status, "manual-review");
+    assert.equal(rust.status, "eligible");
+    assert.notEqual(artifact.candidate.status, "blocked");
+    assert.equal(artifact.candidate.files["Cargo.lock"].includes(`name = "itoa"\nversion = "${target}"`), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a cargo search version that is not SemVer still fails the lookup", () => {
+  const root = detachedFixture();
+  try {
+    const fixture = nativeFixtureVersions(root);
+    const direct = [...fixture.cargo.keys()].find((name) => readFileSync(join(root, "packages/rust/Cargo.toml"), "utf8").match(new RegExp(`^${name}\\s*=`, "mu")) && name !== "yoke-derive");
+    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { cargoSearch: { [direct]: "not-a-version" } }), runId: 8133, runAttempt: 1, useTemporaryCheckout: false, now: NOW, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
+    assert.equal(artifact.candidate.status, "blocked");
+    assert.equal(artifact.ecosystems.find((entry) => entry.ecosystem === "rust").observations.find((entry) => entry.name === direct).status, "lookup-failed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
