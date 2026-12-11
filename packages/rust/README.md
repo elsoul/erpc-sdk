@@ -160,7 +160,8 @@ dependencies.
 The optional `swqos` feature (available from 0.13.0) sends Solana
 transactions you have already signed to SWQoS Premium entries over QUIC.
 Enable it with `erpc-sdk = { version = "0.13.0", features = ["swqos"] }`.
-Without the feature the crate's dependencies and build are unchanged.
+Without the feature none of its dependencies (`quinn`, `rustls`, `bytes`,
+`zeroize`) are added.
 
 Create the identity keypair with the Solana CLI; the second command prints the
 public key to register for SWQoS Premium:
