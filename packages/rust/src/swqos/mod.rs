@@ -1,6 +1,8 @@
 //! Send signed Solana transactions to SWQoS Premium entries over QUIC.
 //!
-//! Enabled by the `swqos` Cargo feature. The SDK only carries bytes the
+//! Enabled by the `swqos` Cargo feature. A client is configured per
+//! provider ([`SwqosProvider`]); the default, and today the only, provider is
+//! `erpc_swqos`, the six ERPC SWQoS Premium entries. The SDK only carries bytes the
 //! caller already signed: it never holds a wallet, and the QUIC identity
 //! ([`SwqosIdentity`]) is a connection credential that never signs a
 //! transaction.
@@ -103,7 +105,7 @@ mod error;
 mod identity;
 mod tls;
 
-pub use crate::generated::swqos::SwqosRegion;
+pub use crate::generated::swqos::{SwqosProvider, SwqosRegion};
 pub use check::{CheckedTransaction, TransactionFormat, check_transaction};
 pub use client::{ConnectionInfo, SendReceipt, Swqos, SwqosBuilder, SwqosWarning};
 pub use confirm::{ConfirmOptions, Landing, LandingQuery, SwqosCommitment};

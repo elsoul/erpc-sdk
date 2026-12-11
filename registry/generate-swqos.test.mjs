@@ -17,6 +17,8 @@ test("the SWQoS data is valid and every value names a declared source", async ()
     ["bad address", (copy) => { copy.regions[1].quicAddress.value = "198.13.134.300:11809"; }],
     ["server identity in the data", (copy) => { copy.regions[2].serverIdentity = { value: "AfBSu7sXKVM9nbMAJXWqcJdRZWPTXkuWxxrbEByrrBfS", source: "dashboard" }; }],
     ["undated source", (copy) => { copy.sources.dashboard.asOf = "27 November"; }],
+    ["missing provider", (copy) => { delete copy.provider; }],
+    ["provider that is not an id", (copy) => { copy.provider = "Erpc-Swqos"; }],
     ["stream limit below a legacy transaction", (copy) => { copy.quic.limits.maxStreamBytes.value = 1000; }],
   ];
   for (const [name, mutate] of mutations) {

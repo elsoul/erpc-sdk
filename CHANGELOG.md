@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.13.1 (Rust crate)
+
+- Add `erpc_sdk::swqos::SwqosProvider` and name the default provider
+  `erpc_swqos` (`SwqosBuilder::provider`, `Swqos::provider`). Existing code
+  that calls `Swqos::builder()` is unchanged, and the values used to reach the
+  six entries (addresses, ALPN, TLS server name, limits) are the same as in
+  0.13.0.
+
 ## 0.13.0 — 2026-12-11 (Rust crate)
 
 - Add the optional Rust `swqos` feature: `erpc_sdk::swqos::Swqos` sends signed

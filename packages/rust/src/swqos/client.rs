@@ -13,7 +13,7 @@ use bytes::Bytes;
 use quinn::{ConnectionError, StoppedError, VarInt, WriteError};
 
 use super::{
-    SwqosIdentity, SwqosRegion, budget,
+    SwqosIdentity, SwqosProvider, SwqosRegion, budget,
     check::{CheckedTransaction, check_transaction},
     error::{ConfigError, ConnectError, SendError, SwqosError, peer_text},
     tls,
@@ -37,6 +37,7 @@ const TLS_ALERTS: std::ops::RangeInclusive<u64> = 0x100..=0x1ff;
 #[derive(Clone)]
 #[must_use]
 pub struct SwqosBuilder {
+    provider: SwqosProvider,
     identity: Option<SwqosIdentity>,
     regions: Vec<SwqosRegion>,
     nearest: Option<usize>,
@@ -49,6 +50,7 @@ impl fmt::Debug for SwqosBuilder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("SwqosBuilder")
+            .field("provider", &self.provider)
             .field("identity", &self.identity)
             .field("regions", &self.regions)
             .field("nearest", &self.nearest)
@@ -58,6 +60,14 @@ impl fmt::Debug for SwqosBuilder {
 }
 
 impl SwqosBuilder {
+    /// Chooses the provider to connect to. The default is
+    /// [`SwqosProvider::ErpcSwqos`], the only provider that can be chosen
+    /// today.
+    pub const fn provider(mut self, provider: SwqosProvider) -> Self {
+        self.provider = provider;
+        self
+    }
+
     /// Uses `identity` to authenticate connections.
     pub fn identity(mut self, identity: SwqosIdentity) -> Self {
         self.identity = Some(identity);
@@ -155,6 +165,7 @@ impl SwqosBuilder {
             });
         }
         let inner = Inner {
+            provider: self.provider,
             identity,
             connect_timeout: self.connect_timeout,
             send_timeout: self.send_timeout,
@@ -257,10 +268,17 @@ impl fmt::Debug for Swqos {
 }
 
 impl Swqos {
+    /// The provider this client is connected to.
+    #[must_use]
+    pub fn provider(&self) -> SwqosProvider {
+        self.inner.provider
+    }
+
     /// Starts a builder with no identity, no regions, a 5-second connect
     /// timeout, and a 2-second send timeout.
     pub fn builder() -> SwqosBuilder {
         SwqosBuilder {
+            provider: SwqosProvider::default(),
             identity: None,
             regions: Vec::new(),
             nearest: None,
@@ -501,6 +519,7 @@ fn stopped_outcome(
 }
 
 struct Inner {
+    provider: SwqosProvider,
     identity: SwqosIdentity,
     connect_timeout: Duration,
     send_timeout: Duration,

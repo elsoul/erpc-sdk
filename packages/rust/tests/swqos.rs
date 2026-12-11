@@ -10,8 +10,8 @@ use erpc_sdk::{
     ErpcClient, ErpcClientConfig,
     swqos::{
         CheckError, ConfigError, ConfirmOptions, ConnectError, Landing, SendError, Swqos,
-        SwqosCommitment, SwqosError, SwqosIdentity, SwqosRegion, certificate_public_key,
-        check_transaction, client_certificate_der,
+        SwqosCommitment, SwqosError, SwqosIdentity, SwqosProvider, SwqosRegion,
+        certificate_public_key, check_transaction, client_certificate_der,
     },
 };
 use serde_json::{Value, json};
@@ -418,8 +418,67 @@ async fn connect_waits_for_the_entry_and_records_its_server_identity_without_a_w
     );
     assert!(connections[0].open);
     assert_eq!(swqos.warnings(), Vec::new());
+    swqos.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_default_provider_is_named_erpc_swqos() {
+    let entry = FakeEntry::start(EntryOptions::default());
+    let identity = random_identity();
+    // `.provider(...)` is not called: this is what existing callers write.
+    let swqos = builder(&identity, &[(SwqosRegion::Frankfurt, &entry)])
+        .connect()
+        .await
+        .unwrap();
+
+    assert_eq!(SwqosProvider::default().as_str(), "erpc_swqos");
+    assert_eq!(swqos.provider(), SwqosProvider::ErpcSwqos);
     let data: Value = serde_json::from_str(DATA).unwrap();
-    let server_name = data["quic"]["serverName"]["value"].as_str().unwrap();
+    assert_eq!(data["provider"].as_str(), Some(swqos.provider().as_str()));
+    swqos.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_values_that_reach_the_six_entries_are_the_0_13_0_values() {
+    // Fixed here on purpose: reading them back from the data would pass for
+    // any value the data holds.
+    let addresses = [
+        ("frankfurt", "64.130.57.62:11809"),
+        ("amsterdam", "198.13.134.234:11809"),
+        ("london", "64.130.63.60:11809"),
+        ("ny", "198.13.136.184:11809"),
+        ("tokyo", "63.254.162.45:11809"),
+        ("singapore", "198.13.131.99:11809"),
+    ];
+    let data: Value = serde_json::from_str(DATA).unwrap();
+    let generated = include_str!("../src/generated/swqos.rs");
+    let regions = data["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), addresses.len());
+    for (region, (name, address)) in regions.iter().zip(addresses) {
+        assert_eq!(region["region"].as_str(), Some(name));
+        assert_eq!(region["quicAddress"]["value"].as_str(), Some(address));
+        assert!(
+            generated.contains(&format!("=> \"{address}\",")),
+            "{name}: {address} in the generated data"
+        );
+    }
+    assert_eq!(erpc_sdk::swqos::ALPN, b"solana-tpu");
+    assert_eq!(erpc_sdk::swqos::DATA_AS_OF, "2026-11-27");
+    assert_eq!(erpc_sdk::swqos::MAX_STREAM_BYTES, 4096);
+    assert_eq!(erpc_sdk::swqos::MAX_CONCURRENT_STREAMS, 256);
+    assert_eq!(erpc_sdk::swqos::CONNECTIONS_PER_MINUTE, 8);
+    assert_eq!(
+        data["quic"]["transportParameters"]["maxIdleTimeoutMs"]["value"].as_u64(),
+        Some(30000)
+    );
+    assert!(generated.contains("ENTRY_MAX_IDLE_TIMEOUT_MS: u64 = 30000;"));
+
+    let entry = FakeEntry::start(EntryOptions::default());
+    let identity = random_identity();
+    let swqos = builder(&identity, &[(SwqosRegion::Frankfurt, &entry)])
+        .connect()
+        .await
+        .unwrap();
     assert!(
         entry
             .wait_until(Duration::from_secs(2), |entry| !entry
@@ -427,7 +486,13 @@ async fn connect_waits_for_the_entry_and_records_its_server_identity_without_a_w
                 .is_empty())
             .await
     );
-    assert_eq!(entry.server_names(), vec![server_name.to_owned()]);
+    let names = entry.server_names();
+    assert_eq!(names.len(), 1);
+    // The expected TLS server name is held as its SHA-256, not as text.
+    assert_eq!(
+        to_hex(&Sha256::digest(names[0].as_bytes())),
+        "68328584f2b7d874bc99385bcdf572819240536f4f37a10c9676e3ffea8125d3"
+    );
     swqos.close().await;
 }
 

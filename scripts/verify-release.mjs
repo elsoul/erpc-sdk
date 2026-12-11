@@ -13,7 +13,7 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.13.0'
+export const CURRENT_RUST_VERSION = '0.13.1'
 const RUST_011_VERSION = '0.11.0'
 // Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
 // must be inspected from the raw .crate bytes.
@@ -94,6 +94,13 @@ export const RUST_011_LICENSE_HASHES = Object.freeze({
   'LICENSES/Apache-2.0.txt': 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4',
   'THIRD_PARTY_NOTICES.md': 'ea9d61aa598c0a9d08946ec6be9bcc26aa9119047d2e506bab1bc9dc0205e9e9',
   'src/sui_proto.rs': '33ee488df64c00654a504a2124a98c32615be65ec37b9272e368d9a20aad020c',
+})
+// The hashes the 0.13.0 archive profile binds. They never change: 0.13.0 is
+// on crates.io.
+const RUST_0130_LICENSE_HASHES = Object.freeze({
+  ...RUST_011_LICENSE_HASHES,
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
+  'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
 })
 // The hashes the current source and the current archive profile both bind.
 const RUST_CURRENT_LICENSE_HASHES = Object.freeze({
@@ -223,7 +230,7 @@ const RUST_SUI_NOTICE_MARKERS = Object.freeze([
   'proto/sui/rpc/v2/object.proto',
 ])
 
-// What each Rust archive must be, per version. The 0.11.0 and 0.12.0 rows
+// What each Rust archive must be, per version. The 0.11.0, 0.12.0 and 0.13.0 rows
 // describe crates already on crates.io and never change. Each row is keyed by
 // its literal version, so raising CURRENT_RUST_VERSION cannot drop a row; a
 // new release adds its own row and keeps the earlier rows' values fixed.
@@ -245,6 +252,21 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
     tests: RUST_011_REQUIRED_TESTS,
   }),
   '0.13.0': Object.freeze({
+    prost: '=0.14.6',
+    licenseHashes: RUST_0130_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([
+      ...RUST_SUI_NOTICE_MARKERS,
+      'prost 0.14.6',
+      'prost-types 0.14.6',
+      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+      'tls-utils/src/tls_certificates.rs',
+      'new_dummy_x509_certificate',
+    ]),
+    requiredSourceFiles: Object.freeze([...RUST_011_REQUIRED_SOURCE_FILES, ...RUST_SWQOS_SOURCE_FILES]),
+    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+  }),
+  '0.13.1': Object.freeze({
     prost: '=0.14.6',
     licenseHashes: RUST_CURRENT_LICENSE_HASHES,
     noticeMarkers: Object.freeze([
