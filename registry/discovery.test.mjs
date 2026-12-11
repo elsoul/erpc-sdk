@@ -283,8 +283,8 @@ test("budget exhaustion claims only recorded EVM allPairs attempts and keeps que
   config.limits.maxConcurrentRequests = 1;
   config.limits.runBudgetMs = 1500;
   for (const factory of config.evm.factories) { factory.pairScan.tail = 1; factory.pairScan.backfill = 2; factory.pairScan.maxPairsPerRun = 3; }
-  const started = Date.now();
-  const clock = { now: () => started + (Date.now() - started), sleep: async () => {} };
+  const started = 1694498816000;
+  const clock = { now: () => started, sleep: async () => {} };
   const artifacts = await discoverCatalog({ config, rpcClient: fakeRpc({ evmPairCount: 3, hangEvmAllPairsIndex: 1, evmBlockTimestamp: `0x${Math.floor(started / 1000).toString(16)}` }), runBudgetMs: 1500, sourceSha: "d".repeat(40), clock, workspace: { clean: true, pinned: true } });
   const factoryReceipt = artifacts.receipts.receipts.find((row) => row.kind === "evm-factory" && row.dexDeploymentId === "dex-deployment-0001");
   assert.deepEqual(factoryReceipt.scannedIndexes, [0]);
