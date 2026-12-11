@@ -9,6 +9,7 @@
 #
 #   scripts/tests/check-oss-hygiene.test.sh
 set -uo pipefail
+. "$(dirname "$0")/clear-fixture-git-env.sh"
 
 # Run the gate, and this harness's own re-exec below, under the SAME bash
 # that was used to start it -- never whatever `#!/usr/bin/env bash` finds on

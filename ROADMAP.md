@@ -194,6 +194,10 @@ note](https://solana.com/upgrades/larger-transaction-sizes).
 - Add multi-hop routing and further transaction features only after separate
   contracts, test vectors, and money-path review; signing and sending remain
   caller-owned operations.
+- The Rust `swqos` feature is a sending path for SWQoS Premium: it carries
+  transaction bytes the caller already signed and does not sign, choose fees,
+  or resend on its own. Next: the HTTP path, a tip helper and tip check, and
+  the same pre-send check in the other four languages from the shared vectors.
 - Add Solana concentrated-liquidity quote math only after its state, freshness,
   and execution boundaries are reviewed.
 - Keep hosted Jupiter and 0x dependencies out of normal SDK swap helpers.

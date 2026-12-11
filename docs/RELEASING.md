@@ -1,5 +1,31 @@
 # Releasing the ERPC SDK
 
+## Rust 0.13.0 release candidate
+
+Rust 0.13.0 is a Rust-only release that adds the optional `swqos` feature.
+The TypeScript, Python, Ruby and Go packages stay at 0.12.0; do not run
+`release.yml`, `scripts/release.mjs` or a non-Rust tag for it.
+
+Dispatch `release-rust.yml` from the reviewed public main commit with
+`expected_commit` set to that commit, `expected_version=0.13.0`,
+`publish=false` and an empty approved hash. `expected_commit` must equal
+the head of main at dispatch, so nothing is merged to main between the
+validation run and the publish run. The workflow builds and tests the
+default features only; confirm that the required CI of the same commit ran
+the `swqos` feature checks before dispatching.
+
+The release approver reads the validation evidence and the archive SHA-256,
+then dispatches the same commit with `publish=true` and
+`approved_sha256` set to that digest, and approves the protected
+`crates-io` environment. The publish job performs the registry
+absent/match/conflict preflight, publishes at most once and compares the
+public crate bytes with the approved archive.
+
+The Rust-only tag and GitHub Release are later, separately reviewed
+effects. After the public crate proof, use the tag `rust-v0.13.0` with the
+exact crate, the validation evidence, the publish proof and a `SHA256SUMS`
+file for those three files, and keep `make_latest:false`.
+
 ## 0.12.0 release candidate
 
 Validate the Rust crate from the reviewed public main commit with

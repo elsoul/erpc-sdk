@@ -1,6 +1,6 @@
 [package]
 name = "erpc-sdk"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Async multi-network Rust SDK for ERPC"
@@ -20,8 +20,8 @@ async-stream = "0.3.6"
 futures-util = "0.3.31"
 num-bigint = { version = "=0.5.1", default-features = false, features = ["std"] }
 percent-encoding = "2.3.1"
-prost = { version = "=0.14.4", default-features = false, features = ["derive", "std"] }
-prost-types = { version = "=0.14.4", default-features = false, features = ["std"] }
+prost = { version = "=0.14.6", default-features = false, features = ["derive", "std"] }
+prost-types = { version = "=0.14.6", default-features = false, features = ["std"] }
 reqwest = { version = "0.12.15", default-features = false, features = ["json", "rustls-tls", "stream"] }
 sha2 = "=0.10.9"
 sha3 = "=0.10.8"
@@ -36,6 +36,17 @@ tokio = { version = "1.53.3", features = ["io-util", "macros", "net", "rt-multi-
 tokio-tungstenite = { version = "0.26.2", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tokio-util = { version = "0.7.14", features = ["rt"] }
 url = "2.5.9"
+bytes = { version = "1.12.1", optional = true }
+quinn = { version = "0.11.11", default-features = false, features = ["runtime-tokio", "rustls-ring"], optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"], optional = true }
+zeroize = { version = "1.9.0", optional = true }
+
+[package.metadata.docs.rs]
+features = ["swqos"]
+
+[features]
+# Sends signed Solana transactions to SWQoS Premium entries over QUIC.
+swqos = ["dep:bytes", "dep:quinn", "dep:rustls", "dep:zeroize"]
 
 [dev-dependencies]
 wiremock = "0.6.3"

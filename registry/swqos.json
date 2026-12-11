@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "product": "SWQoS Premium",
+  "sources": {
+    "dashboard": {
+      "kind": "provider-dashboard",
+      "evidence": "The provider's dashboard, QUIC endpoint list copied by the account holder",
+      "asOf": "2026-11-27"
+    },
+    "referenceClient": {
+      "kind": "provider-reference-client",
+      "evidence": "The provider's public SWQoS reference client, src/bin/quic.rs",
+      "asOf": "2026-11-27"
+    },
+    "readme": {
+      "kind": "provider-documentation",
+      "evidence": "The provider's public SWQoS repository README, connection limit per key",
+      "asOf": "2026-11-27"
+    },
+    "transportParameters": {
+      "kind": "measurement",
+      "evidence": "QUIC transport parameters advertised by each SWQoS entry during a TLS handshake (all six regions returned the same values)",
+      "asOf": "2026-11-27"
+    }
+  },
+  "quic": {
+    "alpn": { "value": "solana-tpu", "source": "referenceClient" },
+    "serverName": {
+      "value": "everstake_swqos",
+      "source": "referenceClient",
+      "note": "Protocol value: the TLS server name (SNI) sent in every handshake, the same value the reference client sends."
+    },
+    "limits": {
+      "maxStreamBytes": { "value": 4096, "source": "transportParameters" },
+      "maxConcurrentUniStreams": { "value": 256, "source": "transportParameters" },
+      "connectionsPerMinutePerIdentity": { "value": 8, "source": "readme" }
+    },
+    "transportParameters": {
+      "maxIdleTimeoutMs": { "value": 30000, "source": "transportParameters" },
+      "initialMaxStreamDataUni": { "value": 4096, "source": "transportParameters" },
+      "initialMaxStreamsUni": { "value": 256, "source": "transportParameters" },
+      "initialMaxStreamsBidi": { "value": 0, "source": "transportParameters" }
+    }
+  },
+  "regions": [
+    {
+      "region": "frankfurt",
+      "code": "FRA",
+      "quicAddress": { "value": "64.130.57.62:11809", "source": "dashboard" }
+    },
+    {
+      "region": "amsterdam",
+      "code": "AMS",
+      "quicAddress": { "value": "198.13.134.234:11809", "source": "dashboard" }
+    },
+    {
+      "region": "london",
+      "code": "LON",
+      "quicAddress": { "value": "64.130.63.60:11809", "source": "dashboard" }
+    },
+    {
+      "region": "ny",
+      "code": "NY",
+      "quicAddress": { "value": "198.13.136.184:11809", "source": "dashboard" }
+    },
+    {
+      "region": "tokyo",
+      "code": "TYO",
+      "quicAddress": { "value": "63.254.162.45:11809", "source": "dashboard" }
+    },
+    {
+      "region": "singapore",
+      "code": "SGP",
+      "quicAddress": { "value": "198.13.131.99:11809", "source": "dashboard" }
+    }
+  ]
+}

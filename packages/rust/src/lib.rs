@@ -33,6 +33,8 @@ mod sui;
 mod sui_grpc_web;
 mod sui_proto;
 mod swap;
+#[cfg(feature = "swqos")]
+pub mod swqos;
 pub mod token_catalog;
 pub mod token_rankings;
 mod tron;
