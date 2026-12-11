@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-11 (Rust crate)
+
+- Add the optional Rust `swqos` feature: `erpc_sdk::swqos::Swqos` sends signed
+  Solana transactions to SWQoS Premium entries over QUIC, one stream per
+  transaction and never retried automatically. It checks legacy, v0, and v1
+  transactions before sending, reports handed-off, acknowledged, and landed
+  separately (`SendReceipt::acknowledged`, `SolanaClient::swqos_confirm`),
+  classifies rejected identities, and counts the per-identity connection
+  budget. Entry addresses come from the dated `registry/swqos.json`. The SDK
+  does not compare an entry's certificate key with an expected one, because
+  the provider does not keep it stable; it still requires the entry to hold
+  the key of the certificate it presents. The shared pre-send vectors are in
+  `registry/swqos-check-vectors.json`. Builds without the feature add none
+  of its dependencies (`quinn`, `rustls`, `bytes`, `zeroize`).
+- Pin `prost` and `prost-types` exactly at `=0.14.6` (0.12.0 pinned `=0.14.4`)
+  so the crate can be used in the same application as the Solana Stream SDK
+  5.2.1, and update the Prost versions named in `THIRD_PARTY_NOTICES.md`.
+- Record the provenance of the Agave client certificate layout in
+  `THIRD_PARTY_NOTICES.md`: the byte values in `src/swqos/cert.rs` are adapted
+  from `new_dummy_x509_certificate` in `solana-tls-utils` (Apache-2.0).
+- Build docs.rs documentation with the `swqos` feature enabled.
+
+## 0.12.0 — 2026-12-03 (public SDK release)
+
 - Document migration paths for the six account scans deprecated in Agave v4.5,
   including grouped reads for known addresses and indexed discovery.
 - TypeScript block-range calls accept configuration objects with `minContextSlot`.
@@ -19,28 +43,6 @@
   longer receive upstream security fixes, and current `golang.org/x/crypto`
   releases require Go 1.26. CI, release, and dependency-maintenance workflows
   now run Go 1.26.
-
-### Rust 0.13.0 candidate
-
-- Add the optional Rust `swqos` feature: `erpc_sdk::swqos::Swqos` sends signed
-  Solana transactions to SWQoS Premium entries over QUIC, one stream per
-  transaction and never retried automatically. It checks legacy, v0, and v1
-  transactions before sending, reports handed-off, acknowledged, and landed
-  separately (`SendReceipt::acknowledged`, `SolanaClient::swqos_confirm`),
-  classifies rejected identities, and counts the per-identity connection
-  budget. Entry addresses come from the dated `registry/swqos.json`. The SDK
-  does not compare an entry's certificate key with an expected one, because
-  the provider does not keep it stable; it still requires the entry to hold
-  the key of the certificate it presents. The shared pre-send vectors are in
-  `registry/swqos-check-vectors.json`. Builds without the feature are
-  unchanged.
-- Pin `prost` and `prost-types` exactly at `=0.14.6` (0.12.0 pinned `=0.14.4`)
-  so the crate can be used in the same application as the Solana Stream SDK
-  5.2.1, and update the Prost versions named in `THIRD_PARTY_NOTICES.md`.
-- Record the provenance of the Agave client certificate layout in
-  `THIRD_PARTY_NOTICES.md`: the byte values in `src/swqos/cert.rs` are adapted
-  from `new_dummy_x509_certificate` in `solana-tls-utils` (Apache-2.0).
-- Build docs.rs documentation with the `swqos` feature enabled.
 
 ## 0.11.0 — 2026-10-24 (public SDK release)
 
