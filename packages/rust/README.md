@@ -2,7 +2,7 @@
 
 Async Rust client for ERPC.
 
-This guide documents the Rust 0.12 API. See
+This guide documents the Rust 0.13 API. See
 [crates.io](https://crates.io/crates/erpc-sdk) for available versions. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
@@ -20,7 +20,7 @@ configuration with the same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.12.0"
+erpc-sdk = "0.13.1"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -154,6 +154,113 @@ for an initialized external-signer flow. Browser and hardware-wallet
 integrations keep keys inside the signer; the optional TypeScript `ethers` and
 `@solana/web3.js` examples are consumer integrations, not Rust SDK
 dependencies.
+
+## SWQoS Premium over QUIC
+
+The optional `swqos` feature (available from 0.13.0) sends Solana
+transactions you have already signed to SWQoS Premium entries over QUIC.
+Enable it with `erpc-sdk = { version = "0.13.1", features = ["swqos"] }`.
+Without the feature none of its dependencies (`quinn`, `rustls`, `bytes`,
+`zeroize`) are added.
+
+The client is organised by provider. The default provider, and the only one in
+this release, is `erpc_swqos`: the six ERPC SWQoS Premium entries (Frankfurt,
+Amsterdam, London, New York, Tokyo, Singapore). `Swqos::builder()` selects it;
+`SwqosBuilder::provider` and `Swqos::provider` name it explicitly (available
+from 0.13.1).
+
+Create the identity keypair with the Solana CLI; the second command prints the
+public key to register for SWQoS Premium:
+
+```sh
+solana-keygen new --no-bip39-passphrase --silent --outfile ~/.config/solana/erpc-swqos-identity.json
+solana-keygen pubkey ~/.config/solana/erpc-swqos-identity.json
+```
+
+```rust,ignore
+use erpc_sdk::swqos::{ConfirmOptions, Swqos, SwqosRegion};
+
+// Rust does not expand `~` in a path.
+let identity_file = format!("{}/.config/solana/erpc-swqos-identity.json", std::env::var("HOME")?);
+let swqos = Swqos::builder()
+    .identity_from_file(identity_file)? // the registered QUIC identity
+    .regions([SwqosRegion::Frankfurt, SwqosRegion::Amsterdam])
+    .connect()
+    .await?; // one connection per region, handshake completed
+let sent = swqos.send(signed_transaction_bytes).await?; // handed to QUIC, sent once
+let landing = erpc.solana.swqos_confirm(&sent, ConfirmOptions::default()).await?;
+```
+
+For a stream of independent signed transactions, reuse the connection and
+observe multiple receipts concurrently. The [bounded ACK example](src/swqos/mod.rs)
+submits in input order, limits outstanding receipts to eight, and reports
+each signature’s ACK, timeout, or error separately. Pace the input to the
+contracted rate and verify landing through Solana RPC.
+
+To pass the identity through the environment instead:
+
+```sh
+export ERPC_SWQOS_IDENTITY="$(cat ~/.config/solana/erpc-swqos-identity.json)"
+```
+
+```rust,ignore
+let builder = Swqos::builder().identity_from_env("ERPC_SWQOS_IDENTITY")?;
+```
+
+- The identity authenticates the QUIC connection only. It is not a wallet and
+  never signs a transaction; the SDK sends the signed bytes it is given.
+- Before writing, `send` checks the bytes against legacy, v0, and v1
+  (SIMD-0385): signature count, no all-zero signature, size (1232 bytes for
+  legacy and v0, 4096 for v1 and per stream), and no truncated or trailing
+  bytes. The entries drop malformed transactions without a reply.
+- The SDK accepts signed transactions with or without a tip instruction.
+  Without a tip, the transaction is still sent to the leader's TPU over the
+  staked SWQoS connection. If it carries a tip that meets the conditions in
+  the SWQoS Premium guide and the slot's leader runs a block engine that
+  SWQoS Premium is connected to, the transaction is also sent to that block
+  engine. In other slots, the tip adds no delivery path.
+- `send` returns when the bytes are handed to QUIC, `sent.acknowledged()`
+  when whoever answered the connection has received them, and
+  `swqos_confirm` when the transaction has landed, failed, or expired, or
+  when its timeout passes. It reports
+  expired only when it has never seen the transaction, has seen the
+  blockhash valid, then found it expired in the finalized bank, and then
+  found no status with a read that searches transaction history, from banks
+  in that order and within 150 slots of the valid read. This assumes the RPC
+  node has caught up with the cluster's finalized chain, and that history
+  read needs an RPC that keeps transaction history. A send is never retried
+  automatically.
+- `.nearest(n)` handshakes with each candidate region and keeps the `n`
+  fastest. It measures the round trip from your machine to each entry, not how
+  fast an entry reaches the leader.
+- The SDK opens at most 8 new connections per identity per minute in one
+  process, across all regions, and returns `ConnectBudgetExhausted` instead
+  of waiting. The budget is per identity, so every process using the same
+  identity shares it.
+- The SDK does not authenticate the entry by its key. There is no
+  certificate chain to check, and the provider does not keep an entry's
+  certificate key stable, so the SDK compares it with nothing. It still
+  requires the entry to hold the private key of the certificate it presents,
+  and `swqos.connections()` reports that key as `server_identity` for
+  diagnostics. The SDK sends only transactions you already signed, so whoever
+  answers cannot change them, but it could read them before they land, drop
+  them, or delay them. `sent.acknowledged()` means only that whoever answered
+  received the bytes, not that the provider's entry did; read the landing with
+  `swqos_confirm`.
+- Entry addresses ship as dated SDK data (`erpc_sdk::swqos::DATA_AS_OF`);
+  override an address with `.endpoint(...)`.
+
+`cargo run --example swqos_quickstart --features swqos -- --nearest 2` reads the
+identity from `ERPC_SWQOS_IDENTITY` and prints each region's handshake time and
+server identity.
+
+To check the endpoint returned for your subscription, use the region you
+registered and its `host:port`. This form connects to that address instead of
+the bundled one.
+
+```sh
+cargo run --example swqos_quickstart --features swqos -- london --endpoint "$ERPC_SWQOS_ENDPOINT"
+```
 
 ## Direct RPC endpoints
 

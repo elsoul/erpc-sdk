@@ -53,18 +53,18 @@ without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
 
 ## Choose your language
 
-These commands select version `0.12.0` when it is available in the linked registries. Each guide includes
+These commands select version `0.12.0` (`0.13.1` for Rust) when it is available in the linked registries. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
 | TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.12.0` | [TypeScript guide](packages/typescript/README.md) |
-| Rust | `cargo add erpc-sdk@0.12.0` | [Rust guide](packages/rust/README.md) |
+| Rust | `cargo add erpc-sdk@0.13.1` | [Rust guide](packages/rust/README.md) |
 | Python | `python -m pip install erpc-sdk==0.12.0` | [Python guide](packages/python/README.md) |
 | Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0` | [Go guide](packages/go/README.md) |
 | Ruby | `gem install erpc-sdk -v 0.12.0` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for 0.12.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+Minimum runtimes for 0.12.0 (0.13.1 for Rust) are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
 and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
 [Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
 [release details](#packages) for the recorded five-language publication history.
@@ -187,7 +187,7 @@ The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.12.0
+cargo add erpc-sdk@0.13.1
 ```
 
 Python:
@@ -211,7 +211,7 @@ gem install erpc-sdk -v 0.12.0
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.12.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
+versions for 0.12.0 (0.13.1 for Rust) are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
@@ -274,7 +274,7 @@ stream, transaction, signing, or broadcast surface.
 
 This no-run example uses actual Rust APIs and placeholder caller-owned
 endpoints, so it requires no credential or live request to read. It exercises
-two sealed EVM reads and the bounded Sui read client in the Rust `0.12.0` API.
+two sealed EVM reads and the bounded Sui read client in the Rust `0.13.1` API.
 
 ```rust,no_run
 use erpc_sdk::{

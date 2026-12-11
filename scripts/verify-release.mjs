@@ -13,9 +13,11 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.12.0'
+export const CURRENT_RUST_VERSION = '0.13.1'
 const RUST_011_VERSION = '0.11.0'
-const requiresRustArchiveBytes = version => version === CURRENT_RUST_VERSION || version === RUST_011_VERSION
+// Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
+// must be inspected from the raw .crate bytes.
+const requiresRustArchiveBytes = version => Object.hasOwn(RUST_ARCHIVE_PROFILES, version)
 export const RUST_TOOLCHAIN = '1.85.0'
 export const CRATE_NAME = 'erpc-sdk'
 export const EXPECTED_REPOSITORY = 'elsoul/erpc-sdk'
@@ -92,6 +94,19 @@ export const RUST_011_LICENSE_HASHES = Object.freeze({
   'LICENSES/Apache-2.0.txt': 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4',
   'THIRD_PARTY_NOTICES.md': 'ea9d61aa598c0a9d08946ec6be9bcc26aa9119047d2e506bab1bc9dc0205e9e9',
   'src/sui_proto.rs': '33ee488df64c00654a504a2124a98c32615be65ec37b9272e368d9a20aad020c',
+})
+// The hashes the 0.13.0 archive profile binds. They never change: 0.13.0 is
+// on crates.io.
+const RUST_0130_LICENSE_HASHES = Object.freeze({
+  ...RUST_011_LICENSE_HASHES,
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
+  'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
+})
+// The hashes the current source and the current archive profile both bind.
+const RUST_CURRENT_LICENSE_HASHES = Object.freeze({
+  ...RUST_011_LICENSE_HASHES,
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
+  'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
 })
 export const RUST_011_CLIENT_MODULES = Object.freeze([
   'solana',
@@ -194,6 +209,85 @@ export const RUST_011_REQUIRED_TESTS = Object.freeze([
   'tests/tron.rs',
   'tests/websocket.rs',
 ])
+const RUST_SWQOS_SOURCE_FILES = Object.freeze([
+  'src/generated/swqos.rs',
+  'src/swqos/budget.rs',
+  'src/swqos/cert.rs',
+  'src/swqos/check.rs',
+  'src/swqos/client.rs',
+  'src/swqos/confirm.rs',
+  'src/swqos/error.rs',
+  'src/swqos/identity.rs',
+  'src/swqos/mod.rs',
+  'src/swqos/tls.rs',
+])
+const RUST_SWQOS_EXAMPLES = Object.freeze(['examples/swqos_quickstart.rs'])
+const RUST_SWQOS_TESTS = Object.freeze(['tests/swqos.rs', 'tests/support/swqos_entry.rs'])
+const RUST_SUI_NOTICE_MARKERS = Object.freeze([
+  'aa9ba2c13b2a9348059b38110e64af39849a0377',
+  'proto/sui/rpc/v2/ledger_service.proto',
+  'proto/sui/rpc/v2/state_service.proto',
+  'proto/sui/rpc/v2/object.proto',
+])
+
+// What each Rust archive must be, per version. The 0.11.0, 0.12.0 and 0.13.0 rows
+// describe crates already on crates.io and never change. Each row is keyed by
+// its literal version, so raising CURRENT_RUST_VERSION cannot drop a row; a
+// new release adds its own row and keeps the earlier rows' values fixed.
+export const RUST_ARCHIVE_PROFILES = Object.freeze({
+  [RUST_011_VERSION]: Object.freeze({
+    prost: '=0.14.4',
+    licenseHashes: RUST_011_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([...RUST_SUI_NOTICE_MARKERS, 'prost 0.14.4', 'prost-types 0.14.4']),
+    requiredSourceFiles: RUST_011_REQUIRED_SOURCE_FILES,
+    examples: RUST_011_REQUIRED_EXAMPLES,
+    tests: RUST_011_REQUIRED_TESTS,
+  }),
+  '0.12.0': Object.freeze({
+    prost: '=0.14.4',
+    licenseHashes: RUST_011_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([...RUST_SUI_NOTICE_MARKERS, 'prost 0.14.4', 'prost-types 0.14.4']),
+    requiredSourceFiles: RUST_011_REQUIRED_SOURCE_FILES,
+    examples: RUST_011_REQUIRED_EXAMPLES,
+    tests: RUST_011_REQUIRED_TESTS,
+  }),
+  '0.13.0': Object.freeze({
+    prost: '=0.14.6',
+    licenseHashes: RUST_0130_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([
+      ...RUST_SUI_NOTICE_MARKERS,
+      'prost 0.14.6',
+      'prost-types 0.14.6',
+      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+      'tls-utils/src/tls_certificates.rs',
+      'new_dummy_x509_certificate',
+    ]),
+    requiredSourceFiles: Object.freeze([...RUST_011_REQUIRED_SOURCE_FILES, ...RUST_SWQOS_SOURCE_FILES]),
+    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+  }),
+  '0.13.1': Object.freeze({
+    prost: '=0.14.6',
+    licenseHashes: RUST_CURRENT_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([
+      ...RUST_SUI_NOTICE_MARKERS,
+      'prost 0.14.6',
+      'prost-types 0.14.6',
+      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+      'tls-utils/src/tls_certificates.rs',
+      'new_dummy_x509_certificate',
+    ]),
+    requiredSourceFiles: Object.freeze([...RUST_011_REQUIRED_SOURCE_FILES, ...RUST_SWQOS_SOURCE_FILES]),
+    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+  }),
+})
+const rustArchiveProfile = version => {
+  const profile = Object.hasOwn(RUST_ARCHIVE_PROFILES, version) ? RUST_ARCHIVE_PROFILES[version] : undefined
+  if (profile === undefined) fail('Unsupported Rust archive version')
+  return profile
+}
+
 export const FOUNDATION_PROOF_ASSETS = Object.freeze([
   'npm-proof.json',
   'pypi-proof.json',
@@ -621,10 +715,11 @@ const validateRust011Source = source => {
   if (source === null || typeof source !== 'object' || typeof source.sourceRoot !== 'string') {
     fail('Rust 0.11 source evidence is missing')
   }
-  for (const relativePath of RUST_011_REQUIRED_SOURCE_FILES) {
+  const profile = rustArchiveProfile(CURRENT_RUST_VERSION)
+  for (const relativePath of profile.requiredSourceFiles) {
     if (source.sourceFiles?.[relativePath] === undefined) fail(`Rust 0.11 source is missing ${relativePath}`)
   }
-  for (const [relativePath, expectedHash] of Object.entries(RUST_011_LICENSE_HASHES)) {
+  for (const [relativePath, expectedHash] of Object.entries(profile.licenseHashes)) {
     requireEqual(source.sourceFiles?.[relativePath], expectedHash, `Rust 0.11 source hash mismatch for ${relativePath}`)
   }
   for (const module of RUST_011_CLIENT_MODULES) {
@@ -635,7 +730,7 @@ const validateRust011Source = source => {
   for (const relativePath of RUST_011_SUI_MEMBERS) {
     if (source.sourceFiles?.[relativePath] === undefined) fail(`Rust 0.11 source is missing ${relativePath}`)
   }
-  for (const relativePath of [...RUST_011_REQUIRED_EXAMPLES, ...RUST_011_REQUIRED_TESTS]) {
+  for (const relativePath of [...profile.examples, ...profile.tests]) {
     if (source.sourceFiles?.[relativePath] === undefined) fail(`Rust 0.11 source is missing ${relativePath}`)
   }
   return source
@@ -644,7 +739,7 @@ const validateRust011Source = source => {
 const validateRust = (data, expectedVersion) => {
   const manifest = data.cargoToml
   if (manifest === null || typeof manifest !== 'object' || manifest.package === undefined) fail('Rust Cargo.toml semantic package table is missing')
-  assertRust011ManifestProfile(manifest, 'Rust source Cargo.toml')
+  assertRust011ManifestProfile(manifest, 'Rust source Cargo.toml', CURRENT_RUST_VERSION)
   const packageTable = manifest.package
   requireEqual(packageTable.name, CRATE_NAME, 'Unexpected Rust crate package name')
   requireEqual(packageTable.version, data.cargoVersion, 'Parsed Rust package version mirror mismatch')
@@ -660,14 +755,6 @@ const validateRust = (data, expectedVersion) => {
   requireEqual(JSON.stringify(packageTable.publish), JSON.stringify(['crates-io']), 'The Rust crate must be restricted to crates.io')
   requireEqual(packageTable.license, RUST_011_LICENSE_PROFILE, 'Unexpected Rust crate license')
   sameMemberSet(packageTable.include ?? [], rust011ManifestIncludes, 'Rust 0.11 package include')
-  const prost = manifest.dependencies?.prost
-  const prostTypes = manifest.dependencies?.['prost-types']
-  requireEqual(prost?.version, '=0.14.4', 'Rust 0.11 Prost version is not exact')
-  requireEqual(prost?.['default-features'], false, 'Rust 0.11 Prost default-features is not exact')
-  requireEqual(JSON.stringify(prost?.features), JSON.stringify(['derive', 'std']), 'Rust 0.11 Prost features are not exact')
-  requireEqual(prostTypes?.version, '=0.14.4', 'Rust 0.11 prost-types version is not exact')
-  requireEqual(prostTypes?.['default-features'], false, 'Rust 0.11 prost-types default-features is not exact')
-  requireEqual(JSON.stringify(prostTypes?.features), JSON.stringify(['std']), 'Rust 0.11 prost-types features are not exact')
   validateRust011Source(data.rustSource)
 }
 
@@ -1969,9 +2056,15 @@ const effectiveAuxiliaryTargets = (document, kind, files, root, label) => {
   }
   if (packageTable[autoKey] !== false) {
     const prefix = kind === 'example' ? `${root}/examples/` : `${root}/tests/`
-    for (const file of files.filter(member => member.startsWith(prefix) && member.endsWith('.rs') && !member.endsWith('/support/mod.rs'))) {
+    // Cargo Book, "Target auto-discovery": `<dir>/<name>.rs` and
+    // `<dir>/<name>/main.rs` are targets; any other file below is a module.
+    for (const file of files.filter(member => member.startsWith(prefix) && member.endsWith('.rs'))) {
       const path = file.slice(root.length + 1)
-      const name = path.split('/').pop().replace(/\.rs$/, '')
+      const parts = file.slice(prefix.length).split('/')
+      let name
+      if (parts.length === 1) name = parts[0].replace(/\.rs$/, '')
+      else if (parts.length === 2 && parts[1] === 'main.rs') name = parts[0]
+      else continue
       if (!targets.has(path)) targets.set(path, { name, path, test: kind === 'test', doctest: false, bench: false, doc: false, harness: true })
     }
   }
@@ -1995,7 +2088,10 @@ const assertRust011TargetPolicy = (original, normalized, files, root) => {
   }
 }
 
-const assertRust011ManifestProfile = (document, label, expectedVersion = CURRENT_RUST_VERSION) => {
+// crates.io 0.11.0 and 0.12.0 were built with Prost 0.14.4; each version's
+// profile fixes the exact pin its manifest must carry.
+const assertRust011ManifestProfile = (document, label, expectedVersion) => {
+  const expectedProst = rustArchiveProfile(expectedVersion).prost
   const packageTable = document?.package
   if (packageTable === null || typeof packageTable !== 'object') fail(`${label} semantic package table is missing`)
   requireEqual(packageTable.name, CRATE_NAME, `${label} package name mismatch`)
@@ -2008,10 +2104,10 @@ const assertRust011ManifestProfile = (document, label, expectedVersion = CURRENT
   sameMemberSet(packageTable.include ?? [], rust011ManifestIncludes, `${label} include`)
   const prost = document.dependencies?.prost
   const prostTypes = document.dependencies?.['prost-types']
-  requireEqual(prost?.version, '=0.14.4', `${label} Prost version is not exact`)
+  requireEqual(prost?.version, expectedProst, `${label} Prost version is not exact`)
   requireEqual(prost?.['default-features'], false, `${label} Prost default-features is not exact`)
   requireEqual(JSON.stringify(prost?.features), JSON.stringify(['derive', 'std']), `${label} Prost features are not exact`)
-  requireEqual(prostTypes?.version, '=0.14.4', `${label} prost-types version is not exact`)
+  requireEqual(prostTypes?.version, expectedProst, `${label} prost-types version is not exact`)
   requireEqual(prostTypes?.['default-features'], false, `${label} prost-types default-features is not exact`)
   requireEqual(JSON.stringify(prostTypes?.features), JSON.stringify(['std']), `${label} prost-types features are not exact`)
   return packageTable
@@ -2042,7 +2138,7 @@ export async function inspectRust011Archive({
   execution = {},
 }) {
   requireStableVersion(expectedVersion, 'Expected Rust archive version')
-  if (!requiresRustArchiveBytes(expectedVersion)) fail('Unsupported Rust archive version')
+  const profile = rustArchiveProfile(expectedVersion)
   requireSha(expectedCommit, 'Expected Rust archive source commit')
   const archiveSha256 = await sha256File(filePath)
   if (expectedArchiveSha256 !== undefined && expectedArchiveSha256 !== '') {
@@ -2066,10 +2162,10 @@ export async function inspectRust011Archive({
     `${root}/THIRD_PARTY_NOTICES.md`,
     `${root}/.cargo_vcs_info.json`,
     ...RUST_011_CLIENT_MODULES.map(module => `${root}/src/${module}.rs`),
-    ...RUST_011_REQUIRED_SOURCE_FILES.map(member => `${root}/${member}`),
+    ...profile.requiredSourceFiles.map(member => `${root}/${member}`),
     ...RUST_011_SUI_MEMBERS.map(member => `${root}/${member}`),
-    ...RUST_011_REQUIRED_EXAMPLES.map(member => `${root}/${member}`),
-    ...RUST_011_REQUIRED_TESTS.map(member => `${root}/${member}`),
+    ...profile.examples.map(member => `${root}/${member}`),
+    ...profile.tests.map(member => `${root}/${member}`),
   ]
   for (const member of requiredStatic) if (!files.includes(member)) fail(`Rust 0.11 archive is missing ${member}`)
 
@@ -2118,14 +2214,14 @@ export async function inspectRust011Archive({
   requireEqual(vcs?.path_in_vcs, 'packages/rust', 'Rust 0.11 archive VCS path mismatch')
 
   const licenseHashes = {}
-  for (const [relative, expectedHash] of Object.entries(RUST_011_LICENSE_HASHES)) {
+  for (const [relative, expectedHash] of Object.entries(profile.licenseHashes)) {
     const member = `${root}/${relative}`
     const digest = sha256Hex(await commandBuffer('tar', ['-xOf', filePath, member], execution))
     requireEqual(digest, expectedHash, `Rust 0.11 archive hash mismatch for ${relative}`)
     licenseHashes[relative] = digest
   }
   const notices = Buffer.from(await commandBuffer('tar', ['-xOf', filePath, `${root}/THIRD_PARTY_NOTICES.md`], execution)).toString('utf8')
-  for (const marker of ['aa9ba2c13b2a9348059b38110e64af39849a0377', 'proto/sui/rpc/v2/ledger_service.proto', 'proto/sui/rpc/v2/state_service.proto', 'proto/sui/rpc/v2/object.proto', 'prost 0.14.4', 'prost-types 0.14.4']) if (!notices.includes(marker)) fail(`Rust 0.11 notice is missing ${marker}`)
+  for (const marker of profile.noticeMarkers) if (!notices.includes(marker)) fail(`Rust 0.11 notice is missing ${marker}`)
 
   const suppliedArchiveMembers = normalizeRust011SuppliedList(archiveList, root, 'Rust archive member list')
   if (suppliedArchiveMembers !== undefined) {
@@ -2149,8 +2245,8 @@ export async function inspectRust011Archive({
     members: names.slice().sort(),
     clientModules: RUST_011_CLIENT_MODULES.map(module => `src/${module}.rs`),
     suiMembers: RUST_011_SUI_MEMBERS.slice(),
-    examples: RUST_011_REQUIRED_EXAMPLES.slice(),
-    tests: RUST_011_REQUIRED_TESTS.slice(),
+    examples: profile.examples.slice(),
+    tests: profile.tests.slice(),
   }
 }
 

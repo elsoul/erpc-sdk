@@ -3,6 +3,7 @@
 # language commands and Gitleaks are recording stubs; their implementations
 # are tested separately. Hygiene reads the real staged index.
 set -euo pipefail
+. "$(dirname "$0")/clear-fixture-git-env.sh"
 root="$(git rev-parse --show-toplevel)"
 lefthook="$root/node_modules/.bin/lefthook"
 [ -x "$lefthook" ] || { echo 'install pinned dependencies first' >&2; exit 2; }

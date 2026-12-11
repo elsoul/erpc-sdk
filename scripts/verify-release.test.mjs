@@ -43,6 +43,7 @@ import {
   RUST_011_REQUIRED_EXAMPLES,
   RUST_011_REQUIRED_TESTS,
   RUST_011_SUI_MEMBERS,
+  RUST_ARCHIVE_PROFILES,
   RELEASE_SET_ARTIFACT_KINDS,
   RELEASE_SET_KIND,
   RELEASE_SET_PUBLIC_ASSET_ROLES,
@@ -301,7 +302,7 @@ test('Rust verification binds the unique source-free local lock entry and MSRV',
     }, { scope: 'rust', expectedVersion: version }), /Rust source Cargo\.toml MSRV mismatch|Unexpected Rust MSRV/)
     await assert.rejects(() => findLocalCargoPackage(`[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n\n[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n`), /exactly one source-free erpc-sdk/)
   }
-  const unsupportedTransition = '0.13.0'
+  const unsupportedTransition = '0.14.0'
   assert.equal(currentRustVersions.has(unsupportedTransition), false)
   await assert.rejects(
     () => findLocalCargoPackage('[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n\n[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n'),
@@ -343,12 +344,17 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
     const data = await readReleaseData(directory, 'rust')
     return () => validateReleaseData(data, { scope: 'rust', expectedVersion: expected })
   }
-  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.12.0"\n"""').replace('version = "0.12.0"\nedition', 'version = "0.13.0"\nedition')
-  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.12.0/)
-  const mixedManifest = originalManifest.replace('version = "0.12.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
-  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.12\.0"/, '$10.10.0"')
-  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.12.0/)
-  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.12\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.12.0"\n"""\nversion = "0.10.0"')
+  for (const name of ['prost', 'prost-types']) {
+    const currentPin = `${name} = { version = "=0.14.6"`
+    assert.ok(originalManifest.includes(currentPin))
+    assert.throws(await validate(originalManifest.replace(currentPin, `${name} = { version = "=0.14.4"`)), /version is not exact/)
+  }
+  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.13.1"\n"""').replace('version = "0.13.1"\nedition', 'version = "0.14.0"\nedition')
+  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.1/)
+  const mixedManifest = originalManifest.replace('version = "0.13.1"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
+  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.1"/, '$10.10.0"')
+  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.1/)
+  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.1"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.13.1"\n"""\nversion = "0.10.0"')
   await assert.rejects(() => validate(originalManifest, fakeLock), /Cargo\.lock must contain exactly one source-free erpc-sdk/)
   await writeFile(manifestPath, originalManifest)
   await writeFile(lockPath, originalLock)
@@ -357,6 +363,19 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
   assert.throws(() => validateReleaseData(missingSupport, { scope: 'rust', expectedVersion: CURRENT_RUST_VERSION }), /Rust 0\.11 source is missing src\/config\.rs/)
   await writeFile(manifestPath, originalManifest.replace(`version = "${CURRENT_RUST_VERSION}"`, `version = "${CURRENT_RUST_VERSION}"\nversion = "0.0.0"`))
   await assert.rejects(() => readReleaseData(directory, 'rust'), /TOML/)
+})
+
+test('Rust source verification accepts the resolved Prost notice and rejects the published 0.14.4 notice', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-rust-source-notice-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await mkdir(join(directory, 'packages'), { recursive: true })
+  await cp(new URL('../packages/rust/', import.meta.url), join(directory, 'packages/rust'), { recursive: true })
+  await cp(new URL('../Cargo.lock', import.meta.url), join(directory, 'Cargo.lock'))
+  const validate = data => validateReleaseData(data, { scope: 'rust', expectedVersion: CURRENT_RUST_VERSION })
+  assert.equal(validate(await readReleaseData(directory, 'rust')).version, CURRENT_RUST_VERSION)
+  await cp(new URL('./tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md', import.meta.url), join(directory, 'packages/rust/THIRD_PARTY_NOTICES.md'))
+  const published = await readReleaseData(directory, 'rust')
+  assert.throws(() => validate(published), /Rust 0\.11 source hash mismatch for THIRD_PARTY_NOTICES\.md/)
 })
 
 test('workflow guard rejects hostile repository, event, ref, source, version, and hash fixtures', () => {
@@ -2841,29 +2860,59 @@ test('clean Cargo metadata may omit dirty while true or malformed values fail', 
   }
 })
 
+const SWQOS_ONLY_MEMBERS = Object.freeze(['src/swqos', 'src/generated/swqos.rs', 'examples/swqos_quickstart.rs', 'tests/swqos.rs', 'tests/support/swqos_entry.rs'])
+const AUTO_DISCOVERY_OFF = 'autolib = false\nautobins = false\nautoexamples = false\nautotests = false\nautobenches = false'
+
+// Cargo's own rule (Cargo Book, "Target auto-discovery"): a direct `*.rs` file
+// or a `<name>/main.rs` is a target; `<dir>/<other>.rs` is not.
+const cargoDiscoveredTargets = async (crateRoot, directory) => {
+  const found = []
+  for (const entry of await readdir(join(crateRoot, directory), { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.rs')) found.push({ name: entry.name.slice(0, -'.rs'.length), path: `${directory}/${entry.name}` })
+    if (entry.isDirectory()) {
+      try { await stat(join(crateRoot, directory, entry.name, 'main.rs')); found.push({ name: entry.name, path: `${directory}/${entry.name}/main.rs` }) } catch {}
+    }
+  }
+  return found.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+// version '0.12.0' builds the published archive (Prost 0.14.4, no swqos);
+// CURRENT_RUST_VERSION builds this tree's crate (Prost 0.14.6, swqos).
 const makeRust011ArchiveFixture = async (t, options = {}) => {
+  const version = options.version ?? '0.12.0'
+  const published = version !== CURRENT_RUST_VERSION
+  const prostPin = published ? '=0.14.4' : '=0.14.6'
   const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-rust-011-archive-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const rootName = `erpc-sdk-${CURRENT_RUST_VERSION}`
+  const rootName = `erpc-sdk-${version}`
   const crateRoot = join(directory, rootName)
   await cp(new URL('../packages/rust/', import.meta.url), crateRoot, { recursive: true })
   await cp(new URL('../Cargo.lock', import.meta.url), join(crateRoot, 'Cargo.lock'))
   const sourceCommit = 'c'.repeat(40)
-  const sourceManifest = await readFile(join(crateRoot, 'Cargo.toml'), 'utf8')
+  let sourceManifest
+  if (published) {
+    // Exercise the released archive, even when today's development crate has new dependencies.
+    sourceManifest = await readFile(new URL('./tests/fixtures/erpc-sdk-0.12.0.Cargo.toml.orig', import.meta.url), 'utf8')
+    await cp(new URL('./tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md', import.meta.url), join(crateRoot, 'THIRD_PARTY_NOTICES.md'))
+    for (const member of SWQOS_ONLY_MEMBERS) await rm(join(crateRoot, member), { recursive: true, force: true })
+    const lock = await readFile(join(crateRoot, 'Cargo.lock'), 'utf8')
+    await writeFile(join(crateRoot, 'Cargo.lock'), lock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, `name = "erpc-sdk"\nversion = "${version}"`))
+  } else {
+    sourceManifest = await readFile(join(crateRoot, 'Cargo.toml'), 'utf8')
+  }
   await writeFile(join(crateRoot, 'Cargo.toml.orig'), sourceManifest)
   await writeFile(join(crateRoot, '.cargo_vcs_info.json'), `${JSON.stringify({ git: options.omitDirty ? { sha1: sourceCommit } : { sha1: sourceCommit, dirty: false }, path_in_vcs: 'packages/rust' })}\n`)
   const targetTables = [
     '[lib]\nname = "erpc_sdk"\npath = "src/lib.rs"\n',
-    '[[example]]\nname = "basic"\npath = "examples/basic.rs"\n',
-    ...RUST_011_REQUIRED_TESTS.filter(path => !path.includes('/support/')).map(path => {
-      const name = path.slice('tests/'.length, -'.rs'.length)
-      return `[[test]]\nname = "${name}"\npath = "${path}"\n`
-    }),
+    ...(await cargoDiscoveredTargets(crateRoot, 'examples')).map(target => `[[example]]\nname = "${target.name}"\npath = "${target.path}"\n`),
+    ...(await cargoDiscoveredTargets(crateRoot, 'tests')).map(target => `[[test]]\nname = "${target.name}"\npath = "${target.path}"\n`),
+    ...(options.extraTestTables ?? []),
   ].join('\n')
-  const normalized = sourceManifest
+  const autoOffSource = sourceManifest.replace('publish = ["crates-io"]', `publish = ["crates-io"]\n${AUTO_DISCOVERY_OFF}`)
+  const normalized = autoOffSource
     .replace(/^prost = \{[^\n]+\}\n/m, '')
     .replace(/^prost-types = \{[^\n]+\}\n/m, '')
-    .concat('\n[dependencies.prost]\nversion = "=0.14.4"\nfeatures = ["derive", "std"]\ndefault-features = false\n\n[dependencies.prost-types]\nversion = "=0.14.4"\nfeatures = ["std"]\ndefault-features = false\n\n', targetTables)
+    .concat(`\n[dependencies.prost]\nversion = "${prostPin}"\nfeatures = ["derive", "std"]\ndefault-features = false\n\n[dependencies.prost-types]\nversion = "${prostPin}"\nfeatures = ["std"]\ndefault-features = false\n\n`, targetTables)
   let normalizedAllStrings = normalized
   if (options.normalizeAllStrings) {
     const dependencyEmitter = String.raw`import json, sys, tomllib
@@ -2881,7 +2930,7 @@ for section in ('dependencies', 'dev-dependencies', 'build-dependencies'):
     const emitted = (await execFileAsync('python3', ['-c', dependencyEmitter, sourceManifest])).stdout
     const dependencyStart = sourceManifest.indexOf('\n[dependencies]\n')
     const lintStart = sourceManifest.indexOf('\n[lints.rust]\n')
-    normalizedAllStrings = `${sourceManifest.slice(0, dependencyStart)}\n${emitted}\n${sourceManifest.slice(lintStart + 1)}\n${targetTables}`
+    normalizedAllStrings = `${autoOffSource.slice(0, autoOffSource.indexOf('\n[dependencies]\n'))}\n${emitted}\n${sourceManifest.slice(lintStart + 1)}\n${targetTables}`
   }
   await writeFile(join(crateRoot, 'Cargo.toml'), normalizedAllStrings)
   const archive = join(directory, `${rootName}.crate`)
@@ -2913,7 +2962,7 @@ with tarfile.open(archive, 'w:gz', format=tarfile.USTAR_FORMAT) as output:
   const archiveSha256 = await sha256File(archive)
   const manifest = await readFile(join(crateRoot, 'Cargo.toml'), 'utf8')
   const vcsInfo = await readFile(join(crateRoot, '.cargo_vcs_info.json'), 'utf8')
-  return { directory, rootName, crateRoot, archive, archiveList, packageList, archiveSha256, manifest, vcsInfo, sourceCommit, writeArchive }
+  return { directory, version, rootName, crateRoot, archive, archiveList, packageList, archiveSha256, manifest, vcsInfo, sourceCommit, writeArchive }
 }
 
 test('Rust 0.11 archive control reads genuine bytes and records full licence/module evidence', async t => {
@@ -2924,7 +2973,7 @@ test('Rust 0.11 archive control reads genuine bytes and records full licence/mod
     archiveList: fixture.archiveList,
     suppliedManifest: fixture.manifest,
     suppliedVcsInfo: fixture.vcsInfo,
-    expectedVersion: CURRENT_RUST_VERSION,
+    expectedVersion: '0.12.0',
     expectedCommit: fixture.sourceCommit,
     expectedArchiveSha256: fixture.archiveSha256,
   })
@@ -2941,7 +2990,20 @@ test('Rust 0.11 archive control reads genuine bytes and records full licence/mod
 test('Rust 0.11 archive control accepts Cargo-shaped no-directory, lock, normalized-table, and omitted-dirty conventions', async t => {
   for (const options of [{}, { omitDirty: true }, { normalizeAllStrings: true }]) {
     const fixture = await makeRust011ArchiveFixture(t, options)
-    await inspectRust011Archive({ filePath: fixture.archive, expectedVersion: CURRENT_RUST_VERSION, expectedCommit: fixture.sourceCommit })
+    await inspectRust011Archive({ filePath: fixture.archive, expectedVersion: '0.12.0', expectedCommit: fixture.sourceCommit })
+  }
+})
+
+test('released Rust archive profiles reject later development Prost pins', async t => {
+  const fixture = await makeRust011ArchiveFixture(t)
+  for (const member of ['Cargo.toml', 'Cargo.toml.orig']) {
+    const path = join(fixture.crateRoot, member)
+    const historical = await readFile(path, 'utf8')
+    assert.ok(historical.includes('=0.14.4'))
+    await writeFile(path, historical.replaceAll('=0.14.4', '=0.14.6'))
+    await fixture.writeArchive()
+    await assert.rejects(() => inspectRust011Archive({ filePath: fixture.archive, expectedVersion: '0.12.0', expectedCommit: fixture.sourceCommit }), /Prost version is not exact/)
+    await writeFile(path, historical)
   }
 })
 
@@ -2955,7 +3017,7 @@ test('Rust 0.11 archive target policy accepts inferred defaults and rejects unsu
     const fixture = await makeRust011ArchiveFixture(t)
     await mutate(fixture)
     await fixture.writeArchive()
-    await inspectRust011Archive({ filePath: fixture.archive, expectedVersion: CURRENT_RUST_VERSION, expectedCommit: fixture.sourceCommit })
+    await inspectRust011Archive({ filePath: fixture.archive, expectedVersion: '0.12.0', expectedCommit: fixture.sourceCommit })
   }
   const cases = [
     ['normalized proc-macro', async fixture => { const manifest = await readFile(join(fixture.crateRoot, 'Cargo.toml'), 'utf8'); await writeFile(join(fixture.crateRoot, 'Cargo.toml'), manifest.replace('path = "src/lib.rs"', 'path = "src/lib.rs"\nproc-macro = true')) }],
@@ -2969,7 +3031,7 @@ test('Rust 0.11 archive target policy accepts inferred defaults and rejects unsu
     const fixture = await makeRust011ArchiveFixture(t)
     await mutate(fixture)
     await fixture.writeArchive()
-    await assert.rejects(() => inspectRust011Archive({ filePath: fixture.archive, expectedVersion: CURRENT_RUST_VERSION, expectedCommit: fixture.sourceCommit }), /unsupported|disables|binary|build-script/)
+    await assert.rejects(() => inspectRust011Archive({ filePath: fixture.archive, expectedVersion: '0.12.0', expectedCommit: fixture.sourceCommit }), /unsupported|disables|binary|build-script/)
   }
 })
 
@@ -3014,8 +3076,103 @@ test('Rust 0.11 archive control rejects changed licence bytes, links, missing Su
     const fixture = await makeRust011ArchiveFixture(t)
     await mutate(fixture)
     await fixture.writeArchive()
-    await assert.rejects(() => inspectRust011Archive({ filePath: fixture.archive, expectedVersion: CURRENT_RUST_VERSION, expectedCommit: fixture.sourceCommit }), new RegExp(label === 'wrong licence bytes' ? 'hash mismatch' : label === 'link member' ? 'non-regular' : label === 'dirty VCS' ? 'dirty value' : label === 'duplicate TOML license' ? 'TOML' : label === 'license string spoof' ? 'license mismatch' : label === 'wrong original manifest' ? 'Cargo\.toml\.orig license mismatch|original/normalized|original manifest' : label === 'lock version string spoof' ? 'lock version' : label.includes('source selector') ? 'dependency policy' : label.includes('target dependency') ? 'dependency policy' : label.includes('library target') ? 'library target' : 'missing'))
+    await assert.rejects(() => inspectRust011Archive({ filePath: fixture.archive, expectedVersion: '0.12.0', expectedCommit: fixture.sourceCommit }), new RegExp(label === 'wrong licence bytes' ? 'hash mismatch' : label === 'link member' ? 'non-regular' : label === 'dirty VCS' ? 'dirty value' : label === 'duplicate TOML license' ? 'TOML' : label === 'license string spoof' ? 'license mismatch' : label === 'wrong original manifest' ? 'Cargo\.toml\.orig license mismatch|original/normalized|original manifest' : label === 'lock version string spoof' ? 'lock version' : label.includes('source selector') ? 'dependency policy' : label.includes('target dependency') ? 'dependency policy' : label.includes('library target') ? 'library target' : 'missing'))
   }
+})
+
+const currentArchiveEvidence = async (fixture, expectedVersion = CURRENT_RUST_VERSION) => inspectRust011Archive({ filePath: fixture.archive, expectedVersion, expectedCommit: fixture.sourceCommit })
+const readTreeFile = path => readFile(new URL(`../${path}`, import.meta.url))
+
+test('a current-profile archive built from this tree passes and records the current licence hashes', async t => {
+  const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
+  const evidence = await currentArchiveEvidence(fixture)
+  assert.equal(evidence.version, CURRENT_RUST_VERSION)
+  assert.deepEqual(evidence.licenseHashes, RUST_ARCHIVE_PROFILES[CURRENT_RUST_VERSION].licenseHashes)
+  assert.equal(evidence.licenseHashes['THIRD_PARTY_NOTICES.md'], sha256Hex(await readTreeFile('packages/rust/THIRD_PARTY_NOTICES.md')))
+  assert.equal(evidence.licenseHashes['src/swqos/cert.rs'], sha256Hex(await readTreeFile('packages/rust/src/swqos/cert.rs')))
+  for (const member of ['src/swqos/client.rs', 'src/generated/swqos.rs', 'examples/swqos_quickstart.rs', 'tests/swqos.rs', 'tests/support/swqos_entry.rs']) assert.ok(evidence.members.includes(`${fixture.rootName}/${member}`), member)
+})
+
+test('a helper file under tests/support is not a Cargo test target, but tests/<dir>/main.rs is', async t => {
+  const withExtra = async (version, files, extraTestTables) => {
+    const fixture = await makeRust011ArchiveFixture(t, { version, extraTestTables })
+    for (const [path, body] of Object.entries(files)) {
+      await mkdir(join(fixture.crateRoot, path, '..'), { recursive: true })
+      await writeFile(join(fixture.crateRoot, path), body)
+    }
+    await fixture.writeArchive()
+    return fixture
+  }
+  const helper = await withExtra('0.12.0', { 'tests/support/extra.rs': '// helper\n' })
+  await currentArchiveEvidence(helper, '0.12.0')
+  const multiFile = await withExtra('0.12.0', { 'tests/extra_dir/main.rs': 'fn main() {}\n' }, ['[[test]]\nname = "extra_dir"\npath = "tests/extra_dir/main.rs"\n'])
+  await currentArchiveEvidence(multiFile, '0.12.0')
+  const unlisted = await withExtra('0.12.0', { 'tests/extra_dir/main.rs': 'fn main() {}\n' })
+  await assert.rejects(() => currentArchiveEvidence(unlisted, '0.12.0'), /Rust original\/normalized test target mismatch/)
+})
+
+test('the published 0.12.0 profile still requires raw archive bytes after the current version moves on', () => {
+  assert.notEqual(CURRENT_RUST_VERSION, '0.12.0')
+  assert.throws(() => verifyArchiveContents({
+    fileList: 'erpc-sdk-0.12.0/Cargo.toml',
+    manifest: '[package]\nname = "erpc-sdk"\nversion = "0.12.0"\n',
+    vcsInfo: JSON.stringify({ git: { sha1: 'c'.repeat(40) }, path_in_vcs: 'packages/rust' }),
+    expectedVersion: '0.12.0',
+    expectedCommit: 'c'.repeat(40),
+  }), /requires raw archive bytes/)
+})
+
+test('a published-profile archive rejects the current manifest and notice', async t => {
+  for (const [label, member, mutate, expected] of [
+    ['current Prost pin', 'Cargo.toml', text => text.replaceAll('=0.14.4', '=0.14.6'), /Prost version is not exact/],
+    ['current notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('packages/rust/THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
+  ]) {
+    const fixture = await makeRust011ArchiveFixture(t)
+    const path = join(fixture.crateRoot, member)
+    await writeFile(path, await mutate(await readFile(path, 'utf8')))
+    await fixture.writeArchive()
+    await assert.rejects(() => currentArchiveEvidence(fixture, '0.12.0'), expected, label)
+  }
+})
+
+test('a current-profile archive rejects the published manifest and notice', async t => {
+  for (const [label, member, mutate, expected] of [
+    ['published Prost pin', 'Cargo.toml', text => text.replaceAll('=0.14.6', '=0.14.4'), /Prost version is not exact/],
+    ['published notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('scripts/tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
+  ]) {
+    const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
+    const path = join(fixture.crateRoot, member)
+    await writeFile(path, await mutate(await readFile(path, 'utf8')))
+    await fixture.writeArchive()
+    await assert.rejects(() => currentArchiveEvidence(fixture), expected, label)
+  }
+})
+
+test('a current-profile archive without a swqos member is rejected as missing', async t => {
+  const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
+  await rm(join(fixture.crateRoot, 'src', 'swqos', 'client.rs'))
+  await fixture.writeArchive()
+  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.13\.1\/src\/swqos\/client\.rs/)
+})
+
+test('Rust source verification binds the cert.rs hash and the swqos files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-rust-source-swqos-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await mkdir(join(directory, 'packages'), { recursive: true })
+  await cp(new URL('../packages/rust/', import.meta.url), join(directory, 'packages/rust'), { recursive: true })
+  await cp(new URL('../Cargo.lock', import.meta.url), join(directory, 'Cargo.lock'))
+  const validate = data => validateReleaseData(data, { scope: 'rust', expectedVersion: CURRENT_RUST_VERSION })
+  const certPath = join(directory, 'packages/rust/src/swqos/cert.rs')
+  const cert = await readFile(certPath, 'utf8')
+  const untouched = await readReleaseData(directory, 'rust')
+  assert.equal(validate(untouched).version, CURRENT_RUST_VERSION)
+  await writeFile(certPath, `${cert}// changed\n`)
+  const tampered = await readReleaseData(directory, 'rust')
+  assert.throws(() => validate(tampered), /Rust 0\.11 source hash mismatch for src\/swqos\/cert\.rs/)
+  await writeFile(certPath, cert)
+  await rm(join(directory, 'packages/rust/src/swqos/client.rs'))
+  const missing = await readReleaseData(directory, 'rust')
+  assert.throws(() => validate(missing), /Rust 0\.11 source is missing src\/swqos\/client\.rs/)
 })
 
 test('the exported archive operation requires raw bytes for the current profile', () => {
@@ -3894,8 +4051,8 @@ test('schema2 CP2 publish consumes the authenticated bundle and observes every p
   assert.match(autoBlock, /uploads\.github\.com/)
   assert.doesNotMatch(autoBlock, /--request POST "\$api\/releases\/\$release_id\/assets/)
   assert.doesNotMatch(autoBlock, /prepared:\s*false/)
-  assert.match(autoBlock, /actions\/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53/)
-  assert.doesNotMatch(autoBlock, /actions\/download-artifact@018cc2cf5baa6db3ef3c5f8a56951fffe632ef53/)
+  assert.match(autoBlock, /actions\/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131/)
+  assert.doesNotMatch(autoBlock, /actions\/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53/)
   const reconcileBlock = extractWorkflowRunBlock(workflow, 'Reconcile draft, verify every existing asset, and publish once')
   assert.match(reconcileBlock, /RELEASE_SET_CHECKPOINT_MANIFEST_OUTPUT_FILE=/)
   assert.match(reconcileBlock, /historical-manifest-work/)

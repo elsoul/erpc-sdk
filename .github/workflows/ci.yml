@@ -353,6 +353,8 @@ jobs:
         run: node registry/generate-swap-execution-capabilities.mjs --check --language all
       - name: Verify generated bridge capabilities
         run: node registry/generate-bridge-capabilities.mjs --check --language all
+      - name: Verify generated SWQoS Premium data
+        run: node registry/generate-swqos.mjs --check
 
   typescript:
     name: TypeScript build, test, and package
@@ -406,7 +408,7 @@ jobs:
       - name: Verify built package on Node.js 20
         run: node packages/typescript/scripts/verify-package.mjs
       - name: Upload TypeScript DEX parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dex-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity/typescript.json
@@ -414,7 +416,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload TypeScript ranking parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ranking-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/typescript.json
@@ -422,7 +424,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload TypeScript swap execution parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: swap-execution-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/swap-execution-parity/typescript.json
@@ -430,7 +432,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload TypeScript bridge parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bridge-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/bridge-parity/typescript.json
@@ -489,10 +491,16 @@ jobs:
           test -s "$ERPC_SDK_RANKING_PARITY_OUTPUT"
           test -s "$ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT"
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
+      - name: Lint the SWQoS Premium feature
+        run: cargo clippy -p erpc-sdk --all-targets --features swqos --locked -- -D warnings
+      - name: Test the SWQoS Premium feature
+        run: cargo test -p erpc-sdk --features swqos --locked
       - name: Build documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --no-deps --locked
+        run: |
+          cargo doc --workspace --no-deps --locked
+          cargo doc -p erpc-sdk --no-deps --features swqos --locked
       - name: Build release artifacts
         run: cargo build --workspace --release --locked
       - name: Inspect and verify crate package
@@ -500,7 +508,7 @@ jobs:
           cargo package --locked --package erpc-sdk --list
           cargo package --locked --package erpc-sdk
       - name: Upload Rust DEX parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dex-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity/rust.json
@@ -508,7 +516,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Rust ranking parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ranking-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/rust.json
@@ -516,7 +524,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Rust swap execution parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: swap-execution-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/swap-execution-parity/rust.json
@@ -524,7 +532,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Rust bridge parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bridge-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/bridge-parity/rust.json
@@ -608,7 +616,7 @@ jobs:
           test -s "$ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT"
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
       - name: Upload Python DEX parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dex-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity/python.json
@@ -616,7 +624,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Python ranking parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ranking-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/python.json
@@ -624,7 +632,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Python swap execution parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: swap-execution-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/swap-execution-parity/python.json
@@ -632,7 +640,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Python bridge parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bridge-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/bridge-parity/python.json
@@ -695,7 +703,7 @@ jobs:
       - name: Inspect module packages
         run: go list ./...
       - name: Upload Go DEX parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dex-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity/go.json
@@ -703,7 +711,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Go ranking parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ranking-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/go.json
@@ -711,7 +719,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Go swap execution parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: swap-execution-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/swap-execution-parity/go.json
@@ -719,7 +727,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Go bridge parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bridge-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/bridge-parity/go.json
@@ -810,7 +818,7 @@ jobs:
           test -s "$ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT"
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
       - name: Upload Ruby DEX parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dex-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity/ruby.json
@@ -818,7 +826,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Ruby ranking parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ranking-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/ruby.json
@@ -826,7 +834,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Ruby swap execution parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: swap-execution-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/swap-execution-parity/ruby.json
@@ -834,7 +842,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload Ruby bridge parity
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bridge-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/bridge-parity/ruby.json
@@ -985,27 +993,27 @@ jobs:
         with:
           node-version: 24
       - name: Download TypeScript DEX parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dex-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity
       - name: Download Rust DEX parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dex-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity
       - name: Download Python DEX parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dex-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity
       - name: Download Go DEX parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dex-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity
       - name: Download Ruby DEX parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dex-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/dex-parity
@@ -1069,27 +1077,27 @@ jobs:
         with:
           node-version: 24
       - name: Download TypeScript ranking parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ranking-parity-typescript-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/typescript
       - name: Download Rust ranking parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ranking-parity-rust-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/rust
       - name: Download Python ranking parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ranking-parity-python-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/python
       - name: Download Go ranking parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ranking-parity-go-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/go
       - name: Download Ruby ranking parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ranking-parity-ruby-${{ github.sha }}
           path: ${{ runner.temp }}/ranking-parity/ruby
@@ -1155,35 +1163,35 @@ jobs:
         with:
           node-version: 24
       - name: Download TypeScript swap execution parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: swap-execution-parity-typescript-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/swap-execution-parity/typescript
       - name: Download Rust swap execution parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: swap-execution-parity-rust-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/swap-execution-parity/rust
       - name: Download Python swap execution parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: swap-execution-parity-python-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/swap-execution-parity/python
       - name: Download Go swap execution parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: swap-execution-parity-go-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/swap-execution-parity/go
       - name: Download Ruby swap execution parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: swap-execution-parity-ruby-${{ github.sha }}
           run-id: ${{ github.run_id }}
@@ -1270,35 +1278,35 @@ jobs:
         with:
           node-version: 24
       - name: Download TypeScript bridge parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bridge-parity-typescript-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/bridge-parity/typescript
       - name: Download Rust bridge parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bridge-parity-rust-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/bridge-parity/rust
       - name: Download Python bridge parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bridge-parity-python-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/bridge-parity/python
       - name: Download Go bridge parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bridge-parity-go-${{ github.sha }}
           run-id: ${{ github.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/bridge-parity/go
       - name: Download Ruby bridge parity from this run
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bridge-parity-ruby-${{ github.sha }}
           run-id: ${{ github.run_id }}
@@ -1523,7 +1531,7 @@ jobs:
           NODE
       - name: Download the exact collector artifact for data maintenance CI
         if: steps.origin.outputs.run_id != ''
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ${{ steps.origin.outputs.artifact_name }}
           run-id: ${{ steps.origin.outputs.run_id }}
@@ -1566,7 +1574,7 @@ jobs:
           writeFileSync(provenanceFile, `${JSON.stringify(provenance, null, 2)}\n`, { flag: 'w' })
           NODE
       - name: Upload exact CI source binding artifact
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ci-source-binding-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -1576,7 +1584,7 @@ jobs:
           retention-days: 14
       - name: Upload exact data maintenance CI artifact
         if: steps.origin.outputs.run_id != ''
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ci-data-maintenance-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

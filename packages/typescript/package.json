@@ -4,7 +4,7 @@
   "description": "Type-safe multi-network TypeScript SDK for ERPC",
   "dependencies": {
     "@noble/curves": "1.9.7",
-    "@noble/hashes": "1.8.2",
+    "@noble/hashes": "1.8.0",
     "lossless-json": "4.3.4"
   },
   "keywords": [
