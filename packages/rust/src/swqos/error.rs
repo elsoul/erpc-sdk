@@ -49,7 +49,7 @@ pub enum SwqosError {
     #[error("{0}. {next}", next = .0.next_step())]
     Check(#[from] CheckError),
     /// No connection could be established or kept.
-    #[error("{0}. {next}", next = .0.next_step())]
+    #[error("{0}. {next}{detail}", next = .0.next_step(), detail = entry_detail(.0))]
     Connect(#[from] ConnectError),
     /// The transaction could not be handed to QUIC, or the peer refused it.
     #[error("{0}. {next}", next = .0.next_step())]
@@ -57,6 +57,30 @@ pub enum SwqosError {
     /// The landing status could not be read.
     #[error("{0}. {next}", next = .0.next_step())]
     Confirm(#[from] ConfirmError),
+}
+
+/// What the entry said, as the last part of a connect error's message: the
+/// text for [`ConnectError::NotAllowlisted`], and nothing for the others
+/// (their messages already carry theirs).
+pub(super) fn entry_detail(error: &ConnectError) -> String {
+    match error {
+        ConnectError::NotAllowlisted { reason, .. } => {
+            format!(" Detail from the entry: {reason}")
+        }
+        _ => String::new(),
+    }
+}
+
+/// A connect error's message with the entry's own text kept: for
+/// [`ConnectError::NotAllowlisted`] the sentence, a full stop, then the
+/// detail; for the others the message unchanged.
+pub(super) fn message_with_detail(error: &ConnectError) -> String {
+    let detail = entry_detail(error);
+    if detail.is_empty() {
+        error.to_string()
+    } else {
+        format!("{error}.{detail}")
+    }
 }
 
 impl SwqosError {
@@ -144,7 +168,7 @@ impl ConfigError {
     pub const fn next_step(&self) -> &'static str {
         match self {
             Self::IdentityEnvMissing => {
-                "Set the variable to the identity keypair JSON (64 numbers), or pass the identity with `identity(...)`."
+                "Set the environment variable whose name you passed to `identity_from_env` (the README uses `ERPC_SWQOS_IDENTITY`) to the identity keypair JSON (64 numbers), or pass the identity with `identity(...)`."
             }
             Self::IdentityFormat { .. } => {
                 "Provide the identity as a Solana keypair JSON array of 64 numbers (seed then public key)."
@@ -271,15 +295,19 @@ impl CheckError {
 #[non_exhaustive]
 pub enum ConnectError {
     /// The entry closed the connection because the identity is not registered.
+    ///
+    /// The entry's own text is in `reason`; it also ends the message of the
+    /// [`SwqosError`] that wraps this error, after the next step.
     #[error(
-        "region {region:?} rejected identity {identity}: it is not on the allowlist ({reason})"
+        "region {region:?} rejected identity {identity}: this public key is not registered for SWQoS Premium in that region"
     )]
     NotAllowlisted {
         /// Region.
         region: SwqosRegion,
         /// Identity public key.
         identity: String,
-        /// Reason text from the entry.
+        /// Reason text from the entry, as the entry sent it (escaped and
+        /// bounded).
         reason: String,
     },
     /// The entry closed the connection for another reason.
@@ -346,7 +374,7 @@ impl ConnectError {
     pub const fn next_step(&self) -> &'static str {
         match self {
             Self::NotAllowlisted { .. } => {
-                "Register this identity for SWQoS Premium; registration takes about 30 seconds to reach the entries."
+                "Register this identity's public key for the region at https://dashboard.erpc.global/en/user/swqos; registration takes about 30 seconds to reach the entries."
             }
             Self::Rejected { .. } => {
                 "Read the reason; if it persists, try another region and report the code."
@@ -358,7 +386,7 @@ impl ConnectError {
                 "Check UDP egress to the entry, then try again or pick another region."
             }
             Self::ConnectBudgetExhausted { .. } => {
-                "Wait for `retry_after`; the budget is shared by every process using the same identity."
+                "Wait for `retry_after`; other processes using the same identity count against the same limit."
             }
             Self::ServerAuthenticationFailed { .. } => {
                 "Do not send through this address: whoever answered could not prove it holds the key it presented. Check the address and the network path."
@@ -450,5 +478,31 @@ impl ConfirmError {
                 "Check that the endpoint is a Solana JSON-RPC endpoint."
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod message_with_detail_tests {
+    use super::{ConnectError, SwqosRegion, message_with_detail};
+
+    #[test]
+    fn a_refusal_keeps_the_entrys_own_text_after_the_sdk_sentence() {
+        let refusal = ConnectError::NotAllowlisted {
+            region: SwqosRegion::London,
+            identity: "identity".to_owned(),
+            reason: "text from the entry".to_owned(),
+        };
+        let message = message_with_detail(&refusal);
+        let sentence = refusal.to_string();
+        assert!(message.starts_with(&sentence), "{message}");
+        assert!(
+            message.ends_with("Detail from the entry: text from the entry"),
+            "{message}"
+        );
+
+        let other = ConnectError::AlpnMismatch {
+            region: SwqosRegion::London,
+        };
+        assert_eq!(message_with_detail(&other), other.to_string());
     }
 }

@@ -17,3 +17,4 @@ robinhood.erpc.global
 near.erpc.global
 tron.erpc.global
 sui.erpc.global
+dashboard.erpc.global

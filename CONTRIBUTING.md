@@ -88,8 +88,9 @@ are still checked. The project's exact repository path and its `.git` form are
 allowed. Internal designs and assessment records belong in private documentation.
 
 Literal ERPC subdomains are checked against `scripts/oss-public-hosts.txt`.
-The apex `erpc.global` is not matched by this check. The list covers the six
-ERPC subdomains already used here; it does not restrict user-supplied RPC URLs
+The apex `erpc.global` is not matched by this check. The list covers the
+ERPC subdomains already used here, including the customer dashboard
+(`dashboard.erpc.global`); it does not restrict user-supplied RPC URLs
 or check every URL's destination. The gate is a pattern
 scanner, not proof that a file contains no secrets. Its `skip_re` and `self_re`
 define the exact content exclusions, including selected binary extensions,

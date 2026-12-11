@@ -9,7 +9,8 @@ One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
 Hyperliquid HyperEVM, Arc, Robinhood Chain, NEAR, TRON, and Sui. It also
 includes indexed asset and history RPC, leader and analytics RPC, WebSocket
 subscriptions, price REST and server-sent events, account usage, and scoped
-Cloud reads.
+Cloud reads. To send signed Solana transactions over QUIC, go to
+[SWQoS Premium over QUIC](#swqos-premium-over-quic).
 
 The added EVM families, NEAR, and TRON are sealed read-only namespaces. Sui is
 limited to three unary binary gRPC-Web reads. The 18-family count does not
@@ -20,7 +21,7 @@ configuration with the same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.13.1"
+erpc-sdk = "0.13.2"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -159,9 +160,9 @@ dependencies.
 
 The optional `swqos` feature (available from 0.13.0) sends Solana
 transactions you have already signed to SWQoS Premium entries over QUIC.
-Enable it with `erpc-sdk = { version = "0.13.1", features = ["swqos"] }`.
-Without the feature none of its dependencies (`quinn`, `rustls`, `bytes`,
-`zeroize`) are added.
+Without the feature, `quinn` and the crates QUIC needs are not added.
+`bytes`, `rustls` and `zeroize` are already in the dependency tree through the
+HTTP client; the feature makes them direct dependencies as well.
 
 The client is organised by provider. The default provider, and the only one in
 this release, is `erpc_swqos`: the six ERPC SWQoS Premium entries (Frankfurt,
@@ -169,7 +170,10 @@ Amsterdam, London, New York, Tokyo, Singapore). `Swqos::builder()` selects it;
 `SwqosBuilder::provider` and `Swqos::provider` name it explicitly (available
 from 0.13.1).
 
-Create the identity keypair with the Solana CLI; the second command prints the
+### 1. Create the identity keypair
+
+Create the identity keypair with the Solana CLI ([install
+it](https://docs.anza.xyz/cli/install) first); the second command prints the
 public key to register for SWQoS Premium:
 
 ```sh
@@ -177,16 +181,107 @@ solana-keygen new --no-bip39-passphrase --silent --outfile ~/.config/solana/erpc
 solana-keygen pubkey ~/.config/solana/erpc-swqos-identity.json
 ```
 
+Without the CLI, build the identity in code: `SwqosIdentity::from_seed(&seed)`
+takes a 32-byte seed and `SwqosIdentity::from_keypair_bytes(&bytes)` takes the
+64 bytes of a Solana keypair (seed, then public key). Pass it with
+`.identity(...)`; `public_key()` returns the base58 key to register.
+
+### 2. Register the public key
+
+Sign in to the dashboard at <https://dashboard.erpc.global/en/user/swqos>,
+choose a region, enter the public key, and confirm the hourly contract. Each
+contract covers one region, so the examples below use London; use the region
+you registered. The hourly price is shown before you confirm and listed at
+<https://erpc.global/en/price/>. It is paid from your ERPC Credit balance, and a
+contract starts only when the balance covers one hour of all your hourly
+billing, including this contract. If the balance runs out, the contract ends
+and does not resume when you top up. If the key is not accepted for
+registration, the contract ends without a refund of the credit already paid.
+Closing the connection does not end the contract; see step 6. The full terms are in the
+[SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
+Registration takes about 30 seconds to reach the entries.
+
+### 3. Add the crates
+
+```sh
+cargo add erpc-sdk --features swqos
+cargo add tokio --features macros,rt-multi-thread
+```
+
+To pass the identity through the environment:
+
+```sh
+export ERPC_SWQOS_IDENTITY="$(cat ~/.config/solana/erpc-swqos-identity.json)"
+```
+
+### 4. Check the connection
+
+This `src/main.rs` only connects: it reads the identity from
+`ERPC_SWQOS_IDENTITY`, connects to London, prints what the entry answered, and
+closes. A failure prints the error, which includes the next step to take
+(`error.next_step()` returns just that sentence; an unregistered key's refusal
+ends with the entry's own text), and exits with status 1.
+
+```rust,no_run
+use erpc_sdk::swqos::{Swqos, SwqosError, SwqosRegion};
+
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run().await {
+        // The message includes the next step; `error.next_step()`
+        // returns just that sentence.
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), SwqosError> {
+    let swqos = Swqos::builder()
+        .identity_from_env("ERPC_SWQOS_IDENTITY")?
+        .regions([SwqosRegion::London])
+        .connect()
+        .await?;
+    println!("identity {}", swqos.identity());
+    for connection in swqos.connections() {
+        println!(
+            "{} {} handshake {:?}, server identity {}",
+            connection.region.as_str(),
+            connection.address,
+            connection.handshake,
+            connection.server_identity.as_deref().unwrap_or("unreadable"),
+        );
+    }
+    swqos.close().await;
+    Ok(())
+}
+```
+
+The six entry addresses bundled with the SDK (`DATA_AS_OF` is the date of
+their source) are the ones the dashboard showed for contracts on 2026-12-11, so
+choosing a region is enough to connect. Use `.endpoint(region, address)` only when the dashboard shows a
+different address for a region, and pass the dashboard's `IP:port` as it is:
+
+```rust,ignore
+let builder = Swqos::builder()
+    .endpoint(SwqosRegion::London, "203.0.113.10:11809".parse()?); // an example address
+```
+
+`ERPC_SWQOS_ENDPOINT` in the quickstart below is that `IP:port` from the dashboard.
+
+### 5. Send a signed transaction and read where it landed
+
+`erpc` is an `ErpcClient` (see the top of this guide) and
+`signed_transaction_bytes` is the serialized, signed transaction as a
+`Vec<u8>`:
+
 ```rust,ignore
 use erpc_sdk::swqos::{ConfirmOptions, Swqos, SwqosRegion};
 
-// Rust does not expand `~` in a path.
-let identity_file = format!("{}/.config/solana/erpc-swqos-identity.json", std::env::var("HOME")?);
 let swqos = Swqos::builder()
-    .identity_from_file(identity_file)? // the registered QUIC identity
-    .regions([SwqosRegion::Frankfurt, SwqosRegion::Amsterdam])
+    .identity_from_env("ERPC_SWQOS_IDENTITY")? // the identity from step 4
+    .regions([SwqosRegion::London]) // the region your contract covers
     .connect()
-    .await?; // one connection per region, handshake completed
+    .await?; // handshake completed
 let sent = swqos.send(signed_transaction_bytes).await?; // handed to QUIC, sent once
 let landing = erpc.solana.swqos_confirm(&sent, ConfirmOptions::default()).await?;
 ```
@@ -197,15 +292,51 @@ submits in input order, limits outstanding receipts to eight, and reports
 each signature’s ACK, timeout, or error separately. Pace the input to the
 contracted rate and verify landing through Solana RPC.
 
-To pass the identity through the environment instead:
+### Add an optional tip
+
+The tip constants and `tip_recipient()` are available from 0.13.2. A tip is
+optional: without one, the transaction is still sent to the leader's
+TPU over the staked SWQoS connection. To add one, put a System Program transfer
+of at least `MIN_TIP_LAMPORTS` (1,000,000 lamports, 0.001 SOL) to one of the ten
+`TIP_RECIPIENTS` in the same transaction, before you sign it. `tip_recipient()`
+picks one for you, a different one from call to call, so writes spread across
+the accounts. In a v0 transaction keep the recipient in the static account list,
+not in an address lookup table. The SDK does not build transactions, so create
+the instruction with the Solana crates your application already uses. This
+example uses `solana-address` 2 and `solana-system-interface` 3, whose
+`transfer` needs the `bincode` feature:
 
 ```sh
-export ERPC_SWQOS_IDENTITY="$(cat ~/.config/solana/erpc-swqos-identity.json)"
+cargo add solana-address@2
+cargo add solana-system-interface@3 --features bincode
 ```
 
 ```rust,ignore
-let builder = Swqos::builder().identity_from_env("ERPC_SWQOS_IDENTITY")?;
+use erpc_sdk::swqos::{MIN_TIP_LAMPORTS, tip_recipient};
+use solana_address::Address;
+use solana_system_interface::instruction::transfer;
+
+// Optional. `payer` is the fee payer's `Address`; sign after adding the tip.
+let tip = transfer(
+    &payer,
+    &Address::new_from_array(tip_recipient().to_bytes()),
+    MIN_TIP_LAMPORTS,
+);
+instructions.push(tip);
 ```
+
+Older Solana crates take a `Pubkey`; build it the same way with
+`Pubkey::new_from_array`. In a durable-nonce transaction, keep the nonce
+advance as the first instruction and add one tip.
+
+### 6. End the contract when you finish
+
+Close the connection with `swqos.close().await`, then end the hourly contract
+with **Cancel now** in the dashboard. Closing the connection or your program
+does not end the contract, and hourly billing continues until you end it. Each
+hour is billed in advance, and unused minutes are not refunded.
+
+### What to know
 
 - The identity authenticates the QUIC connection only. It is not a wallet and
   never signs a transaction; the SDK sends the signed bytes it is given.
@@ -216,9 +347,10 @@ let builder = Swqos::builder().identity_from_env("ERPC_SWQOS_IDENTITY")?;
 - The SDK accepts signed transactions with or without a tip instruction.
   Without a tip, the transaction is still sent to the leader's TPU over the
   staked SWQoS connection. If it carries a tip that meets the conditions in
-  the SWQoS Premium guide and the slot's leader runs a block engine that
-  SWQoS Premium is connected to, the transaction is also sent to that block
-  engine. In other slots, the tip adds no delivery path.
+  the [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/)
+  and the slot's leader runs a block engine that SWQoS Premium is connected
+  to, the transaction is also sent to that block engine. In other slots, the
+  tip adds no delivery path.
 - `send` returns when the bytes are handed to QUIC, `sent.acknowledged()`
   when whoever answered the connection has received them, and
   `swqos_confirm` when the transaction has landed, failed, or expired, or
@@ -231,12 +363,13 @@ let builder = Swqos::builder().identity_from_env("ERPC_SWQOS_IDENTITY")?;
   read needs an RPC that keeps transaction history. A send is never retried
   automatically.
 - `.nearest(n)` handshakes with each candidate region and keeps the `n`
-  fastest. It measures the round trip from your machine to each entry, not how
+  fastest. Every candidate region needs its own contract for the identity. It measures the round trip from your machine to each entry, not how
   fast an entry reaches the leader.
-- The SDK opens at most 8 new connections per identity per minute in one
-  process, across all regions, and returns `ConnectBudgetExhausted` instead
-  of waiting. The budget is per identity, so every process using the same
-  identity shares it.
+- The entry operator documents a limit of 8 new connections per minute per
+  identity. The SDK counts its own attempts in one process, across all
+  regions, and returns `ConnectBudgetExhausted` instead of waiting when it
+  reaches 8. It cannot see other processes, which count against the same
+  limit when they use the same identity.
 - The SDK does not authenticate the entry by its key. There is no
   certificate chain to check, and the provider does not keep an entry's
   certificate key stable, so the SDK compares it with nothing. It still
@@ -248,14 +381,16 @@ let builder = Swqos::builder().identity_from_env("ERPC_SWQOS_IDENTITY")?;
   received the bytes, not that the provider's entry did; read the landing with
   `swqos_confirm`.
 - Entry addresses ship as dated SDK data (`erpc_sdk::swqos::DATA_AS_OF`);
-  override an address with `.endpoint(...)`.
+  override an address with `.endpoint(...)`. The tip accounts and the minimum
+  are dated separately (`erpc_sdk::swqos::TIP_DATA_AS_OF`).
 
+In a clone of this repository,
 `cargo run --example swqos_quickstart --features swqos -- --nearest 2` reads the
 identity from `ERPC_SWQOS_IDENTITY` and prints each region's handshake time and
 server identity.
 
 To check the endpoint returned for your subscription, use the region you
-registered and its `host:port`. This form connects to that address instead of
+registered and its `IP:port`. This form connects to that address instead of
 the bundled one.
 
 ```sh

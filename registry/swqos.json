@@ -22,6 +22,11 @@
       "kind": "measurement",
       "evidence": "QUIC transport parameters advertised by each SWQoS entry during a TLS handshake (all six regions returned the same values)",
       "asOf": "2026-11-27"
+    },
+    "tipResources": {
+      "kind": "provider-documentation",
+      "evidence": "The provider's public SWQoS documentation repository, RESOURCES.md at commit 954e1f6be84156f183b12d22a2348e1403a35e37: the tip payment account list and the Min Lamports value",
+      "asOf": "2026-12-11"
     }
   },
   "quic": {
@@ -41,6 +46,25 @@
       "initialMaxStreamDataUni": { "value": 4096, "source": "transportParameters" },
       "initialMaxStreamsUni": { "value": 256, "source": "transportParameters" },
       "initialMaxStreamsBidi": { "value": 0, "source": "transportParameters" }
+    }
+  },
+  "tip": {
+    "minLamports": { "value": 1000000, "source": "tipResources" },
+    "recipients": {
+      "value": [
+        "J4cL8c22KNLHwheuWxK1SCYBWASWPGhEi6xvcGyf6o3S",
+        "EzuhsszPxRUHBwGPXtKoqCB58EiTJ1QiYA2XrhbUEFbr",
+        "7wsUm2VDopGDFyXkyhmgUh9V15QkEvnyqbgUPcagLcw2",
+        "Cy3WAM9NdjFG3kXCxXmD17WmtJMBKVpoBXabkSm88Xdt",
+        "BEEya88mme6JJ4rgshBR23eiDHmygUii9opUHE3qxnqK",
+        "Gq21dPAGVuuZucqBQeCkfbbqoEowL1t88igZekJ93CRu",
+        "79HFWkNoPhotXuFYi1ksuK5hE7AUnKasafP6c71hS9sM",
+        "Cp4pCm5JjDaZ4gXB8eSjNJvQ8eg7uK6awgjveofrSATz",
+        "DMHQ51qK2wChtDEUED54cqzbSLMLGvTygQCv5uLTUmZP",
+        "GDnz7cAA7hKEFmDyrk6mz3drybHWc3Gn14y9LCsvvtjE"
+      ],
+      "source": "tipResources",
+      "note": "A tip is optional on the QUIC path: the same repository's README says a transaction without a tip is still forwarded over the staked connection, and that a tip is a System Program transfer to one of these accounts, referenced directly rather than through an address lookup table. All ten accounts and the minimum were read from the file on 2026-12-11; the list is published there under the HTTP path heading and the README points both paths at it."
     }
   },
   "regions": [

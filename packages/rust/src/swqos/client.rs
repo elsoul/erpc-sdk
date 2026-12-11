@@ -15,7 +15,7 @@ use quinn::{ConnectionError, StoppedError, VarInt, WriteError};
 use super::{
     SwqosIdentity, SwqosProvider, SwqosRegion, budget,
     check::{CheckedTransaction, check_transaction},
-    error::{ConfigError, ConnectError, SendError, SwqosError, peer_text},
+    error::{ConfigError, ConnectError, SendError, SwqosError, message_with_detail, peer_text},
     tls,
 };
 use crate::generated::swqos::{CONNECTIONS_PER_MINUTE_PER_IDENTITY, SERVER_NAME};
@@ -185,7 +185,7 @@ impl SwqosBuilder {
                 Err(error) if self.nearest.is_some() => {
                     inner.warn(SwqosWarning::RegionUnavailable {
                         region: target.region,
-                        reason: peer_text(&error.to_string()),
+                        reason: peer_text(&message_with_detail(&error)),
                     });
                     first_error.get_or_insert(error);
                 }
@@ -249,9 +249,10 @@ impl SwqosBuilder {
 /// The SDK accepts signed transactions with or without a tip instruction.
 /// Without a tip, the transaction is still sent to the leader's TPU over the
 /// staked SWQoS connection. If it carries a tip that meets the conditions in
-/// the SWQoS Premium guide and the slot's leader runs a block engine that
-/// SWQoS Premium is connected to, the transaction is also sent to that block
-/// engine. In other slots, the tip adds no delivery path.
+/// the [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/)
+/// and the slot's leader runs a block engine that SWQoS Premium is connected
+/// to, the transaction is also sent to that block engine. In other slots, the
+/// tip adds no delivery path.
 #[derive(Clone)]
 pub struct Swqos {
     inner: Arc<Inner>,

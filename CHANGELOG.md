@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.13.2 (Rust crate)
+
+- Add `erpc_sdk::swqos::TIP_RECIPIENTS`, `TipRecipient`, `MIN_TIP_LAMPORTS`,
+  `TIP_DATA_AS_OF` and `tip_recipient()`: the accounts a tip can be paid to,
+  the smallest tip, the date they were read, and one recipient picked per
+  call. A tip is optional; without one the transaction is still sent over the
+  staked connection. The values are generated from `registry/swqos.json`. The
+  values used to reach the six entries and the existing API are unchanged.
+- The connect error for an identity that is not registered now says where to
+  register it (`https://dashboard.erpc.global/en/user/swqos`) and prints the
+  entry's own text last, after the next step; `ConnectError::NotAllowlisted`
+  keeps the same fields, and its message alone no longer includes `reason`. A
+  `nearest` warning keeps the entry's text. The missing-identity-variable
+  error says which `identity_from_env` argument to set, without carrying the
+  variable's name. The Rust guide for the `swqos` feature now runs from creating
+  the key to checking the connection, with a complete `main.rs`, links to the
+  SWQoS Premium guide, the dashboard and the price page, the contract terms a
+  first user meets (ERPC Credit, one region per contract, no refund when the
+  key is not accepted, ending the contract with Cancel now), a tip example that builds with current Solana crates,
+  and a corrected statement of the dependencies the feature adds.
+
 ## 0.13.1 (Rust crate)
 
 - Add `erpc_sdk::swqos::SwqosProvider` and name the default provider
@@ -22,8 +43,9 @@
   does not compare an entry's certificate key with an expected one, because
   the provider does not keep it stable; it still requires the entry to hold
   the key of the certificate it presents. The shared pre-send vectors are in
-  `registry/swqos-check-vectors.json`. Builds without the feature add none
-  of its dependencies (`quinn`, `rustls`, `bytes`, `zeroize`).
+  `registry/swqos-check-vectors.json`. Builds without the feature do not add
+  `quinn` or the crates QUIC needs; `bytes`, `rustls` and `zeroize` are in
+  the dependency tree through the HTTP client either way.
 - Pin `prost` and `prost-types` exactly at `=0.14.6` (0.12.0 pinned `=0.14.4`)
   so the crate can be used in the same application as the Solana Stream SDK
   5.2.1, and update the Prost versions named in `THIRD_PARTY_NOTICES.md`.
