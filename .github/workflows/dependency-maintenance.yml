@@ -190,7 +190,7 @@ jobs:
           always() &&
           steps.scan.outcome == 'success' &&
           steps.scan.outputs.scan_status == 'passed'
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dependency-maintenance-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -232,7 +232,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-input --no-deps --only-binary=:all: PyYAML==6.0.3
           python -c 'import tomllib, yaml; assert yaml.__version__ == "6.0.3"'
       - name: Download the exact same-run observation
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: dependency-maintenance-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dependency-maintenance
