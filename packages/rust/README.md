@@ -299,9 +299,9 @@ optional: without one, the transaction is still sent to the leader's
 TPU over the staked SWQoS connection. To add one, put a System Program transfer
 of at least `MIN_TIP_LAMPORTS` (1,000,000 lamports, 0.001 SOL) to one of the ten
 `TIP_RECIPIENTS` in the same transaction, before you sign it. `tip_recipient()`
-picks one for you, a different one from call to call, so writes spread across
-the accounts. In a v0 transaction keep the recipient in the static account list,
-not in an address lookup table. The SDK does not build transactions, so create
+picks one for you and picks again on every call, so calls spread across the
+accounts; two calls in a row can return the same one. In a v0 transaction keep
+the recipient in the static account list, not in an address lookup table. The SDK does not build transactions, so create
 the instruction with the Solana crates your application already uses. This
 example uses `solana-address` 2 and `solana-system-interface` 3, whose
 `transfer` needs the `bincode` feature:
@@ -363,8 +363,15 @@ hour is billed in advance, and unused minutes are not refunded.
   read needs an RPC that keeps transaction history. A send is never retried
   automatically.
 - `.nearest(n)` handshakes with each candidate region and keeps the `n`
-  fastest. Every candidate region needs its own contract for the identity. It measures the round trip from your machine to each entry, not how
-  fast an entry reaches the leader.
+  fastest. The candidates are the regions you pass to `.regions(...)`, or all
+  six when you pass none. Each region needs its own contract for the
+  identity. With `.nearest(n)`, a region that cannot connect, for example one
+  without a contract, is a `RegionUnavailable` warning in `warnings()` instead,
+  and `connect` fails only when none connects; without it, a refusal from any
+  region you pass fails `connect`. Each candidate counts against the
+  connection limit below, so `.nearest(n)` with no regions uses 6 of the 8. It
+  measures the round trip from your machine to each entry, not how fast an
+  entry reaches the leader.
 - The entry operator documents a limit of 8 new connections per minute per
   identity. The SDK counts its own attempts in one process, across all
   regions, and returns `ConnectBudgetExhausted` instead of waiting when it
