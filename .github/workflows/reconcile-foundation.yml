@@ -159,7 +159,7 @@ jobs:
           test -z "$(git -C "$RUNNER_TEMP/source-m" status --porcelain)"
 
       - name: Download only the immutable approved preparation bundle and binding
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -167,7 +167,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download only the immutable preparation binding
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -260,7 +260,7 @@ jobs:
           NODE
       - name: Upload immutable recovery context artifact
         id: context_upload
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-recovery-context-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/recovery-context.json
@@ -284,7 +284,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download the exact approved bundle
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -292,7 +292,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download the exact preparation binding
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -500,7 +500,7 @@ jobs:
           writeFileSync(outputFile, `${JSON.stringify({ schemaVersion: 1, registry: 'npmjs.org', repository: process.env.EXPECTED_REPOSITORY, identity: '@elsoul/erpc-sdk', version: '0.9.1', state: 'reused', tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz', integrity: JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/npm-version.json`, 'utf8')).dist.integrity, provenance, certificateClaims: JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/npm-certificate-claims.json`, 'utf8')), expectedSha256: '592f6fa2d68534ecb3f79ec0bed163880ed5de306f55d365a3dee31ee5a2baf6', observedSha256: '592f6fa2d68534ecb3f79ec0bed163880ed5de306f55d365a3dee31ee5a2baf6', sourceCommit: process.env.SOURCE_M, planSha256: process.env.PLAN_SHA256, preparedRunId: process.env.PREPARED_RUN_ID, preparedRunAttempt: process.env.PREPARED_RUN_ATTEMPT, preparedArtifactId: process.env.PREPARED_ARTIFACT_ID, observerRunId: process.env.GITHUB_RUN_ID, observerAttempt: process.env.GITHUB_RUN_ATTEMPT, observedAt: new Date().toISOString(), auth: { requested: false, uploadAttempted: false, uploadOutcome: 'not-requested', publicProvenanceObserved: true } })}\n`)
           NODE
       - name: Upload npm proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-npm-${{ github.run_id }}
           path: |
@@ -526,7 +526,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download the exact approved bundle
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -534,7 +534,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download the exact preparation binding
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -635,7 +635,7 @@ jobs:
           writeFileSync(outputFile, `${JSON.stringify({ schemaVersion: 1, registry: 'pypi.org', repository: process.env.EXPECTED_REPOSITORY, identity: 'erpc-sdk', version: '0.9.1', state: 'reused', files, sourceCommit: process.env.SOURCE_M, planSha256: process.env.PLAN_SHA256, preparedRunId: process.env.PREPARED_RUN_ID, preparedRunAttempt: process.env.PREPARED_RUN_ATTEMPT, preparedArtifactId: process.env.PREPARED_ARTIFACT_ID, observerRunId: process.env.GITHUB_RUN_ID, observerAttempt: process.env.GITHUB_RUN_ATTEMPT, observedAt: new Date().toISOString(), auth: { requested: false, uploadAttempted: false, uploadOutcome: 'not-requested', attestationsVerified: true } })}\n`)
           NODE
       - name: Upload PyPI proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-pypi-${{ github.run_id }}
           path: |
@@ -665,7 +665,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download the exact approved bundle
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -673,7 +673,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download the exact preparation binding
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -794,7 +794,7 @@ jobs:
           NODE
           fi
       - name: Upload Ruby consumer evidence for each required interpreter
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-ruby-consumer-${{ github.run_id }}-${{ matrix.ruby_version }}
           path: ${{ runner.temp }}/ruby-consumer-${{ matrix.ruby_version }}.json
@@ -802,7 +802,7 @@ jobs:
           retention-days: 365
       - name: Upload RubyGems proof from the Ruby 3.4 consumer
         if: ${{ matrix.ruby_version == '3.4' }}
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-rubygems-${{ github.run_id }}
           path: |
@@ -846,7 +846,7 @@ jobs:
           writeFileSync(outputFile, `${JSON.stringify({ schemaVersion: 1, registry: 'crates.io', repository: process.env.EXPECTED_REPOSITORY, identity: 'erpc-sdk', version: '0.10.0', sourceCommit: process.env.RUST_SOURCE, foundationSourceCommit: process.env.SOURCE_M, planSha256: process.env.PLAN_SHA256, sha256: process.env.RUST_SHA256, registryStatus: 200, downloadStatus: 200, yanked: false, preparedRunId: process.env.PREPARED_RUN_ID, preparedRunAttempt: process.env.PREPARED_RUN_ATTEMPT, preparedArtifactId: process.env.PREPARED_ARTIFACT_ID, observerRunId: process.env.GITHUB_RUN_ID, observerAttempt: process.env.GITHUB_RUN_ATTEMPT, auth: { requested: false, uploadAttempted: false }, observedAt: new Date().toISOString() })}\n`)
           NODE
       - name: Upload Rust reuse proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-rust-${{ github.run_id }}
           path: ${{ runner.temp }}/rust-proof.json
@@ -875,7 +875,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download immutable M bundle and preparation binding before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -883,7 +883,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download immutable preparation binding before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -891,22 +891,22 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-binding
       - name: Download current package and Rust receipts before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-npm-${{ github.run_id }}
           path: ${{ runner.temp }}/tag-proof-downloads/npm
       - name: Download current PyPI receipt before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-pypi-${{ github.run_id }}
           path: ${{ runner.temp }}/tag-proof-downloads/pypi
       - name: Download current RubyGems receipt before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-rubygems-${{ github.run_id }}
           path: ${{ runner.temp }}/tag-proof-downloads/rubygems
       - name: Download current Rust receipt before tag preflight
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-rust-${{ github.run_id }}
           path: ${{ runner.temp }}/tag-proof-downloads/rust
@@ -1012,7 +1012,7 @@ jobs:
           writeFileSync(outputFile, `${JSON.stringify({ schemaVersion: 1, registry: 'github.com', repository: process.env.EXPECTED_REPOSITORY, sourceCommit: process.env.SOURCE_M, version: '0.9.1', planSha256: process.env.PLAN_SHA256, preparedRunId: process.env.PREPARED_RUN_ID, preparedRunAttempt: process.env.PREPARED_RUN_ATTEMPT, preparedArtifactId: process.env.PREPARED_ARTIFACT_ID, observerRunId: process.env.GITHUB_RUN_ID, observerAttempt: process.env.GITHUB_RUN_ATTEMPT, tags: { release: read(process.env.FOUNDATION_TAG), go: read(process.env.FOUNDATION_GO_TAG) }, auth: { requested: true, writeObserved: true, mechanism: 'github-token' }, observedAt: new Date().toISOString() })}\n`)
           NODE
       - name: Upload tag proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-tags-${{ github.run_id }}
           path: ${{ runner.temp }}/tag-proof.json
@@ -1036,7 +1036,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download the immutable M bundle for the Go inventory
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -1044,7 +1044,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download the immutable preparation binding for Go proof
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -1130,7 +1130,7 @@ jobs:
           (cd "$RUNNER_TEMP/go-consumer" && GOMODCACHE="$RUNNER_TEMP/go-mod-cache" GOPROXY="$GOPROXY" GOSUMDB="$GOSUMDB" go mod download all)
           (cd "$RUNNER_TEMP/go-consumer" && GOMODCACHE="$RUNNER_TEMP/go-mod-cache" GOPROXY="$GOPROXY" GOSUMDB="$GOSUMDB" go run .)
       - name: Upload Go proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-go-${{ github.run_id }}
           path: go-proof.json
@@ -1163,53 +1163,53 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download immutable recovery context and all current proof receipts
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: foundation-recovery-context-${{ github.run_id }}-${{ github.run_attempt }}
           merge-multiple: true
           path: ${{ runner.temp }}/recovery-context
       - name: Download named receipts explicitly (no wildcard ambiguity)
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-npm-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/npm
       - name: Download PyPI receipt
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-pypi-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/pypi
       - name: Download RubyGems receipt
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-rubygems-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/rubygems
       - name: Download Ruby 3.1 consumer evidence
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-ruby-consumer-${{ github.run_id }}-3.1
           path: ${{ runner.temp }}/proof-downloads/ruby-3.1
       - name: Download Ruby 3.4 consumer evidence
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-ruby-consumer-${{ github.run_id }}-3.4
           path: ${{ runner.temp }}/proof-downloads/ruby-3.4
       - name: Download Rust receipt
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-rust-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/rust
       - name: Download tag receipt
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-tags-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/tags
       - name: Download Go receipt
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-go-${{ github.run_id }}
           path: ${{ runner.temp }}/proof-downloads/go
       - name: Download original plan and binding again
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -1217,7 +1217,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download original preparation binding again
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -1318,7 +1318,7 @@ jobs:
           FOUNDATION_PROOF_DIR="$RUNNER_TEMP/foundation-proofs" FOUNDATION_PROOF_MANIFEST_FILE="$RUNNER_TEMP/foundation-proofs/foundation-proof-manifest.json" FOUNDATION_PREPARED_RUN_ID="$PREPARED_RUN_ID" FOUNDATION_PREPARED_RUN_ATTEMPT="$PREPARED_RUN_ATTEMPT" FOUNDATION_PREPARED_ARTIFACT_ID="$PREPARED_ARTIFACT_ID" node scripts/verify-release.mjs --foundation-proof-verify
       - name: Upload immutable receipt snapshot and bind its artifact ID
         id: receipts
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-receipts-${{ github.run_id }}
           path: ${{ runner.temp }}/foundation-proofs
@@ -1356,7 +1356,7 @@ jobs:
         run: FOUNDATION_PREPARED_RUN_ID="$PREPARED_RUN_ID" FOUNDATION_PREPARED_RUN_ATTEMPT="$PREPARED_RUN_ATTEMPT" FOUNDATION_PREPARED_ARTIFACT_ID="$PREPARED_ARTIFACT_ID" node scripts/verify-release.mjs --foundation-proof-verify
       - name: Upload immutable aggregate evidence
         id: aggregate
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-proof-aggregate-${{ github.run_id }}
           path: ${{ runner.temp }}/foundation-proofs
@@ -1396,7 +1396,7 @@ jobs:
           test "$(gh api "/repos/$EXPECTED_REPOSITORY/git/ref/tags/$FOUNDATION_TAG" --jq '.object.sha')" = "$SOURCE_M"
           test "$(gh api "/repos/$EXPECTED_REPOSITORY/git/ref/tags/$FOUNDATION_GO_TAG" --jq '.object.sha')" = "$SOURCE_M"
       - name: Download original approved bundle and recovery aggregate
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12461868771
           run-id: 39862319930
@@ -1404,7 +1404,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-bundle
       - name: Download original preparation binding for final proof
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           artifact-ids: 12463070497
           run-id: 39862319930
@@ -1412,7 +1412,7 @@ jobs:
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/sdk-foundation-binding
       - name: Download the exact aggregate evidence
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: foundation-proof-aggregate-${{ github.run_id }}
           path: ${{ runner.temp }}/foundation-proofs
@@ -1768,7 +1768,7 @@ jobs:
           NODE
           cp "$release_json" "$RUNNER_TEMP/final-release-proof.json"
       - name: Upload final Release reconciliation receipt
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: foundation-final-release-proof-${{ github.run_id }}
           path: ${{ runner.temp }}/final-release-proof.json
