@@ -591,6 +591,10 @@ export function createBoundedRpcClient(options = {}, config = defaultConfig) {
 function withRpcConcurrency(client, limit, deadline, clock) {
   const waiting = [];
   let active = 0;
+  // Deadlines whose budget timer has fired. Once a call has been cut off at a
+  // deadline, later calls for it are refused too, whatever the clock reads:
+  // the timer and the clock are separate clocks and can disagree by a tick.
+  const exhausted = new Set();
   const acquire = () => new Promise((resolveAcquire) => {
     if (active < limit) { active += 1; resolveAcquire(); return; }
     waiting.push(resolveAcquire);
@@ -603,13 +607,14 @@ function withRpcConcurrency(client, limit, deadline, clock) {
   return async (...args) => {
     await acquire();
     try {
-      const remaining = deadline(...args) - nowMs(clock);
-      if (remaining <= 0) throw new DiscoveryRunError("RPC_RUN_BUDGET_EXCEEDED");
+      const limitAt = deadline(...args);
+      const remaining = limitAt - nowMs(clock);
+      if (remaining <= 0 || exhausted.has(limitAt)) throw new DiscoveryRunError("RPC_RUN_BUDGET_EXCEEDED");
       let timer;
       try {
         return await Promise.race([
           client(...args),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(new DiscoveryRunError("RPC_RUN_BUDGET_EXCEEDED")), remaining); }),
+          new Promise((_, reject) => { timer = setTimeout(() => { exhausted.add(limitAt); reject(new DiscoveryRunError("RPC_RUN_BUDGET_EXCEEDED")); }, remaining); }),
         ]);
       } finally {
         if (timer !== undefined) clearTimeout(timer);
