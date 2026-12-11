@@ -121,16 +121,15 @@ Merging a change does not publish a package. Releases follow the reviewed
 <details>
 <summary>Complete usage guide and API examples</summary>
 
-All five language packages are publicly available at `0.11.0`. The TypeScript,
-Python, Go, and Ruby packages were published in the
-[`0.11.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.11.0)
-on 2026-10-24. Rust `0.11.0` is the immutable package reused from 2026-10-23;
-it was not rebuilt or republished for this release.
+The TypeScript, Python, Go, and Ruby packages are published at `0.12.0` in the
+[`0.12.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.12.0)
+on 2026-12-03. The Rust crate is versioned on its own and is published at
+`0.13.2` ([`rust-v0.13.2`](https://github.com/elsoul/erpc-sdk/releases/tag/rust-v0.13.2)).
 
 Across the published lines, the SDK provides eRPC-backed standard
 Solana, Ethereum, and Avalanche access, catalog and service APIs, and the
 language-specific direct-RPC controls described in the package guides. The
-`0.11.0` release provides a bounded read-only matrix across 18 chain families
+bounded read-only matrix introduced in `0.11.0` spans 18 chain families
 and 20 canonical network rows for all five languages, including named Bitcoin
 Core HTTP JSON-RPC reads and a limited Sui binary gRPC-Web surface. Rust retains
 its legacy generic raw/request/batch superset; the four new facades use sealed
@@ -139,21 +138,21 @@ behavior and bridge boundaries documented below.
 
 ## Packages
 
-| Language | Package | Recorded October 2026 release | Status |
+| Language | Package | Published version | Status |
 | --- | --- | --- | --- |
-| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.11.0` | Published |
-| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.11.0` | Published; immutable reuse from 2026-10-23 |
-| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.11.0` | Published |
-| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.11.0` | Published |
-| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.11.0` | Published |
+| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.12.0` | Published |
+| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.13.2` | Published; versioned on its own |
+| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.12.0` | Published |
+| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.12.0` | Published |
+| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.12.0` | Published |
 
 The package links and live badges point to registry or module status. The four
-non-Rust packages are published at `0.11.0`; the Rust package is also published
-at `0.11.0` with its separate Rust-specific API surface.
+non-Rust packages are published at `0.12.0`; the Rust crate is published
+at `0.13.2` with its separate Rust-specific API surface.
 
 ### Published bounded read matrix
 
-The `0.11.0` release defines one bounded read-only matrix across
+The bounded read-only matrix introduced in `0.11.0` spans
 18 chain families and 20 canonical network rows. Solana includes mainnet,
 devnet, and testnet rows; devnet and testnet use caller-supplied direct test
 endpoints. Avalanche remains one C/P/X family. This table describes API scope;
@@ -161,11 +160,11 @@ it does not imply full API, provider, signing, swap, or bridge parity.
 
 | Language | Public version | Read coverage |
 | --- | --- | --- |
-| TypeScript | `0.11.0` public release | 18 families / 20 network rows |
-| Python | `0.11.0` public release | 18 families / 20 network rows |
-| Go | `0.11.0` public release | 18 families / 20 network rows |
-| Ruby | `0.11.0` public release | 18 families / 20 network rows |
-| Rust | `0.11.0` public release (immutable reuse) | 18 families / 20 network rows |
+| TypeScript | `0.12.0` public release | 18 families / 20 network rows |
+| Python | `0.12.0` public release | 18 families / 20 network rows |
+| Go | `0.12.0` public release | 18 families / 20 network rows |
+| Ruby | `0.12.0` public release | 18 families / 20 network rows |
+| Rust | `0.13.2` public release | 18 families / 20 network rows |
 
 The published packages expose read-only chain namespaces, configured direct RPC
 where documented, and the bounded Sui gRPC-Web reads. It does not establish
@@ -220,16 +219,17 @@ versions for 0.12.0 (0.13.2 for Rust) are Node.js 20, Rust 1.85, Python 3.11, Go
 ## Availability
 
 The matrix below combines the version history with concrete user-visible scope.
-Published `0.11.0` entries remain package-specific; the Rust column describes
-the published `0.11.0` crate.
+Published entries remain package-specific; the Rust column describes
+the published `0.13.2` crate.
 
-| Capability/history | Published non-Rust `0.11.0` packages | Rust `0.11.0` published crate |
+| Capability/history | Published non-Rust `0.12.0` packages | Rust `0.13.2` published crate |
 | --- | --- | --- |
 | Offline token, DEX, pool, and ranking catalogs | Bounded catalogs are published; exact exports remain package-specific | Local catalog and ranking reads are included in the crate |
 | Reviewed EVM exact-input quotes | Published API history covers Ethereum Uniswap V2 and Avalanche LFJ legacy; confirm the exact package surface | Preserves the reviewed tuples with configured-RPC reads and local calculation |
 | Caller-owned direct RPC overrides | Introduced in `0.8.0`; exact field names and package availability vary by language | `RpcEndpointConfig` builders preserve the caller URL, scoped headers, and no-redirect behavior |
 | EVM exact-input preparation and simulation | Introduced in `0.8.0` for the reviewed tuples; confirm the exact package surface | Uses a fresh configured-RPC quote and local unsigned preparation/simulation |
-| Mayan Swift v2 bridge | Published `0.11.0` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
+| Mayan Swift v2 bridge | Published `0.12.0` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
+| Sending signed Solana transactions to SWQoS Premium over QUIC | Not included | Optional `swqos` feature, introduced in `0.13.0` |
 | Solana CLMM, multi-hop, signing, and sending | Future work | Future work |
 
 ## Rust chain coverage
@@ -1156,14 +1156,14 @@ publishes a package. See the
 ## License
 
 The repository's original SDK source remains under [MIT](LICENSE). The
-published Rust `0.11.0` package uses `MIT AND Apache-2.0`: original Rust SDK
+published Rust `0.13.2` package uses `MIT AND Apache-2.0`: original Rust SDK
 source is covered by [`packages/rust/LICENSE`](packages/rust/LICENSE), while
-the adapted Sui projection carries
+the adapted Sui projection and the `swqos` feature's adapted Agave certificate layout carry
 [`packages/rust/LICENSES/Apache-2.0.txt`](packages/rust/LICENSES/Apache-2.0.txt)
 and the provenance recorded in
 [`packages/rust/THIRD_PARTY_NOTICES.md`](packages/rust/THIRD_PARTY_NOTICES.md).
 
-The four published non-Rust `0.11.0` packages use the aggregate expression
+The four published non-Rust `0.12.0` packages use the aggregate expression
 `MIT AND Apache-2.0 AND BSD-3-Clause` for the original SDK, the adapted
 Mysten Sui schema projection, and Google's Timestamp projection. Their
 component notices and exact license texts are included in:
@@ -1173,8 +1173,8 @@ component notices and exact license texts are included in:
 - [Go third-party notices](packages/go/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/go/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/go/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 - [Ruby third-party notices](packages/ruby/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/ruby/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/ruby/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 
-All five language artifacts are publicly available at `0.11.0`; the Rust
-artifact is the immutable package reused from 2026-10-23. These notices
+The non-Rust artifacts are publicly available at `0.12.0` and the Rust
+artifact at `0.13.2`. These notices
 describe source and component provenance; they do not certify legal compliance
 or CE conformity.
 
