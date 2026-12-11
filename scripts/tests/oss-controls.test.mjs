@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, cpSync, symlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
@@ -10,8 +10,13 @@ const root = resolve(import.meta.dirname, '../..');
 const shell = process.env.BASH || '/bin/bash';
 const gate = readFileSync(join(root, 'scripts/check-oss-hygiene.sh'), 'utf8');
 const config = readFileSync(join(root, '.gitleaks.toml'), 'utf8');
+// A child operating on a temporary repository must discover its own Git state.
+const fixtureEnv = { ...process.env };
+for (const name of execFileSync('git', ['rev-parse', '--local-env-vars'], { cwd: root, encoding: 'utf8' }).trim().split('\n')) {
+  delete fixtureEnv[name];
+}
 function run(command, args, cwd = root, env = {}) {
-  const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 120000, maxBuffer: 8e6 });
+  const result = spawnSync(command, args, { cwd, env: { ...fixtureEnv, ...env }, encoding: 'utf8', timeout: 120000, maxBuffer: 8e6 });
   assert.ifError(result.error);
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
@@ -27,6 +32,51 @@ function fixture(t) {
 function hygiene(dir) {
   return run(shell, ['scripts/tests/check-oss-hygiene.test.sh'], dir, { ERPC_TEST_LOCALE: 'C', LC_ALL: 'C' });
 }
+
+test('fixture suites under hook environment preserve the outer HEAD, index and working tree', t => {
+  const outer = fixture(t);
+  cpSync(join(root, '.gitleaks.toml'), join(outer, '.gitleaks.toml'));
+  const git = (...args) => {
+    const result = run('git', args, outer);
+    assert.equal(result.status, 0, result.output);
+    return result.output;
+  };
+  const tracked = join(outer, 'sentinel');
+  const untracked = join(outer, 'untracked-sentinel');
+  writeFileSync(tracked, 'committed');
+  git('add', '--', 'sentinel');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'outer fixture');
+  writeFileSync(tracked, 'staged');
+  git('add', '--', 'sentinel');
+  writeFileSync(tracked, 'working copy');
+  writeFileSync(untracked, 'untracked');
+  const snapshot = () => ({
+    head: git('rev-parse', 'HEAD'),
+    index: git('ls-files', '--stage', '-z'),
+    changes: git('diff', '--binary', '--no-ext-diff'),
+    untracked: git('ls-files', '--others', '--exclude-standard', '-z'),
+    untrackedContent: readFileSync(untracked, 'utf8'),
+  });
+  const expected = snapshot();
+  const hookEnv = {
+    GIT_DIR: join(outer, '.git'), GIT_WORK_TREE: outer,
+    GIT_INDEX_FILE: join(outer, '.git/index'),
+    GIT_OBJECT_DIRECTORY: join(outer, '.git/objects'),
+    ERPC_TEST_LOCALE: 'C', LC_ALL: 'C',
+  };
+  for (const [command, args] of [
+    [shell, ['scripts/tests/check-oss-hygiene.test.sh']],
+    [shell, ['scripts/tests/run-gitleaks.test.sh']],
+    [shell, ['scripts/tests/oss-hooks.test.sh']],
+    [process.execPath, ['--test', '--test-name-pattern=^removing either pre-commit scanner',
+      'scripts/tests/oss-controls.test.mjs']],
+  ]) {
+    const result = run(command, args, outer, hookEnv);
+    assert.deepEqual(snapshot(), expected, `outer repository changed in ${args.at(-1)}`);
+    assert.equal(result.status, 0, result.output);
+  }
+});
 
 test('every independent hygiene diagnostic is protected by a failing mutation', t => {
   const dir = fixture(t);

@@ -2,6 +2,7 @@
 # Offline tests of download/cache integrity. Substitute a local archive pin in
 # an isolated copy; never modify the production runner or execute a bad archive.
 set -euo pipefail
+. "$(dirname "$0")/clear-fixture-git-env.sh"
 sh="${BASH:-/bin/bash}"
 root="$(git rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"

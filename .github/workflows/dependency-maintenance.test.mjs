@@ -738,9 +738,11 @@ test("candidate validation rejects a coherent SDK baseline bump beyond the revie
   const current = ts.version;
   const target = nextPatch(current);
   next[tsPath] = JSON.stringify({ ...ts, version: target }, null, 2) + "\n";
-  for (const path of ["packages/rust/Cargo.toml", "packages/python/pyproject.toml"]) {
+  for (const [path, table] of [["packages/rust/Cargo.toml", "package"], ["packages/python/pyproject.toml", "project"]]) {
     const original = next[path];
-    next[path] = original.replace(`version = "${current}"`, `version = "${target}"`);
+    const own = new RegExp(`(\\[${table}\\][^\\[]*?\\nversion = ")(\\d+\\.\\d+\\.\\d+)(")`, "u").exec(original);
+    assert.ok(own, `fixture requires the [${table}] version in ${path}`);
+    next[path] = original.replace(own[0], `${own[1]}${nextPatch(own[2])}${own[3]}`);
     assert.notEqual(next[path], original, `fixture must change the SDK version in ${path}`);
   }
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: next }), /identity|version|floor|metadata/u);

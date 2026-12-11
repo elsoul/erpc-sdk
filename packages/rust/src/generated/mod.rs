@@ -13,6 +13,10 @@ pub mod bridge_capabilities;
 #[allow(missing_docs)]
 pub mod swap_execution_capabilities;
 
+#[cfg(feature = "swqos")]
+#[allow(clippy::doc_markdown)]
+pub mod swqos;
+
 #[allow(missing_docs)]
 pub mod token_catalog;
 

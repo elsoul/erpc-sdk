@@ -353,6 +353,8 @@ jobs:
         run: node registry/generate-swap-execution-capabilities.mjs --check --language all
       - name: Verify generated bridge capabilities
         run: node registry/generate-bridge-capabilities.mjs --check --language all
+      - name: Verify generated SWQoS Premium data
+        run: node registry/generate-swqos.mjs --check
 
   typescript:
     name: TypeScript build, test, and package
@@ -489,10 +491,16 @@ jobs:
           test -s "$ERPC_SDK_RANKING_PARITY_OUTPUT"
           test -s "$ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT"
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
+      - name: Lint the SWQoS Premium feature
+        run: cargo clippy -p erpc-sdk --all-targets --features swqos --locked -- -D warnings
+      - name: Test the SWQoS Premium feature
+        run: cargo test -p erpc-sdk --features swqos --locked
       - name: Build documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --no-deps --locked
+        run: |
+          cargo doc --workspace --no-deps --locked
+          cargo doc -p erpc-sdk --no-deps --features swqos --locked
       - name: Build release artifacts
         run: cargo build --workspace --release --locked
       - name: Inspect and verify crate package
