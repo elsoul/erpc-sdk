@@ -580,6 +580,11 @@ Versions with other parts are handled more strictly:
 - Other suffixed versions, such as PyPI's `1.10.0rc1` or `1.2.3.post1`, can
   pass on their own age.
 - Neither kind is ever taken as the lowest fix or as a hold target.
+- `cargo search` names a crate's highest version, pre-releases included.
+  When that is a semver pre-release, it is reported for manual review and
+  does not fail the lookup: `cargo update` never selects a pre-release for
+  a plain requirement, so the stable versions it resolves are gated as
+  usual. A version that is not semver at all still fails the lookup.
 
 Yanked releases (crates.io, PyPI, RubyGems) and retracted Go versions are
 not candidates. If the lowest fix was withdrawn, the next release that fixes

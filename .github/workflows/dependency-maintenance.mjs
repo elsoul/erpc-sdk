@@ -478,6 +478,11 @@ function parseCargoDeclarations(text) {
   return declarations;
 }
 
+// A SemVer pre-release such as 0.24.0-dev.3; build metadata is allowed.
+function isCargoPrerelease(value) {
+  return /^\d+\.\d+\.\d+-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u.test(value);
+}
+
 function parseCargoSearch(stdout, name) {
   const match = stdout.match(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*=\\s*"([^"]+)"`, "mu"));
   if (!match) fail(`cargo search did not return ${name}`, "LOOKUP_INVALID");
@@ -770,6 +775,14 @@ function evaluateRust(root, options) {
     latestByName.set(declaration.name, latest);
     const current = beforePackages.get(declaration.name) ?? declaration.spec.replace(/^=/u, "");
     const lookup = packageLookupResult(declaration.name, current, latest, { direct: true, declared: declaration.spec, hold: declaration.name === "yoke-derive" ? "msrv" : null });
+    // cargo search shows a crate's highest version, pre-releases included.
+    // cargo update never selects a pre-release for a plain requirement, so a
+    // pre-release here is not a candidate: it is reported for a person to
+    // read, and the stable versions cargo update resolves are gated as usual.
+    if (lookup.classification === "unparseable" && isCargoPrerelease(latest) && parseVersion(current)) {
+      lookup.classification = "prerelease";
+      lookup.status = "manual-review";
+    }
     if (declaration.name === "yoke-derive") lookup.status = "manual-review";
     observations.push(lookup);
   }
