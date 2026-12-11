@@ -3,7 +3,7 @@ module github.com/elsoul/erpc-sdk/packages/go
 go 1.26.0
 
 require (
-	filippo.io/edwards25519 v1.1.1
+	filippo.io/edwards25519 v1.2.0
 	github.com/gorilla/websocket v1.5.3
 	golang.org/x/crypto v0.59.0
 )
