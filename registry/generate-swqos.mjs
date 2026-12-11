@@ -17,6 +17,7 @@ export const REGION_IDS = Object.freeze(["frankfurt", "amsterdam", "london", "ny
 const SOURCE_KINDS = new Set(["provider-dashboard", "provider-reference-client", "provider-documentation", "measurement"]);
 const PROVIDER_ID = /^[a-z][a-z0-9_]*$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const IPV4_SOCKET = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/u;
 
 function fail(message) {
@@ -64,7 +65,7 @@ function requireSocketAddress(value, label) {
 
 /** Validates the SWQoS Premium data file and returns it unchanged. */
 export function validateSwqos(data) {
-  requireKeys(data, ["schemaVersion", "provider", "product", "sources", "quic", "regions"], "swqos");
+  requireKeys(data, ["schemaVersion", "provider", "product", "sources", "quic", "tip", "regions"], "swqos");
   if (data.schemaVersion !== 1) fail("swqos.schemaVersion must be 1");
   requireString(data.provider, "swqos.provider");
   if (!PROVIDER_ID.test(data.provider)) fail("swqos.provider must be lower-case letters, digits and underscores, starting with a letter");
@@ -87,6 +88,9 @@ export function validateSwqos(data) {
   for (const [name, entry] of Object.entries(quic.transportParameters)) requireSourced(entry, `swqos.quic.transportParameters.${name}`, sources, requirePositiveInteger);
   if (quic.limits.maxStreamBytes.value < 1232) fail("swqos.quic.limits.maxStreamBytes must hold at least one legacy transaction (1232 bytes)");
   if (quic.limits.connectionsPerMinutePerIdentity.value < 1) fail("swqos.quic.limits.connectionsPerMinutePerIdentity must be at least 1");
+  requireKeys(data.tip, ["minLamports", "recipients"], "swqos.tip");
+  requireSourced(data.tip.minLamports, "swqos.tip.minLamports", sources, requireLamports);
+  requireSourced(data.tip.recipients, "swqos.tip.recipients", sources, requireTipRecipients);
   if (!Array.isArray(data.regions)) fail("swqos.regions must be an array");
   const ids = data.regions.map((region) => region?.region);
   if (ids.join(",") !== REGION_IDS.join(",")) fail(`swqos.regions must list exactly ${REGION_IDS.join(", ")} in that order`);
@@ -102,6 +106,55 @@ export function validateSwqos(data) {
   return data;
 }
 
+/** Decodes base58 text into bytes, or returns null when a character is outside the alphabet. */
+export function decodeBase58(text) {
+  let value = 0n;
+  for (const character of text) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) return null;
+    value = value * 58n + BigInt(digit);
+  }
+  const bytes = [];
+  for (; value > 0n; value >>= 8n) bytes.unshift(Number(value & 0xffn));
+  let zeros = 0;
+  while (zeros < text.length && text[zeros] === "1") zeros += 1;
+  return Uint8Array.from([...new Array(zeros).fill(0), ...bytes]);
+}
+
+/** Encodes bytes as base58 text. */
+export function encodeBase58(bytes) {
+  let value = 0n;
+  for (const byte of bytes) value = value * 256n + BigInt(byte);
+  let text = "";
+  for (; value > 0n; value /= 58n) text = BASE58_ALPHABET[Number(value % 58n)] + text;
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros += 1;
+  return "1".repeat(zeros) + text;
+}
+
+function requireTipRecipients(value, label) {
+  if (!Array.isArray(value) || value.length === 0) fail(`${label} must be a non-empty array`);
+  const seen = new Set();
+  value.forEach((address, index) => {
+    const entry = `${label}[${index}]`;
+    requireString(address, entry);
+    const bytes = decodeBase58(address);
+    if (bytes === null) fail(`${entry} is not base58`);
+    if (bytes.length !== 32) fail(`${entry} must decode to exactly 32 bytes`);
+    if (encodeBase58(bytes) !== address) fail(`${entry} is not the canonical base58 form`);
+    if (seen.has(address)) fail(`${entry} is a duplicate of an earlier recipient`);
+    seen.add(address);
+  });
+}
+
+function requireLamports(value, label) {
+  if (!Number.isSafeInteger(value) || value < 1) fail(`${label} must be a positive safe integer`);
+}
+
+function newestAsOf(data, names) {
+  return [...new Set(names.map((name) => data.sources[name].asOf))].sort().at(-1);
+}
+
 function pascal(id) {
   return id === "ny" ? "Ny" : id[0].toUpperCase() + id.slice(1);
 }
@@ -112,6 +165,27 @@ function providerVariant(id) {
 
 function rustString(value) {
   return JSON.stringify(value);
+}
+
+function rustInteger(value) {
+  return String(value).replace(/\B(?=(\d{3})+$)/gu, "_");
+}
+
+/** Lays numbers out the way rustfmt packs a short array: as many per row as fit in the width. */
+function rustNumberRows(numbers, indent, width) {
+  const rows = [];
+  let row = "";
+  for (const number of numbers) {
+    const item = `${number},`;
+    if (row !== "" && indent + row.length + 1 + item.length > width) {
+      rows.push(" ".repeat(indent) + row);
+      row = item;
+    } else {
+      row = row === "" ? item : `${row} ${item}`;
+    }
+  }
+  if (row !== "") rows.push(" ".repeat(indent) + row);
+  return rows;
 }
 
 /** Renders the Rust module that carries the SWQoS Premium data. */
@@ -127,7 +201,24 @@ export function renderRust(data) {
   const code = data.regions.map((region) => `            Self::${pascal(region.region)} => ${rustString(region.code)},`).join("\n");
   const address = data.regions.map((region) => `            Self::${pascal(region.region)} => ${rustString(region.quicAddress.value)},`).join("\n");
   const providerName = providerVariant(data.provider);
-  const asOf = [...new Set(Object.values(data.sources).map((source) => source.asOf))].sort().at(-1);
+  // DATA_AS_OF dates the entry addresses and limits, so only the sources they name count.
+  const entrySources = [
+    quic.alpn,
+    quic.serverName,
+    ...Object.values(quic.limits),
+    ...Object.values(quic.transportParameters),
+    ...data.regions.map((region) => region.quicAddress),
+  ].map((entry) => entry.source);
+  const asOf = newestAsOf(data, entrySources);
+  const tipAsOf = newestAsOf(data, [data.tip.minLamports.source, data.tip.recipients.source]);
+  const recipients = data.tip.recipients.value.map((address) => [
+    "    TipRecipient {",
+    `        address: ${rustString(address)},`,
+    "        bytes: [",
+    ...rustNumberRows(decodeBase58(address), 12, 99),
+    "        ],",
+    "    },",
+  ].join("\n")).join("\n");
   return `// Generated by registry/generate-swqos.mjs from ${SOURCE_PATH}. Do not edit.
 
 /// An SWQoS provider: the entry network a [\`Swqos\`](crate::swqos::Swqos) client connects to.
@@ -184,6 +275,39 @@ ${address}
         }
     }
 }
+
+/// A tip recipient for the \`${data.provider}\` provider: one Solana account address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TipRecipient {
+    address: &'static str,
+    bytes: [u8; 32],
+}
+
+impl TipRecipient {
+    /// The base58 account address.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.address
+    }
+
+    /// The 32 address bytes, for \`Pubkey::new_from_array\` and similar constructors.
+    #[must_use]
+    pub const fn to_bytes(self) -> [u8; 32] {
+        self.bytes
+    }
+}
+
+impl core::fmt::Display for TipRecipient {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(self.address)
+    }
+}
+
+pub(crate) const TIP_RECIPIENTS: [TipRecipient; ${data.tip.recipients.value.length}] = [
+${recipients}
+];
+pub(crate) const MIN_TIP_LAMPORTS: u64 = ${rustInteger(data.tip.minLamports.value)};
+pub(crate) const TIP_DATA_AS_OF: &str = ${rustString(tipAsOf)};
 
 pub(crate) const DATA_AS_OF: &str = ${rustString(asOf)};
 pub(crate) const ALPN: &[u8] = ${"b" + rustString(quic.alpn.value)};

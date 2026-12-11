@@ -86,6 +86,108 @@ impl SwqosRegion {
     }
 }
 
+/// A tip recipient for the `erpc_swqos` provider: one Solana account address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TipRecipient {
+    address: &'static str,
+    bytes: [u8; 32],
+}
+
+impl TipRecipient {
+    /// The base58 account address.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.address
+    }
+
+    /// The 32 address bytes, for `Pubkey::new_from_array` and similar constructors.
+    #[must_use]
+    pub const fn to_bytes(self) -> [u8; 32] {
+        self.bytes
+    }
+}
+
+impl core::fmt::Display for TipRecipient {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(self.address)
+    }
+}
+
+pub(crate) const TIP_RECIPIENTS: [TipRecipient; 10] = [
+    TipRecipient {
+        address: "J4cL8c22KNLHwheuWxK1SCYBWASWPGhEi6xvcGyf6o3S",
+        bytes: [
+            253, 131, 94, 37, 133, 205, 168, 128, 142, 187, 145, 216, 20, 172, 39, 145, 70, 122,
+            51, 174, 49, 144, 112, 224, 130, 128, 84, 184, 137, 75, 239, 109,
+        ],
+    },
+    TipRecipient {
+        address: "EzuhsszPxRUHBwGPXtKoqCB58EiTJ1QiYA2XrhbUEFbr",
+        bytes: [
+            207, 253, 161, 48, 94, 220, 152, 172, 190, 181, 246, 115, 14, 204, 237, 92, 11, 175,
+            131, 240, 42, 181, 16, 88, 81, 154, 218, 102, 13, 72, 212, 85,
+        ],
+    },
+    TipRecipient {
+        address: "7wsUm2VDopGDFyXkyhmgUh9V15QkEvnyqbgUPcagLcw2",
+        bytes: [
+            103, 52, 143, 196, 63, 173, 12, 105, 167, 9, 188, 78, 204, 223, 242, 80, 86, 107, 149,
+            52, 162, 36, 206, 243, 85, 87, 190, 47, 164, 10, 202, 241,
+        ],
+    },
+    TipRecipient {
+        address: "Cy3WAM9NdjFG3kXCxXmD17WmtJMBKVpoBXabkSm88Xdt",
+        bytes: [
+            177, 203, 233, 81, 112, 48, 220, 197, 252, 247, 4, 212, 15, 126, 60, 96, 220, 165, 180,
+            93, 138, 39, 63, 98, 183, 88, 33, 59, 93, 163, 224, 91,
+        ],
+    },
+    TipRecipient {
+        address: "BEEya88mme6JJ4rgshBR23eiDHmygUii9opUHE3qxnqK",
+        bytes: [
+            151, 249, 56, 198, 70, 155, 199, 217, 61, 176, 137, 194, 176, 215, 78, 219, 39, 229,
+            10, 149, 157, 61, 252, 254, 216, 66, 9, 122, 31, 196, 25, 94,
+        ],
+    },
+    TipRecipient {
+        address: "Gq21dPAGVuuZucqBQeCkfbbqoEowL1t88igZekJ93CRu",
+        bytes: [
+            235, 44, 83, 94, 169, 166, 10, 133, 141, 193, 151, 145, 137, 167, 233, 255, 170, 153,
+            198, 163, 252, 17, 103, 74, 63, 192, 65, 61, 177, 67, 117, 224,
+        ],
+    },
+    TipRecipient {
+        address: "79HFWkNoPhotXuFYi1ksuK5hE7AUnKasafP6c71hS9sM",
+        bytes: [
+            91, 69, 36, 104, 62, 222, 90, 14, 147, 233, 5, 24, 234, 132, 132, 27, 5, 251, 190, 151,
+            223, 184, 169, 34, 121, 245, 236, 105, 221, 129, 2, 240,
+        ],
+    },
+    TipRecipient {
+        address: "Cp4pCm5JjDaZ4gXB8eSjNJvQ8eg7uK6awgjveofrSATz",
+        bytes: [
+            175, 127, 42, 162, 89, 128, 28, 63, 145, 88, 156, 227, 111, 84, 91, 146, 7, 37, 62,
+            249, 224, 233, 93, 101, 204, 67, 39, 185, 232, 224, 249, 25,
+        ],
+    },
+    TipRecipient {
+        address: "DMHQ51qK2wChtDEUED54cqzbSLMLGvTygQCv5uLTUmZP",
+        bytes: [
+            183, 126, 102, 121, 56, 86, 1, 18, 178, 64, 245, 139, 168, 101, 165, 253, 20, 236, 230,
+            125, 113, 12, 157, 41, 122, 46, 83, 43, 254, 168, 144, 62,
+        ],
+    },
+    TipRecipient {
+        address: "GDnz7cAA7hKEFmDyrk6mz3drybHWc3Gn14y9LCsvvtjE",
+        bytes: [
+            226, 38, 68, 201, 59, 168, 136, 114, 157, 13, 25, 161, 246, 240, 41, 88, 194, 247, 188,
+            243, 240, 139, 6, 114, 255, 139, 59, 17, 205, 98, 223, 213,
+        ],
+    },
+];
+pub(crate) const MIN_TIP_LAMPORTS: u64 = 1_000_000;
+pub(crate) const TIP_DATA_AS_OF: &str = "2026-12-11";
+
 pub(crate) const DATA_AS_OF: &str = "2026-11-27";
 pub(crate) const ALPN: &[u8] = b"solana-tpu";
 pub(crate) const SERVER_NAME: &str = "everstake_swqos";

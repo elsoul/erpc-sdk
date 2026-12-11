@@ -523,6 +523,8 @@ async fn the_builder_reads_the_identity_from_a_keypair_file() {
     swqos.close().await;
 }
 
+const DASHBOARD: &str = "https://dashboard.erpc.global/en/user/swqos";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unregistered_identity_is_reported_as_not_allowlisted() {
     let registered = random_identity();
@@ -543,6 +545,19 @@ async fn unregistered_identity_is_reported_as_not_allowlisted() {
         "{error:?}"
     );
     assert!(error.next_step().contains("Register"));
+    assert!(
+        error.next_step().contains(DASHBOARD),
+        "{}",
+        error.next_step()
+    );
+    let message = error.to_string();
+    let dashboard_at = message
+        .find(DASHBOARD)
+        .expect("the message names the dashboard");
+    let entry_at = message
+        .find("whitelist")
+        .expect("the message keeps the entry's text");
+    assert!(dashboard_at < entry_at, "{message}");
 
     builder(&registered, &[(SwqosRegion::Amsterdam, &entry)])
         .connect()
