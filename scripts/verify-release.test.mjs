@@ -349,12 +349,12 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
     assert.ok(originalManifest.includes(currentPin))
     assert.throws(await validate(originalManifest.replace(currentPin, `${name} = { version = "=0.14.4"`)), /version is not exact/)
   }
-  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.13.0"\n"""').replace('version = "0.13.0"\nedition', 'version = "0.14.0"\nedition')
-  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.0/)
-  const mixedManifest = originalManifest.replace('version = "0.13.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
-  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.0"/, '$10.10.0"')
-  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.0/)
-  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.13.0"\n"""\nversion = "0.10.0"')
+  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.13.1"\n"""').replace('version = "0.13.1"\nedition', 'version = "0.14.0"\nedition')
+  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.1/)
+  const mixedManifest = originalManifest.replace('version = "0.13.1"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
+  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.1"/, '$10.10.0"')
+  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.1/)
+  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.1"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.13.1"\n"""\nversion = "0.10.0"')
   await assert.rejects(() => validate(originalManifest, fakeLock), /Cargo\.lock must contain exactly one source-free erpc-sdk/)
   await writeFile(manifestPath, originalManifest)
   await writeFile(lockPath, originalLock)
@@ -3152,7 +3152,7 @@ test('a current-profile archive without a swqos member is rejected as missing', 
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   await rm(join(fixture.crateRoot, 'src', 'swqos', 'client.rs'))
   await fixture.writeArchive()
-  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.13\.0\/src\/swqos\/client\.rs/)
+  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.13\.1\/src\/swqos\/client\.rs/)
 })
 
 test('Rust source verification binds the cert.rs hash and the swqos files', async t => {

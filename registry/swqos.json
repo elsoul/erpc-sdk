@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "provider": "erpc_swqos",
   "product": "SWQoS Premium",
   "sources": {
     "dashboard": {
@@ -28,7 +29,7 @@
     "serverName": {
       "value": "everstake_swqos",
       "source": "referenceClient",
-      "note": "Protocol value: the TLS server name (SNI) sent in every handshake, the same value the reference client sends."
+      "note": "Connection detail, not the provider name: the TLS server name (SNI) the entries are reached with today, the same value the reference client sends. Changing what is sent is a one-line change to this value followed by regeneration."
     },
     "limits": {
       "maxStreamBytes": { "value": 4096, "source": "transportParameters" },

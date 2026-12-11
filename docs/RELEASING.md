@@ -1,13 +1,14 @@
 # Releasing the ERPC SDK
 
-## Rust 0.13.0 release candidate
+## Rust 0.13.1 release candidate
 
-Rust 0.13.0 is a Rust-only release that adds the optional `swqos` feature.
+Rust 0.13.1 is a Rust-only release that names the default SWQoS provider
+`erpc_swqos` (0.13.0 added the optional `swqos` feature).
 The TypeScript, Python, Ruby and Go packages stay at 0.12.0; do not run
 `release.yml`, `scripts/release.mjs` or a non-Rust tag for it.
 
 Dispatch `release-rust.yml` from the reviewed public main commit with
-`expected_commit` set to that commit, `expected_version=0.13.0`,
+`expected_commit` set to that commit, `expected_version=0.13.1`,
 `publish=false` and an empty approved hash. `expected_commit` must equal
 the head of main at dispatch, so nothing is merged to main between the
 validation run and the publish run. The workflow builds and tests the
@@ -22,7 +23,7 @@ absent/match/conflict preflight, publishes at most once and compares the
 public crate bytes with the approved archive.
 
 The Rust-only tag and GitHub Release are later, separately reviewed
-effects. After the public crate proof, use the tag `rust-v0.13.0` with the
+effects. After the public crate proof, use the tag `rust-v0.13.1` with the
 exact crate, the validation evidence, the publish proof and a `SHA256SUMS`
 file for those three files, and keep `make_latest:false`.
 

@@ -20,7 +20,7 @@ configuration with the same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.13.0"
+erpc-sdk = "0.13.1"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -159,9 +159,15 @@ dependencies.
 
 The optional `swqos` feature (available from 0.13.0) sends Solana
 transactions you have already signed to SWQoS Premium entries over QUIC.
-Enable it with `erpc-sdk = { version = "0.13.0", features = ["swqos"] }`.
+Enable it with `erpc-sdk = { version = "0.13.1", features = ["swqos"] }`.
 Without the feature none of its dependencies (`quinn`, `rustls`, `bytes`,
 `zeroize`) are added.
+
+The client is organised by provider. The default provider, and the only one in
+this release, is `erpc_swqos`: the six ERPC SWQoS Premium entries (Frankfurt,
+Amsterdam, London, New York, Tokyo, Singapore). `Swqos::builder()` selects it;
+`SwqosBuilder::provider` and `Swqos::provider` name it explicitly (available
+from 0.13.1).
 
 Create the identity keypair with the Solana CLI; the second command prints the
 public key to register for SWQoS Premium:
