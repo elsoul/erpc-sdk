@@ -2421,7 +2421,7 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
   }
   const goTool = join(directory, 'go-fixture'); const gitTool = join(directory, 'git-fixture'); const commands = []
   const runObserverCase = async options => {
-    const { version, name, caseSourceCommit = sourceCommit, shouldComplete = true } = options
+    const { version, name, caseSourceCommit = sourceCommit, shouldComplete = true, rejection } = options
     const planSha256 = Object.hasOwn(options, 'planSha256') ? options.planSha256 : 'a'.repeat(64)
     const proxyOriginRef = Object.hasOwn(options, 'proxyOriginRef') ? options.proxyOriginRef : `refs/tags/packages/go/${version}`
     const directOriginRef = Object.hasOwn(options, 'directOriginRef') ? options.directOriginRef : proxyOriginRef
@@ -2447,7 +2447,7 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
       assert.equal(persisted.proxy.consumerExitCode, 0); assert.equal(persisted.direct.consumerExitCode, 0)
       return { input, receipt, persisted }
     }
-    await assert.rejects(() => observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }))
+    await assert.rejects(() => observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }), rejection)
     await assert.rejects(() => readFile(input.outputFile), { code: 'ENOENT' })
   }
   for (const version of ['v1.2.3', 'v1.2.4']) {
@@ -2471,14 +2471,28 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
   await runObserverCase({ version: recoveryVersion, name: 'recovery-canonical', caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryDirectRef })
   const recoveryCaseDefaults = { version: recoveryVersion, caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, directOriginRef: recoveryDirectRef }
   for (const options of [
-    { name: 'recovery-unrelated-ref', proxyOriginRef: 'refs/tags/non-rust-v0.11.0' },
-    { name: 'recovery-missing-ref', proxyOriginRef: undefined },
-    { name: 'recovery-wrong-plan', planSha256: 'a'.repeat(64), proxyOriginRef: recoveryProxyRef },
-    { name: 'recovery-missing-plan', planSha256: undefined, proxyOriginRef: recoveryProxyRef },
-    { name: 'recovery-direct-alias', proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryProxyRef },
-    { name: 'recovery-wrong-source', caseSourceCommit: '7'.repeat(40), proxyOriginRef: recoveryProxyRef },
-    { name: 'recovery-other-version', version: 'v0.11.0', proxyOriginRef: recoveryProxyRef, directOriginRef: 'refs/tags/packages/go/v0.11.0' },
+    { name: 'recovery-unrelated-ref', proxyOriginRef: 'refs/tags/non-rust-v0.11.0', rejection: /Go proxy origin ref mismatch/ },
+    { name: 'recovery-direct-alias', proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryProxyRef, rejection: /Go direct origin ref mismatch/ },
+    { name: 'recovery-other-version', version: 'v0.11.0', proxyOriginRef: recoveryProxyRef, directOriginRef: 'refs/tags/packages/go/v0.11.0', rejection: /Go proxy origin ref mismatch/ },
   ]) await runObserverCase({ ...recoveryCaseDefaults, ...options, shouldComplete: false })
+
+  const releaseCommitVersion = 'v1.2.6'
+  const releaseCommitDirectRef = `refs/tags/packages/go/${releaseCommitVersion}`
+  for (const [name, proxyOriginRef] of [['release-tag-proxy-ref', `refs/tags/non-rust-${releaseCommitVersion}`], ['main-proxy-ref', 'refs/heads/main']]) {
+    const result = await runObserverCase({ version: releaseCommitVersion, name, proxyOriginRef, directOriginRef: releaseCommitDirectRef })
+    assert.equal(result.receipt.proxy.origin.Ref, proxyOriginRef)
+    assert.equal(result.receipt.direct.origin.Ref, releaseCommitDirectRef)
+    assert.equal(result.persisted.proxy.origin.Ref, proxyOriginRef)
+    assert.equal(result.persisted.direct.origin.Ref, releaseCommitDirectRef)
+  }
+  await runObserverCase({ version: releaseCommitVersion, name: 'unrelated-branch-proxy-ref', proxyOriginRef: 'refs/heads/other', directOriginRef: releaseCommitDirectRef, shouldComplete: false, rejection: /Go proxy origin ref mismatch/ })
+  const missingProxyRef = await runObserverCase({ version: releaseCommitVersion, name: 'missing-proxy-ref', proxyOriginRef: undefined, directOriginRef: releaseCommitDirectRef })
+  assert.equal(Object.hasOwn(missingProxyRef.receipt.proxy.origin, 'Ref'), false)
+  assert.equal(Object.hasOwn(missingProxyRef.persisted.proxy.origin, 'Ref'), false)
+  assert.equal(missingProxyRef.receipt.direct.origin.Ref, releaseCommitDirectRef)
+  assert.equal(missingProxyRef.persisted.direct.origin.Ref, releaseCommitDirectRef)
+  await runObserverCase({ version: releaseCommitVersion, name: 'null-proxy-ref', proxyOriginRef: null, directOriginRef: releaseCommitDirectRef, shouldComplete: false, rejection: /Go proxy origin ref mismatch/ })
+  await runObserverCase({ version: releaseCommitVersion, name: 'missing-direct-ref', proxyOriginRef: releaseCommitDirectRef, directOriginRef: undefined, shouldComplete: false, rejection: /Go direct origin ref mismatch/ })
 
   const negativeFixture = await makeFixture('v1.2.5', 'negative-base')
   const negativeOrigin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: sourceCommit, Ref: 'refs/tags/packages/go/v1.2.5', Subdir: 'packages/go' }

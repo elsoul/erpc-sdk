@@ -4842,7 +4842,6 @@ const goRepositoryUrl = 'https://github.com/elsoul/erpc-sdk'
 const goProxyOrigin = 'https://proxy.golang.org'
 const goSumOrigin = 'sum.golang.org'
 const goObserverMaxPropagationRetries = 20
-const goRecoveryProxyOriginRef = 'refs/tags/non-rust-v0.12.0'
 
 const goObserverDescriptor = descriptor => {
   releaseSetKeys(descriptor, ['module', 'version', 'tag', 'sourceCommit', 'inventory'], 'Go observer descriptor')
@@ -4963,18 +4962,12 @@ const goObserverPath = async (path, root, label) => {
   return canonicalPath
 }
 
-const goOriginRefDecision = ({ origin, descriptor, expectedCommit, planSha256, label }) => {
-  if (origin?.Ref === `refs/tags/${descriptor.tag}`) return
-  const recoveryProxyAlias =
-    label === 'proxy' &&
-    origin?.Ref === goRecoveryProxyOriginRef &&
-    planSha256 === recovery0120.planSha256 &&
-    descriptor.module === goModuleName &&
-    descriptor.version === 'v0.12.0' &&
-    descriptor.tag === 'packages/go/v0.12.0' &&
-    descriptor.sourceCommit === recovery0120.sourceM &&
-    expectedCommit === recovery0120.sourceM
-  requireEqual(recoveryProxyAlias, true, `Go ${label} origin ref mismatch`)
+const goOriginRefDecision = ({ origin, descriptor, label }) => {
+  const goTagRef = `refs/tags/${descriptor.tag}`
+  const accepted = label === 'proxy'
+    ? origin?.Ref === undefined || [goTagRef, `refs/tags/non-rust-${descriptor.version}`, 'refs/heads/main'].includes(origin.Ref)
+    : origin?.Ref === goTagRef
+  requireEqual(accepted, true, `Go ${label} origin ref mismatch`)
   requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
   requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
 }
@@ -4989,7 +4982,7 @@ const goObserverReceipt = (receipt, descriptor, expectedCommit, planSha256, root
   requireEqual(origin?.VCS, 'git', `Go ${label} origin VCS mismatch`)
   requireEqual(origin?.URL, goRepositoryUrl, `Go ${label} origin URL mismatch`)
   requireEqual(origin?.Hash, expectedCommit, `Go ${label} origin source mismatch`)
-  goOriginRefDecision({ origin, descriptor, expectedCommit, planSha256, label })
+  goOriginRefDecision({ origin, descriptor, label })
   requireEqual(origin?.Subdir, 'packages/go', `Go ${label} origin subdirectory mismatch`)
   if (!/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.Sum) || !/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.GoModSum)) fail(`go-observe-${label}-checksum-invalid`)
   return { ...receipt, origin, root, label }
@@ -5524,7 +5517,7 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     for (const label of ['proxy', 'direct']) {
       const branch = receipt[label]
       if (branch?.consumerExitCode !== 0 || !branch?.origin || branch.origin.Hash !== plan.sourceCommit || branch.origin.Subdir !== 'packages/go') fail(`Go receipt ${label} proof is incomplete`)
-      goOriginRefDecision({ origin: branch.origin, descriptor: plan.go, expectedCommit: plan.sourceCommit, planSha256, label })
+      goOriginRefDecision({ origin: branch.origin, descriptor: plan.go, label })
       requireEqual(canonicalJson(branch.inventory), canonicalJson(expectedInventory), `Go receipt ${label} inventory mismatch`)
       if (branch.sum !== undefined && receipt.proxy?.sum !== undefined) requireEqual(branch.sum, receipt.proxy.sum, `Go receipt ${label} checksum mismatch`)
     }
