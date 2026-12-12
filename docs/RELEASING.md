@@ -1,6 +1,14 @@
 # Releasing the ERPC SDK
 
-## 0.14.0 release candidate
+## 0.14.0 release
+
+0.14.0 was published on 2026-12-12: the Rust crate by this
+[`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/49021384961)
+and the TypeScript, Python, Ruby and Go packages by this
+[`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/49021399661),
+with the tags `non-rust-v0.14.0` and `packages/go/v0.14.0` and this
+[GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0).
+The rest of this section is the procedure written before that publication.
 
 0.14.0 removes the `price` namespace and its types from the TypeScript, Rust,
 Python, Ruby and Go packages: the Price API is no longer offered. Dropping a
