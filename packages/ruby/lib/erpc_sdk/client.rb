@@ -23,7 +23,7 @@ module ERPC
   )
 
   class Client
-    attr_reader :solana, :ethereum, :avalanche, :price, :account, :usage, :swap,
+    attr_reader :solana, :ethereum, :avalanche, :account, :usage, :swap,
                 :bitcoin, :base, :arbitrum, :polygon, :bsc, :optimism, :kaia,
                 :soneium, :monad, :hyperliquid, :arc, :robinhood, :tron, :near, :sui
 
@@ -250,24 +250,6 @@ module ERPC
       @swap = SwapClient.new(
         ethereum_transport: ethereum_transport,
         avalanche_transport: avalanche_transport
-      )
-      @price = PriceClient.new(
-        if config.api_key.nil?
-          RestTransport.new(
-            endpoint: URLs.unavailable_endpoint("price"),
-            timeout: config.timeout,
-            adapter: adapter,
-            unavailable_namespace: "price"
-          )
-        else
-          RestTransport.new(
-            credential: config.api_key,
-            endpoint: config.endpoint,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter
-          )
-        end
       )
       @account = AccountClient.new(
         if config.api_key.nil?

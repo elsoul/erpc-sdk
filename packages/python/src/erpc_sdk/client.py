@@ -40,7 +40,6 @@ from .rest import (
     CloudCatalogClient,
     CloudCreditClient,
     CloudResourcesClient,
-    PriceClient,
     UsageClient,
 )
 from .robinhood import RobinhoodClient, create_robinhood_client
@@ -683,19 +682,9 @@ class ErpcClient:
         self._near_transport = near_transport
         self._sui_transport = sui_transport
         if config.api_key is None:
-            self.price = PriceClient(UnavailableRestTransport("price"))
             self.account = AccountClient(UnavailableRestTransport("account"))
             self.usage = UsageClient(UnavailableRestTransport("usage"))
         else:
-            self.price = PriceClient(
-                RestTransport(
-                    credential=config.api_key,
-                    endpoint=config.endpoint,
-                    headers=config.headers,
-                    timeout=config.timeout,
-                    client=client,
-                )
-            )
             self.account = AccountClient(
                 RestTransport(
                     credential=config.api_key,

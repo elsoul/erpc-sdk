@@ -941,9 +941,9 @@ describe('ERPC client', () => {
     await expect(client.avalanche.xChain.getHeight().send()).rejects.toBeInstanceOf(
       ErpcNotConfiguredError,
     )
-    await expect(client.price.getPriceFeeds()).rejects.toMatchObject({
+    await expect(client.account.getTokenBalance()).rejects.toMatchObject({
       code: 'ERPC_NOT_CONFIGURED',
-      namespace: 'price',
+      namespace: 'account',
     })
     expect(fetchCount).toBe(0)
     client.close()

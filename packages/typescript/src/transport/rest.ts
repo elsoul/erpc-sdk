@@ -26,16 +26,9 @@ export interface RestTransportConfig {
   readonly unavailableNamespace?: string
 }
 
-export interface RestStreamResponse {
-  readonly response: Response
-  close(): void
-  normalizeError(error: unknown): Error
-}
-
 interface ControlledSignal {
   readonly cleanup: () => void
   readonly signal: AbortSignal
-  readonly stopTimeout: () => void
   readonly timeoutMs: number
   readonly timedOut: () => boolean
 }
@@ -63,7 +56,6 @@ const controlledSignal = (
 
   return {
     signal: controller.signal,
-    stopTimeout,
     timeoutMs,
     timedOut: () => didTimeOut,
     cleanup: () => {
@@ -159,34 +151,6 @@ export class RestTransport {
       throw normalizeError(error, controlled, options.signal)
     } finally {
       controlled.cleanup()
-    }
-  }
-
-  async stream(
-    path: string,
-    query?: Query,
-    options: RpcSendOptions = {},
-  ): Promise<RestStreamResponse> {
-    if (this.#unavailableNamespace !== undefined) {
-      throw new ErpcNotConfiguredError(this.#unavailableNamespace)
-    }
-    const controlled = controlledSignal(this.#timeoutMs, options.signal)
-    try {
-      const response = await this.#get(path, query, controlled.signal)
-      if (!response.ok) throw new ErpcHttpError(response.status)
-
-      // Long-lived streams use the timeout for connection establishment only.
-      // The caller's AbortSignal remains attached until close() is called.
-      controlled.stopTimeout()
-      return {
-        response,
-        close: controlled.cleanup,
-        normalizeError: (error) =>
-          normalizeError(error, controlled, options.signal),
-      }
-    } catch (error) {
-      controlled.cleanup()
-      throw normalizeError(error, controlled, options.signal)
     }
   }
 

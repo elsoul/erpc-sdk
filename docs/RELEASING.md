@@ -1,15 +1,16 @@
 # Releasing the ERPC SDK
 
-## Rust 0.13.2 release candidate
+## 0.14.0 release candidate
 
-Rust 0.13.2 is a Rust-only release that adds the SWQoS tip recipients and
-the first-use guide (0.13.1 named the default provider `erpc_swqos`; 0.13.0
-added the optional `swqos` feature).
-The TypeScript, Python, Ruby and Go packages stay at 0.12.0; do not run
-`release.yml`, `scripts/release.mjs` or a non-Rust tag for it.
+0.14.0 removes the `price` namespace and its types from the TypeScript, Rust,
+Python, Ruby and Go packages: the Price API is no longer offered. Dropping a
+public API is a minor step for a 0.x package. TypeScript, Rust, Python and
+Ruby are at version 0.14.0; Go takes `v0.14.0` from the release tag. The
+non-Rust packages move from 0.12.0 and the Rust crate from 0.13.2. Publish the
+Rust crate first, then the remaining packages.
 
 Dispatch `release-rust.yml` from the reviewed public main commit with
-`expected_commit` set to that commit, `expected_version=0.13.2`,
+`expected_commit` set to that commit, `expected_version=0.14.0`,
 `publish=false` and an empty approved hash. `expected_commit` must equal
 the head of main at dispatch, so nothing is merged to main between the
 validation run and the publish run. The workflow builds and tests the
@@ -23,10 +24,16 @@ then dispatches the same commit with `publish=true` and
 absent/match/conflict preflight, publishes at most once and compares the
 public crate bytes with the approved archive.
 
-The Rust-only tag and GitHub Release are later, separately reviewed
-effects. After the public crate proof, use the tag `rust-v0.13.2` with the
-exact crate, the validation evidence, the publish proof and a `SHA256SUMS`
-file for those three files, and keep `make_latest:false`.
+Verify the crate on crates.io before preparing the remaining packages. Use the
+manual schema 2 flow of `release.yml` with both versions set to 0.14.0,
+Go 1.26 and the observed Rust 0.14.0 source, size and digest. The Go module
+version is assigned by the release tag. The schema 2 publish creates the tags
+`non-rust-v0.14.0` and `packages/go/v0.14.0` and publishes one GitHub Release
+for them; no separate Rust tag is created by either workflow. Its finalize job
+observes Rust 0.14.0 on crates.io, so the Rust publication comes first. Both
+workflows require the run to be dispatched on main at `expected_commit`, so use
+the same main commit from the Rust validation run until the schema 2 publish
+run has finished, and do not merge to main in between.
 
 ## 0.12.0 release candidate
 

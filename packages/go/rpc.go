@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sync/atomic"
 	"time"
 )
@@ -345,5 +344,3 @@ func decodeRaw[T any](raw json.RawMessage) (T, error) {
 	}
 	return result, nil
 }
-
-func boolString(value bool) string { return strconv.FormatBool(value) }

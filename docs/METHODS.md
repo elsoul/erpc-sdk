@@ -328,18 +328,6 @@ Rust, Python, and Ruby use snake_case member names; Go uses exported PascalCase
 members and `Request`. Native-chain and Index API batches are rejected locally.
 The C-Chain EVM namespace continues to preserve and send valid batches intact.
 
-### Price API
-
-REST and server-sent event methods (`erpc.price`, 5):
-
-```text
-getPriceFeeds
-getLatestPriceUpdates
-getPriceUpdatesAtTimestamp
-getLatestPublisherStakeCaps
-streamPriceUpdates
-```
-
 ### ERPC account
 
 ```text

@@ -206,101 +206,6 @@ describe('REST APIs', () => {
     })
   })
 
-  it('uses bearer authentication and the correct Price API query shape', async () => {
-    let capturedUrl = ''
-    let capturedAuthorization = ''
-    const client = createErpcClient({
-      apiKey: 'price-secret',
-      fetch: async (input, init) => {
-        capturedUrl = String(input)
-        capturedAuthorization = new Headers(init?.headers).get('authorization') ?? ''
-        return new Response(
-          JSON.stringify({
-            binary: { encoding: 'hex', data: [] },
-            parsed: [],
-          }),
-        )
-      },
-    })
-
-    await client.price.getLatestPriceUpdates({
-      ids: ['feed-a', 'feed-b'],
-      encoding: 'hex',
-      parsed: true,
-    })
-
-    const url = new URL(capturedUrl)
-    expect(url.pathname).toBe('/v2/updates/price/latest')
-    expect(url.searchParams.getAll('ids[]')).toEqual(['feed-a', 'feed-b'])
-    expect(url.searchParams.get('parsed')).toBe('true')
-    expect(capturedAuthorization).toBe('Bearer price-secret')
-    expect(capturedUrl).not.toContain('price-secret')
-  })
-
-  it('parses server-sent price events', async () => {
-    const stream = [
-      ': keepalive',
-      'event: price_update',
-      'id: 7',
-      'data: {"binary":{"encoding":"hex","data":["abc"]}}',
-      '',
-      '',
-    ].join('\n')
-    const client = createErpcClient({
-      apiKey: 'stream-secret',
-      fetch: async () =>
-        new Response(stream, {
-          headers: { 'content-type': 'text/event-stream' },
-        }),
-    })
-
-    const events = []
-    for await (const event of client.price.streamPriceUpdates({
-      ids: ['feed-a'],
-    })) {
-      events.push(event)
-    }
-
-    expect(events).toEqual([
-      {
-        event: 'price_update',
-        id: '7',
-        data: { binary: { encoding: 'hex', data: ['abc'] } },
-      },
-    ])
-  })
-
-  it('cancels the response body when a stream consumer stops early', async () => {
-    let cancelled = false
-    const encoder = new TextEncoder()
-    const client = createErpcClient({
-      apiKey: 'stream-secret',
-      fetch: async () =>
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              controller.enqueue(
-                encoder.encode(
-                  'data: {"binary":{"encoding":"hex","data":[]}}\n\n',
-                ),
-              )
-            },
-            cancel() {
-              cancelled = true
-            },
-          }),
-        ),
-    })
-
-    for await (const _event of client.price.streamPriceUpdates({
-      ids: ['feed-a'],
-    })) {
-      break
-    }
-
-    expect(cancelled).toBe(true)
-  })
-
   it('keeps the abort signal attached while reading a REST body', async () => {
     const controller = new AbortController()
     let responseStarted: (() => void) | undefined
@@ -330,7 +235,7 @@ describe('REST APIs', () => {
       },
     })
 
-    const request = client.price.getPriceFeeds({}, { signal: controller.signal })
+    const request = client.account.getTokenBalance({ signal: controller.signal })
     await started
     controller.abort()
 
@@ -346,7 +251,7 @@ describe('REST APIs', () => {
       },
     })
 
-    const error = await client.price.getPriceFeeds().catch((value) => value)
+    const error = await client.account.getTokenBalance().catch((value) => value)
     expect(error).toBeInstanceOf(ErpcTransportError)
     expect(error.cause).toBeUndefined()
     expect(String(error)).not.toContain('never-retain-this')
@@ -462,7 +367,9 @@ describe('REST APIs', () => {
             result: 'direct',
           }))
         }
-        if (url.includes('/v2/price_feeds')) return new Response('[]')
+        if (url.includes('/token-balance')) {
+          return new Response(JSON.stringify({ remaining_tokens: 1 }))
+        }
         const request = JSON.parse(String(init?.body)) as { readonly id: number }
         return new Response(JSON.stringify({
           jsonrpc: '2.0',
@@ -474,7 +381,9 @@ describe('REST APIs', () => {
 
     await expect(client.ethereum.rpc.eth_chainId().send()).resolves.toBe('direct')
     await expect(client.solana.rpc.getHealth().send()).resolves.toBe('legacy')
-    await expect(client.price.getPriceFeeds()).resolves.toEqual([])
+    await expect(client.account.getTokenBalance()).resolves.toEqual({
+      remaining_tokens: 1,
+    })
 
     expect(captures).toHaveLength(3)
     expect(captures[0]?.url).toBe(directUrl)
@@ -548,24 +457,5 @@ describe('REST APIs', () => {
     ).rejects.toMatchObject({ code: 'ERPC_NOT_CONFIGURED' })
     expect(keylessFetchCount).toBe(1)
     keylessClient.close()
-  })
-
-  it('rejects unavailable price SSE locally without starting fetch', async () => {
-    let fetchCount = 0
-    const client = createErpcClient({
-      ethereumRpc: { httpUrl: 'https://customer.example/rpc' },
-      fetch: async () => {
-        fetchCount += 1
-        return new Response('data: {}\n\n')
-      },
-    })
-
-    const stream = client.price.streamPriceUpdates({ ids: ['feed-id'] })
-    await expect(stream.next()).rejects.toMatchObject({
-      code: 'ERPC_NOT_CONFIGURED',
-      namespace: 'price',
-    })
-    expect(fetchCount).toBe(0)
-    client.close()
   })
 })

@@ -9,7 +9,6 @@ import {
   type ResolvedRpcEndpointConfig,
   type ResolvedSuiGrpcWebEndpointConfig,
 } from './config'
-import { PriceClient } from './price'
 import {
   createAvalancheClient,
   type AvalancheClient,
@@ -93,7 +92,6 @@ export interface ErpcClient {
   readonly near: ErpcNearClient
   readonly sui: ErpcSuiClient
   readonly tron: ErpcTronClient
-  readonly price: PriceClient
   readonly solana: ErpcSolanaClient
   readonly swap: SwapClient
   readonly usage: UsageClient
@@ -422,9 +420,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       unavailableNamespace: namespace,
     })
 
-  const priceTransport = resolved.apiKey === undefined
-    ? createUnavailableRest('price')
-    : new RestTransport({ ...legacyTransport, endpoint: resolved.endpoint })
   const accountTransport = resolved.apiKey === undefined
     ? createUnavailableRest('account')
     : new RestTransport({
@@ -488,7 +483,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     near: createNearClient(nearTransport),
     sui: createSuiClient(suiTransport),
     tron: createTronClient(tronTransport),
-    price: new PriceClient(priceTransport),
     account: new AccountClient(accountTransport),
     swap,
     usage: new UsageClient(userTransport),

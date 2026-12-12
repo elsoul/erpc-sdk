@@ -2,18 +2,18 @@
 
 Synchronous Ruby client for ERPC. It covers standard Solana, Ethereum, and
 Avalanche C/P/X-chain JSON-RPC, indexed data, analytics, WebSocket subscriptions,
-price REST and server-sent events, account usage, and scoped Cloud reads.
+account usage, and scoped Cloud reads.
 
 ```bash
-# Install the 0.12.0 gem:
-gem install erpc-sdk -v 0.12.0
+# Install the 0.14.0 gem:
+gem install erpc-sdk -v 0.14.0
 # Historical public 0.9.0 remains available for compatibility checks.
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
 approved native `digest-keccak` 0.0.7 runtime dependency.
 
-This guide documents version `0.12.0`. Check the [RubyGems release
+This guide documents version `0.14.0`. Check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 
@@ -301,7 +301,7 @@ See the [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/
 
 `MayanSwiftV2BridgeClient` is an explicit standalone adapter for the reviewed issued EURC
 routes between Ethereum mainnet and Solana mainnet. The public `0.9.0` gem contains
-the native USDC and local-builder additions alongside EURC. This `0.12.0` guide
+the native USDC and local-builder additions alongside EURC. This `0.14.0` guide
 documents these APIs; check the [RubyGems release metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json)
 for available versions.
 
@@ -363,7 +363,7 @@ quotes = bridge.quote_exact_input(
 ```
 
 The public `0.9.0` gem supports the EURC bridge, native USDC, and local-builder
-support. This `0.12.0` guide documents these APIs; check the [RubyGems release
+support. This `0.14.0` guide documents these APIs; check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 
@@ -455,7 +455,6 @@ unknown, and no authenticated build or funds evidence was collected.
 | `erpc.avalanche.proposer_vm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
-| `erpc.price` | Price metadata, updates, and SSE streams |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
@@ -485,16 +484,12 @@ The SDK sends one caller batch as one server batch, restores caller order,
 accepts at most 256 calls, and rejects invalid mixed or unsupported batches
 locally. It never silently splits a batch.
 
-## Subscriptions and price streams
+## Subscriptions
 
 ```ruby
 heads = erpc.ethereum.subscriptions.subscribe("newHeads")
 header = heads.next
 heads.unsubscribe
-
-erpc.price.stream_price_updates(ids: [feed_id]).each do |event|
-  puts event.fetch("data")
-end
 ```
 
 Subscriptions use a lazy persistent WebSocket connection. `unsubscribe` is

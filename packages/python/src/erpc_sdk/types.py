@@ -59,41 +59,6 @@ class AssetListRequest(TypedDict, total=False):
     page: int
 
 
-class PriceFeedMetadata(TypedDict):
-    id: str
-    attributes: NotRequired[dict[str, str]]
-
-
-class PricePoint(TypedDict):
-    conf: str
-    expo: int
-    price: str
-    publish_time: int
-
-
-class ParsedPriceUpdate(TypedDict):
-    ema_price: PricePoint
-    id: str
-    price: PricePoint
-    metadata: NotRequired[dict[str, int]]
-
-
-class BinaryUpdate(TypedDict):
-    data: list[str]
-    encoding: str
-
-
-class PriceUpdateResponse(TypedDict):
-    binary: BinaryUpdate
-    parsed: NotRequired[list[ParsedPriceUpdate]]
-
-
-class PriceStreamEvent(TypedDict):
-    data: PriceUpdateResponse
-    event: NotRequired[str]
-    id: NotRequired[str]
-
-
 class TokenBalance(TypedDict):
     max_tokens: int
     next_refill_at: str | None

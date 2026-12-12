@@ -2,19 +2,18 @@
 
 Async Python client for ERPC. It covers standard Solana, Ethereum, and
 Avalanche C/P/X-chain JSON-RPC, indexed assets, history, leader and analytics RPC,
-WebSocket subscriptions, price REST and server-sent events, account usage, and
-scoped Cloud reads.
+WebSocket subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-# Install version 0.12.0 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.12.0
+# Install version 0.14.0 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.14.0
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.12.0`. Check the
+This guide documents `erpc-sdk` version `0.14.0`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.
@@ -57,7 +56,7 @@ account. For program or token-account discovery, see the
 
 ## Bitcoin, Base, and Arbitrum read clients
 
-The `0.12.0` source client exposes explicit read-only facades for Bitcoin,
+The `0.14.0` source client exposes explicit read-only facades for Bitcoin,
 Base, and Arbitrum. Bitcoin uses the configured shared ERPC endpoint at
 `/bitcoin` with Bearer authentication; Base and Arbitrum use their configured
 hosted roots with `api-key` query authentication.
@@ -443,7 +442,6 @@ For Solana transaction-version options and response handling, see the
 | `erpc.avalanche.proposer_vm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
-| `erpc.price` | Price metadata, updates, and SSE streams |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 

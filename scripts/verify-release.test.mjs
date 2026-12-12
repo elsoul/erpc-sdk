@@ -302,7 +302,7 @@ test('Rust verification binds the unique source-free local lock entry and MSRV',
     }, { scope: 'rust', expectedVersion: version }), /Rust source Cargo\.toml MSRV mismatch|Unexpected Rust MSRV/)
     await assert.rejects(() => findLocalCargoPackage(`[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n\n[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n`), /exactly one source-free erpc-sdk/)
   }
-  const unsupportedTransition = '0.14.0'
+  const unsupportedTransition = '0.15.0'
   assert.equal(currentRustVersions.has(unsupportedTransition), false)
   await assert.rejects(
     () => findLocalCargoPackage('[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n\n[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n'),
@@ -349,12 +349,12 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
     assert.ok(originalManifest.includes(currentPin))
     assert.throws(await validate(originalManifest.replace(currentPin, `${name} = { version = "=0.14.4"`)), /version is not exact/)
   }
-  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.13.2"\n"""').replace('version = "0.13.2"\nedition', 'version = "0.14.0"\nedition')
-  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.2/)
-  const mixedManifest = originalManifest.replace('version = "0.13.2"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
-  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.2"/, '$10.10.0"')
-  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.13.2/)
-  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.13\.2"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.13.2"\n"""\nversion = "0.10.0"')
+  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.14.0"\n"""').replace('version = "0.14.0"\nedition', 'version = "0.15.0"\nedition')
+  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.14.0/)
+  const mixedManifest = originalManifest.replace('version = "0.14.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
+  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.14\.0"/, '$10.10.0"')
+  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.14.0/)
+  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.14\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.14.0"\n"""\nversion = "0.10.0"')
   await assert.rejects(() => validate(originalManifest, fakeLock), /Cargo\.lock must contain exactly one source-free erpc-sdk/)
   await writeFile(manifestPath, originalManifest)
   await writeFile(lockPath, originalLock)
@@ -2895,6 +2895,8 @@ const makeRust011ArchiveFixture = async (t, options = {}) => {
     sourceManifest = await readFile(new URL('./tests/fixtures/erpc-sdk-0.12.0.Cargo.toml.orig', import.meta.url), 'utf8')
     await cp(new URL('./tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md', import.meta.url), join(crateRoot, 'THIRD_PARTY_NOTICES.md'))
     for (const member of SWQOS_ONLY_MEMBERS) await rm(join(crateRoot, member), { recursive: true, force: true })
+    // The published profiles still list src/price.rs; this tree no longer has it.
+    await writeFile(join(crateRoot, 'src/price.rs'), '// placeholder for the published price module\n')
     const lock = await readFile(join(crateRoot, 'Cargo.lock'), 'utf8')
     await writeFile(join(crateRoot, 'Cargo.lock'), lock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, `name = "erpc-sdk"\nversion = "${version}"`))
   } else {
@@ -3152,14 +3154,14 @@ test('a current-profile archive without a swqos member is rejected as missing', 
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   await rm(join(fixture.crateRoot, 'src', 'swqos', 'client.rs'))
   await fixture.writeArchive()
-  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.13\.2\/src\/swqos\/client\.rs/)
+  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.14\.0\/src\/swqos\/client\.rs/)
 })
 
 test('a current-profile archive without the tip recipients module is rejected as missing', async t => {
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   await rm(join(fixture.crateRoot, 'src', 'swqos', 'tip.rs'))
   await fixture.writeArchive()
-  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.13\.2\/src\/swqos\/tip\.rs/)
+  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.14\.0\/src\/swqos\/tip\.rs/)
 })
 
 test('Rust source verification binds the cert.rs hash and the swqos files', async t => {

@@ -6,7 +6,6 @@
 - One client configuration and API key for all ERPC products.
 - Complete method catalogs for currently exposed Solana and Ethereum RPC.
 - Indexed asset, history, leader, validator, and analytics namespaces.
-- Price REST and server-sent events.
 - Ethereum and enhanced Solana WebSocket subscriptions.
 - Token balance API.
 - Masked monthly API-key usage.

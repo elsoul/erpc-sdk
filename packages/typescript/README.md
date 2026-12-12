@@ -2,12 +2,12 @@
 
 Official type-safe TypeScript client for [ERPC](https://erpc.global). Use one
 client and an API key for Base, Bitcoin, Arbitrum, Solana, Ethereum, Avalanche
-C/P/X chains, price data, indexed data, leader and validator data, analytics,
+C/P/X chains, indexed data, leader and validator data, analytics,
 subscriptions, and account information. Base, Bitcoin, and Arbitrum are exposed
 as read-only JSON-RPC facades; caller-owned direct endpoints can be selected for
 those facades and the existing Solana, Ethereum, and Avalanche C-Chain JSON-RPC.
 
-This guide describes version `0.12.0`. Check the
+This guide describes version `0.14.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.12.0
-# or: pnpm add @elsoul/erpc-sdk@0.12.0
+npm install @elsoul/erpc-sdk@0.14.0
+# or: pnpm add @elsoul/erpc-sdk@0.14.0
 # For source validation, use this checkout and its configured local checks.
 ```
 
@@ -512,7 +512,6 @@ continue to use configured RPC and local logic.
 | `erpc.avalanche.proposerVm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
-| `erpc.price` | Price metadata, updates, and streams |
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
@@ -541,11 +540,6 @@ const xChainHeight = await erpc.avalanche.xChain.getHeight().send()
 const indexedTransaction = await erpc.avalanche.index.xChainTransactions
   .getContainerByID({ id: transactionId })
   .send()
-
-const prices = await erpc.price.getLatestPriceUpdates({
-  ids: [feedId],
-  parsed: true,
-})
 
 const heads = await erpc.ethereum.subscriptions.subscribe(
   'newHeads',

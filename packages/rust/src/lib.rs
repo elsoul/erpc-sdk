@@ -1,5 +1,5 @@
-//! Async Rust client for ERPC JSON-RPC, subscriptions, price, account, usage,
-//! and Cloud APIs.
+//! Async Rust client for ERPC JSON-RPC, subscriptions, account, usage, and
+//! Cloud APIs.
 
 mod account;
 mod arbitrum;
@@ -22,7 +22,6 @@ mod monad;
 mod near;
 mod optimism;
 mod polygon;
-mod price;
 mod rest;
 mod robinhood;
 mod rpc;
@@ -108,12 +107,6 @@ pub use near::{
 };
 pub use optimism::{OPTIMISM_RPC_METHODS, OptimismClient, OptimismRpcClient};
 pub use polygon::{POLYGON_RPC_METHODS, PolygonClient, PolygonRpcClient};
-pub use price::{
-    BinaryUpdate, ParsedPriceMetadata, ParsedPriceUpdate, ParsedPublisherStakeCaps, PriceAssetType,
-    PriceClient, PriceEncoding, PriceFeedMetadata, PricePoint, PriceStream, PriceStreamEvent,
-    PriceStreamOptions, PriceUpdateOptions, PriceUpdateResponse, PublisherStakeCap,
-    PublisherStakeCapsResponse,
-};
 pub use robinhood::{ROBINHOOD_RPC_METHODS, RobinhoodClient, RobinhoodRpcClient};
 pub use rpc::{
     HttpJsonRpcTransport, HttpTransportConfig, JsonRpcId, PendingRpcBatchRequest,
@@ -525,8 +518,6 @@ pub struct ErpcClient {
     pub bitcoin: BitcoinClient,
     /// Standard Ethereum JSON-RPC and subscriptions.
     pub ethereum: EthereumClient,
-    /// Price feed REST and streaming API.
-    pub price: PriceClient,
     /// Kaia mainnet read-only HTTP JSON-RPC.
     pub kaia: KaiaClient,
     /// Hyperliquid `HyperEVM` mainnet read-only HTTP JSON-RPC.
@@ -635,15 +626,8 @@ impl ErpcClient {
             "/ava-ws",
             "avalanche.subscriptions",
         )?;
-        let (shared_rest, account_rest, user_rest) = if let Some(api_key) = &resolved.api_key {
+        let (account_rest, user_rest) = if let Some(api_key) = &resolved.api_key {
             (
-                RestTransport::new(
-                    api_key.clone(),
-                    resolved.endpoint.clone(),
-                    resolved.headers.clone(),
-                    resolved.timeout,
-                    http.clone(),
-                ),
                 RestTransport::new(
                     api_key.clone(),
                     resolved.account_endpoint.clone(),
@@ -661,7 +645,6 @@ impl ErpcClient {
             )
         } else {
             (
-                RestTransport::unavailable("price", resolved.timeout, http.clone()),
                 RestTransport::unavailable("account", resolved.timeout, http.clone()),
                 RestTransport::unavailable("usage", resolved.timeout, http.clone()),
             )
@@ -685,7 +668,6 @@ impl ErpcClient {
             base: BaseClient::new(base_transport),
             bitcoin: BitcoinClient::new(bitcoin_transport),
             ethereum: EthereumClient::new(ethereum_transport, ethereum_ws),
-            price: PriceClient::new(shared_rest),
             kaia: KaiaClient::new(kaia_transport),
             hyperliquid: HyperliquidClient::new(hyperliquid_transport),
             monad: MonadClient::new(monad_transport),

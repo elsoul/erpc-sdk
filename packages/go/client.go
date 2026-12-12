@@ -1,5 +1,5 @@
 // Package erpc provides a context-aware Go client for ERPC JSON-RPC, REST,
-// server-sent events, and WebSocket subscriptions.
+// and WebSocket subscriptions.
 package erpc
 
 import (
@@ -30,7 +30,6 @@ type Client struct {
 	Tron        *TronClient
 	Sui         *SuiClient
 	Swap        *SwapClient
-	Price       *PriceClient
 	Account     *AccountClient
 	Usage       *UsageClient
 }
@@ -83,7 +82,6 @@ func NewClient(config Config) (*Client, error) {
 	solanaWS := rpcWebSocketTransport(resolved, resolved.solanaRPC, websocketURL(resolved.endpoint, resolved.apiKey, ""), "solana.subscriptions")
 	ethereumWS := rpcWebSocketTransport(resolved, resolved.ethereumRPC, websocketURL(resolved.endpoint, resolved.apiKey, "/eth"), "ethereum.subscriptions")
 	avalancheWS := rpcWebSocketTransport(resolved, resolved.avalancheCRPC, websocketURL(resolved.avalancheEndpoint, resolved.apiKey, "/ava-ws"), "avalanche.subscriptions")
-	sharedREST := legacyOrUnavailableRESTTransport(resolved, resolved.endpoint, "price")
 	accountREST := legacyOrUnavailableRESTTransport(resolved, resolved.accountEndpoint, "account")
 	userREST := legacyOrUnavailableRESTTransport(resolved, resolved.userEndpoint, "usage")
 	bitcoinTransport := newC1BitcoinTransport(
@@ -153,7 +151,6 @@ func NewClient(config Config) (*Client, error) {
 		Tron:        newTronClient(tronTransport, c1EVMFacts{methods: evmFacts.methods}),
 		Sui:         newSuiClient(suiTransport),
 		Swap:        newSwapClient(ethereumHTTP, avalancheHTTP),
-		Price:       &PriceClient{transport: sharedREST},
 		Account:     &AccountClient{transport: accountREST},
 		Usage:       &UsageClient{transport: userREST},
 	}, nil

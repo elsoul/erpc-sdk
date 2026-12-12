@@ -447,7 +447,7 @@ async fn direct_rpc_preserves_request_target_and_isolated_headers() {
     assert!(error.to_string().contains("ethereum.rpc"));
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 
-    let error = client.price.get_price_feeds(None, None).await.unwrap_err();
+    let error = client.account.get_token_balance().await.unwrap_err();
     assert_eq!(error.code(), ErpcErrorCode::NotConfigured);
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
@@ -479,10 +479,15 @@ async fn mixed_direct_and_legacy_transports_keep_headers_and_routes_scoped() {
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/v2/price_feeds"))
+        .and(path("/v3/erpc/token-balance"))
         .and(header("x-global", "legacy-only"))
         .and(header("authorization", "Bearer shared-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "max_tokens": 100,
+            "next_refill_at": null,
+            "plan": "developer",
+            "remaining_tokens": 75
+        })))
         .expect(1)
         .mount(&server)
         .await;
@@ -490,6 +495,7 @@ async fn mixed_direct_and_legacy_transports_keep_headers_and_routes_scoped() {
     let client = ErpcClient::new(
         ErpcClientConfig::new("shared-key")
             .with_endpoint(server.uri())
+            .with_account_endpoint(server.uri())
             .with_header("x-global", "legacy-only")
             .with_solana_rpc(
                 RpcEndpointConfig::new(format!("{}/customer/solana", server.uri()))
@@ -502,13 +508,14 @@ async fn mixed_direct_and_legacy_transports_keep_headers_and_routes_scoped() {
         client.ethereum.rpc.eth_chain_id().send().await.unwrap(),
         "0x1"
     );
-    assert!(
+    assert_eq!(
         client
-            .price
-            .get_price_feeds(None, None)
+            .account
+            .get_token_balance()
             .await
             .unwrap()
-            .is_empty()
+            .remaining_tokens,
+        75
     );
 
     let requests = server.received_requests().await.unwrap();
@@ -527,7 +534,7 @@ async fn mixed_direct_and_legacy_transports_keep_headers_and_routes_scoped() {
     assert!(!legacy.headers.contains_key("x-node-scope"));
     let rest = requests
         .iter()
-        .find(|request| request.url.path() == "/v2/price_feeds")
+        .find(|request| request.url.path() == "/v3/erpc/token-balance")
         .expect("legacy REST request");
     assert!(rest.headers.contains_key("x-global"));
     assert!(!rest.headers.contains_key("x-node-scope"));

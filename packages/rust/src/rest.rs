@@ -78,15 +78,6 @@ impl RestTransport {
         self.run(operation, cancellation).await
     }
 
-    pub async fn get_response(
-        &self,
-        path: &str,
-        query: Query,
-        cancellation: Option<&CancellationToken>,
-    ) -> Result<Response> {
-        self.run(self.send(path, query), cancellation).await
-    }
-
     async fn send(&self, path: &str, query: Query) -> Result<Response> {
         if !self.configured {
             return Err(ErpcError::NotConfigured(self.namespace.clone()));

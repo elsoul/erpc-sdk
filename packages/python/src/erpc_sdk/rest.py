@@ -1,29 +1,22 @@
-"""Typed account, usage, price, SSE, and Cloud read clients."""
+"""Typed account, usage, and Cloud read clients."""
 
 from __future__ import annotations
 
-import asyncio
-import json
 import math
 import re
-from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import datetime
 from typing import cast
 from urllib.parse import quote
 
-from .errors import ErpcAbortedError, ErpcConfigError, ErpcInvalidResponseError
-from .transport import QueryValue, RestTransport
+from .errors import ErpcConfigError, ErpcInvalidResponseError
+from .transport import RestTransport
 from .types import (
     DEFAULT_REQUEST_OPTIONS,
     CloudCredit,
     CloudOffering,
     CloudResource,
     CloudResourceStatus,
-    JsonValue,
     MonthlyApiKeyUsage,
-    PriceFeedMetadata,
-    PriceStreamEvent,
-    PriceUpdateResponse,
     RequestOptions,
     TokenBalance,
 )
@@ -155,189 +148,6 @@ class UsageClient:
                     _number(method.get(field))
                 if method.get("updatedAt") is not None:
                     _string(method.get("updatedAt"))
-
-
-class PriceClient:
-    def __init__(self, transport: RestTransport) -> None:
-        self._transport = transport
-
-    async def get_price_feeds(
-        self,
-        *,
-        asset_type: str | None = None,
-        query: str | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> list[PriceFeedMetadata]:
-        value = await self._transport.get(
-            "/v2/price_feeds", {"query": query, "asset_type": asset_type}, options
-        )
-        if not isinstance(value, list):
-            raise ErpcInvalidResponseError("ERPC returned invalid price feed metadata")
-        for item in value:
-            metadata = _mapping(item)
-            _string(metadata.get("id"))
-            attributes = metadata.get("attributes")
-            if attributes is not None and (
-                not isinstance(attributes, dict)
-                or not all(
-                    isinstance(key, str) and isinstance(entry, str)
-                    for key, entry in attributes.items()
-                )
-            ):
-                raise ErpcInvalidResponseError("ERPC returned invalid price feed metadata")
-        return cast(list[PriceFeedMetadata], value)
-
-    async def get_latest_price_updates(
-        self,
-        ids: Sequence[str],
-        *,
-        encoding: str | None = None,
-        parsed: bool | None = None,
-        ignore_invalid_price_ids: bool | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> PriceUpdateResponse:
-        value = await self._transport.get(
-            "/v2/updates/price/latest",
-            self._update_query(ids, encoding, parsed, ignore_invalid_price_ids),
-            options,
-        )
-        return self._price_update(value)
-
-    async def get_price_updates_at_timestamp(
-        self,
-        publish_time: int | str,
-        ids: Sequence[str],
-        *,
-        encoding: str | None = None,
-        parsed: bool | None = None,
-        ignore_invalid_price_ids: bool | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> PriceUpdateResponse:
-        value = await self._transport.get(
-            f"/v2/updates/price/{quote(str(publish_time), safe='')}",
-            self._update_query(ids, encoding, parsed, ignore_invalid_price_ids),
-            options,
-        )
-        return self._price_update(value)
-
-    async def get_latest_publisher_stake_caps(
-        self,
-        *,
-        encoding: str | None = None,
-        parsed: bool | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> dict[str, JsonValue]:
-        value = await self._transport.get(
-            "/v2/updates/publisher_stake_caps/latest",
-            {"encoding": encoding, "parsed": parsed},
-            options,
-        )
-        return cast(dict[str, JsonValue], _mapping(value))
-
-    async def stream_price_updates(
-        self,
-        ids: Sequence[str],
-        *,
-        encoding: str | None = None,
-        parsed: bool | None = None,
-        ignore_invalid_price_ids: bool | None = None,
-        allow_unordered: bool | None = None,
-        benchmarks_only: bool | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> AsyncIterator[PriceStreamEvent]:
-        query = {
-            **self._update_query(ids, encoding, parsed, ignore_invalid_price_ids),
-            "allow_unordered": allow_unordered,
-            "benchmarks_only": benchmarks_only,
-        }
-        async with self._transport.stream("/v2/updates/price/stream", query, options) as response:
-            buffer = ""
-            iterator = response.aiter_text().__aiter__()
-            while True:
-                try:
-                    chunk = await self._next_chunk(iterator, options.cancel_event)
-                except StopAsyncIteration:
-                    break
-                buffer += chunk
-                while match := re.search(r"\r?\n\r?\n", buffer):
-                    block, buffer = buffer[: match.start()], buffer[match.end() :]
-                    event = self._parse_sse_block(block)
-                    if event is not None:
-                        yield event
-            event = self._parse_sse_block(buffer)
-            if event is not None:
-                yield event
-
-    @staticmethod
-    async def _next_chunk(iterator: AsyncIterator[str], cancel_event: asyncio.Event | None) -> str:
-        chunk_task: asyncio.Future[str] = asyncio.ensure_future(anext(iterator))
-        if cancel_event is None:
-            return await chunk_task
-        if cancel_event.is_set():
-            chunk_task.cancel()
-            raise ErpcAbortedError
-
-        async def abort() -> str:
-            await cancel_event.wait()
-            raise ErpcAbortedError
-
-        cancel_task = asyncio.create_task(abort())
-        done, _ = await asyncio.wait({chunk_task, cancel_task}, return_when=asyncio.FIRST_COMPLETED)
-        if cancel_task in done:
-            chunk_task.cancel()
-            await asyncio.gather(chunk_task, return_exceptions=True)
-            return await cancel_task
-        cancel_task.cancel()
-        return await chunk_task
-
-    @staticmethod
-    def _update_query(
-        ids: Sequence[str],
-        encoding: str | None,
-        parsed: bool | None,
-        ignore_invalid_price_ids: bool | None,
-    ) -> Mapping[str, QueryValue]:
-        return {
-            "ids[]": ids,
-            "encoding": encoding,
-            "parsed": parsed,
-            "ignore_invalid_price_ids": ignore_invalid_price_ids,
-        }
-
-    @staticmethod
-    def _price_update(value: object) -> PriceUpdateResponse:
-        update = _mapping(value)
-        binary = _mapping(update.get("binary"))
-        data = binary.get("data")
-        if (
-            not isinstance(data, list)
-            or not all(isinstance(item, str) for item in data)
-            or not isinstance(binary.get("encoding"), str)
-            or ("parsed" in update and not isinstance(update["parsed"], list))
-        ):
-            raise ErpcInvalidResponseError("ERPC returned an invalid price update")
-        return cast(PriceUpdateResponse, update)
-
-    @classmethod
-    def _parse_sse_block(cls, block: str) -> PriceStreamEvent | None:
-        data: list[str] = []
-        result: dict[str, object] = {}
-        for line in block.splitlines():
-            if not line or line.startswith(":"):
-                continue
-            field, separator, raw = line.partition(":")
-            value = raw[1:] if separator and raw.startswith(" ") else raw
-            if field == "data":
-                data.append(value)
-            elif field in {"event", "id"}:
-                result[field] = value
-        if not data:
-            return None
-        try:
-            result["data"] = cls._price_update(json.loads("\n".join(data)))
-        except (ValueError, ErpcInvalidResponseError) as error:
-            raise ErpcInvalidResponseError("ERPC returned malformed stream data") from error
-        return cast(PriceStreamEvent, result)
 
 
 class CloudCatalogClient:

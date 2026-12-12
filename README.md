@@ -25,7 +25,7 @@ your own RPC endpoints, with explicit requests and language-specific APIs.
 For TypeScript or JavaScript on Node.js 20 or later:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.12.0
+npm install @elsoul/erpc-sdk@0.14.0
 ```
 
 Set `ERPC_API_KEY` in your environment using a key from your ERPC account.
@@ -53,18 +53,18 @@ without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
 
 ## Choose your language
 
-These commands select version `0.12.0` (`0.13.2` for Rust) when it is available in the linked registries. Each guide includes
+These commands select version `0.14.0` when it is available in the linked registries. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
-| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.12.0` | [TypeScript guide](packages/typescript/README.md) |
-| Rust | `cargo add erpc-sdk@0.13.2` | [Rust guide](packages/rust/README.md) |
-| Python | `python -m pip install erpc-sdk==0.12.0` | [Python guide](packages/python/README.md) |
-| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0` | [Go guide](packages/go/README.md) |
-| Ruby | `gem install erpc-sdk -v 0.12.0` | [Ruby guide](packages/ruby/README.md) |
+| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.14.0` | [TypeScript guide](packages/typescript/README.md) |
+| Rust | `cargo add erpc-sdk@0.14.0` | [Rust guide](packages/rust/README.md) |
+| Python | `python -m pip install erpc-sdk==0.14.0` | [Python guide](packages/python/README.md) |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0` | [Go guide](packages/go/README.md) |
+| Ruby | `gem install erpc-sdk -v 0.14.0` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for 0.12.0 (0.13.2 for Rust) are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+Minimum runtimes for 0.14.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
 and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
 [Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
 [release details](#packages) for the recorded five-language publication history.
@@ -177,44 +177,44 @@ surface; the four new facades expose the bounded named-read boundary.
 TypeScript:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.12.0
-# or: pnpm add @elsoul/erpc-sdk@0.12.0
-# or: yarn add @elsoul/erpc-sdk@0.12.0
-# or: bun add @elsoul/erpc-sdk@0.12.0
+npm install @elsoul/erpc-sdk@0.14.0
+# or: pnpm add @elsoul/erpc-sdk@0.14.0
+# or: yarn add @elsoul/erpc-sdk@0.14.0
+# or: bun add @elsoul/erpc-sdk@0.14.0
 ```
 
 The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
-`0.12.0` package uses `@noble/curves`, `@noble/hashes`, and
+`0.14.0` package uses `@noble/curves`, `@noble/hashes`, and
 `lossless-json@4.3.4` for its bounded numeric JSON path.
 
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.13.2
+cargo add erpc-sdk@0.14.0
 ```
 
 Python:
 
 ```bash
-python -m pip install erpc-sdk==0.12.0
+python -m pip install erpc-sdk==0.14.0
 ```
 
 Go:
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0
+go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0
 ```
 
 Ruby:
 
 ```bash
-gem install erpc-sdk -v 0.12.0
+gem install erpc-sdk -v 0.14.0
 ```
 
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.12.0 (0.13.2 for Rust) are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
+versions for 0.14.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
@@ -278,7 +278,7 @@ stream, transaction, signing, or broadcast surface.
 
 This no-run example uses actual Rust APIs and placeholder caller-owned
 endpoints, so it requires no credential or live request to read. It exercises
-two sealed EVM reads and the bounded Sui read client in the Rust `0.13.2` API.
+two sealed EVM reads and the bounded Sui read client in the Rust `0.14.0` API.
 
 ```rust,no_run
 use erpc_sdk::{
@@ -840,7 +840,6 @@ end
 | `erpc.avalanche.proposerVm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Avalanche network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
-| `erpc.price` | Price metadata, updates, and streams |
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 | `cloud.catalog` | Provider-neutral Cloud capabilities |
@@ -935,21 +934,6 @@ await accepted.unsubscribe()
 Native and Index API namespaces do not support JSON-RPC batches; the SDK rejects
 non-empty batches before network I/O. Every namespace retains `raw` access for
 forward-compatible exact wire method names.
-
-## Price data
-
-```ts
-const latest = await erpc.price.getLatestPriceUpdates({
-  ids: [feedId],
-  parsed: true,
-})
-
-for await (const event of erpc.price.streamPriceUpdates({ ids: [feedId] })) {
-  console.log(event.data)
-}
-```
-
-Price and confidence values are strings to preserve protocol precision.
 
 ## Account balance
 
