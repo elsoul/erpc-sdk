@@ -1193,6 +1193,9 @@ const installCaptureServer = async (): Promise<{ readonly server: ReturnType<typ
     response.writeHead(status, headers)
     response.end(state.response)
   })
+  // Only the client may close an idle connection: a server-side idle timer can fire while a case
+  // reuses that connection after a long synchronous step and drop the request as a transport error.
+  server.keepAliveTimeout = 0
   await new Promise<void>((resolvePromise, rejectPromise) => {
     server.once('error', rejectPromise)
     server.listen(0, '127.0.0.1', () => resolvePromise())
@@ -1466,5 +1469,22 @@ describe('C1 generated TypeScript contract binding', () => {
     expect(existsSync(noOutputEvidencePath)).toBe(false)
     expect(() => failOnNativeCaptureBlockers([{ caseId: 'controlled-no-output-blocker' }])).toThrow(/actual observation failures/u)
     expect(existsSync(noOutputEvidencePath)).toBe(false)
+  })
+
+  it('leaves an idle keep-alive connection open for the client to close', async () => {
+    const { server, port } = await installCaptureServer()
+    const serverSockets: Array<{ readonly timeout?: number }> = []
+    server.on('connection', (socket) => { serverSockets.push(socket) })
+    try {
+      const response = await globalThis.fetch(`http://127.0.0.1:${port}/idle-keep-alive`)
+      await response.arrayBuffer()
+      await new Promise<void>((resolvePromise) => setImmediate(resolvePromise))
+      expect(serverSockets).toHaveLength(1)
+      expect(serverSockets[0]?.timeout).toBeUndefined()
+      expect(response.headers.get('keep-alive')).toBeNull()
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()))
+    }
   })
 })
