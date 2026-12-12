@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::{ErpcError, Result};
 
-/// Default JSON-RPC and price endpoint.
+/// Default JSON-RPC endpoint.
 pub const DEFAULT_ENDPOINT: &str = "https://edge.erpc.global";
 /// Default Avalanche JSON-RPC endpoint.
 pub const DEFAULT_AVALANCHE_ENDPOINT: &str = "https://ava-rpc.erpc.global";
@@ -239,7 +239,7 @@ impl From<String> for SuiGrpcWebEndpointConfig {
 pub struct ErpcClientConfig {
     /// ERPC API key. It is held in memory and omitted from debug output.
     api_key: String,
-    /// Optional JSON-RPC and price endpoint override.
+    /// Optional JSON-RPC endpoint override.
     pub endpoint: String,
     /// Optional Avalanche endpoint override.
     pub avalanche_endpoint: String,
@@ -461,7 +461,7 @@ impl ErpcClientConfig {
         &self.api_key
     }
 
-    /// Overrides the JSON-RPC and price endpoint.
+    /// Overrides the JSON-RPC endpoint.
     #[must_use]
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();

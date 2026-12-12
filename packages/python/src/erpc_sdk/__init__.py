@@ -169,7 +169,6 @@ from .rest import (
     CloudCatalogClient,
     CloudCreditClient,
     CloudResourcesClient,
-    PriceClient,
     UsageClient,
 )
 from .robinhood import ROBINHOOD_RPC_METHODS, RobinhoodClient, RobinhoodRpcClient
@@ -282,7 +281,7 @@ from .transport import HttpJsonRpcTransport
 from .tron import TRON_RPC_METHODS, TronClient, TronRpcClient
 from .types import *  # noqa: F403
 
-__version__ = "0.12.0"
+__version__ = "0.14.0"
 
 __all__ = [
     "AVALANCHE_AVAX_METHODS",
@@ -523,7 +522,6 @@ __all__ = [
     "TokenRankingStatus",
     "PendingRpcBatchRequest",
     "PendingRpcRequest",
-    "PriceClient",
     "RpcNamespace",
     "RpcSubscription",
     "SolanaClient",

@@ -23,13 +23,8 @@ class FakeHttpAdapter
     @handler.call(request)
   end
 
-  def stream(**request)
-    @requests << request.merge(method: :stream)
-    @stream_chunks.each
-  end
-
   # Additive streaming capability used by the dedicated Bitcoin transport.
-  # Legacy request/stream behavior above remains unchanged.
+  # Legacy request behavior above remains unchanged.
   def request_stream(**request)
     @requests << request
     body = @stream_chunks.each

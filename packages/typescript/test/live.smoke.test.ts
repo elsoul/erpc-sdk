@@ -49,11 +49,9 @@ live('live ERPC smoke tests', () => {
     expect(xChainHeight).toHaveProperty('height')
   })
 
-  it('reads price metadata and account balance', async () => {
-    const feeds = await client?.price.getPriceFeeds({ query: 'btc' })
+  it('reads account balance', async () => {
     const balance = await client?.account.getTokenBalance()
 
-    expect(Array.isArray(feeds)).toBe(true)
     expect(balance?.remaining_tokens).toBeTypeOf('number')
   })
 

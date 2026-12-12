@@ -2,15 +2,15 @@
 
 Context-aware Go client for ERPC Bitcoin, Base, Arbitrum, Solana, Ethereum,
 and Avalanche C/P/X-chain JSON-RPC, indexed data, analytics, WebSocket
-subscriptions, price streams, account information, usage, and Cloud APIs.
+subscriptions, account information, usage, and Cloud APIs.
 
 ## Install
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.12.0
+go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0
 ```
 
-This guide covers `v0.12.0`, which requires Go 1.26 or later. Check the
+This guide covers `v0.14.0`, which requires Go 1.26 or later. Check the
 [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
 before installing. Use `@latest` to select the latest available module.
 The historical `v0.11.0` module supports Go 1.22.
@@ -162,7 +162,7 @@ results, err := client.Ethereum.RPC.Batch(ctx, []erpc.BatchCall{
 The SDK rejects batches over 256 calls, mixed Solana heavy/standard batches,
 and leader-method batches locally.
 
-## Subscriptions and price streams
+## Subscriptions
 
 ```go
 heads, err := client.Ethereum.Subscriptions.Subscribe(ctx, "newHeads")
@@ -175,9 +175,6 @@ if err := heads.Next(ctx, &header); err != nil {
 }
 _, err = heads.Unsubscribe(ctx)
 ```
-
-`PriceClient.StreamPriceUpdates` returns an SSE stream. Call `Next` for each
-event and `Close` when the stream is no longer needed.
 
 ## Namespaces
 
@@ -214,7 +211,6 @@ event and `Close` when the stream is no longer needed.
 | `client.Avalanche.ProposerVM` | P-Chain proposer VM API |
 | `client.Avalanche.Info` | Network upgrade information |
 | `client.Avalanche.Index` | C/P/X block and X transaction indexes |
-| `client.Price` | Price metadata, updates, and streams |
 | `client.Account` | Token balance |
 | `client.Usage` | Masked monthly API-key usage |
 

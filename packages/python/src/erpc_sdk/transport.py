@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
-from collections.abc import AsyncIterator, Awaitable, Iterable, Mapping, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from typing import TypeVar, cast
 from urllib.parse import urlsplit, urlunsplit
 
@@ -390,33 +389,9 @@ class RestTransport:
             raise ErpcHttpError(response.status_code)
         return cast(JsonValue, _response_json(response))
 
-    @asynccontextmanager
-    async def stream(
-        self,
-        path: str,
-        query: Mapping[str, QueryValue] | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> AsyncIterator[httpx.Response]:
-        request = self._request(path, query)
-        try:
-            response = await _wait(self._client.send(request, stream=True), self._timeout, options)
-        except (ErpcAbortedError, ErpcTimeoutError):
-            raise
-        except httpx.HTTPError:
-            raise ErpcTransportError() from None
-        if not response.is_success:
-            await response.aclose()
-            raise ErpcHttpError(response.status_code)
-        try:
-            yield response
-        except httpx.HTTPError:
-            raise ErpcTransportError() from None
-        finally:
-            await response.aclose()
-
 
 class UnavailableRestTransport(RestTransport):
-    """A local transport target for an unconfigured REST/SSE namespace."""
+    """A local transport target for an unconfigured REST namespace."""
 
     def __init__(self, namespace: str) -> None:
         self._namespace = namespace
@@ -437,17 +412,6 @@ class UnavailableRestTransport(RestTransport):
     ) -> JsonValue:
         del path, query, options
         raise ErpcNotConfiguredError(self._namespace)
-
-    @asynccontextmanager
-    async def stream(
-        self,
-        path: str,
-        query: Mapping[str, QueryValue] | None = None,
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> AsyncIterator[httpx.Response]:
-        del path, query, options
-        raise ErpcNotConfiguredError(self._namespace)
-        yield cast(httpx.Response, None)
 
 
 def strip_url_query(url: str) -> str:

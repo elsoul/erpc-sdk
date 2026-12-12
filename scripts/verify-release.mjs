@@ -13,7 +13,7 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.13.2'
+export const CURRENT_RUST_VERSION = '0.14.0'
 const RUST_011_VERSION = '0.11.0'
 // Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
 // must be inspected from the raw .crate bytes.
@@ -237,8 +237,8 @@ const RUST_SUI_NOTICE_MARKERS = Object.freeze([
   'proto/sui/rpc/v2/object.proto',
 ])
 
-// What each Rust archive must be, per version. The 0.11.0, 0.12.0, 0.13.0 and
-// 0.13.1 rows describe crates already on crates.io and never change. Each row is keyed by
+// What each Rust archive must be, per version. The 0.11.0, 0.12.0, 0.13.0,
+// 0.13.1 and 0.13.2 rows describe crates already on crates.io and never change. Each row is keyed by
 // its literal version, so raising CURRENT_RUST_VERSION cannot drop a row; a
 // new release adds its own row and keeps the earlier rows' values fixed.
 export const RUST_ARCHIVE_PROFILES = Object.freeze({
@@ -300,6 +300,26 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
       'new_dummy_x509_certificate',
     ]),
     requiredSourceFiles: Object.freeze([...RUST_011_REQUIRED_SOURCE_FILES, ...RUST_SWQOS_SOURCE_FILES, 'src/swqos/tip.rs']),
+    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+  }),
+  // The first row without the price API: src/price.rs is gone.
+  '0.14.0': Object.freeze({
+    prost: '=0.14.6',
+    licenseHashes: RUST_CURRENT_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([
+      ...RUST_SUI_NOTICE_MARKERS,
+      'prost 0.14.6',
+      'prost-types 0.14.6',
+      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+      'tls-utils/src/tls_certificates.rs',
+      'new_dummy_x509_certificate',
+    ]),
+    requiredSourceFiles: Object.freeze([
+      ...RUST_011_REQUIRED_SOURCE_FILES.filter(relativePath => relativePath !== 'src/price.rs'),
+      ...RUST_SWQOS_SOURCE_FILES,
+      'src/swqos/tip.rs',
+    ]),
     examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
     tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
   }),
@@ -674,7 +694,7 @@ const readRustSourceEvidence = async root => {
   for (const relativePath of inventory) sourceFiles[relativePath] = sha256Hex(await readFile(join(sourceRoot, relativePath)))
   let libSource = ''
   if (sourceFiles['src/lib.rs'] !== undefined) libSource = await readFile(join(sourceRoot, 'src/lib.rs'), 'utf8')
-  const currentShape = RUST_011_REQUIRED_SOURCE_FILES.every(relativePath => sourceFiles[relativePath] !== undefined) &&
+  const currentShape = rustArchiveProfile(CURRENT_RUST_VERSION).requiredSourceFiles.every(relativePath => sourceFiles[relativePath] !== undefined) &&
     RUST_011_CLIENT_MODULES.every(module => new RegExp(`^mod ${module};$`, 'm').test(libSource))
   return { sourceRoot, sourceFiles, libSource, currentShape, inventory }
 }

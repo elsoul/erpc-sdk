@@ -24,32 +24,11 @@ module ERPC
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 
-    def stream(url:, headers:, timeout: DEFAULT_TIMEOUT)
-      Enumerator.new do |yielder|
-        uri = URI.parse(url)
-        request = Net::HTTP::Get.new(uri.request_uri, headers)
-        start(uri, timeout) do |http|
-          http.request(request) do |response|
-            status = response.code.to_i
-            raise HttpError, status unless status.between?(200, 299)
-
-            response.read_body { |chunk| yielder << chunk }
-          end
-        end
-      rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
-        raise TimeoutError, timeout, cause: nil
-      rescue HttpError
-        raise
-      rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
-        raise TransportError, "Unable to reach ERPC", cause: nil
-      end
-    end
-
     # Execute a POST and yield the HTTP status plus an incremental body
     # enumerator while Net::HTTP still owns the open response. Consumers must
     # drain the enumerator inside the block; returning from the block closes
     # the response and connection. This capability is intentionally additive;
-    # request and stream retain their released behavior.
+    # request retains its released behavior.
     def request_stream(method:, url:, headers:, body:, timeout: DEFAULT_TIMEOUT)
       raise ArgumentError, "request_stream requires a block" unless block_given?
 
@@ -263,15 +242,6 @@ module ERPC
       JSON.parse(response.body)
     rescue JSON::ParserError
       raise InvalidResponseError, "ERPC returned malformed JSON", cause: nil
-    end
-
-    def stream(path, query = nil)
-      ensure_configured
-      @adapter.stream(
-        url: url(path, query),
-        headers: @headers.merge("authorization" => "Bearer #{@credential}", "accept" => "text/event-stream"),
-        timeout: @timeout
-      )
     end
 
     private

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.14.0
+
+- The TypeScript, Python, Go and Ruby packages move from 0.12.0 and the Rust
+  crate from 0.13.2 to 0.14.0, so the five packages are at the same version
+  again. There is no non-Rust 0.13.
+- Breaking: remove the `price` namespace from the TypeScript, Python, Go, Ruby
+  and Rust SDKs. The Price API is no longer offered. `client.price`
+  (`client.Price` in Go) is gone with its price-feed metadata, latest-update,
+  update-at-timestamp, publisher stake cap and server-sent-event stream calls,
+  their option, response and event types, and the REST transport's stream path
+  that only they used (the Python `stream` context manager, the Ruby adapter
+  `stream` method, and the TypeScript `stream` method and its response type).
+  In the Rust crate this removes the price client, the `price` field of the
+  client and the price option, response and event types. The account, usage
+  and Cloud REST clients, JSON-RPC and subscriptions are unchanged.
+
 ## 0.13.2 (Rust crate)
 
 - Add `erpc_sdk::swqos::TIP_RECIPIENTS`, `TipRecipient`, `MIN_TIP_LAMPORTS`,

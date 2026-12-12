@@ -2,14 +2,14 @@
 
 Async Rust client for ERPC.
 
-This guide documents the Rust 0.13 API. See
+This guide documents the Rust 0.14 API. See
 [crates.io](https://crates.io/crates/erpc-sdk) for available versions. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
 Hyperliquid HyperEVM, Arc, Robinhood Chain, NEAR, TRON, and Sui. It also
 includes indexed asset and history RPC, leader and analytics RPC, WebSocket
-subscriptions, price REST and server-sent events, account usage, and scoped
-Cloud reads. To send signed Solana transactions over QUIC, go to
+subscriptions, account usage, and scoped Cloud reads. To send signed Solana
+transactions over QUIC, go to
 [SWQoS Premium over QUIC](#swqos-premium-over-quic).
 
 The added EVM families, NEAR, and TRON are sealed read-only namespaces. Sui is
@@ -21,7 +21,7 @@ configuration with the same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.13.2"
+erpc-sdk = "0.14.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -492,7 +492,6 @@ For Solana transaction-version options and response handling, see the
 | `erpc.near.rpc` | NEAR mainnet HTTP read-only JSON-RPC |
 | `erpc.tron.rpc` | TRON mainnet HTTP read-only JSON-RPC |
 | `erpc.sui.grpc` | Sui mainnet limited unary binary gRPC-Web reads |
-| `erpc.price` | Price metadata, updates, and SSE streams |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
@@ -1105,8 +1104,8 @@ Cloud configuration accepts HTTPS endpoints and local HTTP endpoints for
 testing. It retains only the access token supplied by the caller and does not
 implement interactive authorization or refresh-credential storage.
 
-Non-streaming price reads and every Cloud read also provide a `_with` variant
-that accepts an optional `CancellationToken`. The timeout configured with
+Every Cloud read also provides a `_with` variant that accepts an optional
+`CancellationToken`. The timeout configured with
 `ErpcClientConfig::with_timeout` or `ErpcCloudClientConfig::with_timeout`
 covers both response headers and the complete response body.
 

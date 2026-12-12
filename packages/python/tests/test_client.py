@@ -311,10 +311,7 @@ async def test_keyless_unconfigured_namespaces_fail_without_transport_io() -> No
     with pytest.raises(ErpcNotConfiguredError):
         await erpc.avalanche.x_chain.get_height().send()
     with pytest.raises(ErpcNotConfiguredError):
-        await erpc.price.get_price_feeds()
-    with pytest.raises(ErpcNotConfiguredError):
-        async for _ in erpc.price.stream_price_updates(["feed"]):
-            pass
+        await erpc.account.get_token_balance()
     assert request_count == 0
     await erpc.close()
     await http.aclose()
@@ -559,8 +556,16 @@ async def test_mixed_keyed_and_direct_headers_remain_scoped() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         received.append(request)
-        if request.url.path == "/v2/price_feeds":
-            return httpx.Response(200, json=[])
+        if request.url.path == "/v3/erpc/token-balance":
+            return httpx.Response(
+                200,
+                json={
+                    "plan": "developer",
+                    "max_tokens": 100,
+                    "remaining_tokens": 80,
+                    "next_refill_at": None,
+                },
+            )
         body = json.loads(request.content)
         return httpx.Response(
             200,
@@ -584,7 +589,7 @@ async def test_mixed_keyed_and_direct_headers_remain_scoped() -> None:
     )
     await erpc.ethereum.rpc.eth_chain_id().send()
     await erpc.solana.rpc.get_slot().send()
-    await erpc.price.get_price_feeds()
+    await erpc.account.get_token_balance()
     direct, legacy_rpc, rest = received
     assert direct.url.params.get("api-key") is None
     assert direct.headers["authorization"] == "Bearer direct-secret"

@@ -312,21 +312,6 @@ export {
   type ErpcErrorCode,
 } from './errors'
 export {
-  PriceClient,
-  type BinaryUpdate,
-  type ParsedPriceUpdate,
-  type PriceAssetType,
-  type PriceEncoding,
-  type PriceFeedMetadata,
-  type PricePoint,
-  type PriceStreamEvent,
-  type PriceStreamOptions,
-  type PriceUpdateOptions,
-  type PriceUpdateResponse,
-  type PublisherStakeCap,
-  type PublisherStakeCapsResponse,
-} from './price'
-export {
   CloudResourcesClient,
   type CloudResource,
   type CloudResourceKind,

@@ -78,7 +78,7 @@ class ClientTest < Minitest::Test
     error = assert_raises(ERPC::NotConfiguredError) { erpc.ethereum.rpc.eth_chain_id.send }
     assert_equal "ethereum.rpc", error.namespace
     assert_raises(ERPC::NotConfiguredError) { erpc.avalanche.x_chain.get_height.send }
-    assert_raises(ERPC::NotConfiguredError) { erpc.price.get_price_feeds }
+    assert_raises(ERPC::NotConfiguredError) { erpc.account.get_token_balance }
     assert_equal 0, calls
   ensure
     erpc&.close
@@ -125,7 +125,12 @@ class ClientTest < Minitest::Test
           body: JSON.generate("jsonrpc" => "2.0", "id" => body.fetch("id"), "result" => result)
         )
       else
-        ERPC::HttpResponse.new(status: 200, body: JSON.generate([]))
+        ERPC::HttpResponse.new(
+          status: 200,
+          body: JSON.generate(
+            "plan" => "developer", "max_tokens" => 100, "remaining_tokens" => 80, "next_refill_at" => nil
+          )
+        )
       end
     end
     erpc = ERPC::Client.new(
@@ -142,7 +147,7 @@ class ClientTest < Minitest::Test
 
     assert_equal "ok", erpc.ethereum.rpc.eth_chain_id.send
     erpc.solana.rpc.get_slot.send
-    erpc.price.get_price_feeds
+    erpc.account.get_token_balance
     direct, legacy, rest = adapter.requests
     assert_equal "eth-only", direct.fetch(:headers).fetch("x-direct")
     refute direct.fetch(:headers).key?("x-global")

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 import httpx
 import pytest
 
@@ -13,42 +11,6 @@ from erpc_sdk import (
     ErpcConfigError,
     ErpcInvalidResponseError,
 )
-
-
-@pytest.mark.asyncio
-async def test_price_rest_uses_bearer_and_repeated_ids() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.headers["authorization"] == "Bearer secret"
-        assert request.url.path == "/v2/updates/price/latest"
-        assert request.url.params.get_list("ids[]") == ["feed-a", "feed-b"]
-        assert request.url.params["parsed"] == "true"
-        return httpx.Response(200, json={"binary": {"data": ["value"], "encoding": "base64"}})
-
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    erpc = ErpcClient(
-        ErpcClientConfig("secret", endpoint="https://example.test"),
-        http_client=http,
-    )
-    result = await erpc.price.get_latest_price_updates(["feed-a", "feed-b"], parsed=True)
-    assert result["binary"]["encoding"] == "base64"
-    await erpc.close()
-    await http.aclose()
-
-
-@pytest.mark.asyncio
-async def test_price_sse_parses_event_fields_and_multiline_data() -> None:
-    update = {"binary": {"data": [], "encoding": "hex"}}
-    body = f"id: 7\nevent: price_update\ndata: {json.dumps(update)}\n\n"
-
-    def handler(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=body.encode())
-
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    erpc = ErpcClient(ErpcClientConfig("secret"), http_client=http)
-    events = [event async for event in erpc.price.stream_price_updates(["feed"])]
-    assert events == [{"id": "7", "event": "price_update", "data": update}]
-    await erpc.close()
-    await http.aclose()
 
 
 @pytest.mark.asyncio
