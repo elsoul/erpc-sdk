@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.14.0
+## 0.14.0 — 2026-12-12
 
 - The TypeScript, Python, Go and Ruby packages move from 0.12.0 and the Rust
   crate from 0.13.2 to 0.14.0, so the five packages are at the same version
