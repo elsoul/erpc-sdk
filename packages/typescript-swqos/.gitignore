@@ -1,0 +1,3 @@
+# The addon binaries are built per platform (`scripts/build-addon.mjs`) and are
+# never committed.
+prebuilds/

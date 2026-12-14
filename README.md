@@ -25,7 +25,7 @@ your own RPC endpoints, with explicit requests and language-specific APIs.
 For TypeScript or JavaScript on Node.js 20 or later:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.14.0
+npm install @elsoul/erpc-sdk@0.14.1
 ```
 
 Set `ERPC_API_KEY` in your environment using a key from your ERPC account.
@@ -53,18 +53,18 @@ without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
 
 ## Choose your language
 
-These commands select version `0.14.0` when it is available in the linked registries. Each guide includes
+These commands select version `0.14.1` (Rust `0.14.0`) when it is available in the linked registries. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
-| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.14.0` | [TypeScript guide](packages/typescript/README.md) |
+| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.14.1` | [TypeScript guide](packages/typescript/README.md) |
 | Rust | `cargo add erpc-sdk@0.14.0` | [Rust guide](packages/rust/README.md) |
-| Python | `python -m pip install erpc-sdk==0.14.0` | [Python guide](packages/python/README.md) |
-| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0` | [Go guide](packages/go/README.md) |
-| Ruby | `gem install erpc-sdk -v 0.14.0` | [Ruby guide](packages/ruby/README.md) |
+| Python | `python -m pip install erpc-sdk==0.14.1` | [Python guide](packages/python/README.md) |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1` | [Go guide](packages/go/README.md) |
+| Ruby | `gem install erpc-sdk -v 0.14.1` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for 0.14.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+Minimum runtimes for 0.14.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
 and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
 [Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
 [release details](#packages) for the recorded five-language publication history.
@@ -176,14 +176,14 @@ surface; the four new facades expose the bounded named-read boundary.
 TypeScript:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.14.0
-# or: pnpm add @elsoul/erpc-sdk@0.14.0
-# or: yarn add @elsoul/erpc-sdk@0.14.0
-# or: bun add @elsoul/erpc-sdk@0.14.0
+npm install @elsoul/erpc-sdk@0.14.1
+# or: pnpm add @elsoul/erpc-sdk@0.14.1
+# or: yarn add @elsoul/erpc-sdk@0.14.1
+# or: bun add @elsoul/erpc-sdk@0.14.1
 ```
 
 The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
-`0.14.0` package uses `@noble/curves`, `@noble/hashes`, and
+`0.14.1` package uses `@noble/curves`, `@noble/hashes`, and
 `lossless-json@4.3.4` for its bounded numeric JSON path.
 
 Rust:
@@ -195,25 +195,25 @@ cargo add erpc-sdk@0.14.0
 Python:
 
 ```bash
-python -m pip install erpc-sdk==0.14.0
+python -m pip install erpc-sdk==0.14.1
 ```
 
 Go:
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0
+go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1
 ```
 
 Ruby:
 
 ```bash
-gem install erpc-sdk -v 0.14.0
+gem install erpc-sdk -v 0.14.1
 ```
 
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.14.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
+versions for 0.14.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
@@ -228,7 +228,7 @@ the published `0.14.0` crate.
 | Caller-owned direct RPC overrides | Introduced in `0.8.0`; exact field names and package availability vary by language | `RpcEndpointConfig` builders preserve the caller URL, scoped headers, and no-redirect behavior |
 | EVM exact-input preparation and simulation | Introduced in `0.8.0` for the reviewed tuples; confirm the exact package surface | Uses a fresh configured-RPC quote and local unsigned preparation/simulation |
 | Mayan Swift v2 bridge | Published `0.14.0` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
-| Sending signed Solana transactions to SWQoS Premium over QUIC | Not included | Optional `swqos` feature, introduced in `0.13.0` |
+| Sending signed Solana transactions to SWQoS Premium over QUIC | Go `swqos` sub-package and Python `swqos` extra from `0.14.1`; Node.js addon `@elsoul/erpc-sdk-swqos@next` | Optional `swqos` feature, introduced in `0.13.0` |
 | Solana CLMM, multi-hop, signing, and sending | Future work | Future work |
 
 ## Rust chain coverage

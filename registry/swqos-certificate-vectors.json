@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Ed25519 public key to the client certificate DER the SWQoS Premium QUIC handshake presents. A client implementation must produce these bytes exactly.",
+  "provenance": "Created by calling the public function erpc_sdk::swqos::client_certificate_der(&[u8; 32]) -> Vec<u8> of the erpc-sdk Rust crate (packages/rust, feature swqos) on each public key; not assembled by hand.",
+  "vectors": [
+    {
+      "name": "sequential",
+      "publicKeyHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "certificateDerHex": "3081f63081a9a00302010202080101010101010101300506032b657030163114301206035504030c0b536f6c616e61206e6f64653020170d3730303130313030303030305a180f34303936303130313030303030305a3000302a300506032b65700321000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20a329302730170603551d110101ff040d300b82096c6f63616c686f7374300c0603551d130101ff04023000300506032b6570034100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "certificateDerSha256": "34200ff733a6d59aeb0d53b2962347cdc78e606340b39e66a4eba99373d0599a"
+    },
+    {
+      "name": "zeros",
+      "publicKeyHex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "certificateDerHex": "3081f63081a9a00302010202080101010101010101300506032b657030163114301206035504030c0b536f6c616e61206e6f64653020170d3730303130313030303030305a180f34303936303130313030303030305a3000302a300506032b65700321000000000000000000000000000000000000000000000000000000000000000000a329302730170603551d110101ff040d300b82096c6f63616c686f7374300c0603551d130101ff04023000300506032b6570034100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "certificateDerSha256": "bc8287acf505a3324725618971fa0426eaf0319c945e4c8714a2dc7417dc57cb"
+    },
+    {
+      "name": "ones",
+      "publicKeyHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "certificateDerHex": "3081f63081a9a00302010202080101010101010101300506032b657030163114301206035504030c0b536f6c616e61206e6f64653020170d3730303130313030303030305a180f34303936303130313030303030305a3000302a300506032b6570032100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa329302730170603551d110101ff040d300b82096c6f63616c686f7374300c0603551d130101ff04023000300506032b6570034100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "certificateDerSha256": "9906846292e837c8c7beccc3a2df32a27b02644d74026813f787b4bd005191b2"
+    }
+  ]
+}

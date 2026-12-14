@@ -286,6 +286,8 @@ jobs:
           python -c 'import tomllib, yaml; assert yaml.__version__ == "6.0.3"'
       - name: Run dependency maintenance helper boundary tests
         run: node --test .github/workflows/dependency-maintenance.test.mjs
+      - name: Run CI workflow shape tests
+        run: node --test .github/workflows/ci.test.mjs
       - name: Set up the pinned Python verifier runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -308,6 +310,8 @@ jobs:
           ruby -e 'require "rubygems"; require "base64"; require "digest/keccak"; abort "wrong Ruby" unless RUBY_VERSION.start_with?("3.4."); base64 = Gem::Specification.find_by_name("base64", "0.2.0"); keccak = Gem::Specification.find_by_name("digest-keccak", "0.0.7"); abort "wrong base64" unless base64.version.to_s == "0.2.0" && File.file?(base64.cache_file); abort "wrong digest-keccak" unless keccak.version.to_s == "0.0.7" && File.file?(keccak.cache_file); puts RbConfig.ruby; puts base64.cache_file; puts keccak.cache_file'
       - name: Run release verifier tests
         run: node --test scripts/verify-release.test.mjs
+      - name: Run npm SWQoS addon release tests
+        run: node --test scripts/release-typescript-swqos.test.mjs
       - name: Install the pinned Rust toolchain for catalog render checks
         run: |
           # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
@@ -439,6 +443,58 @@ jobs:
           overwrite: true
           if-no-files-found: error
           retention-days: 7
+
+  typescript-swqos:
+    name: TypeScript SWQoS addon lint, test, and package
+    needs: validate-source
+    if: needs.validate-source.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the minimum supported Rust toolchain
+        run: |
+          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
+          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
+          # install once more.
+          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
+            rustup toolchain uninstall 1.85.0
+            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
+          fi
+          rustup default 1.85.0
+      - name: Check addon formatting
+        working-directory: packages/typescript-swqos
+        run: cargo fmt -- --check
+      - name: Lint the addon
+        working-directory: packages/typescript-swqos
+        run: cargo clippy --all-targets --features test-entry --locked -- -D warnings
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: corepack prepare pnpm@11.24.0 --activate
+      - run: corepack pnpm install --frozen-lockfile
+      # The type tests of swqosConfirm need the built dist of the TypeScript SDK (packages/typescript).
+      - run: corepack pnpm --filter @elsoul/erpc-sdk build
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos check
+      # The package's test script builds the addon with --features test-entry first.
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos test
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build
+      # The release addon, built without the test entry, is what verify-package inspects.
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build:addon
+      - name: Switch to the minimum supported Node.js version
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 20
+      - name: Test on Node.js 20 with the addon built above
+        working-directory: packages/typescript-swqos
+        run: node node_modules/vitest/vitest.mjs run
+      - name: Verify built package on Node.js 20
+        run: node packages/typescript-swqos/scripts/verify-package.mjs
 
   rust:
     name: Rust lint, test, docs, and package
@@ -1347,6 +1403,7 @@ jobs:
       - validate-source
       - catalog
       - typescript
+      - typescript-swqos
       - rust
       - python
       - go
@@ -1369,6 +1426,7 @@ jobs:
           VALIDATE_SOURCE_RESULT: ${{ needs.validate-source.result }}
           CATALOG_RESULT: ${{ needs.catalog.result }}
           TYPESCRIPT_RESULT: ${{ needs.typescript.result }}
+          TYPESCRIPT_SWQOS_RESULT: ${{ needs.typescript-swqos.result }}
           RUST_RESULT: ${{ needs.rust.result }}
           PYTHON_RESULT: ${{ needs.python.result }}
           GO_RESULT: ${{ needs.go.result }}
@@ -1385,6 +1443,7 @@ jobs:
           test "$VALIDATE_SOURCE_RESULT" = success
           test "$CATALOG_RESULT" = success
           test "$TYPESCRIPT_RESULT" = success
+          test "$TYPESCRIPT_SWQOS_RESULT" = success
           test "$RUST_RESULT" = success
           test "$PYTHON_RESULT" = success
           test "$GO_RESULT" = success

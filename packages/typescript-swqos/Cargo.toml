@@ -1,0 +1,42 @@
+[package]
+name = "erpc-sdk-swqos-node"
+version = "0.14.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Node-API addon of the SWQoS Premium npm package"
+# The licences of everything linked into the addon, the same expression as
+# package.json (scripts/verify-package.mjs checks they agree).
+license = "MIT AND Apache-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND CDLA-Permissive-2.0"
+authors = ["ELSOUL LABO B.V."]
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+erpc-sdk = { path = "../rust", features = ["swqos"] }
+napi = { version = "=3.4.0", default-features = false, features = ["napi8", "tokio_rt"] }
+napi-derive = "=3.3.0"
+# Only the test entry (`--features test-entry`) uses these.
+quinn = { version = "0.11.11", default-features = false, features = ["runtime-tokio", "rustls-ring"], optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"], optional = true }
+sha2 = { version = "=0.10.9", optional = true }
+tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+zeroize = "=1.9.0"
+
+[build-dependencies]
+napi-build = "=2.2.4"
+
+[features]
+# Builds the local stand-in entry into the addon for the tests. Never part of
+# a published build.
+test-entry = ["dep:quinn", "dep:rustls", "dep:sha2"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+# `strip` stays off: on macOS it produced a dylib that cannot be loaded.
+strip = false
+
+[workspace]
+resolver = "3"
