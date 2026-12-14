@@ -35,12 +35,12 @@ dependencies = [
 [project.optional-dependencies]
 swqos = [
   "aioquic>=1.9.3,<1.10",
-  "cryptography>=48",
+  "cryptography>=48.0.1",
 ]
 dev = [
   "aioquic>=1.9.3,<1.10",
   "build>=1.2,<2",
-  "cryptography>=48",
+  "cryptography>=48.0.1",
   "mypy>=1.11,<2",
   "pytest>=8,<10",
   "pytest-asyncio>=0.24,<2",
