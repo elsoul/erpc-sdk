@@ -12,12 +12,12 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 import { EXPECTED_REPOSITORY, EXPECTED_REPOSITORY_ID } from './verify-release.mjs'
 
-export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
+export const REPOSITORY_ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)))
 export const PACKAGE_NAME = '@elsoul/erpc-sdk-swqos'
 export const PACKAGE_DIRECTORY = 'packages/typescript-swqos'
 export const WORKFLOW_PATH = '.github/workflows/release-typescript-swqos.yml'
