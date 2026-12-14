@@ -43,10 +43,15 @@ if (!packageRoot.startsWith(realpathSync(installDirectory) + sep)) fail('the pac
 const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'))
 if (manifest.name !== PACKAGE_NAME) fail(`installed ${manifest.name}`)
 
+// A condition is either a path or an object whose `default` is the path (the
+// package lists `types` next to it).
+const conditionPath = (condition) => (typeof condition === 'string' ? condition : condition?.default)
 const entry = manifest.exports?.['.']
-if (typeof entry?.import !== 'string' || typeof entry?.require !== 'string') fail('package exports lack import or require')
-const esm = await import(pathToFileURL(join(packageRoot, entry.import)).href)
-const cjs = createRequire(join(packageRoot, 'package.json'))(join(packageRoot, entry.require))
+const importPath = conditionPath(entry?.import)
+const requirePath = conditionPath(entry?.require)
+if (typeof importPath !== 'string' || typeof requirePath !== 'string') fail('package exports lack import or require')
+const esm = await import(pathToFileURL(join(packageRoot, importPath)).href)
+const cjs = createRequire(join(packageRoot, 'package.json'))(join(packageRoot, requirePath))
 
 const vectors = JSON.parse(readFileSync(vectorsFile, 'utf8')).vectors
 const vector = vectors.find((item) => item.expected?.ok !== undefined) ?? fail('no accepted vector in the shared vectors')
