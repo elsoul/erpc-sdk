@@ -286,6 +286,8 @@ jobs:
           python -c 'import tomllib, yaml; assert yaml.__version__ == "6.0.3"'
       - name: Run dependency maintenance helper boundary tests
         run: node --test .github/workflows/dependency-maintenance.test.mjs
+      - name: Run CI workflow shape tests
+        run: node --test .github/workflows/ci.test.mjs
       - name: Set up the pinned Python verifier runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
