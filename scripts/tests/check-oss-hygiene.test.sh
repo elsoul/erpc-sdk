@@ -137,6 +137,12 @@ check "the public erpc-cli repository is not an internal reference" allow "$samp
 check "erpc-cli's private sibling is still blocked" "internal reference:" "$sample_dir/h2e.md" \
   'See elsoul/erpc-cli-private for the runbook.'
 
+check "the SWQoS npm package name is not an internal reference" allow "$sample_dir/h2f.json" \
+  '  "name": "@elsoul/erpc-sdk-swqos",'
+
+check "a sibling of the SWQoS npm package name is still blocked" "internal reference:" "$sample_dir/h2g.md" \
+  'See elsoul/erpc-sdk-swqos-private for the runbook.'
+
 check "mixed-case internal host" "non-public erpc.global host:" "$sample_dir/h3.rs" \
   'const U: &str = "https://ops-internal.ERPC.global/";'
 

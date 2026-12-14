@@ -1,0 +1,580 @@
+name: Release npm SWQoS addon package
+
+# @elsoul/erpc-sdk-swqos ships one prebuilt Node-API addon per platform in a
+# single npm tarball. A validation run (publish=false) builds every addon,
+# packs the tarball, installs that tarball on each platform with Node.js 20 and
+# 24 and loads it, then uploads the tarball with its SHA-256. The approver reads
+# the digest and dispatches the same commit with publish=true, the validation
+# run ID and the digest. The publish run never rebuilds (Rust addons are not
+# bit-identical across runs): it downloads the validated tarball, checks the
+# digest, and publishes those bytes with npm trusted publishing and provenance.
+# Runbook: docs/RELEASING.md "@elsoul/erpc-sdk-swqos (Node.js addon) release".
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact 40-character main commit SHA to validate and release
+        required: true
+        type: string
+      expected_version:
+        description: Package version, X.Y.Z (latest) or X.Y.Z-rc.N (next); X.Y.Z is the wrapped Rust crate version
+        required: true
+        type: string
+      dist_tag:
+        description: npm dist-tag (latest for X.Y.Z, next for X.Y.Z-rc.N)
+        required: true
+        default: next
+        type: choice
+        options:
+          - next
+          - latest
+      targets:
+        description: all, or a comma-separated subset of the keys in packages/typescript-swqos/release-targets.json
+        required: true
+        default: all
+        type: string
+      publish:
+        description: Publish the tarball of a passed validation run (protected npm-swqos environment)
+        required: true
+        default: false
+        type: boolean
+      validation_run_id:
+        description: Run ID of the passed validation run (required when publishing)
+        required: false
+        default: ''
+        type: string
+      approved_sha256:
+        description: Reviewed SHA-256 of the validated tarball (required when publishing)
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erpc-sdk-swqos-npm-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_USER_AGENT: erpc-sdk-release-verification (https://github.com/elsoul/erpc-sdk)
+
+jobs:
+  guard:
+    name: Check dispatch, source, version, and targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      build_matrix: ${{ steps.guard.outputs.build_matrix }}
+      load_matrix: ${{ steps.guard.outputs.load_matrix }}
+      targets: ${{ steps.guard.outputs.targets }}
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Enforce repository, event, input, and checkout binding
+        id: guard
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          TARGETS: ${{ inputs.targets }}
+          PUBLISH: ${{ inputs.publish }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+        run: |
+          set -euo pipefail
+          CHECKOUT_HEAD="$(git rev-parse HEAD)" node scripts/release-typescript-swqos.mjs --guard
+      - name: Run the release check tests
+        run: node --test scripts/release-typescript-swqos.test.mjs
+
+  build:
+    name: Build addon ${{ matrix.key }}
+    needs: guard
+    if: ${{ inputs.publish == false }}
+    runs-on: ${{ matrix.buildRunner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.guard.outputs.build_matrix) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install the pinned Rust toolchain and target
+        env:
+          RUST_TARGET: ${{ matrix.rustTarget }}
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="$(node -p "require('./packages/typescript-swqos/release-targets.json').rustToolchain")"
+          rustup toolchain install "$TOOLCHAIN" --profile minimal --target "$RUST_TARGET"
+          echo "TOOLCHAIN=$TOOLCHAIN" >> "$GITHUB_ENV"
+      - name: Set up Python for the pinned zig toolchain
+        if: ${{ matrix.build == 'zigbuild' }}
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install the pinned zig and cargo-zigbuild
+        if: ${{ matrix.build == 'zigbuild' }}
+        run: |
+          set -euo pipefail
+          ZIG="$(node -p "require('./packages/typescript-swqos/release-targets.json').zig.ziglang")"
+          ZIGBUILD="$(node -p "require('./packages/typescript-swqos/release-targets.json').zig.cargoZigbuild")"
+          python -m pip install --disable-pip-version-check --no-input "ziglang==$ZIG" "cargo-zigbuild==$ZIGBUILD"
+          cargo-zigbuild --help > /dev/null
+      - name: Build the published addon (no test entry)
+        env:
+          BUILD: ${{ matrix.build }}
+          RUST_TARGET: ${{ matrix.rustTarget }}
+          ZIG_TARGET: ${{ matrix.zigTarget }}
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        working-directory: packages/typescript-swqos
+        run: |
+          set -euo pipefail
+          if [ "$BUILD" = zigbuild ]; then
+            cargo "+$TOOLCHAIN" zigbuild --locked --release --target "$ZIG_TARGET"
+          else
+            cargo "+$TOOLCHAIN" build --locked --release --target "$RUST_TARGET"
+          fi
+      - name: Inspect and stage the addon
+        env:
+          TARGETS: ${{ needs.guard.outputs.targets }}
+          TARGET_KEY: ${{ matrix.key }}
+          RUST_TARGET: ${{ matrix.rustTarget }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          set -euo pipefail
+          case "$FORMAT" in
+            elf) LIBRARY=liberpc_sdk_swqos_node.so ;;
+            macho) LIBRARY=liberpc_sdk_swqos_node.dylib ;;
+            pe) LIBRARY=erpc_sdk_swqos_node.dll ;;
+            *) echo "unknown format $FORMAT" >&2; exit 1 ;;
+          esac
+          STAGE="$RUNNER_TEMP/swqos-addon/$TARGET_KEY"
+          mkdir -p "$STAGE"
+          cp "packages/typescript-swqos/target/$RUST_TARGET/release/$LIBRARY" "$STAGE/erpc_sdk_swqos.node"
+          ADDON_FILE="$STAGE/erpc_sdk_swqos.node" node scripts/release-typescript-swqos.mjs --inspect-addon
+      - name: Upload the addon
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: swqos-addon-${{ matrix.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-addon
+          if-no-files-found: error
+          retention-days: 7
+
+  pack:
+    name: Pack the npm tarball with every addon
+    needs: [guard, build]
+    if: ${{ inputs.publish == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Recheck repository, event, input, and checkout binding
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          TARGETS: ${{ inputs.targets }}
+          PUBLISH: ${{ inputs.publish }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+        run: |
+          set -euo pipefail
+          CHECKOUT_HEAD="$(git rev-parse HEAD)" node scripts/release-typescript-swqos.mjs --guard
+      - name: Download the addons of this run
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: swqos-addon-*-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/swqos-addon
+      - name: Place the addons in prebuilds/
+        env:
+          TARGETS: ${{ needs.guard.outputs.targets }}
+        run: |
+          set -euo pipefail
+          PREBUILDS=packages/typescript-swqos/prebuilds
+          test ! -e "$PREBUILDS"
+          IFS=, read -r -a KEYS <<< "$TARGETS"
+          test "$(find "$RUNNER_TEMP/swqos-addon" -type f | wc -l)" -eq "${#KEYS[@]}"
+          for KEY in "${KEYS[@]}"; do
+            mkdir -p "$PREBUILDS/$KEY"
+            cp "$RUNNER_TEMP/swqos-addon/$KEY/erpc_sdk_swqos.node" "$PREBUILDS/$KEY/erpc_sdk_swqos.node"
+            TARGET_KEY="$KEY" ADDON_FILE="$PREBUILDS/$KEY/erpc_sdk_swqos.node" node scripts/release-typescript-swqos.mjs --inspect-addon
+          done
+      - run: corepack enable
+      - run: corepack prepare pnpm@11.24.0 --activate
+      - run: corepack pnpm install --frozen-lockfile
+      # The type check of swqosConfirm needs the built dist of the TypeScript SDK (packages/typescript).
+      - run: corepack pnpm --filter @elsoul/erpc-sdk build
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos check
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build
+      - name: Verify the package with exactly the shipped addons
+        env:
+          SWQOS_REQUIRE_TARGETS: ${{ needs.guard.outputs.targets }}
+        run: node packages/typescript-swqos/scripts/verify-package.mjs
+      - name: Pack and inspect the tarball
+        id: pack
+        env:
+          TARGETS: ${{ needs.guard.outputs.targets }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/swqos-npm"
+          mkdir -p "$OUT"
+          (cd packages/typescript-swqos && corepack pnpm pack --pack-destination "$OUT")
+          TARBALL="$OUT/elsoul-erpc-sdk-swqos-$EXPECTED_VERSION.tgz"
+          test "$(find "$OUT" -type f | wc -l)" -eq 1
+          test -f "$TARBALL"
+          TARBALL="$TARBALL" node scripts/release-typescript-swqos.mjs --inspect-tarball
+          echo "sha256=$(sha256sum "$TARBALL" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "tarball=$(basename "$TARBALL")" >> "$GITHUB_OUTPUT"
+      - name: Upload the tarball for the load checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: swqos-npm-tarball-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-npm
+          if-no-files-found: error
+          retention-days: 7
+
+  load:
+    name: Load ${{ matrix.key }} on Node.js ${{ matrix.node }}
+    needs: [guard, pack]
+    if: ${{ inputs.publish == false }}
+    runs-on: ${{ matrix.loadRunner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.guard.outputs.load_matrix) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Download the packed tarball
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: swqos-npm-tarball-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-npm
+      - name: Check the tarball is the packed bytes
+        env:
+          TARBALL: ${{ runner.temp }}/swqos-npm/${{ needs.pack.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          OBSERVED="$(node -e "process.stdout.write(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" "$TARBALL")"
+          test "$OBSERVED" = "$EXPECTED_SHA256"
+      - name: Install the tarball and load the addon on the runner
+        if: ${{ matrix.loadIn == 'host' }}
+        env:
+          TARBALL: ${{ runner.temp }}/swqos-npm/${{ needs.pack.outputs.tarball }}
+          TARGET_KEY: ${{ matrix.key }}
+        run: |
+          set -euo pipefail
+          INSTALL="$RUNNER_TEMP/swqos-install"
+          mkdir -p "$INSTALL"
+          npm install --ignore-scripts --no-audit --no-fund --no-package-lock --prefix "$INSTALL" "$TARBALL"
+          node scripts/release-typescript-swqos-smoke.mjs "$INSTALL" registry/swqos-check-vectors.json "$TARGET_KEY"
+      - name: Install the tarball and load the addon on Alpine (musl)
+        if: ${{ matrix.loadIn == 'alpine' }}
+        env:
+          TARBALL_DIR: ${{ runner.temp }}/swqos-npm
+          TARBALL: ${{ needs.pack.outputs.tarball }}
+          TARGET_KEY: ${{ matrix.key }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none \
+            -v "$PWD:/repo:ro" -v "$TARBALL_DIR:/tarball:ro" \
+            -e TARBALL -e TARGET_KEY \
+            "$IMAGE" sh -euc '
+              mkdir /tmp/install
+              npm install --offline --ignore-scripts --no-audit --no-fund --no-package-lock --prefix /tmp/install "/tarball/$TARBALL"
+              node /repo/scripts/release-typescript-swqos-smoke.mjs /tmp/install /repo/registry/swqos-check-vectors.json "$TARGET_KEY"
+            '
+
+  evidence:
+    name: Record the validated tarball and its SHA-256
+    needs: [guard, pack, load]
+    if: ${{ inputs.publish == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.evidence.outputs.sha256 }}
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download the packed tarball
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: swqos-npm-tarball-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-validated
+      - name: Write the validation evidence
+        id: evidence
+        env:
+          TARGETS: ${{ needs.guard.outputs.targets }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          TARBALL: ${{ runner.temp }}/swqos-validated/${{ needs.pack.outputs.tarball }}
+          PACKED_SHA256: ${{ needs.pack.outputs.sha256 }}
+          EVIDENCE_FILE: ${{ runner.temp }}/swqos-validated/validation-evidence.json
+        run: |
+          set -euo pipefail
+          SHA256="$(node scripts/release-typescript-swqos.mjs --evidence)"
+          test "$SHA256" = "$PACKED_SHA256"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          {
+            echo "### @elsoul/erpc-sdk-swqos@$EXPECTED_VERSION validated"
+            echo ""
+            echo "- tarball SHA-256: \`$SHA256\`"
+            echo "- validation run ID: \`$RUN_ID\` (attempt $RUN_ATTEMPT)"
+            echo "- source commit: \`$EXPECTED_COMMIT\`"
+            echo "- targets: \`$TARGETS\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the validated tarball and evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: erpc-sdk-swqos-npm-validated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-validated
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish the validated tarball to npm
+    needs: guard
+    if: ${{ inputs.publish == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: npm-swqos
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Recheck repository, event, input, and checkout binding
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          TARGETS: ${{ inputs.targets }}
+          PUBLISH: ${{ inputs.publish }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+        run: |
+          set -euo pipefail
+          CHECKOUT_HEAD="$(git rev-parse HEAD)" node scripts/release-typescript-swqos.mjs --guard
+      - name: Bind the validation run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          RUN_FILE="$RUNNER_TEMP/swqos-validation-run.json"
+          gh api "/repos/$REPOSITORY/actions/runs/$VALIDATION_RUN_ID" > "$RUN_FILE"
+          RUN_FILE="$RUN_FILE" node scripts/release-typescript-swqos.mjs --validation-run
+      - name: Download the validated tarball and evidence
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ${{ steps.run.outputs.artifact }}
+          run-id: ${{ inputs.validation_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/swqos-approved
+      - name: Verify the approved bytes before authentication
+        id: verify
+        env:
+          TARGETS: ${{ needs.guard.outputs.targets }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          VALIDATION_RUN_ATTEMPT: ${{ steps.run.outputs.run_attempt }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          EVIDENCE_FILE: ${{ runner.temp }}/swqos-approved/validation-evidence.json
+        run: |
+          set -euo pipefail
+          TARBALL="$RUNNER_TEMP/swqos-approved/elsoul-erpc-sdk-swqos-$EXPECTED_VERSION.tgz"
+          test "$(sha256sum "$TARBALL" | awk '{print $1}')" = "$APPROVED_SHA256"
+          TARBALL="$TARBALL" node scripts/release-typescript-swqos.mjs --verify-download
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+      - name: Inspect the exact npm version before authentication
+        id: preflight
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_INTEGRITY: ${{ steps.verify.outputs.integrity }}
+        run: |
+          set -euo pipefail
+          RESPONSE_FILE="$RUNNER_TEMP/swqos-npm-version.json"
+          set +e
+          STATUS="$(curl --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
+            --output "$RESPONSE_FILE" --write-out '%{http_code}' \
+            "https://registry.npmjs.org/%40elsoul%2Ferpc-sdk-swqos/$EXPECTED_VERSION")"
+          CURL_STATUS=$?
+          set -e
+          test "$CURL_STATUS" -eq 0
+          STATE="$(REGISTRY_STATUS="$STATUS" REGISTRY_RESPONSE_FILE="$RESPONSE_FILE" \
+            node scripts/release-typescript-swqos.mjs --registry-state)"
+          TAGS_FILE="$RUNNER_TEMP/swqos-npm-dist-tags-before.json"
+          set +e
+          TAGS_STATUS="$(curl --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
+            --output "$TAGS_FILE" --write-out '%{http_code}' \
+            "https://registry.npmjs.org/-/package/%40elsoul%2Ferpc-sdk-swqos/dist-tags")"
+          CURL_STATUS=$?
+          set -e
+          test "$CURL_STATUS" -eq 0
+          case "$TAGS_STATUS" in
+            200) LATEST_BEFORE="$(node -p "require(process.argv[1]).latest ?? ''" "$TAGS_FILE")" ;;
+            404) LATEST_BEFORE='' ;;
+            *) echo "npm dist-tags answered HTTP $TAGS_STATUS" >&2; exit 1 ;;
+          esac
+          echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          echo "latest_before=$LATEST_BEFORE" >> "$GITHUB_OUTPUT"
+      - name: Publish the approved tarball with OIDC and provenance
+        if: steps.preflight.outputs.state == 'absent'
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/empty-npmrc
+          TARBALL: ${{ steps.verify.outputs.tarball }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+        run: |
+          set -euo pipefail
+          : > "$NPM_CONFIG_USERCONFIG"
+          npm install --global npm@11.19.1 --ignore-scripts
+          test "$(sha256sum "$TARBALL" | awk '{print $1}')" = "$APPROVED_SHA256"
+          npm publish "$TARBALL" --registry=https://registry.npmjs.org/ --access public --tag "$DIST_TAG" --provenance --ignore-scripts
+      - name: Read back the registry, the anonymous download, and the provenance
+        if: always() && (steps.preflight.outputs.state == 'absent' || steps.preflight.outputs.state == 'match')
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/empty-npmrc
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          LATEST_BEFORE: ${{ steps.preflight.outputs.latest_before }}
+        run: |
+          set -euo pipefail
+          : > "$NPM_CONFIG_USERCONFIG"
+          PROOF="$RUNNER_TEMP/swqos-publication-proof"
+          mkdir -p "$PROOF"
+          RESPONSE_FILE="$PROOF/registry-version.json"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            STATUS="$(curl --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
+              --output "$RESPONSE_FILE" --write-out '%{http_code}' \
+              "https://registry.npmjs.org/%40elsoul%2Ferpc-sdk-swqos/$EXPECTED_VERSION")" || STATUS=000
+            if [ "$STATUS" = 200 ]; then break; fi
+            if [ "$attempt" -eq 12 ]; then echo "npm registry still answers HTTP $STATUS" >&2; exit 1; fi
+            sleep 10
+          done
+          TARBALL="$PROOF/elsoul-erpc-sdk-swqos-$EXPECTED_VERSION.tgz"
+          curl --fail --silent --show-error --location --max-time 120 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
+            --output "$TARBALL" "https://registry.npmjs.org/@elsoul/erpc-sdk-swqos/-/erpc-sdk-swqos-$EXPECTED_VERSION.tgz"
+          curl --fail --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
+            --output "$PROOF/dist-tags.json" "https://registry.npmjs.org/-/package/%40elsoul%2Ferpc-sdk-swqos/dist-tags"
+          AUDIT_DIR="$RUNNER_TEMP/swqos-audit"
+          mkdir -p "$AUDIT_DIR"
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$AUDIT_DIR" \
+            "@elsoul/erpc-sdk-swqos@$EXPECTED_VERSION" --registry=https://registry.npmjs.org/
+          set +e
+          npm audit signatures --json --include-attestations --prefix "$AUDIT_DIR" > "$PROOF/audit-signatures.json"
+          set -e
+          TARBALL="$TARBALL" REGISTRY_RESPONSE_FILE="$RESPONSE_FILE" DIST_TAGS_FILE="$PROOF/dist-tags.json" \
+            AUDIT_FILE="$PROOF/audit-signatures.json" \
+            node scripts/release-typescript-swqos.mjs --readback > "$PROOF/publication-proof.json"
+          cat "$PROOF/publication-proof.json"
+      - name: Upload the publication proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: erpc-sdk-swqos-npm-publication-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swqos-publication-proof
+          if-no-files-found: ignore
+          retention-days: 30

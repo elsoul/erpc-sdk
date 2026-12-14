@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "erpc-sdk"
-version = "0.14.0"
+version = "0.14.1"
 description = "Async multi-network Python SDK for ERPC"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,8 +33,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+swqos = [
+  "aioquic>=1.9.3,<1.10",
+  "cryptography>=48",
+]
 dev = [
+  "aioquic>=1.9.3,<1.10",
   "build>=1.2,<2",
+  "cryptography>=48",
   "mypy>=1.11,<2",
   "pytest>=8,<10",
   "pytest-asyncio>=0.24,<2",
@@ -70,6 +76,7 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+pythonpath = ["tests"]
 testpaths = ["tests"]
 
 [tool.ruff]

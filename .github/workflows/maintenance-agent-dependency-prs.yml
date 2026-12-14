@@ -6,18 +6,12 @@ name: Maintenance agent - dependency PRs
 # a PR, pushes, or runs pull request code.
 #
 # The runner is erpc-cli's maintenance action, pinned to a commit on its
-# main branch; see maintenance/README.md there. Claude access is Workload
+# main branch; see maintenance/README.md there. Anthropic access is Workload
 # Identity Federation with no stored key: the report job's GitHub OIDC token
-# is exchanged for a short-lived token under a federation rule that matches
-# only this repository's main branch, workflow files named
+# is exchanged for a short-lived Anthropic token under a federation rule that
+# matches only this repository's main branch, workflow files named
 # maintenance-agent-*.yml, and the schedule and workflow_dispatch events.
-# The report job uses ERPC AI when the repository variable
-# ERPC_MAINTENANCE_FEDERATION_RULE_ID is set, and Anthropic otherwise.
-# The rule and organization IDs are repository variables, not secrets. The
-# one secret, DISCORD_MAINTENANCE_WEBHOOK, is optional: when set, the report
-# job posts a notice linking the updated issue to that Discord channel. It is
-# not put in a GitHub environment, which would change the OIDC subject the
-# federation rule matches.
+# The rule and organization IDs are repository variables, not secrets.
 
 on:
   schedule:
@@ -47,7 +41,7 @@ jobs:
       actions: read
       checks: read
     steps:
-      - uses: elsoul/erpc-cli/.github/actions/maintenance@1023e52d69e8ec82d6c9ecc3f4de289e0de5640e # main, 2026-12-08
+      - uses: elsoul/erpc-cli/.github/actions/maintenance@4e2ae6691ada1b33cded6cd582a2dc97bb8a2c42 # main, 2026-12-04
         with:
           phase: collect
           task: dependency-prs
@@ -65,14 +59,10 @@ jobs:
       id-token: write
       issues: write
     steps:
-      - uses: elsoul/erpc-cli/.github/actions/maintenance@1023e52d69e8ec82d6c9ecc3f4de289e0de5640e # main, 2026-12-08
+      - uses: elsoul/erpc-cli/.github/actions/maintenance@4e2ae6691ada1b33cded6cd582a2dc97bb8a2c42 # main, 2026-12-04
         with:
           phase: report
           task: dependency-prs
-          # ERPC's rule when it is set, else Anthropic's. The organization
-          # comes from the same side as the rule: an ERPC rule without
-          # ERPC_ORGANIZATION_ID gets none and stops, rather than Anthropic's.
-          federation-rule-id: ${{ vars.ERPC_MAINTENANCE_FEDERATION_RULE_ID || vars.ANTHROPIC_MAINTENANCE_FEDERATION_RULE_ID }}
-          organization-id: ${{ vars.ERPC_MAINTENANCE_FEDERATION_RULE_ID != '' && vars.ERPC_ORGANIZATION_ID || vars.ERPC_MAINTENANCE_FEDERATION_RULE_ID == '' && vars.ANTHROPIC_ORGANIZATION_ID || '' }}
-          discord-webhook: ${{ secrets.DISCORD_MAINTENANCE_WEBHOOK }}
+          federation-rule-id: ${{ vars.ANTHROPIC_MAINTENANCE_FEDERATION_RULE_ID }}
+          organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           dry-run: ${{ inputs.dry-run == true }}

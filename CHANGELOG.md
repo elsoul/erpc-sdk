@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.14.1
+
+- Add SWQoS Premium over QUIC to the non-Rust packages: send Solana
+  transactions you have already signed to SWQoS Premium entries, with the
+  identity, pre-send check, send and `swqos_confirm` calls the Rust `swqos`
+  feature has. A tip is optional.
+  - Go: the `swqos` sub-package of `github.com/elsoul/erpc-sdk/packages/go`,
+    available from `v0.14.1`. A program that imports only the root package
+    does not build the QUIC dependency.
+  - Python: the optional extra `erpc-sdk[swqos]`, available from `0.14.1`.
+  - Node.js: the new npm package `@elsoul/erpc-sdk-swqos`, which carries a
+    prebuilt native addon. It is published as `0.14.0-rc.1` under the `next`
+    tag, so install it with `npm install @elsoul/erpc-sdk-swqos@next`.
+- The TypeScript, Python, Go and Ruby packages move from 0.14.0 to 0.14.1. The
+  Rust crate stays at 0.14.0. The TypeScript and Ruby packages have no other
+  change.
+
 ## 0.14.0 — 2026-12-12
 
 - The TypeScript, Python, Go and Ruby packages move from 0.12.0 and the Rust

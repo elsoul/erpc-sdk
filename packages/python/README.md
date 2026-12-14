@@ -5,15 +5,15 @@ Avalanche C/P/X-chain JSON-RPC, indexed assets, history, leader and analytics RP
 WebSocket subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-# Install version 0.14.0 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.14.0
+# Install version 0.14.1 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.14.1
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.14.0`. Check the
+This guide documents `erpc-sdk` version `0.14.1`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.
@@ -56,7 +56,7 @@ account. For program or token-account discovery, see the
 
 ## Bitcoin, Base, and Arbitrum read clients
 
-The `0.14.0` source client exposes explicit read-only facades for Bitcoin,
+The `0.14.1` source client exposes explicit read-only facades for Bitcoin,
 Base, and Arbitrum. Bitcoin uses the configured shared ERPC endpoint at
 `/bitcoin` with Bearer authentication; Base and Arbitrum use their configured
 hosted roots with `api-key` query authentication.
@@ -498,6 +498,411 @@ async with ErpcCloudClient(ErpcCloudClientConfig(access_token)) as cloud:
 Cloud configuration accepts HTTPS endpoints and localhost HTTP endpoints for
 testing. It retains only the access token supplied by the caller and does not
 implement interactive authorization or refresh-credential storage.
+
+## SWQoS Premium over QUIC
+
+The optional `swqos` extra sends Solana transactions you have already signed to
+SWQoS Premium entries over QUIC. It adds `aioquic` and `cryptography`; without
+them `import erpc_sdk.swqos` still works for the identity, the pre-send check,
+`swqos_confirm`, and the errors, and `Swqos.connect` raises a `quic_unavailable`
+error that says how to install the extra. It needs Python 3.11 or newer
+(the client uses `asyncio.timeout`) and version `0.14.1` or later, which is
+the first that lists the `swqos` extra.
+
+The client is organised by provider. The default provider, and the only one in
+this release, is `erpc_swqos`: the six ERPC SWQoS Premium entries (Frankfurt,
+Amsterdam, London, New York, Tokyo, Singapore). `Swqos.connect(provider=...)`
+takes a `SwqosProvider` and names it explicitly: `SwqosProvider.ERPC_SWQOS`.
+
+### 1. Install
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install "erpc-sdk[swqos]>=0.14.1"
+```
+
+### 2. Create the identity keypair
+
+Create the identity keypair with the Solana CLI ([install
+it](https://docs.anza.xyz/cli/install) first); the second command prints the
+public key to register for SWQoS Premium:
+
+```sh
+solana-keygen new --no-bip39-passphrase --silent --outfile ~/.config/solana/erpc-swqos-identity.json
+solana-keygen pubkey ~/.config/solana/erpc-swqos-identity.json
+```
+
+Without the CLI, build the identity in code: `SwqosIdentity.from_seed(seed)`
+takes a 32-byte seed, `SwqosIdentity.from_keypair_bytes(data)` takes the 64
+bytes of a Solana keypair (seed, then public key), and `from_json`, `from_file`
+and `from_env` read the `solana-keygen` JSON. Pass it with `identity=...`;
+`identity.public_key` is the base58 key to register.
+
+### 3. Register the public key
+
+Sign in to the dashboard at <https://dashboard.erpc.global/en/user/swqos>,
+choose a region, enter the public key, and confirm the hourly contract. Each
+contract covers one region, so the examples below use London; use the region
+you registered. The hourly price is shown before you confirm and listed at
+<https://erpc.global/en/price/>. It is paid from your ERPC Credit balance, and a
+contract starts only when the balance covers one hour of all your hourly
+billing, including this contract. If the balance runs out, the contract ends
+and does not resume when you top up. If the key is not accepted for
+registration, the contract ends without a refund of the credit already paid.
+Closing the connection does not end the contract; see step 6. The full terms are in the
+[SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
+Registration takes about 30 seconds to reach the entries.
+
+### 4. Check the connection
+
+Put the identity in the environment (the value is the keypair JSON, 64
+numbers):
+
+```sh
+export ERPC_SWQOS_IDENTITY="$(cat ~/.config/solana/erpc-swqos-identity.json)"
+```
+
+Save this as `check_connection.py`. It only connects: it reads the identity
+from `ERPC_SWQOS_IDENTITY`, connects to London, prints what the entry answered,
+and closes. A failure prints the error kind and message, which carries the next
+step to take (`error.next_step()` returns just that sentence), and exits with
+status 1.
+
+```python
+import asyncio
+
+from erpc_sdk.swqos import Swqos, SwqosError, SwqosRegion
+
+
+async def main() -> None:
+    async with await Swqos.connect(
+        identity_env="ERPC_SWQOS_IDENTITY",
+        regions=[SwqosRegion.LONDON],
+    ) as swqos:
+        print("identity", swqos.identity)
+        for connection in swqos.connections:
+            print(
+                connection.region.value,
+                connection.address,
+                f"handshake {connection.handshake * 1000:.1f} ms,",
+                "server identity",
+                connection.server_identity or "unreadable",
+            )
+
+
+try:
+    asyncio.run(main())
+except SwqosError as error:
+    raise SystemExit(f"{error.kind.value}: {error}")
+```
+
+Run it with `python check_connection.py`.
+
+Run it before step 3 is done, and the entry refuses the key. That is the
+expected first result: the kind is `not_allowlisted`, and the message names the
+region and the identity's public key (here `<public key>`), gives the next step,
+and ends with the entry's own text:
+
+```text
+not_allowlisted: region london rejected identity <public key>: this public key is not registered for SWQoS Premium in that region. Register this identity's public key for the region at https://dashboard.erpc.global/en/user/swqos; registration takes about 30 seconds to reach the entries. Detail from the entry: unexpected error: Pubkey is not present in whitelist
+```
+
+Register the key (step 3), wait about 30 seconds, and run it again: it prints
+the identity and one line for London.
+
+The six entry addresses bundled with the SDK are the ones the dashboard shows
+for your contract as of `erpc_sdk.swqos.DATA_AS_OF`, so choosing a region is
+enough to connect. Pass `endpoints` only when the dashboard shows a different
+address for a region, as an IP address and port exactly as the dashboard shows
+them:
+
+```python
+import asyncio
+
+from erpc_sdk.swqos import Swqos, SwqosRegion
+
+
+async def main() -> None:
+    async with await Swqos.connect(
+        identity_env="ERPC_SWQOS_IDENTITY",
+        regions=[SwqosRegion.LONDON],
+        endpoints={SwqosRegion.LONDON: "203.0.113.10:11809"},  # an example address
+    ) as swqos:
+        print(swqos.connections[0].address)
+
+
+asyncio.run(main())
+```
+
+### Run the example
+
+The repository has an example that connects to the regions you name and prints
+each handshake time and server identity. It is not part of the pip package, so
+clone the repository and run it from `packages/python`, with the virtual
+environment of step 1 active and `ERPC_SWQOS_IDENTITY` set as in step 4:
+
+```sh
+git clone https://github.com/elsoul/erpc-sdk
+cd erpc-sdk/packages/python
+python examples/swqos_quickstart.py london
+```
+
+- `python examples/swqos_quickstart.py -h` lists the options.
+- `--nearest N` handshakes with every candidate region, so a region you have
+  no contract for is refused and shown as a warning.
+- `--endpoint "$ERPC_SWQOS_ENDPOINT"` connects to the `IP:port` the dashboard
+  shows for the one region you registered, instead of the bundled address.
+- `--transaction <base64>` (or `SWQOS_SIGNED_TRANSACTION`) also sends one
+  transaction you signed; see step 5.
+
+### 5. Send a signed transaction and read where it landed
+
+`SWQOS_SIGNED_TRANSACTION` is a transaction you built and signed yourself,
+serialized and base64-encoded. With `solders`, for example,
+`base64.b64encode(bytes(transaction)).decode()` gives it. The SDK never builds
+or signs a transaction. The fee payer needs SOL for the fee, and the
+transaction needs a recent blockhash fetched just before you sign (for example
+with `await erpc.solana.rpc.get_latest_blockhash().send()`).
+
+`ERPC_API_KEY` is your ERPC API key, which `swqos_confirm` uses to read the
+landing through the Solana RPC. Create one in the ERPC dashboard at
+<https://dashboard.erpc.global>; the [quick start](#quick-start) uses the same
+variable. Save this as `send_one.py`:
+
+```python
+import asyncio
+import base64
+import os
+
+from erpc_sdk import ErpcClient, ErpcClientConfig
+from erpc_sdk.swqos import Swqos, SwqosRegion, swqos_confirm
+
+
+async def main() -> None:
+    signed = base64.b64decode(os.environ["SWQOS_SIGNED_TRANSACTION"])
+    async with await Swqos.connect(
+        identity_env="ERPC_SWQOS_IDENTITY",  # the identity from step 2
+        regions=[SwqosRegion.LONDON],  # the region your contract covers
+    ) as swqos:  # handshake completed
+        sent = await swqos.send(signed)  # handed to QUIC, sent once
+        async with asyncio.timeout(5):
+            await sent.acknowledged()  # whoever answered the connection has every byte
+        async with ErpcClient(ErpcClientConfig(os.environ["ERPC_API_KEY"])) as erpc:
+            landing = await swqos_confirm(erpc.solana, sent)
+    print(sent.signature, landing)
+
+
+asyncio.run(main())
+```
+
+Run it with `python send_one.py`.
+
+`swqos_confirm` returns one of four results, all in `erpc_sdk.swqos`:
+
+| Result | Meaning |
+| --- | --- |
+| `Landed(slot, commitment)` | The transaction landed and succeeded. |
+| `Failed(slot, commitment, error)` | It landed and failed; its fee was charged. `error` is the transaction error as the RPC returned it. |
+| `BlockhashExpired()` | Its blockhash expired and it never landed; it can no longer land. |
+| `TimedOut(seen_in_slot)` | Time ran out first. `seen_in_slot` is the slot it was seen in below the requested commitment, if any. |
+
+`swqos_confirm(solana, receipt, options=None)` takes the `SendReceipt` that
+`send` returned, the `CheckedTransaction` that `check_transaction(bytes)`
+returns, or a `LandingQuery` built with `LandingQuery.from_receipt(receipt)` or
+`LandingQuery.from_transaction(checked)`. `ConfirmOptions` sets the
+`commitment` the landing must reach (`SwqosCommitment.CONFIRMED` by default),
+the `timeout` (90 seconds), the `poll_interval` between reads (0.4 seconds), and the
+`initial_timeout` (5 seconds) during which a blockhash the RPC does not know is
+not taken as expired, because the RPC node can trail the node the blockhash was
+fetched from. All times are seconds. An expired blockhash can be proven only
+once the finalized bank is more than 150 blocks past the blockhash's block, so a
+short `timeout` usually ends in `TimedOut` before expiry can be shown. An RPC
+error or an answer of an unexpected shape ends the read as `SwqosConfirmError`.
+
+For a stream of independent signed transactions, reuse the connection and
+observe several receipts concurrently with `asyncio.gather`, limiting the
+outstanding ones. Pace the input to the contracted rate and verify landing
+through Solana RPC.
+
+### Add an optional tip
+
+A tip is optional: without one, the transaction is still sent to the leader's
+TPU over the staked SWQoS connection. To add one, put a System Program transfer
+of at least `MIN_TIP_LAMPORTS` (1,000,000 lamports, 0.001 SOL) to one of the ten
+`TIP_RECIPIENTS` in the same transaction, before you sign it. `tip_recipient()`
+picks one for you and picks again on every call, so calls spread across the
+accounts; two calls in a row can return the same one. In a v0 transaction keep
+the recipient in the static account list,
+not in an address lookup table. The SDK does not build transactions, so create
+the instruction with the Solana library your application already uses. This
+example uses `solders`, which the SDK does not depend on:
+
+```sh
+python -m pip install solders
+```
+
+```python
+from solders.pubkey import Pubkey
+from solders.system_program import TransferParams, transfer
+
+from erpc_sdk.swqos import MIN_TIP_LAMPORTS, tip_recipient
+
+# Optional. `payer` is the fee payer's `Pubkey`; sign after adding the tip.
+tip = transfer(
+    TransferParams(
+        from_pubkey=payer,
+        to_pubkey=Pubkey.from_string(tip_recipient()),
+        lamports=MIN_TIP_LAMPORTS,
+    )
+)
+instructions.append(tip)
+```
+
+`TIP_RECIPIENTS` is a tuple of base58 addresses; index it to choose one yourself.
+In a durable-nonce transaction, keep the nonce advance as the first instruction
+and add one tip.
+
+### 6. End the contract when you finish
+
+Close the connection with `await swqos.close()` (or leave the `async with`
+block), then end the hourly contract with **Cancel now** in the dashboard.
+Closing the connection or your program does not end the contract, and hourly
+billing continues until you end it. Each hour is billed in advance, and unused
+minutes are not refunded.
+
+### Regions and `Swqos.connect` options
+
+| Region | `SwqosRegion` |
+| --- | --- |
+| Frankfurt | `FRANKFURT` (`"frankfurt"`) |
+| Amsterdam | `AMSTERDAM` (`"amsterdam"`) |
+| London | `LONDON` (`"london"`) |
+| New York | `NY` (`"ny"`) |
+| Tokyo | `TOKYO` (`"tokyo"`) |
+| Singapore | `SINGAPORE` (`"singapore"`) |
+
+| Option | Meaning |
+| --- | --- |
+| `identity`, `identity_env`, `identity_file` | The identity: a `SwqosIdentity`, the name of an environment variable holding the keypair JSON, or the path of a keypair file. Pass exactly one. |
+| `regions` | The regions to connect to, once each. `send` uses the first live one in this order. |
+| `nearest` | Handshake with every candidate (`regions`, or every region when none are given) and keep this many with the shortest handshake. Each region needs its own contract for the identity; a region that cannot connect, for example one without a contract, is a `region_unavailable` warning in `swqos.warnings` instead, and `connect` fails only when none connects. Without `nearest`, a refusal from any region you pass fails `connect`. Each candidate counts against the connection limit, so `nearest` with no `regions` uses 6 of the 8. It measures the round trip from your machine to each entry, not how fast an entry reaches the leader. |
+| `endpoints` | A mapping from region to the `ip:port` the dashboard shows, instead of the bundled address. |
+| `connect_timeout` | Seconds one handshake may take (default 5). |
+| `send_timeout` | Seconds one send may take to hand its bytes to QUIC (default 2). |
+| `provider` | A `SwqosProvider` (default `SwqosProvider.ERPC_SWQOS`, `"erpc_swqos"`). |
+
+A wrong option raises `SwqosConfigError` of kind `invalid_option`, which names
+the option and never repeats its value.
+
+### Errors by stage
+
+Every error is a `SwqosError` with a `kind` and a `next_step()`; its message
+carries the next step (a `not_allowlisted` refusal then adds the entry's own
+text after it), and none carries the identity's secret key, or the
+file path or variable name an identity was read from.
+
+| Stage | Exception | Kinds |
+| --- | --- | --- |
+| Configuration | `SwqosConfigError` | `identity_env_missing`, `identity_format`, `identity_mismatch`, `identity_file`, `missing_identity`, `no_regions`, `duplicate_region`, `invalid_nearest`, `invalid_option`, `invalid_address`, `quic_unavailable`, `transport` |
+| Pre-send check (nothing was sent) | `SwqosCheckError` | `truncated`, `trailing_bytes`, `too_large`, `signature_count_mismatch`, `empty_signature`, `unsupported_format`, `malformed` |
+| Connect | `SwqosConnectError` | `not_allowlisted`, `rejected`, `alpn_mismatch`, `timeout`, `unreachable`, `connect_budget_exhausted`, `server_authentication_failed`, `reopen_cancelled` |
+| Send | `SwqosSendError` | `connection_lost`, `stream_stopped`, `timeout` |
+| Confirm | `SwqosConfirmError` | `rpc`, `unexpected_response` |
+
+```python
+import asyncio
+
+from erpc_sdk.swqos import ConnectErrorKind, Swqos, SwqosConnectError, SwqosRegion
+
+
+async def main() -> None:
+    try:
+        swqos = await Swqos.connect(
+            identity_env="ERPC_SWQOS_IDENTITY", regions=[SwqosRegion.LONDON]
+        )
+    except SwqosConnectError as error:
+        if error.kind is ConnectErrorKind.NOT_ALLOWLISTED:
+            print("register", error.identity)  # the public key to register
+        raise
+    async with swqos:
+        print("connected", swqos.identity)
+
+
+asyncio.run(main())
+```
+
+### What to know
+
+- The identity authenticates the QUIC connection only. It is not a wallet and
+  never signs a transaction; the SDK sends the signed bytes it is given.
+- Before writing, `send` checks the bytes against legacy, v0, and v1
+  (SIMD-0385): signature count, no all-zero signature, size (1232 bytes for
+  legacy and v0, 4096 for v1 and per stream), and no truncated or trailing
+  bytes. The entries drop malformed transactions without a reply. Run the same
+  check yourself with `check_transaction(bytes)`, which returns a
+  `CheckedTransaction` or raises `SwqosCheckError`.
+- The SDK accepts signed transactions with or without a tip instruction.
+  Without a tip, the transaction is still sent to the leader's TPU over the
+  staked SWQoS connection. If it carries a tip that meets the conditions in
+  the [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/)
+  and the slot's leader runs a block engine that SWQoS Premium is connected
+  to, the transaction is also sent to that block engine. In other slots, the
+  tip adds no delivery path.
+- `send` returns when the bytes are handed to QUIC, `sent.acknowledged()`
+  when whoever answered the connection has received them, and
+  `swqos_confirm` when the transaction has landed, failed, or expired, or
+  when its timeout passes. It reports expired only when it has never seen the
+  transaction, has seen the blockhash valid, then found it expired in the
+  finalized bank, and then found no status with a read that searches
+  transaction history, from banks in that order and within 150 slots of the
+  valid read. This assumes the RPC node has caught up with the cluster's
+  finalized chain, and that history read needs an RPC that keeps transaction
+  history. A transaction that uses a durable nonce is never reported expired.
+  A send is never retried automatically.
+- `nearest` handshakes with each candidate region and keeps the fastest. The
+  candidates are the regions you pass in `regions`, or all six when you pass
+  none. Each region needs its own contract for the identity. With `nearest`,
+  a region that cannot connect, for example one without a contract, is a
+  `region_unavailable` warning in `swqos.warnings` instead, and `connect`
+  fails only when none connects; without it, a refusal from any region you
+  pass fails `connect`. Each candidate counts against the connection limit
+  below, so `nearest` with no `regions` uses 6 of the 8. It measures the
+  round trip from your machine to each entry, not how fast an entry reaches
+  the leader.
+- The entry operator documents a limit of 8 new connections per minute per
+  identity. The SDK counts its own attempts in one process, across all
+  regions, and raises `connect_budget_exhausted` instead of waiting when it
+  reaches 8. It cannot see other processes, which count against the same
+  limit when they use the same identity.
+- The SDK does not authenticate the entry by its key. There is no
+  certificate chain to check, and the provider does not keep an entry's
+  certificate key stable, so the SDK compares it with nothing. It still
+  requires the entry to hold the private key of the certificate it presents,
+  and `swqos.connections` reports that key as `server_identity` for
+  diagnostics. The SDK sends only transactions you already signed, so whoever
+  answers cannot change them, but it could read them before they land, drop
+  them, or delay them. `sent.acknowledged()` means only that whoever answered
+  received the bytes, not that the provider's entry did; read the landing with
+  `swqos_confirm`.
+- Entry addresses ship as dated SDK data (`erpc_sdk.swqos.DATA_AS_OF`);
+  override an address with `endpoints`. The tip accounts and the minimum
+  are dated separately (`erpc_sdk.swqos.TIP_DATA_AS_OF`).
+
+### Differences from the Rust client
+
+- Python cannot wipe `bytes` or `str`, so the identity's secret stays in memory
+  until the interpreter frees it; the Rust client erases it when the identity is
+  dropped.
+- The client is `asyncio` only. Cancel a wait with `asyncio.timeout` or task
+  cancellation; `acknowledged()` is shielded, so cancelling a wait does not
+  cancel the stream.
+- Times are seconds as `float`, in `connect_timeout`, `send_timeout`,
+  `ConfirmOptions`, and the `after` and `retry_after` fields of errors.
+  `ConfirmOptions` raises `ValueError` for a negative or non-finite time.
+- Errors are exceptions: one class per stage, with the variant as `kind`.
+- `TIP_RECIPIENTS` and `tip_recipient()` hold base58 `str` addresses; the Rust client
+  uses its `TipRecipient` type.
 
 ## Safety boundaries
 

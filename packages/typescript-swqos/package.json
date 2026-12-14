@@ -1,0 +1,72 @@
+{
+  "name": "@elsoul/erpc-sdk-swqos",
+  "version": "0.14.0-rc.1",
+  "description": "Send signed Solana transactions to SWQoS Premium entries over QUIC from Node.js",
+  "keywords": [
+    "erpc",
+    "quic",
+    "sdk",
+    "solana",
+    "swqos"
+  ],
+  "license": "MIT AND Apache-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND CDLA-Permissive-2.0",
+  "author": "ELSOUL LABO B.V.",
+  "homepage": "https://erpc.global",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elsoul/erpc-sdk.git",
+    "directory": "packages/typescript-swqos"
+  },
+  "bugs": {
+    "url": "https://github.com/elsoul/erpc-sdk/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "prebuilds/*/erpc_sdk_swqos.node",
+    "LICENSE",
+    "LICENSES",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "build:addon": "node scripts/build-addon.mjs",
+    "build:addon:test": "node scripts/build-addon.mjs --test-entry",
+    "check": "tsc --noEmit",
+    "check:rust": "cargo fmt -- --check && cargo clippy --all-targets --features test-entry --locked -- -D warnings",
+    "test": "node scripts/build-addon.mjs --test-entry && vitest run"
+  },
+  "devDependencies": {
+    "@elsoul/erpc-sdk": "workspace:*",
+    "@solana-program/system": "^0.16.0",
+    "@solana/kit": "^8.6.0",
+    "@types/node": "^26.6.11",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

@@ -196,6 +196,8 @@ for f in "${files[@]}"; do
       elsoul/erpc-sdk|elsoul/erpc-sdk.git) continue;;
       # Public repository whose maintenance action a workflow pins by commit.
       elsoul/erpc-cli) continue;;
+      # npm package name of the SWQoS Premium addon package, not a repository.
+      elsoul/erpc-sdk-swqos) continue;;
     esac
     report "$f" "$ln" "internal reference: $match"
   done < <(grep -noE '(elsoul/[A-Za-z0-9_.-]+|\.claude/docs/|/Users/[A-Za-z0-9_.-]+/)' "$scan" 2>/dev/null)

@@ -256,6 +256,7 @@ test('required-ci rejects both new gates on failure, skip, cancellation, or miss
   const script = requiredScript(source);
   const names = [...script.matchAll(/\$([A-Z0-9_]+_RESULT)/gu)].map(m => m[1]);
   const env = Object.fromEntries(names.map(name => [name, 'success']));
+  env.MACOS_EXPECTED = 'true';
   assert.equal(run(shell, ['-c', script], root, env).status, 0);
   for (const job of ['oss-hygiene', 'oss-hygiene-bash32']) {
     const required = source.split('  required-ci:\n')[1].split('\n  source-binding:')[0];

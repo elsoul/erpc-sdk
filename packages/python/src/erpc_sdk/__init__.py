@@ -281,7 +281,7 @@ from .transport import HttpJsonRpcTransport
 from .tron import TRON_RPC_METHODS, TronClient, TronRpcClient
 from .types import *  # noqa: F403
 
-__version__ = "0.14.0"
+__version__ = "0.14.1"
 
 __all__ = [
     "AVALANCHE_AVAX_METHODS",

@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "description": "The platforms whose prebuilt addon the @elsoul/erpc-sdk-swqos npm package ships. `key` is the loader's prebuilds/<key>/ directory and must match SUPPORTED_TARGETS in src/loader.ts. .github/workflows/release-typescript-swqos.yml builds, packs and load-tests exactly these.",
+  "rustToolchain": "1.85.0",
+  "zig": {
+    "ziglang": "0.15.2",
+    "cargoZigbuild": "0.24.0"
+  },
+  "alpineImages": {
+    "20": "node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293",
+    "24": "node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4"
+  },
+  "nodeVersions": [
+    "20",
+    "24"
+  ],
+  "targets": [
+    {
+      "key": "linux-x64",
+      "rustTarget": "x86_64-unknown-linux-gnu",
+      "build": "zigbuild",
+      "zigTarget": "x86_64-unknown-linux-gnu.2.17",
+      "buildRunner": "ubuntu-24.04",
+      "loadRunner": "ubuntu-24.04",
+      "loadIn": "host",
+      "format": "elf",
+      "machine": "x86_64",
+      "rustflags": ""
+    },
+    {
+      "key": "linux-arm64",
+      "rustTarget": "aarch64-unknown-linux-gnu",
+      "build": "zigbuild",
+      "zigTarget": "aarch64-unknown-linux-gnu.2.17",
+      "buildRunner": "ubuntu-24.04",
+      "loadRunner": "ubuntu-24.04-arm",
+      "loadIn": "host",
+      "format": "elf",
+      "machine": "aarch64",
+      "rustflags": ""
+    },
+    {
+      "key": "linux-x64-musl",
+      "rustTarget": "x86_64-unknown-linux-musl",
+      "build": "zigbuild",
+      "zigTarget": "x86_64-unknown-linux-musl",
+      "buildRunner": "ubuntu-24.04",
+      "loadRunner": "ubuntu-24.04",
+      "loadIn": "alpine",
+      "format": "elf",
+      "machine": "x86_64",
+      "rustflags": "-C target-feature=-crt-static"
+    },
+    {
+      "key": "linux-arm64-musl",
+      "rustTarget": "aarch64-unknown-linux-musl",
+      "build": "zigbuild",
+      "zigTarget": "aarch64-unknown-linux-musl",
+      "buildRunner": "ubuntu-24.04",
+      "loadRunner": "ubuntu-24.04-arm",
+      "loadIn": "alpine",
+      "format": "elf",
+      "machine": "aarch64",
+      "rustflags": "-C target-feature=-crt-static"
+    },
+    {
+      "key": "darwin-arm64",
+      "rustTarget": "aarch64-apple-darwin",
+      "build": "cargo",
+      "buildRunner": "macos-15",
+      "loadRunner": "macos-15",
+      "loadIn": "host",
+      "format": "macho",
+      "machine": "aarch64",
+      "rustflags": ""
+    },
+    {
+      "key": "darwin-x64",
+      "rustTarget": "x86_64-apple-darwin",
+      "build": "cargo",
+      "buildRunner": "macos-15",
+      "loadRunner": "macos-15-intel",
+      "loadIn": "host",
+      "format": "macho",
+      "machine": "x86_64",
+      "rustflags": ""
+    },
+    {
+      "key": "win32-x64",
+      "rustTarget": "x86_64-pc-windows-msvc",
+      "build": "cargo",
+      "buildRunner": "windows-2025",
+      "loadRunner": "windows-2025",
+      "loadIn": "host",
+      "format": "pe",
+      "machine": "x86_64",
+      "rustflags": "-C target-feature=+crt-static"
+    }
+  ]
+}

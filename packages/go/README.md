@@ -7,10 +7,10 @@ subscriptions, account information, usage, and Cloud APIs.
 ## Install
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.14.0
+go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1
 ```
 
-This guide covers `v0.14.0`, which requires Go 1.26 or later. Check the
+This guide covers `v0.14.1`, which requires Go 1.26 or later. Check the
 [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
 before installing. Use `@latest` to select the latest available module.
 The historical `v0.11.0` module supports Go 1.22.
@@ -559,6 +559,393 @@ Solana RPC and canonical base58 addresses for a Solana-source quote. The
 local build evidence records the selected chain and reviewed code/account
 bytes; it does not audit contracts, authenticate the provider signature, or
 prove settlement.
+
+## SWQoS Premium over QUIC
+
+The `swqos` package sends Solana transactions you have already signed to SWQoS
+Premium entries over QUIC. The `swqos` package is available from v0.14.1. It
+is part of the same module as the root package but a separate import, so a
+program that only imports the root `erpc` package does not build the QUIC
+dependency (`github.com/quic-go/quic-go`).
+
+The client is organised by provider. The default provider, and the only one
+today, is `swqos.ErpcSwqos` (`erpc_swqos`): the six ERPC SWQoS Premium entries.
+`Config.Provider` and `Client.Provider()` name it explicitly. A region is a
+`swqos.Region`, which is also the name the example below takes:
+
+| Constant | Region (and the example's name for it) | `Region.Code()` |
+| --- | --- | --- |
+| `swqos.Frankfurt` | `frankfurt` | `FRA` |
+| `swqos.Amsterdam` | `amsterdam` | `AMS` |
+| `swqos.London` | `london` | `LON` |
+| `swqos.Ny` | `ny` | `NY` |
+| `swqos.Tokyo` | `tokyo` | `TYO` |
+| `swqos.Singapore` | `singapore` | `SGP` |
+
+### Install
+
+In a new module (Go 1.26 or later), add the package:
+
+```bash
+mkdir swqos-check && cd swqos-check
+go mod init swqos-check
+go get github.com/elsoul/erpc-sdk/packages/go/swqos@latest
+```
+
+After you have written the code that imports it, run `go mod tidy`.
+
+### 1. Create the identity keypair
+
+Create the identity keypair with the Solana CLI ([install
+it](https://docs.anza.xyz/cli/install) first); the second command prints the
+public key to register for SWQoS Premium:
+
+```sh
+solana-keygen new --no-bip39-passphrase --silent --outfile ~/.config/solana/erpc-swqos-identity.json
+solana-keygen pubkey ~/.config/solana/erpc-swqos-identity.json
+```
+
+Without the CLI, build the identity in code: `swqos.IdentityFromSeed(seed)`
+takes a 32-byte seed and `swqos.IdentityFromKeypairBytes(bytes)` takes the 64
+bytes of a Solana keypair (seed, then public key). Pass it in `Config.Identity`;
+`PublicKey()` returns the base58 key to register.
+
+### 2. Register the public key
+
+Sign in to the dashboard at <https://dashboard.erpc.global/en/user/swqos>,
+choose a region, enter the public key, and confirm the hourly contract. Each
+contract covers one region, so the examples below use London; use the region
+you registered. The hourly price is shown before you confirm and listed at
+<https://erpc.global/en/price/>. It is paid from your ERPC Credit balance, and a
+contract starts only when the balance covers one hour of all your hourly
+billing, including this contract. If the balance runs out, the contract ends
+and does not resume when you top up. If the key is not accepted for
+registration, the contract ends without a refund of the credit already paid.
+Closing the connection does not end the contract; see step 5. The full terms are
+in the [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
+Registration takes about 30 seconds to reach the entries.
+
+Until the public key is registered for a region, `Connect` fails before
+anything is sent with a `*swqos.ConnectError` of kind `ConnectNotAllowlisted`.
+When you name two regions and the contract covers only one, `Connect` returns
+the error of the first listed region that was refused and keeps no connection,
+including the one that succeeded. With `Config.Nearest` set, a region that
+cannot connect is a `Warning` instead, and `Connect` fails only when none
+connects.
+
+### 3. Check the connection
+
+This `main.go` only connects: it reads the identity from
+`ERPC_SWQOS_IDENTITY`, connects to London, prints what the entry answered, and
+closes. A failure prints the error, which reads the SDK's sentence, then the
+next step to take (`NextStep()` returns just that sentence), and for a refused
+identity last the entry's own text, and exits with status 1.
+
+```sh
+export ERPC_SWQOS_IDENTITY="$(cat ~/.config/solana/erpc-swqos-identity.json)"
+```
+
+```go
+package main
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/elsoul/erpc-sdk/packages/go/swqos"
+)
+
+func main() {
+	client, err := swqos.Connect(context.Background(), swqos.Config{
+		IdentityEnv: "ERPC_SWQOS_IDENTITY",
+		Regions:     []swqos.Region{swqos.London},
+	}) // one connection per region, handshake completed
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err) // the message already carries the next step
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	fmt.Println("identity", client.Identity())
+	for _, connection := range client.Connections() {
+		fmt.Printf("%s %s handshake %v, server identity %s\n",
+			connection.Region, connection.Address, connection.Handshake,
+			cmp.Or(connection.ServerIdentity, "unreadable"))
+	}
+}
+```
+
+Run it with `go mod tidy && go run .`.
+
+The six entry addresses bundled with the SDK (`swqos.DataAsOf` is the date they
+were last confirmed) are the ones the dashboard shows for your contract, so
+choosing a region is enough to connect. Set `Config.Endpoints` only when the
+dashboard shows a different address for a region. It takes a `netip.AddrPort`,
+which is an IP and a port with no name lookup, so pass the dashboard's
+`IP:port` as it is:
+
+```go
+config.Endpoints = map[swqos.Region]netip.AddrPort{
+	swqos.London: netip.MustParseAddrPort("203.0.113.10:11809"), // an example address
+}
+```
+
+The example below resolves a host name for its `--endpoint` before it sets
+`Config.Endpoints`; the package does not. `ERPC_SWQOS_ENDPOINT` in the example is
+that `IP:port` from the dashboard.
+
+### 4. Send a signed transaction and read where it landed
+
+The shortest program that connects, sends one signed transaction, waits for the
+entry's QUIC stack to acknowledge it, and reads whether it landed. It reads
+three environment variables:
+
+- `ERPC_SWQOS_IDENTITY` is the identity from step 3.
+- `SWQOS_SIGNED_TRANSACTION` is the signed transaction as base64. Build and sign
+  it with your own wallet or tool; the SDK does not build or sign transactions.
+- `ERPC_API_KEY` is your ERPC API key, the one the [Quick start](#quick-start) above reads from
+  the same variable. `Confirm` reads the landing through it.
+
+```go
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"log"
+	"os"
+
+	erpc "github.com/elsoul/erpc-sdk/packages/go"
+	"github.com/elsoul/erpc-sdk/packages/go/swqos"
+)
+
+func main() {
+	ctx := context.Background()
+	client, err := swqos.Connect(ctx, swqos.Config{
+		IdentityEnv: "ERPC_SWQOS_IDENTITY",        // the identity from step 3
+		Regions:     []swqos.Region{swqos.London}, // the region your contract covers
+	}) // handshake completed
+	if err != nil {
+		log.Fatal(err) // an identity that is not registered yet ends here
+	}
+	defer client.Close()
+
+	signed, err := base64.StdEncoding.DecodeString(os.Getenv("SWQOS_SIGNED_TRANSACTION"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	receipt, err := client.Send(ctx, signed) // handed to QUIC, sent once
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := receipt.Acknowledged(ctx); err != nil { // whoever answered has the bytes
+		log.Fatal(err)
+	}
+	rpcClient, err := erpc.NewClient(erpc.Config{APIKey: os.Getenv("ERPC_API_KEY")})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer rpcClient.Close()
+	landing, err := swqos.Confirm(ctx, rpcClient.Solana, receipt, swqos.ConfirmOptions{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(receipt.Signature(), landing.Kind)
+}
+```
+
+To read the identity from a file instead of the environment, set
+`Config.IdentityFile` to the path. Go does not expand `~`, so build the path
+yourself (for example `filepath.Join(home, ".config/solana/erpc-swqos-identity.json")`
+with `home` from `os.UserHomeDir()`).
+
+`Config` takes exactly one of `Identity` (from `swqos.IdentityFromSeed`,
+`IdentityFromKeypairBytes`, `IdentityFromJSON`, `IdentityFromEnv`, or
+`IdentityFromFile`), `IdentityEnv`, and `IdentityFile`. A mistake in `IdentityEnv`
+or `IdentityFile` is reported by that name, and never with the file path, the
+variable name, or the secret.
+
+For a stream of independent signed transactions, reuse the client and call
+`Send` from several goroutines (a `Client` is safe for concurrent use), keeping
+the receipts and waiting on each `Acknowledged` separately. An entry accepts at
+most `swqos.MaxConcurrentStreams` streams at once; a `Send` that finds none
+free ends with `SendTimeout` after `Config.SendTimeout`. Pace the input to the
+contracted rate and verify landing through Solana RPC.
+
+### Add an optional tip
+
+A tip is optional: without one, the transaction is still sent to the leader's
+TPU over the staked SWQoS connection. To add one, put a System Program transfer
+of at least `swqos.MinTipLamports` (1,000,000 lamports, 0.001 SOL) to one of the
+ten `swqos.TipRecipients()` in the same transaction, before you sign it.
+`swqos.TipRecipient()` picks one for you and picks again on every call, so
+calls spread across the accounts; two calls in a row can return the same one. In a v0 transaction keep the recipient in the
+static account list, not in an address lookup table. The SDK does not build
+transactions, so create the instruction with the Solana library your application
+already uses. This example uses `github.com/gagliardetto/solana-go`, which the
+SDK does not depend on; add it to your own module:
+
+```sh
+go get github.com/gagliardetto/solana-go@v1.27
+```
+
+```go
+import (
+	"github.com/elsoul/erpc-sdk/packages/go/swqos"
+	"github.com/gagliardetto/solana-go"
+	"github.com/gagliardetto/solana-go/programs/system"
+)
+
+// Optional. payer is the fee payer's solana.PublicKey; sign after adding the tip.
+tip, err := system.NewTransferInstruction(
+	swqos.MinTipLamports,
+	payer,
+	solana.MustPublicKeyFromBase58(swqos.TipRecipient()),
+).ValidateAndBuild()
+if err != nil {
+	return err
+}
+instructions = append(instructions, tip) // instructions is a []solana.Instruction
+```
+
+`swqos.TipRecipient()` returns the address as base58 text; a library that takes
+bytes or its own address type needs it converted the same way. In a
+durable-nonce transaction, keep the nonce advance as the first instruction and
+add one tip.
+
+### 5. End the contract when you finish
+
+Close the connection with `client.Close()` (the examples above defer it), then
+end the hourly contract with **Cancel now** in the dashboard. Closing the
+connection or your program does not end the contract, and hourly billing
+continues until you end it. Each hour is billed in advance, and unused minutes
+are not refunded.
+
+### Errors
+
+Every failure is typed by stage. Separate them with `errors.As`; each has a
+`Kind`, the fields that kind sets, and `NextStep()`, one sentence on what to do
+next. `Error()` already ends with the next step, so print the error once. A
+`Kind` has a `String()`, so `%v` prints the name in the last column.
+
+| Stage | Type | Examples of `Kind` | `%v` of the `Kind` |
+| --- | --- | --- | --- |
+| `Config` is wrong | `*swqos.ConfigError` | `ConfigMissingIdentity`, `ConfigNoRegions`, `ConfigIdentityFormat`, `ConfigIdentityFile` | `missing_identity`, `no_regions`, `identity_format`, `identity_file` |
+| The bytes fail the pre-send check | `*swqos.CheckError` | `CheckTooLarge`, `CheckEmptySignature` | `too_large`, `empty_signature` |
+| A region cannot be connected | `*swqos.ConnectError` | `ConnectNotAllowlisted`, `ConnectAlpnMismatch`, `ConnectBudgetExhausted` | `not_allowlisted`, `alpn_mismatch`, `connect_budget_exhausted` |
+| The bytes were not handed over, or the entry refused them | `*swqos.SendError` | `SendStreamStopped`, `SendConnectionLost`, `SendTimeout` | `stream_stopped`, `connection_lost`, `timeout` |
+| The landing could not be read | `*swqos.ConfirmError` | `ConfirmRPC`, `ConfirmUnexpectedResponse` | `rpc`, `unexpected_response` |
+
+```go
+var connectError *swqos.ConnectError
+if errors.As(err, &connectError) && connectError.Kind == swqos.ConnectNotAllowlisted {
+	// err already reads the sentence, the next step and the entry's text.
+	fmt.Println("register", connectError.Identity, "for", connectError.Region)
+}
+```
+
+The message of a refused identity reads the SDK's sentence, then the next step
+(register the public key in the dashboard), then `Detail from the entry:` and
+the entry's own text, escaped and cut to 256 characters.
+
+### What to know
+
+- The identity authenticates the QUIC connection only. It is not a wallet and
+  never signs a transaction; the SDK sends the signed bytes it is given. Its
+  `String()`, `%v`, `%+v`, `%#v`, and JSON forms show only the public key, and
+  no error carries the secret, the file path, or the variable name.
+- Before writing, `Send` checks the bytes against legacy, v0, and v1
+  (SIMD-0385): signature count, no all-zero signature, size (1232 bytes for
+  legacy and v0, 4096 for v1 and per stream), and no truncated or trailing
+  bytes. `swqos.CheckTransaction` runs the same check on its own. The entries
+  drop malformed transactions without a reply.
+- The SDK accepts signed transactions with or without a tip instruction. A tip
+  is optional. Without a tip, the transaction is still sent to the leader's TPU
+  over the staked SWQoS connection. If it carries a tip that meets the
+  conditions in the [SWQoS Premium
+  guide](https://erpc.global/en/doc/rpc/swqos-premium/) and the slot's leader
+  runs a block engine that SWQoS Premium is connected to, the transaction is
+  also sent to that block engine. In other slots, the tip adds no delivery path.
+- `Send` returns when the bytes are handed to QUIC, `receipt.Acknowledged(ctx)`
+  when whoever answered the connection has received them, and `swqos.Confirm`
+  when the transaction has landed, failed, or expired, or when its timeout
+  passes. `Confirm` takes `rpcClient.Solana`, the `Solana` field of the root client
+  from step 4, and only reads (`getSignatureStatuses`, `isBlockhashValid`). It
+  reports expired only when it has never seen the transaction, has seen the
+  blockhash valid, then found it expired in the finalized bank, and then found
+  no status with a read that searches transaction history, from banks in that
+  order and within 150 slots of the valid read. This assumes the RPC node has
+  caught up with the cluster's finalized chain, and that history read needs an
+  RPC that keeps transaction history. A send is never retried automatically, to
+  the same region or another.
+- `Config.Nearest` handshakes with each candidate region and keeps the
+  `Nearest` fastest. The candidates are the regions in `Config.Regions`, or all
+  six when it is empty. Each region needs its own contract for the identity.
+  With `Config.Nearest` set, a region that cannot connect, for example one
+  without a contract, is a `Warning` instead, and `Connect` fails only when
+  none connects; without it, a refusal from any region you name fails
+  `Connect`. Each candidate counts against the connection limit below, so
+  `Config.Nearest` with no regions uses 6 of the 8. It measures the round trip
+  from your machine to each entry, not how fast an entry reaches the leader.
+- The entry operator documents a limit of 8 new connections per minute per
+  identity. The SDK counts its own attempts in one process
+  (`swqos.ConnectionsPerMinute`), across all regions, and returns
+  `ConnectBudgetExhausted` instead of waiting when it reaches 8. It cannot see
+  other processes, which count against the same limit when they use the same
+  identity. A closed connection is re-opened within that budget when a `Send`
+  finds none open.
+- The SDK does not authenticate the entry by its key. There is no certificate
+  chain to check, and the provider does not keep an entry's certificate key
+  stable, so the SDK compares it with nothing. It still requires the entry to
+  hold the private key of the certificate it presents, and
+  `client.Connections()` reports that key as `ServerIdentity` for diagnostics.
+  The SDK sends only transactions you already signed, so whoever answers
+  cannot change them, but it could read them before they land, drop them, or
+  delay them. `receipt.Acknowledged(ctx)` means only that whoever answered
+  received the bytes, not that the provider's entry did; read the landing with
+  `swqos.Confirm`.
+- Entry addresses ship as dated SDK data (`swqos.DataAsOf`); override an
+  address with `Config.Endpoints`. The tip accounts and the minimum are dated
+  separately (`swqos.TipDataAsOf`).
+
+How the Go package differs from the Rust `swqos` feature:
+
+- `Identity.Close`, which `Client.Close` calls for an identity it read itself,
+  overwrites the secret seed in memory on a best-effort basis; copies the Go
+  runtime or the operating system made earlier are not reachable.
+- `Config.Nearest` of 0 means it is not set, so it cannot be an invalid count;
+  a negative `Nearest` or one above the number of candidate regions is
+  `ConfigInvalidNearest`.
+- When `ctx` is canceled or expires, `Connect`, `Send`, `Acknowledged`, and
+  `Confirm` return `ctx.Err()` rather than a `*swqos.ConnectError`,
+  `*swqos.SendError`, or `*swqos.ConfirmError`.
+- `Acknowledged` reports `SendStreamStopped` with the stop code only when the
+  entry's stop arrives no later than the acknowledgement of the last byte; a
+  stop that follows an acknowledgement is not seen by it.
+- Two error kinds are not in the Rust SDK, because Go values can be wrong in
+  ways Rust types cannot express: `ConfigInvalidOption` (two identity sources,
+  an unknown region or provider), which the TypeScript and Python SDKs also have
+  as `invalid_option`, and `ConfirmInvalidOption` (a `Commitment` that is not
+  one of the three levels), which only the Go SDK has.
+
+The quick start example reads the identity from `ERPC_SWQOS_IDENTITY` and
+prints each region's handshake time and server identity (`-h` lists its
+options):
+
+```sh
+go run github.com/elsoul/erpc-sdk/packages/go/examples/swqos_quickstart@latest --nearest 2
+```
+
+To check the endpoint returned for your subscription, use the region you
+registered and its `IP:port` (the example also resolves a host name). This form
+connects to that address instead of the bundled one.
+
+```sh
+go run github.com/elsoul/erpc-sdk/packages/go/examples/swqos_quickstart@latest london --endpoint "$ERPC_SWQOS_ENDPOINT"
+```
 
 ## License
 

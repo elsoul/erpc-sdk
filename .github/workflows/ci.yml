@@ -11,6 +11,11 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      run_macos:
+        description: Run the macOS Bash 3.2 check
+        required: false
+        default: false
+        type: boolean
       expected_head_sha:
         description: Commit that the dispatched bot-branch check must test
         required: true
@@ -26,7 +31,8 @@ permissions:
 jobs:
   validate-source:
     name: Validate CI source and dispatch inputs
-    runs-on: ubuntu-latest
+    if: ${{ !github.event.repository.private || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]' && github.actor != 'dependabot-preview[bot]' && github.actor != 'renovate[bot]' && github.triggering_actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot-preview[bot]' && github.triggering_actor != 'renovate[bot]' && github.event.sender.login != 'dependabot[bot]' && github.event.sender.login != 'dependabot-preview[bot]' && github.event.sender.login != 'renovate[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot-preview[bot]' && github.event.pull_request.user.login != 'renovate[bot]' && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/') && !startsWith(github.ref_name, 'dependabot/') && !startsWith(github.ref_name, 'renovate/')) }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -36,6 +42,7 @@ jobs:
           persist-credentials: false
       - name: Enforce event and checkout binding
         env:
+          IS_PRIVATE: ${{ github.event.repository.private }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           EVENT_SHA: ${{ github.sha }}
@@ -50,13 +57,22 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EVENT_SHA"
           case "$EVENT_NAME" in
             workflow_dispatch)
-              case "$EVENT_REF" in
-                refs/heads/codex/registry-maintenance|refs/heads/codex/release-preparation|refs/heads/codex/dependency-maintenance) ;;
-                *) exit 64 ;;
-              esac
-              test "$EXPECTED_HEAD_SHA" = "$EVENT_SHA"
-              test -n "$DISPATCH_BASE_SHA"
-              test "$DISPATCH_BASE_SHA" != "$EXPECTED_HEAD_SHA"
+              if [ "$IS_PRIVATE" = true ]; then
+                case "$EVENT_REF" in refs/heads/*) ;; *) exit 64 ;; esac
+                [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+                [[ "$DISPATCH_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                test "$EXPECTED_HEAD_SHA" = "$EVENT_SHA"
+                test "$DISPATCH_BASE_SHA" != "$EXPECTED_HEAD_SHA"
+                git merge-base --is-ancestor "$DISPATCH_BASE_SHA" "$EVENT_SHA"
+              else
+                case "$EVENT_REF" in
+                  refs/heads/codex/registry-maintenance|refs/heads/codex/release-preparation|refs/heads/codex/dependency-maintenance) ;;
+                  *) exit 64 ;;
+                esac
+                test "$EXPECTED_HEAD_SHA" = "$EVENT_SHA"
+                test -n "$DISPATCH_BASE_SHA"
+                test "$DISPATCH_BASE_SHA" != "$EXPECTED_HEAD_SHA"
+              fi
               ;;
             pull_request)
               test "$PR_BASE_REF" = "main"
@@ -78,7 +94,7 @@ jobs:
     name: OSS hygiene and secret scan (Linux Bash 5)
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -98,9 +114,11 @@ jobs:
           set -euo pipefail
           test "$(bash -c 'printf "%s" "${BASH_VERSINFO[0]}"')" = 5
       - name: Generate the required UTF-8 locale
+        env:
+          IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
-          sudo locale-gen en_US.UTF-8
+          if [ "$IS_PRIVATE" != true ]; then sudo locale-gen en_US.UTF-8; fi
           locale -a | grep -E '^en_US\.(UTF-8|utf8)$'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -133,26 +151,9 @@ jobs:
   oss-hygiene-bash32:
     name: OSS hygiene (macOS /bin/bash 3.2)
     needs: validate-source
-    if: needs.validate-source.result == 'success'
-    # Same-repository events run on the elsoul self-hosted macOS runner
-    # (Mac mini). Pull requests from forks and Dependabot/Renovate runs never
-    # reach self-hosted hardware and fall back to the GitHub-hosted image.
-    # Roll back by setting `macos-latest`.
-    runs-on: >-
-      ${{
-        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.actor)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.triggering_actor)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.event.sender.login)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.event.pull_request.user.login)
-        && !contains(github.head_ref, 'dependabot/') && !contains(github.head_ref, 'renovate/')
-        && !contains(github.ref, 'dependabot/') && !contains(github.ref, 'renovate/')
-        && fromJSON('["self-hosted","macOS","ARM64"]')
-        || 'macos-latest'
-      }}
+    if: ${{ needs.validate-source.result == 'success' && (!github.event.repository.private || (github.event_name == 'workflow_dispatch' && inputs.run_macos)) }}
+    runs-on: macos-latest
     timeout-minutes: 10
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
     defaults:
       run:
         shell: /bin/bash --noprofile --norc -eo pipefail {0}
@@ -179,16 +180,12 @@ jobs:
         run: /bin/bash scripts/check-oss-hygiene.sh
       - name: Run the OSS hygiene self-test harness
         run: /bin/bash scripts/tests/check-oss-hygiene.test.sh
-      - name: Show sccache stats
-        if: always() && runner.environment == 'self-hosted'
-        continue-on-error: true
-        run: sccache --show-stats
 
   catalog:
     name: Catalog and maintenance checks
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -271,6 +268,8 @@ jobs:
             DEX_BASELINE_STATE="$(tr -d '\r\n' < "$DEX_BASELINE_PRESENT")"
             echo "dex_baseline_present=$DEX_BASELINE_STATE"
           } >> "$GITHUB_OUTPUT"
+      - name: Run CI workflow behavior tests
+        run: node --test .github/workflows/ci.test.mjs
       - name: Run agent harness tests
         run: |
           node --test scripts/agent-harness.test.mjs
@@ -308,15 +307,11 @@ jobs:
           ruby -e 'require "rubygems"; require "base64"; require "digest/keccak"; abort "wrong Ruby" unless RUBY_VERSION.start_with?("3.4."); base64 = Gem::Specification.find_by_name("base64", "0.2.0"); keccak = Gem::Specification.find_by_name("digest-keccak", "0.0.7"); abort "wrong base64" unless base64.version.to_s == "0.2.0" && File.file?(base64.cache_file); abort "wrong digest-keccak" unless keccak.version.to_s == "0.0.7" && File.file?(keccak.cache_file); puts RbConfig.ruby; puts base64.cache_file; puts keccak.cache_file'
       - name: Run release verifier tests
         run: node --test scripts/verify-release.test.mjs
+      - name: Run npm SWQoS addon release tests
+        run: node --test scripts/release-typescript-swqos.test.mjs
       - name: Install the pinned Rust toolchain for catalog render checks
         run: |
-          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
-          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
-          # install once more.
-          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
-            rustup toolchain uninstall 1.85.0
-            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
-          fi
+          rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
           rustup default 1.85.0
       - name: Install the pinned Go toolchain for catalog render checks
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -360,7 +355,7 @@ jobs:
     name: TypeScript build, test, and package
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -440,11 +435,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  rust:
-    name: Rust lint, test, docs, and package
+  typescript-swqos:
+    name: TypeScript SWQoS addon lint, test, and package
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -454,13 +449,53 @@ jobs:
           persist-credentials: false
       - name: Install the minimum supported Rust toolchain
         run: |
-          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
-          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
-          # install once more.
-          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
-            rustup toolchain uninstall 1.85.0
-            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
-          fi
+          rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
+          rustup default 1.85.0
+      - name: Check addon formatting
+        working-directory: packages/typescript-swqos
+        run: cargo fmt -- --check
+      - name: Lint the addon
+        working-directory: packages/typescript-swqos
+        run: cargo clippy --all-targets --features test-entry --locked -- -D warnings
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: corepack prepare pnpm@11.24.0 --activate
+      - run: corepack pnpm install --frozen-lockfile
+      # The type tests of swqosConfirm need the built dist of the TypeScript SDK (packages/typescript).
+      - run: corepack pnpm --filter @elsoul/erpc-sdk build
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos check
+      # The package's test script builds the addon with --features test-entry first.
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos test
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build
+      # The release addon, built without the test entry, is what verify-package inspects.
+      - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build:addon
+      - name: Switch to the minimum supported Node.js version
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 20
+      - name: Test on Node.js 20 with the addon built above
+        working-directory: packages/typescript-swqos
+        run: node node_modules/vitest/vitest.mjs run
+      - name: Verify built package on Node.js 20
+        run: node packages/typescript-swqos/scripts/verify-package.mjs
+
+  rust:
+    name: Rust lint, test, docs, and package
+    needs: validate-source
+    if: needs.validate-source.result == 'success'
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the minimum supported Rust toolchain
+        run: |
+          rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
           rustup default 1.85.0
       - name: Verify release identities
         run: node scripts/verify-release.mjs --scope rust
@@ -544,7 +579,7 @@ jobs:
     name: Python lint, test, and package
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -652,7 +687,7 @@ jobs:
     name: Go format, vet, test, and module
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -739,7 +774,7 @@ jobs:
     name: Ruby syntax, test, and gem
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -854,7 +889,7 @@ jobs:
     name: Ruby 3.4 compatibility and clean gem consumer
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -954,8 +989,8 @@ jobs:
       - python
       - go
       - ruby
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && (!github.event.repository.private || needs.validate-source.result == 'success') }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1037,8 +1072,8 @@ jobs:
       - python
       - go
       - ruby
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && (!github.event.repository.private || needs.validate-source.result == 'success') }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1121,8 +1156,8 @@ jobs:
       - python
       - go
       - ruby
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && (!github.event.repository.private || needs.validate-source.result == 'success') }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1236,8 +1271,8 @@ jobs:
       - python
       - go
       - ruby
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && (!github.event.repository.private || needs.validate-source.result == 'success') }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1347,6 +1382,7 @@ jobs:
       - validate-source
       - catalog
       - typescript
+      - typescript-swqos
       - rust
       - python
       - go
@@ -1358,8 +1394,8 @@ jobs:
       - bridge-parity
       - oss-hygiene
       - oss-hygiene-bash32
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    if: always()
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1369,6 +1405,7 @@ jobs:
           VALIDATE_SOURCE_RESULT: ${{ needs.validate-source.result }}
           CATALOG_RESULT: ${{ needs.catalog.result }}
           TYPESCRIPT_RESULT: ${{ needs.typescript.result }}
+          TYPESCRIPT_SWQOS_RESULT: ${{ needs.typescript-swqos.result }}
           RUST_RESULT: ${{ needs.rust.result }}
           PYTHON_RESULT: ${{ needs.python.result }}
           GO_RESULT: ${{ needs.go.result }}
@@ -1380,11 +1417,13 @@ jobs:
           BRIDGE_PARITY_RESULT: ${{ needs.bridge-parity.result }}
           OSS_HYGIENE_RESULT: ${{ needs.oss-hygiene.result }}
           OSS_HYGIENE_BASH32_RESULT: ${{ needs.oss-hygiene-bash32.result }}
+          MACOS_EXPECTED: ${{ !github.event.repository.private || (github.event_name == 'workflow_dispatch' && inputs.run_macos) }}
         run: |
           set -euo pipefail
           test "$VALIDATE_SOURCE_RESULT" = success
           test "$CATALOG_RESULT" = success
           test "$TYPESCRIPT_RESULT" = success
+          test "$TYPESCRIPT_SWQOS_RESULT" = success
           test "$RUST_RESULT" = success
           test "$PYTHON_RESULT" = success
           test "$GO_RESULT" = success
@@ -1395,13 +1434,17 @@ jobs:
           test "$SWAP_EXECUTION_PARITY_RESULT" = success
           test "$BRIDGE_PARITY_RESULT" = success
           test "$OSS_HYGIENE_RESULT" = success
-          test "$OSS_HYGIENE_BASH32_RESULT" = success
+          case "$MACOS_EXPECTED" in
+            true) test "$OSS_HYGIENE_BASH32_RESULT" = success ;;
+            false) test "$OSS_HYGIENE_BASH32_RESULT" = skipped ;;
+            *) exit 64 ;;
+          esac
 
   source-binding:
     name: Emit immutable CI source binding
     needs: required-ci
-    if: needs.required-ci.result == 'success'
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.required-ci.result == 'success' }}
+    runs-on: ${{ github.event.repository.private && 'erpc-sdk-private-vps' || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read

@@ -1,5 +1,29 @@
 # Releasing the ERPC SDK
 
+## 0.14.1 release
+
+0.14.1 adds SWQoS Premium over QUIC to the Go (`swqos` sub-package) and Python
+(`swqos` extra) packages, and introduces the Node.js addon
+`@elsoul/erpc-sdk-swqos`. TypeScript, Python and Ruby are at version 0.14.1; Go
+takes `v0.14.1` from the release tag. The Rust crate stays at 0.14.0 and is
+reused, not published again. The addon is `0.14.0-rc.1`: its version is the
+Rust crate's, with a release candidate suffix, and it goes to the `next`
+dist-tag.
+
+Release the addon and the 0.14.1 packages as two separate runs:
+
+1. Addon. Follow "@elsoul/erpc-sdk-swqos (Node.js addon) release" below with
+   `expected_version=0.14.0-rc.1` and `dist_tag=next`, including "Before the
+   first release" (the package name and trusted publisher do not exist yet).
+2. Packages. Use the manual schema 2 flow of `release.yml` with non-Rust
+   version 0.14.1 and a Rust descriptor of `reuse` for the crates.io 0.14.0
+   source, size and digest observed at that time, Go 1.26. The schema 2 publish
+   creates the tags `non-rust-v0.14.1` and `packages/go/v0.14.1` and one GitHub
+   Release; no Rust tag is created.
+
+Both workflows require the run to be dispatched on main at `expected_commit`,
+so do not merge to main between a validation run and its publish run.
+
 ## 0.14.0 release
 
 0.14.0 was published on 2026-12-12: the Rust crate by this
@@ -42,6 +66,131 @@ observes Rust 0.14.0 on crates.io, so the Rust publication comes first. Both
 workflows require the run to be dispatched on main at `expected_commit`, so use
 the same main commit from the Rust validation run until the schema 2 publish
 run has finished, and do not merge to main in between.
+
+The Node.js SWQoS addon (`packages/typescript-swqos/`) has the same 0.14.0 as
+the Rust crate it wraps. Neither of the two workflows above publishes it; the
+next section describes how it is released.
+
+## @elsoul/erpc-sdk-swqos (Node.js addon) release
+
+`@elsoul/erpc-sdk-swqos` (`packages/typescript-swqos/`) is a separate npm
+package with its own version line: its version is the version of the Rust
+`erpc-sdk` crate it wraps (`X.Y.Z`), or `X.Y.Z-rc.N` for a release candidate.
+One tarball carries a prebuilt addon for every platform in
+`packages/typescript-swqos/release-targets.json`; the list must equal
+`SUPPORTED_TARGETS` in `src/loader.ts` (the workflow and its tests check
+this). It is released only by `release-typescript-swqos.yml`, never by
+`release.yml`, `scripts/release.mjs` or `release-rust.yml`.
+
+### Before the first release (once, by a person)
+
+1. Public source. The workflow runs only from public `elsoul/erpc-sdk` main
+   (`validateSwqosWorkflowContext` in `scripts/release-typescript-swqos.mjs`).
+   The commit must already contain the Rust `swqos` feature,
+   `packages/typescript-swqos/` and this workflow, with the private-only
+   material removed as for the Rust crate (no private repository name in
+   commit messages, the registry data reviewed for names that must not be
+   public).
+2. npm package name. npm can attach a trusted publisher only to a package
+   that already exists, so the first version is published by hand from the
+   account of an `@elsoul` owner with two-factor authentication. Choose one:
+   - **A, first release by hand.** Run the validation run below, download
+     its `erpc-sdk-swqos-npm-validated-<run>-<attempt>` artifact, check
+     `sha256sum` against the run summary, and run
+     `npm publish <tarball> --access public --tag <latest|next>`. That
+     version has no provenance and is read back by hand (the checks in
+     "Read-back" below).
+   - **B, placeholder.** Publish a `0.0.0` package that holds only a
+     `package.json` and a README saying the name is reserved, then
+     `npm deprecate @elsoul/erpc-sdk-swqos@0.0.0 "placeholder; not a release"`.
+     Every real version then goes through the workflow with provenance.
+     `0.0.0` stays on the registry and can never be reused.
+3. Trusted publisher, right after the name exists (a new trusted publisher
+   expires unless it publishes within 2 days). In the package settings on
+   npmjs.com, or `npm trust github`, set organization `elsoul`, repository
+   `erpc-sdk`, workflow filename `release-typescript-swqos.yml`, environment
+   `npm-swqos`. Then set the package's publishing access to require
+   two-factor authentication and disallow tokens. Do not create an npm token
+   or a `NPM_TOKEN` secret.
+4. GitHub environment `npm-swqos` in the public repository: required human
+   reviewers, deployments only from `main`, no secrets.
+
+### Validation run (publish=false)
+
+From the public main commit to release, dispatch:
+
+```sh
+gh workflow run release-typescript-swqos.yml --repo elsoul/erpc-sdk --ref main \
+  -f expected_commit=<40-hex main HEAD> -f expected_version=<X.Y.Z or X.Y.Z-rc.N> \
+  -f dist_tag=<latest|next> -f targets=all -f publish=false
+```
+
+`expected_commit` must be the head of main at dispatch; do not merge to main
+until the publish run is dispatched. `dist_tag` is `latest` for `X.Y.Z` and
+`next` for `X.Y.Z-rc.N` (the guard refuses any other pair, so an rc never
+moves `latest`). `targets` is `all`, or a comma-separated subset of the keys
+in `release-targets.json` to ship before every platform builds; the shipped
+set is written in the evidence, and on any other platform the package throws
+`SwqosConfigError` (`unsupported_platform`).
+
+The run builds each addon without the `test-entry` feature, rejects any
+addon with the wrong file format, machine or libc or with the test entry
+(`fakeEntryStart`), runs `packages/typescript-swqos/scripts/verify-package.mjs`
+with `SWQOS_REQUIRE_TARGETS` set to the shipped targets (exactly those addons,
+the licence and notice files, the README platform table), packs one tarball,
+then installs that tarball on every
+target's runner (Alpine containers for musl) with Node.js 20 and 24, loads it
+through ESM and CommonJS and runs `checkTransaction` on a shared vector of
+`registry/swqos-check-vectors.json`. Only after every load passes does it
+upload `erpc-sdk-swqos-npm-validated-<run>-<attempt>` (the tarball and
+`validation-evidence.json`) and print the tarball SHA-256 in the run summary.
+The workflow does not run the package's unit tests; confirm that the required
+CI of the same commit passed the `typescript-swqos` job.
+
+If a job of the validation run fails, re-run it with Re-run all jobs only. The
+jobs hand the addons and the tarball to one another under names that carry the
+attempt number, so Re-run failed jobs cannot find attempt 1's files from
+attempt 2 and fails. The re-run builds again and gives a new digest.
+
+### Approval and publish run (publish=true)
+
+The approver reads the run summary and `validation-evidence.json`
+(version, dist-tag, commit, targets, addon digests, load checks), then
+dispatches the same commit and inputs with `publish=true`,
+`validation_run_id=<validation run ID>` and `approved_sha256=<SHA-256>`, and
+approves the `npm-swqos` environment. The publish job does not build. It
+checks the validation run (this workflow, main, the same commit, success),
+downloads that run's artifact, checks the tarball against the approved
+digest and the evidence, then asks the registry for the exact version:
+absent publishes once with `npm publish --provenance --tag <dist_tag>`
+through trusted publishing; the same bytes already published skip the
+upload; other bytes stop the run. Rust addons are not bit-identical between
+builds, so a fresh validation run gives a new digest that needs a new
+approval.
+
+### Read-back
+
+The publish job then fetches the version document, downloads the tarball
+anonymously, reads the dist-tags and runs `npm audit signatures
+--include-attestations` on an install of the version. It requires the
+canonical tarball URL, the approved SHA-256, matching `dist.integrity`, the
+dist-tag on the version, `latest` unmoved by a `next` publish, and SLSA
+provenance naming the tarball, this workflow on main and the commit. The
+result is the `erpc-sdk-swqos-npm-publication-proof-<run>-<attempt>`
+artifact. A person then installs the version in an empty directory and runs
+the package quickstart once.
+
+### Taking a version back
+
+- `npm deprecate @elsoul/erpc-sdk-swqos@<version> "<reason>"` warns every
+  install and can be undone with an empty message.
+- `npm dist-tag add @elsoul/erpc-sdk-swqos@<previous> latest` moves `latest`
+  back; `npm dist-tag rm @elsoul/erpc-sdk-swqos next` drops `next`.
+- `npm unpublish @elsoul/erpc-sdk-swqos@<version>` is possible within 72
+  hours if no public package depends on it; later only with no dependents,
+  under 300 downloads in the last week and a single owner. A version number
+  can never be published again, and unpublishing every version blocks any
+  publish of the name for 24 hours. Fix forward with the next version.
 
 ## 0.12.0 release candidate
 
@@ -522,7 +671,8 @@ use, configure:
 The current Rust `crates-io` environment is used only by `release-rust.yml`,
 which is manually dispatched from `main` and must retain its named human
 reviewer and no long-lived secret. The foundation workflow has no Rust
-publisher job.
+publisher job. The `npm-swqos` environment is used only by
+`release-typescript-swqos.yml` and has the same rules.
 
 The publish jobs request `id-token: write` only inside their protected
 environment. Source verification has read-only repository permission.
@@ -539,88 +689,6 @@ lookup or resolution failures are reported as failures rather than no-ops.
 Lock data is checked through the pinned controller parser tooling (Python 3.11
 `tomllib` and PyYAML 6.0.3 SafeLoader with duplicate-key rejection); parser
 errors fail closed and candidate files are never executed.
-
-Every version a candidate adds, direct or transitive, must have been public
-for at least 14 days. Every lockfile or manifest change an ecosystem
-evaluation leaves behind is checked, whatever status the evaluation reports.
-A new lockfile entry the gate cannot read withholds the ecosystem for that
-week: a pnpm key that is not a registry version, a Cargo record with a
-non-registry source, a Python requirement given as a URL, a go.sum line of
-unknown shape, or a Gemfile.lock GIT or non-local PATH section. A new Cargo
-path dependency needs a `Cargo.toml` change, which candidate validation
-already rejects. Go `/go.mod`-only checksum lines are not read: those
-versions are not built.
-Publish times come from the registries' own records: the npm registry,
-crates.io, PyPI and RubyGems. Go has no such record; the module proxy reports
-the commit time, which the author controls. A Go version therefore counts as
-aged only when the checksum database (sum.golang.org) recorded it before the
-modules the proxy index first saw 14 days ago. The boundary is the lowest
-record among up to five such modules, needs at least three readable
-samples, and must sit at least 10,000 records below the current tree
-size. Otherwise the Go version is treated as published on the day of the
-run, so its `eligibleOn` date is an upper bound.
-
-The one exception is the lowest release that fixes a reviewed advisory
-affecting the version it replaces; that release goes in at once. Advisories
-come from OSV, and these count as reviewed:
-
-- GHSA entries that GitHub marks reviewed;
-- RUSTSEC entries;
-- GO entries with `review_status: REVIEWED`.
-
-Unreviewed GHSA and GO entries, PYSEC entries (mostly imported from NVD by
-heuristics), malware reports and withdrawn entries do not count. Reviewed
-Python advisories also appear as GHSA entries.
-
-A change that fails the rule is held at the newest release that passes, or at
-the old version, and the ecosystem is evaluated again. A hold names the
-version it replaces, so duplicate copies of one package are held
-independently. If that does not converge, or a new package has no older
-version to hold at, the ecosystem is left out of that week's candidate.
-
-An unknown publish time holds the change. A version the registry lists
-without a readable time counts as published on the day of the run, so it
-still blocks a later young release from passing as the lowest fix. A
-version string the registry does not list exactly is held, pre-release and
-post-release parts included.
-
-The gate orders versions by all of their numeric segments, so 7.1.3.1 is
-above 7.1.3. When two listed spellings pad to the same numbers, the shorter
-one sorts first. An advisory's fix version is compared by its padded numbers
-alone, since OSV, PyPI and RubyGems treat 1.5 and 1.5.0 as one release.
-
-Versions with other parts are handled more strictly:
-
-- A version containing `-` or `+` is always held. That covers semver
-  pre-releases, build metadata and Go pseudo-versions.
-- Other suffixed versions, such as PyPI's `1.10.0rc1` or `1.2.3.post1`, can
-  pass on their own age.
-- Neither kind is ever taken as the lowest fix or as a hold target.
-- `cargo search` names a crate's highest version, pre-releases included.
-  When that is a semver pre-release, it is reported for manual review and
-  does not fail the lookup: `cargo update` never selects a pre-release for
-  a plain requirement, so the stable versions it resolves are gated as
-  usual. A version that is not semver at all still fails the lookup.
-
-Yanked releases (crates.io, PyPI, RubyGems) and retracted Go versions are
-not candidates. If the lowest fix was withdrawn, the next release that fixes
-the advisory is the lowest fix.
-
-A release lookup that cannot read every version the change spans fails
-rather than reading part of the list. That covers a crates.io listing that
-ends before the old version or has an unexpected shape, one longer than 10
-pages (the listing is requested in semver order), and a Go window of more
-than 60 orderable versions. A failed
-lookup holds the change. A failed or paged advisory lookup grants no
-exemption.
-
-The SDK's published TypeScript runtime dependencies are pinned in
-`packages/typescript/scripts/verify-package.mjs`, which the bot does not edit,
-so it holds them for a manual change. It marks one urgent whenever its current
-version has a reviewed advisory, with or without an available update, and
-records a failed advisory lookup instead of reporting the dependency as clean.
-The PR marker's `releaseAge` field lists the exemptions, the held changes and
-the urgent runtime dependencies.
 
 The scheduled run may create one managed `codex/dependency-maintenance` PR for
 eligible patch/minor candidate bytes. Manual runs default to evaluation only;
