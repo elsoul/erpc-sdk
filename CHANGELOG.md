@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.14.0 (Node.js addon `@elsoul/erpc-sdk-swqos`)
+
+- The Node.js addon moves from the release candidate `0.14.0-rc.1` to `0.14.0`
+  and to the `latest` tag: `npm install @elsoul/erpc-sdk-swqos`. The API and the
+  Rust client it wraps are the same as in the release candidate.
+
 ## 0.14.1
 
 - Add SWQoS Premium over QUIC to the non-Rust packages: send Solana

@@ -276,7 +276,11 @@ async fn serve(
             _ = &mut stop_signal => break,
             incoming = endpoint.accept() => {
                 let Some(incoming) = incoming else { break };
-                tokio::spawn(handle(incoming, Arc::clone(&record), close_signal.clone()));
+                // Marked before the handshake: the client can finish it and ask
+                // for a close before `handle` resumes.
+                let mut close_signal = close_signal.clone();
+                close_signal.mark_unchanged();
+                tokio::spawn(handle(incoming, Arc::clone(&record), close_signal));
             }
         }
     }
@@ -291,8 +295,6 @@ async fn handle(
     let Ok(connection) = incoming.await else {
         return;
     };
-    // Counted only after it listens for `close_all_connections`.
-    close_signal.mark_unchanged();
     record.connections.fetch_add(1, Ordering::SeqCst);
     if let Some(data) = connection
         .handshake_data()

@@ -228,7 +228,7 @@ the published `0.14.0` crate.
 | Caller-owned direct RPC overrides | Introduced in `0.8.0`; exact field names and package availability vary by language | `RpcEndpointConfig` builders preserve the caller URL, scoped headers, and no-redirect behavior |
 | EVM exact-input preparation and simulation | Introduced in `0.8.0` for the reviewed tuples; confirm the exact package surface | Uses a fresh configured-RPC quote and local unsigned preparation/simulation |
 | Mayan Swift v2 bridge | Published `0.14.0` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
-| Sending signed Solana transactions to SWQoS Premium over QUIC | Go `swqos` sub-package and Python `swqos` extra from `0.14.1`; Node.js addon `@elsoul/erpc-sdk-swqos@next` | Optional `swqos` feature, introduced in `0.13.0` |
+| Sending signed Solana transactions to SWQoS Premium over QUIC | Go `swqos` sub-package and Python `swqos` extra from `0.14.1`; Node.js addon `@elsoul/erpc-sdk-swqos` from `0.14.0` | Optional `swqos` feature, introduced in `0.13.0` |
 | Solana CLMM, multi-hop, signing, and sending | Future work | Future work |
 
 ## Rust chain coverage
