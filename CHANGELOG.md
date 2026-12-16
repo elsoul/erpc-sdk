@@ -19,8 +19,8 @@
     does not build the QUIC dependency.
   - Python: the optional extra `erpc-sdk[swqos]`, available from `0.14.1`.
   - Node.js: the new npm package `@elsoul/erpc-sdk-swqos`, which carries a
-    prebuilt native addon. It is published as `0.14.0-rc.1` under the `next`
-    tag, so install it with `npm install @elsoul/erpc-sdk-swqos@next`.
+    prebuilt native addon. It was published as `0.14.0-rc.1` under the `next`
+    tag; `0.14.0` above replaces it.
 - The TypeScript, Python, Go and Ruby packages move from 0.14.0 to 0.14.1. The
   Rust crate stays at 0.14.0. The TypeScript and Ruby packages have no other
   change.

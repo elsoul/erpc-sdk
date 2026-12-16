@@ -178,12 +178,15 @@ approval.
 
 ### Read-back
 
-The publish job then fetches the version document (for up to 10 minutes,
-because npm can take several minutes to serve a new version: `0.14.0-rc.1` took
-more than 2), downloads the tarball
+The publish job then fetches the version document, downloads the tarball
 anonymously, reads the dist-tags and runs `npm audit signatures
---include-attestations` on an install of the version. It requires the
-canonical tarball URL, the approved SHA-256, matching `dist.integrity`, the
+--include-attestations` on an install of the version. It waits up to 10
+minutes in all for the version document and for `npm install` to find the
+version: npm can take several minutes to serve a new version, and the two do
+not appear together. If this step fails after the publish step passed, the
+version is out. While main is still at that commit, run the workflow again with
+the same inputs: it skips the upload and repeats the read-back. The read-back
+requires the canonical tarball URL, the approved SHA-256, matching `dist.integrity`, the
 dist-tag on the version, `latest` unmoved by a `next` publish, and SLSA
 provenance naming the tarball, this workflow on main and the commit. The
 result is the `erpc-sdk-swqos-npm-publication-proof-<run>-<attempt>`
