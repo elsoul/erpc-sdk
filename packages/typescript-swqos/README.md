@@ -7,14 +7,14 @@ check, and send runs in a native addon, and this package gives it TypeScript
 types, error classes, and `swqosConfirm`, which reads whether the transaction
 landed.
 
-This guide describes version `0.14.0-rc.1`. Check the
+This guide describes version `0.14.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk-swqos)
 for published package availability before installing.
 
 ## Install
 
 ```sh
-npm install @elsoul/erpc-sdk-swqos@next
+npm install @elsoul/erpc-sdk-swqos
 ```
 
 Node.js 20 or later, on one of the [platforms](#supported-platforms) below. The

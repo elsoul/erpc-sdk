@@ -24,6 +24,14 @@ Release the addon and the 0.14.1 packages as two separate runs:
 Both workflows require the run to be dispatched on main at `expected_commit`,
 so do not merge to main between a validation run and its publish run.
 
+### Addon 0.14.0
+
+The addon moves from `0.14.0-rc.1` (`next`) to `0.14.0` (`latest`) with no
+change to its API or to the Rust crate it wraps. Follow
+"@elsoul/erpc-sdk-swqos (Node.js addon) release" below with
+`expected_version=0.14.0` and `dist_tag=latest`. The package name and the
+trusted publisher exist, so "Before the first release" does not apply.
+
 ## 0.14.0 release
 
 0.14.0 was published on 2026-12-12: the Rust crate by this
@@ -170,7 +178,9 @@ approval.
 
 ### Read-back
 
-The publish job then fetches the version document, downloads the tarball
+The publish job then fetches the version document (for up to 10 minutes,
+because npm can take several minutes to serve a new version: `0.14.0-rc.1` took
+more than 2), downloads the tarball
 anonymously, reads the dist-tags and runs `npm audit signatures
 --include-attestations` on an install of the version. It requires the
 canonical tarball URL, the approved SHA-256, matching `dist.integrity`, the
