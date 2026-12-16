@@ -546,13 +546,16 @@ jobs:
           PROOF="$RUNNER_TEMP/swqos-publication-proof"
           mkdir -p "$PROOF"
           RESPONSE_FILE="$PROOF/registry-version.json"
-          # npm can take several minutes to serve a new version.
-          for attempt in $(seq 1 60); do
+          # npm can take several minutes to serve a new version, and the version
+          # list `npm install` resolves from can lag behind the version document.
+          # Both waits share one deadline, inside the job timeout.
+          DEADLINE=$((SECONDS + 600))
+          while :; do
             STATUS="$(curl --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
               --output "$RESPONSE_FILE" --write-out '%{http_code}' \
               "https://registry.npmjs.org/%40elsoul%2Ferpc-sdk-swqos/$EXPECTED_VERSION")" || STATUS=000
             if [ "$STATUS" = 200 ]; then break; fi
-            if [ "$attempt" -eq 60 ]; then echo "npm registry still answers HTTP $STATUS" >&2; exit 1; fi
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then echo "npm registry still answers HTTP $STATUS" >&2; exit 1; fi
             sleep 10
           done
           TARBALL="$PROOF/elsoul-erpc-sdk-swqos-$EXPECTED_VERSION.tgz"
@@ -562,8 +565,11 @@ jobs:
             --output "$PROOF/dist-tags.json" "https://registry.npmjs.org/-/package/%40elsoul%2Ferpc-sdk-swqos/dist-tags"
           AUDIT_DIR="$RUNNER_TEMP/swqos-audit"
           mkdir -p "$AUDIT_DIR"
-          npm install --ignore-scripts --no-audit --no-fund --prefix "$AUDIT_DIR" \
-            "@elsoul/erpc-sdk-swqos@$EXPECTED_VERSION" --registry=https://registry.npmjs.org/
+          until npm install --ignore-scripts --no-audit --no-fund --prefer-online --prefix "$AUDIT_DIR" \
+            "@elsoul/erpc-sdk-swqos@$EXPECTED_VERSION" --registry=https://registry.npmjs.org/; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then echo "npm install still cannot resolve $EXPECTED_VERSION" >&2; exit 1; fi
+            sleep 10
+          done
           set +e
           npm audit signatures --json --include-attestations --prefix "$AUDIT_DIR" > "$PROOF/audit-signatures.json"
           set -e
