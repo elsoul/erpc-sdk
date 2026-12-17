@@ -1150,7 +1150,9 @@ and the provenance recorded in
 
 The four published non-Rust `0.14.1` packages use the aggregate expression
 `MIT AND Apache-2.0 AND BSD-3-Clause` for the original SDK, the adapted
-Mysten Sui schema projection, and Google's Timestamp projection. Their
+Mysten Sui schema projection, and Google's Timestamp projection. In the Go
+and Python packages, the adapted Agave client certificate layout of the
+`swqos` code is also under Apache-2.0. Their
 component notices and exact license texts are included in:
 
 - [TypeScript third-party notices](packages/typescript/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/typescript/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/typescript/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
@@ -1158,8 +1160,8 @@ component notices and exact license texts are included in:
 - [Go third-party notices](packages/go/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/go/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/go/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 - [Ruby third-party notices](packages/ruby/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/ruby/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/ruby/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 
-The non-Rust artifacts are publicly available at `0.14.1` and the Rust
-artifact at `0.14.0`. These notices
+The TypeScript, Python, Go, and Ruby artifacts are publicly available at
+`0.14.1` and the Rust artifact at `0.14.0`. These notices
 describe source and component provenance; they do not certify legal compliance
 or CE conformity.
 
