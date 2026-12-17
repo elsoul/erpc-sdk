@@ -121,8 +121,10 @@ Merging a change does not publish a package. Releases follow the reviewed
 <details>
 <summary>Complete usage guide and API examples</summary>
 
-The TypeScript, Rust, Python, Go, and Ruby packages are published at `0.14.0`
-in the [`0.14.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0)
+The TypeScript, Python, Go, and Ruby packages are published at `0.14.1`
+(2026-12-14; see the [changelog](CHANGELOG.md#0141)). The Rust crate is
+published at `0.14.0` in the
+[`0.14.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0)
 on 2026-12-12.
 
 Across the published lines, the SDK provides eRPC-backed standard
@@ -139,14 +141,14 @@ behavior and bridge boundaries documented below.
 
 | Language | Package | Published version | Status |
 | --- | --- | --- | --- |
-| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.14.0` | Published |
+| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.14.1` | Published |
 | Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.14.0` | Published |
-| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.14.0` | Published |
-| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.14.0` | Published |
-| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.14.0` | Published |
+| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.14.1` | Published |
+| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.14.1` | Published |
+| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.14.1` | Published |
 
 The package links and live badges point to registry or module status. The four
-non-Rust packages are published at `0.14.0`; the Rust crate is also published
+non-Rust packages are published at `0.14.1`; the Rust crate is published
 at `0.14.0` with its separate Rust-specific API surface.
 
 ### Published bounded read matrix
@@ -159,10 +161,10 @@ it does not imply full API, provider, signing, swap, or bridge parity.
 
 | Language | Public version | Read coverage |
 | --- | --- | --- |
-| TypeScript | `0.14.0` public release | 18 families / 20 network rows |
-| Python | `0.14.0` public release | 18 families / 20 network rows |
-| Go | `0.14.0` public release | 18 families / 20 network rows |
-| Ruby | `0.14.0` public release | 18 families / 20 network rows |
+| TypeScript | `0.14.1` public release | 18 families / 20 network rows |
+| Python | `0.14.1` public release | 18 families / 20 network rows |
+| Go | `0.14.1` public release | 18 families / 20 network rows |
+| Ruby | `0.14.1` public release | 18 families / 20 network rows |
 | Rust | `0.14.0` public release | 18 families / 20 network rows |
 
 The published packages expose read-only chain namespaces, configured direct RPC
@@ -221,13 +223,13 @@ The matrix below combines the version history with concrete user-visible scope.
 Published entries remain package-specific; the Rust column describes
 the published `0.14.0` crate.
 
-| Capability/history | Published non-Rust `0.14.0` packages | Rust `0.14.0` published crate |
+| Capability/history | Published non-Rust `0.14.1` packages | Rust `0.14.0` published crate |
 | --- | --- | --- |
 | Offline token, DEX, pool, and ranking catalogs | Bounded catalogs are published; exact exports remain package-specific | Local catalog and ranking reads are included in the crate |
 | Reviewed EVM exact-input quotes | Published API history covers Ethereum Uniswap V2 and Avalanche LFJ legacy; confirm the exact package surface | Preserves the reviewed tuples with configured-RPC reads and local calculation |
 | Caller-owned direct RPC overrides | Introduced in `0.8.0`; exact field names and package availability vary by language | `RpcEndpointConfig` builders preserve the caller URL, scoped headers, and no-redirect behavior |
 | EVM exact-input preparation and simulation | Introduced in `0.8.0` for the reviewed tuples; confirm the exact package surface | Uses a fresh configured-RPC quote and local unsigned preparation/simulation |
-| Mayan Swift v2 bridge | Published `0.14.0` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
+| Mayan Swift v2 bridge | Published `0.14.1` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
 | Sending signed Solana transactions to SWQoS Premium over QUIC | Go `swqos` sub-package and Python `swqos` extra from `0.14.1`; Node.js addon `@elsoul/erpc-sdk-swqos` from `0.14.0` | Optional `swqos` feature, introduced in `0.13.0` |
 | Solana CLMM, multi-hop, signing, and sending | Future work | Future work |
 
@@ -1146,9 +1148,11 @@ the adapted Sui projection and the `swqos` feature's adapted Agave certificate l
 and the provenance recorded in
 [`packages/rust/THIRD_PARTY_NOTICES.md`](packages/rust/THIRD_PARTY_NOTICES.md).
 
-The four published non-Rust `0.14.0` packages use the aggregate expression
+The four published non-Rust `0.14.1` packages use the aggregate expression
 `MIT AND Apache-2.0 AND BSD-3-Clause` for the original SDK, the adapted
-Mysten Sui schema projection, and Google's Timestamp projection. Their
+Mysten Sui schema projection, and Google's Timestamp projection. In the Go
+and Python packages, the adapted Agave client certificate layout of the
+`swqos` code is also under Apache-2.0. Their
 component notices and exact license texts are included in:
 
 - [TypeScript third-party notices](packages/typescript/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/typescript/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/typescript/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
@@ -1156,7 +1160,8 @@ component notices and exact license texts are included in:
 - [Go third-party notices](packages/go/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/go/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/go/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 - [Ruby third-party notices](packages/ruby/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/ruby/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/ruby/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 
-All five language artifacts are publicly available at `0.14.0`. These notices
+The TypeScript, Python, Go, and Ruby artifacts are publicly available at
+`0.14.1` and the Rust artifact at `0.14.0`. These notices
 describe source and component provenance; they do not certify legal compliance
 or CE conformity.
 
