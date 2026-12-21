@@ -103,7 +103,7 @@ class BaseTest < Minitest::Test
       refute_match(/(?:path|query|direct)-secret/, value.inspect)
     end
     assert_raises(NameError) { ERPC::EvmHttpTransport }
-    assert_raises(NameError) { ERPC::SealedEvmHttpTransport }
+    assert_raises(NameError) { ERPC::TronHttpTransport }
   end
 
   def test_unconfigured_is_local

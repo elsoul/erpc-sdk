@@ -95,7 +95,7 @@ func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
 		return
 	}
 	t.publicEndpoint = c1OriginRoot(direct.webSocketURL)
-	t.redactionVariants = c1DirectRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers)
+	t.redactionVariants = directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers)
 }
 
 func (t *webSocketTransport) endpoint() string { return t.publicEndpoint }

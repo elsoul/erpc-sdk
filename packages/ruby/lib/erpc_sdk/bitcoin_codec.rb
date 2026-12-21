@@ -133,36 +133,37 @@ module ERPC
 
     def decode(text, expected_id, redactions: [], projector: nil, limits: BITCOIN_RESPONSE_LIMITS)
       metadata = preflight(text, limits: limits)
-      response = parse_document(text, metadata, limits: limits)
-      unless response.is_a?(Hash)
+      result = unwrap(parse_document(text, metadata, limits: limits), expected_id, redactions: redactions)
+      return result unless projector
+
+      begin
+        projector.call(result, metadata.root_result_token)
+      rescue InvalidResponseError
+        raise
+      rescue StandardError
         invalid_response!
       end
-
-      actual_id = response["id"]
-      unless valid_response_id?(actual_id) && actual_id == expected_id
-        invalid_response!
-      end
-
-      if response.key?("error") && !response["error"].nil?
-        raise_rpc_error(response["error"], redactions)
-      end
-      invalid_response! unless response.key?("result")
-
-      if projector
-        begin
-          return projector.call(response["result"], metadata.root_result_token)
-        rescue InvalidResponseError
-          raise
-        rescue StandardError
-          invalid_response!
-        end
-      end
-
-      response["result"]
     rescue InvalidResponseError
       raise
     rescue JSON::ParserError, JSON::NestingError, ArgumentError, EncodingError, SystemStackError
       invalid_response!
+    end
+
+    # The exact JSON value of an answer, whatever its shape.
+    def parse(text, limits: BITCOIN_RESPONSE_LIMITS)
+      parse_document(text, preflight(text, limits: limits), limits: limits)
+    end
+
+    # The result of one decoded JSON-RPC response.
+    def unwrap(response, expected_id, redactions: [])
+      invalid_response! unless response.is_a?(Hash)
+
+      actual_id = response["id"]
+      invalid_response! unless valid_response_id?(actual_id) && actual_id == expected_id
+      raise_rpc_error(response["error"], redactions) if response.key?("error") && !response["error"].nil?
+      invalid_response! unless response.key?("result")
+
+      response["result"]
     end
 
     alias unwrap_bitcoin_rpc_response decode
@@ -300,7 +301,6 @@ module ERPC
       message = Redaction.text(error["message"], credentials)
       raise JsonRpcError.new(error["code"], message, data), cause: nil
     end
-    private_class_method :raise_rpc_error
 
     class Scanner
       def initialize(text, limits)

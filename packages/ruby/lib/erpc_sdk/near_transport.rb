@@ -1,39 +1,11 @@
 # frozen_string_literal: true
 
-require "bigdecimal"
 require "json"
-require "timeout"
-require "uri"
 
-require_relative "config"
-require_relative "errors"
-require_relative "transport"
+require_relative "evm_transport"
+require_relative "exact_json"
 
 module ERPC
-  NearTransportFacts = Struct.new(:hosted_target, :method_names, keyword_init: true) do
-    def initialize(hosted_target:, method_names:)
-      super(hosted_target: hosted_target.to_s.freeze, method_names: method_names.map { |name| name.to_s.dup.freeze }.freeze)
-      freeze
-    end
-  end
-
-  module NearContract
-    module_function
-
-    def facts_from_contract(contract)
-      client = contract.fetch("clientContracts").find { |value| value["clientContractId"] == "client-near-rpc" }
-      method_set_id = client.fetch("methodSetId")
-      hosted = client.fetch("endpointModes").find { |value| value["mode"] == "hosted" }
-      method_set = contract.fetch("methodSets").find { |value| value["methodSetId"] == method_set_id }
-      NearTransportFacts.new(
-        hosted_target: hosted.fetch("defaultTarget"),
-        method_names: method_set.fetch("capabilities").map { |item| item.fetch("wireOperation") }
-      )
-    rescue KeyError, NoMethodError, TypeError
-      raise ConfigError, "NEAR contract facts are unavailable", cause: nil
-    end
-  end
-
   module NearTokenScanner
     module_function
 
@@ -195,151 +167,18 @@ module ERPC
     private_constant :Scanner
   end
 
-  NEAR_TRANSPORT_FACTS = NearContract.facts_from_contract(RPC_NETWORK_CONTRACT)
-  NEAR_RPC_METHODS = NEAR_TRANSPORT_FACTS.method_names
-  private_constant :NEAR_TRANSPORT_FACTS
-
-  class NearHttpTransport
-    attr_reader :method_names
-
-    def initialize(facts:, api_key: nil, endpoint: nil, direct_endpoint: nil, headers: {}, timeout: DEFAULT_TIMEOUT,
-                   adapter: NetHttpAdapter.new, namespace: "near.rpc")
-      @facts = facts
-      @method_names = facts.method_names
-      @api_key = api_key.is_a?(String) && !api_key.strip.empty? ? api_key.strip : nil
-      @timeout = timeout.to_f
-      raise ConfigError, "timeout must be positive", cause: nil unless @timeout.positive?
-      @adapter = adapter
-      @namespace = namespace.to_s.freeze
-      @mutex = Mutex.new
-      @next_id = 0
-      @available = false
-      @direct = !direct_endpoint.nil?
-
-      if direct_endpoint
-        unless direct_endpoint.is_a?(RpcEndpointConfig)
-          raise ConfigError, "near_rpc must use RpcEndpointConfig", cause: nil
-        end
-        raise ConfigError, "near_rpc does not support WebSocket URLs", cause: nil if direct_endpoint.websocket_url
-        @target = validate_url(direct_endpoint.http_url)
-        @headers = direct_endpoint.headers.dup
-        @redactions = Redaction.send(:direct_variants_with_path, http_url: direct_endpoint.http_url, headers: direct_endpoint.headers)
-        @available = true
-      elsif @api_key
-        @target = hosted_target(endpoint || facts.hosted_target)
-        @headers = headers.to_h.dup
-        @redactions = [@api_key]
-        @available = true
-      else
-        @target = nil
-        @headers = {}
-        @redactions = []
-      end
-    end
-
-    def endpoint
-      return "" unless @available
-
-      uri = URI.parse(@target)
-      uri.path = "/"
-      uri.query = nil
-      uri.fragment = nil
-      uri.to_s
-    rescue URI::InvalidURIError
-      ""
-    end
-
-    def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect} header_names=#{safe_header_names.inspect}>"
-    end
-
-    def request(method, params)
-      raise ConfigError, "NEAR method is not in the accepted read contract", cause: nil unless @method_names.include?(method)
-      raise NotConfiguredError, @namespace unless @available
-
-      id = @mutex.synchronize { @next_id += 1 }
-      body = JSON.generate("jsonrpc" => "2.0", "id" => id, "method" => method, "params" => params)
-      response = nil
-      Timeout.timeout(@timeout) do
-        response = @adapter.request(method: :post, url: @target, headers: request_headers, body: body, timeout: @timeout)
-      end
-      raise HttpError, response.status unless response.respond_to?(:status) && response.status.to_i.between?(200, 299)
-      decode(response.body.to_s, id, method)
-    rescue ::Timeout::Error
-      raise TimeoutError, @timeout, cause: nil
-    rescue InvalidResponseError, JsonRpcError, HttpError, NotConfiguredError, ConfigError, TimeoutError, TransportError
-      raise
-    rescue JSON::ParserError, JSON::GeneratorError, ArgumentError, TypeError
-      raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
-      raise TransportError, "Unable to reach ERPC", cause: nil
-    end
-
+  # A hosted endpoint takes the key as a query, as the EVM chains do. Results keep every digit.
+  class NearHttpTransport < EvmHttpTransport
     private
 
-    def validate_url(value)
-      input = value.to_s
-      uri = URI.parse(input)
-      valid = uri.absolute? && uri.host && %w[http https].include?(uri.scheme) && !input.include?("#") && !input.match?(%r{://[^/?#]*@})
-      raise ConfigError, "HTTP endpoint must be an absolute HTTP(S) URL", cause: nil unless valid
-      input.freeze
-    rescue URI::InvalidURIError, ArgumentError
-      raise ConfigError, "HTTP endpoint must be an absolute HTTP(S) URL", cause: nil
+    def rpc_call(method, params = {})
+      super(method, "params" => params["params"] || [])
     end
 
-    def hosted_target(value)
-      uri = URI.parse(validate_url(value))
-      query = URI.decode_www_form(uri.query.to_s).reject { |key, _| key.casecmp?("api-key") }
-      query << ["api-key", @api_key]
-      uri.query = URI.encode_www_form(query)
-      uri.fragment = nil
-      uri.to_s
-    end
-
-    def request_headers
-      values = @headers.dup
-      values.delete_if { |key, _| %w[accept content-type].include?(key.to_s.downcase) }
-      values["accept"] = "application/json"
-      values["content-type"] = "application/json"
-      values
-    end
-
-    def safe_header_names
-      @headers.keys.map(&:to_s).sort
-    end
-
-    def decode(text, expected_id, method)
-      NearTokenScanner.known_integer_tokens!(text, method)
-      decimal_class = Class.new do
-        define_singleton_method(:new) do |raw|
-          value = BigDecimal(raw)
-          zero_token = raw.match?(/\A-?(?:0+\.?0*|0*\.0+)(?:[eE][+-]?\d+)?\z/)
-          raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil unless value.finite? && (zero_token || !value.zero?)
-          value
-        rescue InvalidResponseError
-          raise
-        rescue StandardError
-          raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
-        end
-      end
-      response = JSON.parse(text, allow_nan: false, allow_duplicate_key: true, decimal_class: decimal_class)
-      raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil unless response.is_a?(Hash) && response["id"] == expected_id
-      if response.key?("error") && !response["error"].nil?
-        error = response["error"]
-        unless error.is_a?(Hash) && error["code"].is_a?(Integer) && error["message"].is_a?(String)
-          raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
-        end
-        data = error.key?("data") ? Redaction.value(error["data"], @redactions) : nil
-        raise JsonRpcError.new(error["code"], Redaction.text(error["message"], @redactions), data), cause: nil
-      end
-      raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil unless response.key?("result")
-      response["result"]
-    rescue InvalidResponseError, JsonRpcError
-      raise
-    rescue JSON::ParserError, JSON::NestingError, ArgumentError, TypeError, SystemStackError
-      raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
+    def decode(text)
+      ExactJson.parse(text)
     end
   end
 
-  private_constant :NearTransportFacts, :NearContract, :NearTokenScanner, :NearHttpTransport
+  private_constant :NearTokenScanner, :NearHttpTransport
 end

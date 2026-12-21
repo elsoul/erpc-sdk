@@ -5,14 +5,45 @@
 module ERPC
   # One module per method catalog, then one per chain that combines its catalogs.
   # METHOD_RESULTS maps each wire method to the JSON type of its result.
+  # The last modules are the methods of Bitcoin, NEAR and the TRON HTTP API. Each entry of
+  # CALLS says how `invoke` builds the request; `named` is nil for positional parameters.
   module DocumentedRpcMethods
+    module EvmAccount
+      METHOD_RESULTS = {
+        "eth_feeHistory" => :json,
+        "eth_getProof" => :json,
+        "eth_getTransactionCount" => :hex,
+        "eth_maxPriorityFeePerGas" => :hex,
+        "eth_sendRawTransaction" => :hex
+      }.freeze
+
+      def eth_fee_history(block_count, newest_block, reward_percentiles)
+        request("eth_feeHistory", [block_count, newest_block, reward_percentiles])
+      end
+
+      def eth_get_proof(address, storage_keys, block)
+        request("eth_getProof", [address, storage_keys, block])
+      end
+
+      def eth_get_transaction_count(address, block = nil)
+        request("eth_getTransactionCount", [address] + optional(block))
+      end
+
+      def eth_max_priority_fee_per_gas
+        request("eth_maxPriorityFeePerGas", [])
+      end
+
+      def eth_send_raw_transaction(transaction)
+        request("eth_sendRawTransaction", [transaction])
+      end
+    end
+
     module EvmCore
       METHOD_RESULTS = {
         "eth_blockNumber" => :hex,
         "eth_call" => :hex,
         "eth_chainId" => :hex,
         "eth_estimateGas" => :hex,
-        "eth_feeHistory" => :json,
         "eth_gasPrice" => :hex,
         "eth_getBalance" => :hex,
         "eth_getBlockByHash" => :nullable_json,
@@ -22,15 +53,11 @@ module ERPC
         "eth_getBlockTransactionCountByNumber" => :nullable_hex,
         "eth_getCode" => :hex,
         "eth_getLogs" => :json,
-        "eth_getProof" => :json,
         "eth_getStorageAt" => :hex,
         "eth_getTransactionByBlockHashAndIndex" => :nullable_json,
         "eth_getTransactionByBlockNumberAndIndex" => :nullable_json,
         "eth_getTransactionByHash" => :nullable_json,
-        "eth_getTransactionCount" => :hex,
         "eth_getTransactionReceipt" => :nullable_json,
-        "eth_maxPriorityFeePerGas" => :hex,
-        "eth_sendRawTransaction" => :hex,
         "eth_syncing" => :json,
         "net_version" => :string,
         "web3_clientVersion" => :string,
@@ -51,10 +78,6 @@ module ERPC
 
       def eth_estimate_gas(transaction, block = nil, state_override = nil)
         request("eth_estimateGas", [transaction] + optional(block, state_override))
-      end
-
-      def eth_fee_history(block_count, newest_block, reward_percentiles)
-        request("eth_feeHistory", [block_count, newest_block, reward_percentiles])
       end
 
       def eth_gas_price
@@ -93,10 +116,6 @@ module ERPC
         request("eth_getLogs", optional(filter))
       end
 
-      def eth_get_proof(address, storage_keys, block)
-        request("eth_getProof", [address, storage_keys, block])
-      end
-
       def eth_get_storage_at(address, position, block = nil)
         request("eth_getStorageAt", [address, position] + optional(block))
       end
@@ -113,20 +132,8 @@ module ERPC
         request("eth_getTransactionByHash", [hash])
       end
 
-      def eth_get_transaction_count(address, block = nil)
-        request("eth_getTransactionCount", [address] + optional(block))
-      end
-
       def eth_get_transaction_receipt(hash)
         request("eth_getTransactionReceipt", [hash])
-      end
-
-      def eth_max_priority_fee_per_gas
-        request("eth_maxPriorityFeePerGas", [])
-      end
-
-      def eth_send_raw_transaction(transaction)
-        request("eth_sendRawTransaction", [transaction])
       end
 
       def eth_syncing
@@ -467,10 +474,11 @@ module ERPC
     end
 
     module Arbitrum
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
@@ -478,10 +486,11 @@ module ERPC
     end
 
     module Arc
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
@@ -490,10 +499,11 @@ module ERPC
     end
 
     module Base
-      include EvmCore, EvmExtended, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmExtended, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 256
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmExtended::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
         EvmTxpool::METHOD_RESULTS
@@ -501,10 +511,11 @@ module ERPC
     end
 
     module Bsc
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
@@ -513,10 +524,11 @@ module ERPC
     end
 
     module Hyperliquid
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmHyperliquid, EvmPeer
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmHyperliquid, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmHyperliquid::METHOD_RESULTS,
@@ -525,10 +537,11 @@ module ERPC
     end
 
     module Kaia
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmKaia, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmKaia, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmKaia::METHOD_RESULTS,
@@ -538,20 +551,22 @@ module ERPC
     end
 
     module Monad
-      include EvmCore, EvmDebugTrace, EvmTxpool
+      include EvmCore, EvmAccount, EvmDebugTrace, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmTxpool::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Optimism
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
@@ -559,10 +574,11 @@ module ERPC
     end
 
     module Polygon
-      include EvmCore, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
@@ -571,23 +587,589 @@ module ERPC
     end
 
     module Robinhood
-      include EvmCore, EvmBlockTrace, EvmDebugTrace
+      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Soneium
-      include EvmCore, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmAccount, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmAccount::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
+    end
+
+    module Tron
+      include EvmCore, EvmPeer
+
+      BATCH_LIMIT = 100
+      METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmPeer::METHOD_RESULTS
+      ).sort.to_h.freeze
+    end
+
+    module BitcoinExtended
+      BATCH_LIMIT = 100
+      METHODS = [
+        "decoderawtransaction",
+        "decodescript",
+        "estimatesmartfee",
+        "getbestblockhash",
+        "getblock",
+        "getblockchaininfo",
+        "getblockcount",
+        "getblockfilter",
+        "getblockhash",
+        "getblockheader",
+        "getblockstats",
+        "getchaintips",
+        "getchaintxstats",
+        "getconnectioncount",
+        "getdifficulty",
+        "getmempoolancestors",
+        "getmempooldescendants",
+        "getmempoolinfo",
+        "getmininginfo",
+        "getnetworkinfo",
+        "getrawmempool",
+        "getrawtransaction",
+        "gettransaction",
+        "gettxout",
+        "gettxoutproof",
+        "gettxoutsetinfo",
+        "sendrawtransaction",
+        "testmempoolaccept",
+        "validateaddress",
+        "verifychain",
+        "verifymessage",
+        "verifytxoutproof"
+      ].freeze
+      CALLS = {
+        decode_raw_transaction: {
+          wire: "decoderawtransaction", result: :json, named: nil,
+          required: 1, parameters: [["hex", :string], ["is_witness", :boolean]]
+        },
+        decode_script: {
+          wire: "decodescript", result: :json, named: nil,
+          required: 1, parameters: [["hex", :string]]
+        },
+        get_block_filter: {
+          wire: "getblockfilter", result: :json, named: nil,
+          required: 1, parameters: [["block_hash", :string], ["filter_type", :string]]
+        },
+        get_block_stats: {
+          wire: "getblockstats", result: :json, named: nil,
+          required: 1, parameters: [["hash_or_height", :string_or_integer], ["stats", :string_list]]
+        },
+        get_chain_tips: {
+          wire: "getchaintips", result: :json, named: nil,
+          required: 0, parameters: []
+        },
+        get_chain_tx_stats: {
+          wire: "getchaintxstats", result: :json, named: nil,
+          required: 0, parameters: [["block_count", :integer], ["block_hash", :string]]
+        },
+        get_connection_count: {
+          wire: "getconnectioncount", result: :integer, named: nil,
+          required: 0, parameters: []
+        },
+        get_difficulty: {
+          wire: "getdifficulty", result: :json, named: nil,
+          required: 0, parameters: []
+        },
+        get_mempool_ancestors: {
+          wire: "getmempoolancestors", result: :json, named: nil,
+          required: 1, parameters: [["transaction_id", :string], ["verbose", :boolean]]
+        },
+        get_mempool_descendants: {
+          wire: "getmempooldescendants", result: :json, named: nil,
+          required: 1, parameters: [["transaction_id", :string], ["verbose", :boolean]]
+        },
+        get_mining_info: {
+          wire: "getmininginfo", result: :json, named: nil,
+          required: 0, parameters: []
+        },
+        get_transaction: {
+          wire: "gettransaction", result: :json, named: nil,
+          required: 1, parameters: [["transaction_id", :string], ["include_watch_only", :boolean], ["verbose", :boolean]]
+        },
+        get_tx_out_proof: {
+          wire: "gettxoutproof", result: :string, named: nil,
+          required: 1, parameters: [["transaction_ids", :string_list], ["block_hash", :string]]
+        },
+        get_tx_out_set_info: {
+          wire: "gettxoutsetinfo", result: :json, named: nil,
+          required: 0, parameters: [["hash_type", :string], ["hash_or_height", :string_or_integer], ["use_index", :boolean]]
+        },
+        send_raw_transaction: {
+          wire: "sendrawtransaction", result: :string, named: nil,
+          required: 1, parameters: [["hex", :string], ["max_fee_rate", :string_or_number], ["max_burn_amount", :string_or_number]]
+        },
+        test_mempool_accept: {
+          wire: "testmempoolaccept", result: :json, named: nil,
+          required: 1, parameters: [["transactions", :string_list], ["max_fee_rate", :string_or_number]]
+        },
+        validate_address: {
+          wire: "validateaddress", result: :json, named: nil,
+          required: 1, parameters: [["address", :string]]
+        },
+        verify_chain: {
+          wire: "verifychain", result: :boolean, named: nil,
+          required: 0, parameters: [["check_level", :integer], ["block_count", :integer]]
+        },
+        verify_message: {
+          wire: "verifymessage", result: :boolean, named: nil,
+          required: 3, parameters: [["address", :string], ["signature", :string], ["message", :string]]
+        },
+        verify_tx_out_proof: {
+          wire: "verifytxoutproof", result: :address_list, named: nil,
+          required: 1, parameters: [["proof", :string]]
+        }
+      }.freeze
+
+      def decode_raw_transaction(hex, is_witness = nil)
+        invoke(:decode_raw_transaction, hex, is_witness)
+      end
+
+      def decode_script(hex)
+        invoke(:decode_script, hex)
+      end
+
+      def get_block_filter(block_hash, filter_type = nil)
+        invoke(:get_block_filter, block_hash, filter_type)
+      end
+
+      def get_block_stats(hash_or_height, stats = nil)
+        invoke(:get_block_stats, hash_or_height, stats)
+      end
+
+      def get_chain_tips
+        invoke(:get_chain_tips)
+      end
+
+      def get_chain_tx_stats(block_count = nil, block_hash = nil)
+        invoke(:get_chain_tx_stats, block_count, block_hash)
+      end
+
+      def get_connection_count
+        invoke(:get_connection_count)
+      end
+
+      def get_difficulty
+        invoke(:get_difficulty)
+      end
+
+      def get_mempool_ancestors(transaction_id, verbose = nil)
+        invoke(:get_mempool_ancestors, transaction_id, verbose)
+      end
+
+      def get_mempool_descendants(transaction_id, verbose = nil)
+        invoke(:get_mempool_descendants, transaction_id, verbose)
+      end
+
+      def get_mining_info
+        invoke(:get_mining_info)
+      end
+
+      def get_transaction(transaction_id, include_watch_only = nil, verbose = nil)
+        invoke(:get_transaction, transaction_id, include_watch_only, verbose)
+      end
+
+      def get_tx_out_proof(transaction_ids, block_hash = nil)
+        invoke(:get_tx_out_proof, transaction_ids, block_hash)
+      end
+
+      def get_tx_out_set_info(hash_type = nil, hash_or_height = nil, use_index = nil)
+        invoke(:get_tx_out_set_info, hash_type, hash_or_height, use_index)
+      end
+
+      # Sends an already signed transaction, exactly once.
+      def send_raw_transaction(hex, max_fee_rate = nil, max_burn_amount = nil)
+        invoke(:send_raw_transaction, hex, max_fee_rate, max_burn_amount)
+      end
+
+      def test_mempool_accept(transactions, max_fee_rate = nil)
+        invoke(:test_mempool_accept, transactions, max_fee_rate)
+      end
+
+      def validate_address(address)
+        invoke(:validate_address, address)
+      end
+
+      def verify_chain(check_level = nil, block_count = nil)
+        invoke(:verify_chain, check_level, block_count)
+      end
+
+      def verify_message(address, signature, message)
+        invoke(:verify_message, address, signature, message)
+      end
+
+      def verify_tx_out_proof(proof)
+        invoke(:verify_tx_out_proof, proof)
+      end
+    end
+
+    module NearExtended
+      BATCH_LIMIT = 100
+      METHODS = [
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_changes_in_block",
+        "EXPERIMENTAL_genesis_config",
+        "EXPERIMENTAL_protocol_config",
+        "EXPERIMENTAL_receipt",
+        "EXPERIMENTAL_receipt_to_tx",
+        "EXPERIMENTAL_tx_status",
+        "EXPERIMENTAL_validators_ordered",
+        "block",
+        "broadcast_tx_async",
+        "broadcast_tx_commit",
+        "chunk",
+        "gas_price",
+        "network_info",
+        "query",
+        "send_tx",
+        "status",
+        "tx",
+        "validators"
+      ].freeze
+      CALLS = {
+        experimental_account_changes: {
+          wire: "EXPERIMENTAL_changes", result: :json, named: { "changes_type" => "account_changes" },
+          required: 2, parameters: [["account_ids", :string_list], ["block", :near_block]]
+        },
+        experimental_all_access_key_changes: {
+          wire: "EXPERIMENTAL_changes", result: :json, named: { "changes_type" => "all_access_key_changes" },
+          required: 2, parameters: [["account_ids", :string_list], ["block", :near_block]]
+        },
+        experimental_contract_code_changes: {
+          wire: "EXPERIMENTAL_changes", result: :json, named: { "changes_type" => "contract_code_changes" },
+          required: 2, parameters: [["account_ids", :string_list], ["block", :near_block]]
+        },
+        experimental_data_changes: {
+          wire: "EXPERIMENTAL_changes", result: :json, named: { "changes_type" => "data_changes" },
+          required: 3, parameters: [["account_ids", :string_list], ["key_prefix_base64", :string], ["block", :near_block]]
+        },
+        experimental_single_access_key_changes: {
+          wire: "EXPERIMENTAL_changes", result: :json, named: { "changes_type" => "single_access_key_changes" },
+          required: 2, parameters: [["keys", :near_access_keys], ["block", :near_block]]
+        },
+        experimental_changes_in_block: {
+          wire: "EXPERIMENTAL_changes_in_block", result: :json, named: {},
+          required: 1, parameters: [["block", :near_block]]
+        },
+        experimental_genesis_config: {
+          wire: "EXPERIMENTAL_genesis_config", result: :json, named: nil,
+          required: 0, parameters: []
+        },
+        experimental_protocol_config: {
+          wire: "EXPERIMENTAL_protocol_config", result: :json, named: {},
+          required: 1, parameters: [["block", :near_block]]
+        },
+        experimental_receipt: {
+          wire: "EXPERIMENTAL_receipt", result: :json, named: {},
+          required: 1, parameters: [["receipt_id", :string]]
+        },
+        experimental_receipt_to_tx: {
+          wire: "EXPERIMENTAL_receipt_to_tx", result: :json, named: {},
+          required: 1, parameters: [["receipt_id", :string], ["block_height", :integer], ["shard_id", :integer], ["window", :integer]]
+        },
+        experimental_tx_status: {
+          wire: "EXPERIMENTAL_tx_status", result: :json, named: {},
+          required: 1, parameters: [["transaction", :near_transaction], ["wait_until", :near_wait_until]]
+        },
+        experimental_validators_ordered: {
+          wire: "EXPERIMENTAL_validators_ordered", result: :json, named: {},
+          required: 0, parameters: [["block_id", :near_block_id]]
+        },
+        broadcast_tx_async: {
+          wire: "broadcast_tx_async", result: :string, named: nil,
+          required: 1, parameters: [["signed_tx_base64", :string]]
+        },
+        broadcast_tx_commit: {
+          wire: "broadcast_tx_commit", result: :json, named: nil,
+          required: 1, parameters: [["signed_tx_base64", :string]]
+        },
+        chunk: {
+          wire: "chunk", result: :json, named: {},
+          required: 1, parameters: [["chunk", :near_chunk]]
+        },
+        gas_price: {
+          wire: "gas_price", result: :json, named: nil,
+          required: 0, parameters: [["block_id", :near_block_id]]
+        },
+        network_info: {
+          wire: "network_info", result: :json, named: nil,
+          required: 0, parameters: []
+        },
+        call_function: {
+          wire: "query", result: :json, named: { "request_type" => "call_function" },
+          required: 4, parameters: [["account_id", :string], ["method_name", :string], ["args_base64", :string], ["block", :near_block]]
+        },
+        view_access_key: {
+          wire: "query", result: :json, named: { "request_type" => "view_access_key" },
+          required: 3, parameters: [["account_id", :string], ["public_key", :string], ["block", :near_block]]
+        },
+        view_access_key_list: {
+          wire: "query", result: :json, named: { "request_type" => "view_access_key_list" },
+          required: 2, parameters: [["account_id", :string], ["block", :near_block], ["limit", :integer], ["after_key", :string]]
+        },
+        view_code: {
+          wire: "query", result: :json, named: { "request_type" => "view_code" },
+          required: 2, parameters: [["account_id", :string], ["block", :near_block]]
+        },
+        view_state: {
+          wire: "query", result: :json, named: { "request_type" => "view_state" },
+          required: 3, parameters: [["account_id", :string], ["prefix_base64", :string], ["block", :near_block], ["limit", :integer], ["after_key_base64", :string], ["include_proof", :boolean]]
+        },
+        send_tx: {
+          wire: "send_tx", result: :json, named: {},
+          required: 1, parameters: [["signed_tx_base64", :string], ["wait_until", :near_wait_until]]
+        },
+        tx: {
+          wire: "tx", result: :json, named: {},
+          required: 1, parameters: [["transaction", :near_transaction], ["wait_until", :near_wait_until]]
+        },
+        validators: {
+          wire: "validators", result: :json, named: {},
+          required: 0, parameters: [["epoch", :near_epoch]]
+        }
+      }.freeze
+
+      def experimental_account_changes(account_ids, block)
+        invoke(:experimental_account_changes, account_ids, block)
+      end
+
+      def experimental_all_access_key_changes(account_ids, block)
+        invoke(:experimental_all_access_key_changes, account_ids, block)
+      end
+
+      def experimental_contract_code_changes(account_ids, block)
+        invoke(:experimental_contract_code_changes, account_ids, block)
+      end
+
+      def experimental_data_changes(account_ids, key_prefix_base64, block)
+        invoke(:experimental_data_changes, account_ids, key_prefix_base64, block)
+      end
+
+      def experimental_single_access_key_changes(keys, block)
+        invoke(:experimental_single_access_key_changes, keys, block)
+      end
+
+      def experimental_changes_in_block(block)
+        invoke(:experimental_changes_in_block, block)
+      end
+
+      def experimental_genesis_config
+        invoke(:experimental_genesis_config)
+      end
+
+      def experimental_protocol_config(block)
+        invoke(:experimental_protocol_config, block)
+      end
+
+      def experimental_receipt(receipt_id)
+        invoke(:experimental_receipt, receipt_id)
+      end
+
+      def experimental_receipt_to_tx(receipt_id, block_height = nil, shard_id = nil, window = nil)
+        invoke(:experimental_receipt_to_tx, receipt_id, block_height, shard_id, window)
+      end
+
+      def experimental_tx_status(transaction, wait_until = nil)
+        invoke(:experimental_tx_status, transaction, wait_until)
+      end
+
+      def experimental_validators_ordered(block_id = nil)
+        invoke(:experimental_validators_ordered, block_id)
+      end
+
+      # Sends an already signed transaction, exactly once.
+      def broadcast_tx_async(signed_tx_base64)
+        invoke(:broadcast_tx_async, signed_tx_base64)
+      end
+
+      # Sends an already signed transaction, exactly once.
+      def broadcast_tx_commit(signed_tx_base64)
+        invoke(:broadcast_tx_commit, signed_tx_base64)
+      end
+
+      def chunk(chunk)
+        invoke(:chunk, chunk)
+      end
+
+      def gas_price(block_id = nil)
+        invoke(:gas_price, block_id)
+      end
+
+      def network_info
+        invoke(:network_info)
+      end
+
+      def call_function(account_id, method_name, args_base64, block)
+        invoke(:call_function, account_id, method_name, args_base64, block)
+      end
+
+      def view_access_key(account_id, public_key, block)
+        invoke(:view_access_key, account_id, public_key, block)
+      end
+
+      def view_access_key_list(account_id, block, limit = nil, after_key = nil)
+        invoke(:view_access_key_list, account_id, block, limit, after_key)
+      end
+
+      def view_code(account_id, block)
+        invoke(:view_code, account_id, block)
+      end
+
+      def view_state(account_id, prefix_base64, block, limit = nil, after_key_base64 = nil, include_proof = nil)
+        invoke(:view_state, account_id, prefix_base64, block, limit, after_key_base64, include_proof)
+      end
+
+      # Sends an already signed transaction, exactly once.
+      def send_tx(signed_tx_base64, wait_until = nil)
+        invoke(:send_tx, signed_tx_base64, wait_until)
+      end
+
+      def tx(transaction, wait_until = nil)
+        invoke(:tx, transaction, wait_until)
+      end
+
+      def validators(epoch = nil)
+        invoke(:validators, epoch)
+      end
+    end
+
+    module TronWallet
+      CALLS = {
+        broadcast_hex: {
+          wire: "/wallet/broadcasthex", result: :json, named: {},
+          required: 1, parameters: [["transaction", :string]]
+        },
+        broadcast_transaction: {
+          wire: "/wallet/broadcasttransaction", result: :json, named: {},
+          required: 1, parameters: [["transaction", :body]]
+        },
+        estimate_energy: {
+          wire: "/wallet/estimateenergy", result: :json, named: {},
+          required: 1, parameters: [["call", :body]]
+        },
+        get_account: {
+          wire: "/wallet/getaccount", result: :json, named: {},
+          required: 1, parameters: [["address", :string], ["visible", :boolean]]
+        },
+        get_block_by_num: {
+          wire: "/wallet/getblockbynum", result: :json, named: {},
+          required: 1, parameters: [["num", :integer]]
+        },
+        get_now_block: {
+          wire: "/wallet/getnowblock", result: :json, named: {},
+          required: 0, parameters: [["visible", :boolean]]
+        },
+        get_transaction_by_id: {
+          wire: "/wallet/gettransactionbyid", result: :json, named: {},
+          required: 1, parameters: [["value", :string]]
+        },
+        get_transaction_info_by_id: {
+          wire: "/wallet/gettransactioninfobyid", result: :json, named: {},
+          required: 1, parameters: [["value", :string]]
+        },
+        trigger_constant_contract: {
+          wire: "/wallet/triggerconstantcontract", result: :json, named: {},
+          required: 1, parameters: [["call", :body]]
+        }
+      }.freeze
+
+      # Sends an already signed transaction, exactly once.
+      def broadcast_hex(transaction)
+        invoke(:broadcast_hex, transaction)
+      end
+
+      # Sends an already signed transaction, exactly once.
+      def broadcast_transaction(transaction)
+        invoke(:broadcast_transaction, transaction)
+      end
+
+      def estimate_energy(call)
+        invoke(:estimate_energy, call)
+      end
+
+      def get_account(address, visible = nil)
+        invoke(:get_account, address, visible)
+      end
+
+      def get_block_by_num(num)
+        invoke(:get_block_by_num, num)
+      end
+
+      def get_now_block(visible = nil)
+        invoke(:get_now_block, visible)
+      end
+
+      def get_transaction_by_id(transaction_id)
+        invoke(:get_transaction_by_id, transaction_id)
+      end
+
+      def get_transaction_info_by_id(transaction_id)
+        invoke(:get_transaction_info_by_id, transaction_id)
+      end
+
+      def trigger_constant_contract(call)
+        invoke(:trigger_constant_contract, call)
+      end
+    end
+
+    module TronWalletSolidity
+      CALLS = {
+        get_account: {
+          wire: "/walletsolidity/getaccount", result: :json, named: {},
+          required: 1, parameters: [["address", :string], ["visible", :boolean]]
+        },
+        get_block_by_num: {
+          wire: "/walletsolidity/getblockbynum", result: :json, named: {},
+          required: 1, parameters: [["num", :integer]]
+        },
+        get_now_block: {
+          wire: "/walletsolidity/getnowblock", result: :json, named: {},
+          required: 0, parameters: [["visible", :boolean]]
+        },
+        get_transaction_by_id: {
+          wire: "/walletsolidity/gettransactionbyid", result: :json, named: {},
+          required: 1, parameters: [["value", :string]]
+        },
+        get_transaction_info_by_id: {
+          wire: "/walletsolidity/gettransactioninfobyid", result: :json, named: {},
+          required: 1, parameters: [["value", :string]]
+        }
+      }.freeze
+
+      def get_account(address, visible = nil)
+        invoke(:get_account, address, visible)
+      end
+
+      def get_block_by_num(num)
+        invoke(:get_block_by_num, num)
+      end
+
+      def get_now_block(visible = nil)
+        invoke(:get_now_block, visible)
+      end
+
+      def get_transaction_by_id(transaction_id)
+        invoke(:get_transaction_by_id, transaction_id)
+      end
+
+      def get_transaction_info_by_id(transaction_id)
+        invoke(:get_transaction_info_by_id, transaction_id)
+      end
     end
   end
   private_constant :DocumentedRpcMethods

@@ -6,23 +6,6 @@ import (
 	"strconv"
 )
 
-type NearFinality string
-
-const (
-	NearFinal      NearFinality = "final"
-	NearOptimistic NearFinality = "optimistic"
-)
-
-type NearBlockID struct {
-	Height *uint64
-	Hash   *string
-}
-
-type NearBlockReference struct {
-	Finality *NearFinality
-	BlockID  *NearBlockID
-}
-
 type NearStatus struct {
 	ChainID               string
 	GenesisHash           string
@@ -83,15 +66,33 @@ type NearAccountView struct {
 }
 
 type NearClient struct{ RPC *NearRPCClient }
+
+// NearRPCClient offers every documented NEAR JSON-RPC method, plus Request, Raw
+// and Batch. One batch holds at most 100 calls. Status, Block and ViewAccount
+// return typed views; the other results keep every number as a json.Number.
 type NearRPCClient struct {
+	*RPCNamespace
+	nearExtendedRPC
 	transport *c1HTTPTransport
-	facts     c1EVMFacts
+	facts     c1NearFacts
 }
 
-func newNearClient(transport *c1HTTPTransport, facts c1EVMFacts) *NearClient {
-	return &NearClient{RPC: &NearRPCClient{transport: transport, facts: facts}}
+type c1NearFacts struct {
+	methods map[string]string
 }
-func (client *NearRPCClient) Endpoint() string { return c1EVMEndpoint(client.transport) }
+
+func (facts c1NearFacts) wire(publicName string) (string, error) {
+	method, ok := facts.methods[publicName]
+	if !ok || method == "" {
+		return "", sdkError(ErrorConfig, "NEAR method is absent from the accepted contract")
+	}
+	return method, nil
+}
+
+func newNearClient(transport *c1HTTPTransport, facts c1NearFacts) *NearClient {
+	namespace := newDocumentedNamespace(transport, nearBatchLimit)
+	return &NearClient{RPC: &NearRPCClient{namespace, nearExtendedRPC{namespace}, transport, facts}}
+}
 
 func (client *NearRPCClient) call(ctx context.Context, name string, params ...any) (any, error) {
 	method, err := client.facts.wire(name)
@@ -146,22 +147,7 @@ func (client *NearRPCClient) ViewAccount(ctx context.Context, accountID string, 
 }
 
 func nearReferenceValue(reference NearBlockReference) (map[string]any, error) {
-	if (reference.Finality == nil) == (reference.BlockID == nil) {
-		return nil, sdkError(ErrorConfig, "invalid NEAR block reference")
-	}
-	if reference.Finality != nil {
-		if *reference.Finality != NearFinal && *reference.Finality != NearOptimistic {
-			return nil, sdkError(ErrorConfig, "invalid NEAR block reference")
-		}
-		return map[string]any{"finality": string(*reference.Finality)}, nil
-	}
-	if reference.BlockID.Height != nil && reference.BlockID.Hash != nil || reference.BlockID.Height == nil && reference.BlockID.Hash == nil {
-		return nil, sdkError(ErrorConfig, "invalid NEAR block reference")
-	}
-	if reference.BlockID.Height != nil {
-		return map[string]any{"block_id": *reference.BlockID.Height}, nil
-	}
-	return map[string]any{"block_id": *reference.BlockID.Hash}, nil
+	return serviceCall{parameters: []serviceParameter{{"block", "near-block"}}}.object([]any{reference})
 }
 
 func nearMap(value any) (map[string]any, error) {

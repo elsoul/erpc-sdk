@@ -26,6 +26,7 @@ mod polygon;
 mod rest;
 mod robinhood;
 mod rpc;
+mod service;
 mod solana;
 mod soneium;
 mod subscriptions;
@@ -102,9 +103,10 @@ pub use hyperliquid::{HYPERLIQUID_RPC_METHODS, HyperliquidClient, HyperliquidRpc
 pub use kaia::{KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient};
 pub use monad::{MONAD_RPC_METHODS, MonadClient, MonadRpcClient};
 pub use near::{
-    NEAR_RPC_METHODS, NearAccountView, NearBlockHeader, NearBlockId, NearBlockReference,
-    NearBlockView, NearClient, NearFinality, NearNodeVersion, NearRpcClient, NearStatus,
-    NearSyncInfo,
+    NEAR_RPC_METHODS, NearAccessKeyReference, NearAccountView, NearBlockHeader, NearBlockId,
+    NearBlockReference, NearBlockView, NearChunkReference, NearClient, NearEpochReference,
+    NearFinality, NearNodeVersion, NearRpcClient, NearStatus, NearSyncInfo,
+    NearTransactionReference, NearWaitUntil,
 };
 pub use optimism::{OPTIMISM_RPC_METHODS, OptimismClient, OptimismRpcClient};
 pub use polygon::{POLYGON_RPC_METHODS, PolygonClient, PolygonRpcClient};
@@ -156,7 +158,10 @@ pub use token_rankings::{
     TokenRankingMetadata, list_token_rankings,
 };
 pub use tokio_util::sync::CancellationToken;
-pub use tron::{TRON_RPC_METHODS, TronClient, TronRpcClient};
+pub use tron::{
+    PendingTronHttpRequest, TRON_RPC_METHODS, TronClient, TronRpcClient, TronWalletClient,
+    TronWalletSolidityClient,
+};
 pub use usage::{
     MonthlyApiKeyChainUsage, MonthlyApiKeyMethodUsage, MonthlyApiKeyUsage, MonthlyApiKeyUsageEntry,
     MonthlyApiKeyUsageParams, UsageClient,
@@ -167,8 +172,9 @@ use std::sync::Arc;
 use config::{ResolvedErpcClientConfig, ResolvedRpcEndpoint, endpoint_with_path, websocket_url};
 use generated::documented_rpc_methods::{
     ARBITRUM_BATCH_LIMIT, ARC_BATCH_LIMIT, BASE_BATCH_LIMIT, BSC_BATCH_LIMIT,
-    HYPERLIQUID_BATCH_LIMIT, KAIA_BATCH_LIMIT, MONAD_BATCH_LIMIT, OPTIMISM_BATCH_LIMIT,
-    POLYGON_BATCH_LIMIT, ROBINHOOD_BATCH_LIMIT, SONEIUM_BATCH_LIMIT,
+    HYPERLIQUID_BATCH_LIMIT, KAIA_BATCH_LIMIT, MONAD_BATCH_LIMIT, NEAR_BATCH_LIMIT,
+    OPTIMISM_BATCH_LIMIT, POLYGON_BATCH_LIMIT, ROBINHOOD_BATCH_LIMIT, SONEIUM_BATCH_LIMIT,
+    TRON_BATCH_LIMIT,
 };
 use rest::RestTransport;
 use subscriptions::WebSocketJsonRpcTransport;
@@ -245,7 +251,7 @@ fn bitcoin_rpc_transport(
     )))
 }
 
-/// Transport of a documented EVM chain: its own batch limit, and no redirects.
+/// Transport of a documented chain: its own batch limit, and no redirects.
 fn documented_rpc_transport(
     resolved: &ResolvedErpcClientConfig,
     direct: Option<&ResolvedRpcEndpoint>,
@@ -278,28 +284,6 @@ fn documented_rpc_transport(
     } else {
         HttpJsonRpcTransport::unavailable(namespace, timeout, client)
     })
-}
-
-fn near_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.near_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "near.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.near_endpoint.clone(), client, "near.rpc")
-}
-
-fn tron_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.tron_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "tron.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.tron_endpoint.clone(), client, "tron.rpc")
 }
 
 fn sui_grpc_web_transport(
@@ -420,9 +404,9 @@ pub struct ErpcClient {
     pub swap: SwapClient,
     /// Monthly API key usage API.
     pub usage: UsageClient,
-    /// NEAR mainnet read-only HTTP JSON-RPC.
+    /// NEAR mainnet HTTP JSON-RPC.
     pub near: NearClient,
-    /// TRON mainnet read-only HTTP JSON-RPC.
+    /// TRON mainnet HTTP JSON-RPC and wallet HTTP API.
     pub tron: TronClient,
     /// Sui mainnet read-only binary gRPC-Web.
     pub sui: SuiClient,
@@ -511,8 +495,34 @@ impl ErpcClient {
             "robinhood.rpc",
             ROBINHOOD_BATCH_LIMIT,
         );
-        let near_transport = near_rpc_transport(&resolved, &http, &direct_http);
-        let tron_transport = tron_rpc_transport(&resolved, &http, &direct_http);
+        let near_transport = documented(
+            &resolved.near_rpc,
+            &resolved.near_endpoint,
+            "near.rpc",
+            NEAR_BATCH_LIMIT,
+        );
+        let tron_transport = documented(
+            &resolved.tron_rpc,
+            &resolved.tron_endpoint,
+            "tron.rpc",
+            TRON_BATCH_LIMIT,
+        );
+        // With only the JSON-RPC URL of a caller's node, the wallet calls stay
+        // unconfigured: the hosted endpoint would be a different target.
+        let tron_http = if resolved.tron_rpc.is_some() && resolved.tron_http.is_none() {
+            Arc::new(HttpJsonRpcTransport::unavailable(
+                "tron.wallet",
+                resolved.timeout,
+                direct_http.clone(),
+            ))
+        } else {
+            documented(
+                &resolved.tron_http,
+                &resolved.tron_endpoint,
+                "tron.wallet",
+                TRON_BATCH_LIMIT,
+            )
+        };
         let sui_transport = sui_grpc_web_transport(&resolved, &http, &direct_http)?;
         let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http, &direct_http)?;
         let solana_transport = resolved.solana_rpc.as_ref().map_or_else(
@@ -636,7 +646,7 @@ impl ErpcClient {
             swap,
             usage: UsageClient::new(user_rest),
             near: NearClient::new(near_transport),
-            tron: TronClient::new(tron_transport),
+            tron: TronClient::new(tron_transport, tron_http),
             sui: SuiClient::new(sui_transport),
         })
     }

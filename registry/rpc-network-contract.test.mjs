@@ -37,11 +37,11 @@ import {
 const clone = (value) => structuredClone(value);
 
 const EXPECTED_RENDER_HASHES = Object.freeze({
-  typescript: "4e395ddb0024de665baace81e8abf9fc0020468df4a6fd3b0b499a708a640480",
-  rust: "f4b82e9d651ad4527eb7ecefa8d85d36093fe60b2ca798c918ebbdbd42d5799c",
-  python: "fc40d0d0927a07f165dd4b57c606e95ccac1026004f85b1795a8d1d724c12b4a",
-  go: "4c1b1371e718ab798ff3c29ad22237f53e19fda99c43ea7241d81127bd5f4358",
-  ruby: "74109ebe362b472e86743cde2584a1247a32754e09a42427bc900e6e10783f6b",
+  typescript: "b75aef04fa0015faddd59b09e0dead2be04caa4c4cd1dc1f09f87bc1f801e47e",
+  rust: "d8af30ae4b83cb535ea70b51a8740f7ba24f2951129f24a79b61836a13f40c09",
+  python: "206e259f2b130ba5e4669e6d4f3dbcf94308309bef67f144af8b5709d0b28903",
+  go: "de136b5b1525c6a240477c9aaa6d42a241cfba32fe360c8df1aa9d937e46fe17",
+  ruby: "647522db80d1945e1abfb4e5dd55bba1c385e7b52bcfad6e8d76274639fe87e7",
 });
 
 test("canonical RPC contract is closed, exact, and claim-bounded", () => {
@@ -56,7 +56,7 @@ test("canonical RPC contract is closed, exact, and claim-bounded", () => {
   assert.equal(contract.networks.find((entry) => entry.networkId === "rpc-solana-mainnet").identity.caip2, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
   assert.equal(contract.networks.find((entry) => entry.networkId === "rpc-solana-devnet").identity.caip2, undefined);
   assert.equal(contract.networks.find((entry) => entry.networkId === "rpc-solana-testnet").selection, "explicit-direct-only");
-  assert.equal(contract.compatibilityExceptions.length, 19);
+  assert.equal(contract.compatibilityExceptions.length, 18);
   assert.equal(contract.languageBindings.length, 75);
   assert.equal(contract.clientContracts.find((entry) => entry.clientContractId === "client-near-rpc").nativeBindingStatus, "approved-c5");
   assert.equal(contract.methodSets.find((entry) => entry.methodSetId === "near-read3").capabilities.find((entry) => entry.capabilityId === "near-block").parameterShape, "fixed-named");
@@ -78,7 +78,6 @@ test("canonical RPC contract is closed, exact, and claim-bounded", () => {
     "ruby-tron-synchronous-request-v1",
     "rust-bitcoin-decode-domain-v1",
     "rust-bitcoin-direct-diagnostic-v1",
-    "rust-bitcoin-raw-batch-v1",
     "typescript-base-unconfigured-placeholder-v1",
   ]);
   assert.equal(contract.claimBoundaries.liveObservationIncluded, false);
@@ -117,7 +116,7 @@ test("hostile behavioral mutations fail after their semantic digest is refreshed
     (value) => { value.transportProfiles.find((entry) => entry.transportProfileId === "hosted-bitcoin-bearer-v1").authPolicy = "forward-all-caller-credentials"; },
     (value) => { value.methodSets.find((entry) => entry.methodSetId === "bitcoin-read12").capabilities[0].publicOperation = "wrongPublicOperation"; },
     (value) => { const identity = value.networks.find((entry) => entry.networkId === "rpc-base-mainnet").identity; identity.probe = "wrongProbe"; identity.parameters = ["wrong"]; },
-    (value) => { const exception = value.compatibilityExceptions.find((entry) => entry.exceptionId === "rust-bitcoin-raw-batch-v1"); exception.language = "go"; exception.clientContractId = "client-ethereum-rpc"; exception.allowedDifference = "any behavior is allowed"; },
+    (value) => { const exception = value.compatibilityExceptions.find((entry) => entry.exceptionId === "rust-bitcoin-direct-diagnostic-v1"); exception.language = "go"; exception.clientContractId = "client-ethereum-rpc"; exception.allowedDifference = "any behavior is allowed"; },
   ]) {
     const candidate = clone(contract);
     mutate(candidate);
@@ -128,10 +127,10 @@ test("hostile behavioral mutations fail after their semantic digest is refreshed
 
 test("all ten R3 hostile mutations fail the intended semantic check", () => {
   const mutations = [
-    value => { value.compatibilityExceptions.find(x => x.exceptionId === "rust-bitcoin-raw-batch-v1").allowedDifference += " signing"; },
+    value => { value.compatibilityExceptions.find(x => x.exceptionId === "rust-bitcoin-direct-diagnostic-v1").allowedDifference += " signing"; },
     value => { value.clientContracts.find(x => x.clientContractId === "client-bitcoin-rpc").compatibilityExceptionIds = []; },
     value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").capabilityIds = ["bitcoin-getblockcount"]; },
-    value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").exceptionIds.push("rust-bitcoin-raw-batch-v1"); },
+    value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").exceptionIds.push("rust-bitcoin-direct-diagnostic-v1"); },
     value => { value.clientContracts.find(x => x.clientContractId === "client-base-rpc").forbiddenCapabilities = []; },
     value => { value.clientContracts.find(x => x.clientContractId === "client-base-rpc").endpointDiagnosticPolicyId = "leak-full-url-v1"; },
     value => { value.networks.find(x => x.networkId === "rpc-solana-devnet").selection = "hosted-or-explicit-direct"; },
@@ -264,7 +263,7 @@ test("all renderers are deterministic and source-order independent", async () =>
     "",
     "func TestGeneratedC1Facts(t *testing.T) {",
     "\tif DefaultBaseEndpoint != \"https://base.erpc.global\" || DefaultArbitrumEndpoint != \"https://arbitrum.erpc.global\" { t.Fatal(\"endpoint constants drifted\") }",
-    "\twantBitcoin := []string{\"estimatesmartfee\", \"getbestblockhash\", \"getblock\", \"getblockchaininfo\", \"getblockcount\", \"getblockhash\", \"getblockheader\", \"getmempoolinfo\", \"getnetworkinfo\", \"getrawmempool\", \"getrawtransaction\", \"gettxout\"}",
+    `\twantBitcoin := []string{${goMethods("documented-bitcoin")}}`,
     `\twantBase := []string{${goMethods("documented-base")}}`,
     `\twantArbitrum := []string{${goMethods("documented-arbitrum")}}`,
     "\tif len(BitcoinRPCMethods) != len(wantBitcoin) || len(BaseRPCMethods) != len(wantBase) || len(ArbitrumRPCMethods) != len(wantArbitrum) { t.Fatal(\"public method slices have unexpected lengths\") }",

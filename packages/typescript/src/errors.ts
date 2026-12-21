@@ -2,7 +2,7 @@ import type { JsonRpcErrorObject } from './rpc/types'
 
 const REDACTED = '[REDACTED]'
 
-const credentialVariants = (credential: string): readonly string[] => {
+export const credentialVariants = (credential: string): readonly string[] => {
   const queryEncoded = new URLSearchParams({ value: credential })
     .toString()
     .slice('value='.length)
@@ -55,7 +55,7 @@ const directEndpointVariants = (endpoint: URL): readonly string[] => {
     : endpoint.search
   for (const part of rawQuery.split('&')) {
     const separator = part.indexOf('=')
-    const rawValue = separator === -1 ? '' : part.slice(separator + 1)
+    const rawValue = separator === -1 ? part : part.slice(separator + 1)
     add(rawValue)
     if (rawValue) {
       try {
@@ -75,15 +75,16 @@ const headerVariants = (
   const values: string[] = []
   for (const [name, value] of Object.entries(headers)) {
     values.push(value)
+    const [, scheme = '', credential] = /^\s*(\S+)\s+(.+?)\s*$/u.exec(value) ?? []
+    if (credential === undefined) continue
     if (
-      name.toLowerCase() !== 'authorization' &&
-      name.toLowerCase() !== 'proxy-authorization'
+      !/^(?:proxy-)?authorization$/iu.test(name) &&
+      !/^(?:bearer|basic)$/iu.test(scheme)
     ) continue
-    const match = /^\s*[^\s]+\s+(.+?)\s*$/u.exec(value)
-    if (match?.[1]) values.push(match[1])
-    if (match?.[1] && /^basic$/iu.test(value.trim().split(/\s+/u, 1)[0] ?? '')) {
+    values.push(credential)
+    if (/^basic$/iu.test(scheme)) {
       try {
-        const decoded = globalThis.atob(match[1])
+        const decoded = globalThis.atob(credential)
         values.push(decoded)
         const separator = decoded.indexOf(':')
         if (separator !== -1) {
@@ -131,16 +132,20 @@ const percentTripletPattern = (value: string): string => {
   return result + escapeRegex(value.slice(offset))
 }
 
-const redactString = (value: string, variants: readonly string[]): string => {
+/**
+ * A value under eight characters is only removed as a whole word: a chain ID
+ * in a path, for example, also occurs inside revert data. Escaped text such as
+ * `%3Dvalue` hides where a word starts, so there it is removed everywhere.
+ */
+export const redactString = (value: string, variants: readonly string[]): string => {
+  const wholeWords = !/[%\\]/u.test(value)
   let redacted = value
   for (const variant of variants) {
     if (!variant) continue
     const pattern = percentTripletPattern(variant)
-    if (pattern === escapeRegex(variant)) {
-      redacted = redacted.replaceAll(variant, REDACTED)
-    } else {
-      redacted = redacted.replace(new RegExp(pattern, 'gu'), REDACTED)
-    }
+    redacted = wholeWords && variant.length < 8
+      ? redacted.replace(new RegExp(`(^|\\W)${pattern}(?!\\w)`, 'gu'), `$1${REDACTED}`)
+      : redacted.replace(new RegExp(pattern, 'gu'), REDACTED)
   }
   return redacted
 }

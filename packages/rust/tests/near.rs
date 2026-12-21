@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_NEAR_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, NEAR_RPC_METHODS, NearAccountView, NearBlockId, NearBlockReference,
-    NearBlockView, NearFinality, RequestOptions, RpcEndpointConfig,
+    ErpcErrorCode, NearAccountView, NearBlockId, NearBlockReference, NearBlockView, NearFinality,
+    RequestOptions, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -122,8 +122,7 @@ fn assert_account_projection(account: &NearAccountView) {
 }
 
 #[test]
-fn catalog_and_selectors_are_exclusive_and_wire_compatible() {
-    assert_eq!(NEAR_RPC_METHODS, &["block", "query", "status"]);
+fn selectors_are_exclusive_and_wire_compatible() {
     assert_eq!(
         serde_json::to_value(finality(NearFinality::Final)).unwrap(),
         json!({"finality": "final"})

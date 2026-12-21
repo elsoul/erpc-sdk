@@ -45,8 +45,8 @@ _CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
 _VECTORS = json.loads(
     (_ROOT / "registry" / "fixtures" / "documented-rpc-vectors.json").read_text()
 )
-_FINAL_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
-_FINAL_FIXTURE_DIGEST = "572a91b11424a532fee06b962c7ac0e8b620a6cc1dbfff5fa7e26243c15797fb"
+_FINAL_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
+_FINAL_FIXTURE_DIGEST = "26268448d1849956f686ff232f3a38c591b7be024562aadee609879cc7166075"
 _CAPTURE_FIXTURE: dict[str, Any] = {}
 
 
@@ -1226,8 +1226,6 @@ def _surface_policy(
             return {"allowed": list(_documented_names("client-base-rpc")), "forbidden": ["transport", "sign", "approve", "swap", "bridge"]}
         if case_id == "c4-hyperevm-arc-robinhood-product-scope":
             return {"allowed": ["eth_chainId", "eth_getBalance", "eth_call"], "forbidden": ["hypercore", "info", "nanoreth", "brokerage", "swap", "bridge"]}
-        if case_id == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription":
-            return {"allowed": ["named-read-methods"], "forbidden": ["raw", "request", "batch", "subscription"]}
         return {"allowed": inventory, "forbidden": forbidden}
     if case_id == "c1-one-attempt-no-redirect-timeout-and-cancellation" or entry.get("scheduleId", "").startswith("life-"):
         return {"allowed": ["timeout", "aborted-or-context-cancelled"], "forbidden": ["redirect-follow", "retry"]}
@@ -1238,22 +1236,21 @@ def _surface_policy(
     if case_id == "c1-path-query-header-and-api-key-redaction":
         return {"allowed": ["credential-safe-errors"], "forbidden": ["credential-leak"]}
     if entry["clientContractId"] == "client-near-rpc":
-        return {"allowed": ["status", "block", "view_account"], "forbidden": ["query", "raw", "request", "batch"]}
+        return {"allowed": ["status", "block", "view_account"], "forbidden": ["query"]}
     if entry["clientContractId"] == "client-sui-grpc":
         if case_id == "c5-sui-binary-limit-descriptor": return {"allowed": ["getServiceInfo"], "forbidden": []}
         if case_id in {"sui-request-bytes-inclusive-case", "sui-request-bytes-over-case", "sui-response-bytes-inclusive-case", "sui-response-bytes-over-case", "sui-trailer-bytes-inclusive-case", "sui-trailer-bytes-over-case"}:
             return {"allowed": ["request-1MiB-inclusive", "response-8MiB-inclusive", "trailer-8KiB-inclusive"], "forbidden": ["request-1MiB-plus-one"]}
         return {"allowed": [entry["operation"]["wireOperation"].rsplit("/", 1)[-1]], "forbidden": ["raw", "request", "bytes", "protobuf", "transport", "batch", "stream", "subscription", "swap", "bridge"]}
     if entry["clientContractId"] == "client-bitcoin-rpc":
-        if case_id == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription": return {"allowed": ["named-read-methods"], "forbidden": ["batch", "raw", "request", "subscription"]}
-        if case_id in {"c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"}: return {"allowed": ["estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"], "forbidden": ["raw", "request", "batch", "subscription"]}
-        if case_id == "c1-direct-bitcoin-exact-target-scoped-header-keyless": return {"allowed": ["getBestBlockHash"], "forbidden": ["raw", "request", "batch", "subscription"]}
-        if case_id == "c1-hosted-bitcoin-bearer-no-query-null-error": return {"allowed": ["getBlockchainInfo"], "forbidden": ["raw", "request", "batch", "subscription"]}
+        if case_id in {"c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"}: return {"allowed": ["estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"], "forbidden": ["subscription"]}
+        if case_id == "c1-direct-bitcoin-exact-target-scoped-header-keyless": return {"allowed": ["getBestBlockHash"], "forbidden": ["subscription"]}
+        if case_id == "c1-hosted-bitcoin-bearer-no-query-null-error": return {"allowed": ["getBlockchainInfo"], "forbidden": ["subscription"]}
         if case_id == "btc-duplicate-escaped-key-last-wins": return {"allowed": ["duplicate-last-wins", "escaped-equivalent-keys"], "forbidden": ["prototype-mutation"]}
         if case_id == "btc-resource-exponent-boundary-and-overflow": return {"allowed": ["bounded-preflight"], "forbidden": ["float-rounding", "unbounded-expansion"]}
         if case_id == "btc-u64-overflow-and-integer-token-rejection": return {"allowed": ["integer-token-check"], "forbidden": ["rounding", "saturation"]}
         if case_id == "btc-u64-maximum-integer-projection": return {"allowed": ["getBlockCount"], "forbidden": []}
-        if case_id in {"c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"}: return {"allowed": ["estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"], "forbidden": ["raw", "request", "batch", "subscription"]}
+        if case_id in {"c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"}: return {"allowed": ["estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"], "forbidden": ["subscription"]}
         if case_id.startswith("btc-method-"):
             return {"allowed": [entry["operation"]["wireOperation"]], "forbidden": []}
         if case_id.startswith("btc-u64-"):
@@ -1269,10 +1266,9 @@ def _surface_policy(
 
 
 def _documented_names(client_id: str) -> dict[str, str]:
-    """Each wire method of a documented client with its Python name, in vector order."""
-    names = {item["wireOperation"]: item["publicNames"]["python"] for item in _VECTORS["methods"]}
-    client = next(item for item in _VECTORS["clients"] if item["clientContractId"] == client_id)
-    return {wire: names[wire] for wire in client["wireOperations"]}
+    """Each public operation of a documented client with its Python name, in vector order."""
+    surface = next(item for item in _VECTORS["surfaces"] if item["clientContractId"] == client_id)
+    return {item["operation"]: item["publicNames"]["python"] for item in surface["methods"]}
 
 
 def _actual_capability_names(contract: dict[str, Any], client_id: str) -> dict[str, str]:
@@ -1345,9 +1341,6 @@ def _validate_surface_inventory(
     required: set[str] = set()
     if method_set["kind"] != "legacy-reference":
         for label in policy["allowed"]:
-            if label == "named-read-methods":
-                required.update(names.values())
-                continue
             resolved = _surface_name_to_actual(label, names)
             if resolved is not None:
                 required.add(resolved)
@@ -1375,8 +1368,6 @@ def _success_label(entry: dict[str, Any], value: Any) -> Any:
             "documented-surface"
             if case_id == "c1-base-documented-surface-and-forbidden-capabilities"
             else "HyperEVM-only"
-            if case_id == "c4-hyperevm-arc-robinhood-product-scope"
-            else "named-only"
         )
     if entry["clientContractId"] == "client-near-rpc":
         return value
@@ -1606,9 +1597,7 @@ def _behavior(
         outcome = {"kind": "error", "category": category, "message": _error_label(entry, category)}
     elif entry["operation"]["publicOperation"] in {"surface", "cancellation"}:
         outcome = {
-            "kind": "not-applicable"
-            if entry["caseId"] == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription"
-            else "success"
+            "kind": "success"
             if entry["operation"]["publicOperation"] == "surface"
             else "not-applicable",
             "value": _success_label(entry, result),
@@ -1870,7 +1859,7 @@ def _run_gated_capture() -> None:
         (entry for entry in fixture["cases"] if "python" in entry["applicability"]),
         key=lambda item: item["caseId"],
     )
-    assert len(entries) == 121
+    assert len(entries) == 120
     state = _CaptureState()
     _CaptureHandler.state = state
     server = ThreadingHTTPServer(("127.0.0.1", 0), _CaptureHandler)
@@ -1998,7 +1987,7 @@ def test_private_projection_binds_public_python_facts() -> None:
     )
     assert (
         hashlib.sha256(generated_path.read_bytes()).hexdigest()
-        == "fc40d0d0927a07f165dd4b57c606e95ccac1026004f85b1795a8d1d724c12b4a"
+        == "206e259f2b130ba5e4669e6d4f3dbcf94308309bef67f144af8b5709d0b28903"
     )
 
 

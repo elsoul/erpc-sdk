@@ -246,7 +246,7 @@ Avalanche family.
 | Solana mainnet | `erpc.solana.rpc`, `.das`, `.history`, `.leaders`, `.analytics`, `.subscriptions` | Standard JSON-RPC, indexed/history/leader/analytics reads, and the existing subscription surfaces; devnet/testnet use explicit direct `with_solana_rpc` configuration |
 | Ethereum mainnet | `erpc.ethereum.rpc`, `.subscriptions` | Standard Ethereum JSON-RPC and WebSocket subscriptions |
 | Avalanche mainnet | `erpc.avalanche.rpc`, `.subscriptions`, `.avax`, `.x_chain`, `.p_chain`, `.proposer_vm`, `.info`, `.index` | C-Chain EVM JSON-RPC plus native C/P/X, proposer VM, info, and index APIs |
-| Bitcoin mainnet | `erpc.bitcoin.rpc` | Focused Bitcoin Core HTTP JSON-RPC helper set; HTTP-only, with caller-owned direct RPC support |
+| Bitcoin mainnet | `erpc.bitcoin.rpc` | 32 methods, `request`, `raw`, and `batch` |
 | Base mainnet | `erpc.base.rpc` | 53 methods and `.subscriptions`, `request`, `raw`, and `batch` |
 | Arbitrum One mainnet | `erpc.arbitrum.rpc` | 35 methods, `request`, `raw`, and `batch` |
 | Polygon PoS mainnet | `erpc.polygon.rpc` | 38 methods, `request`, `raw`, and `batch` |
@@ -258,20 +258,18 @@ Avalanche family.
 | Hyperliquid HyperEVM mainnet | `erpc.hyperliquid.rpc` | 38 methods, `request`, `raw`, and `batch` |
 | Arc mainnet | `erpc.arc.rpc` | 38 methods, `request`, `raw`, and `batch` |
 | Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | 33 methods, `request`, `raw`, and `batch` |
-| NEAR mainnet | `erpc.near.rpc` | `status`, `block`, and one fixed `view_account` query; read-only HTTP JSON-RPC |
-| TRON mainnet | `erpc.tron.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
+| NEAR mainnet | `erpc.near.rpc` | 19 wire methods as 28 typed calls, `request`, `raw`, and `batch` |
+| TRON mainnet | `erpc.tron.rpc`, `.wallet()`, `.wallet_solidity()` | 24 JSON-RPC methods with `request`, `raw`, and `batch`, and 14 HTTP API methods |
 | Sui mainnet | `erpc.sui.grpc` | Exactly three unary binary gRPC-Web reads: `GetServiceInfo`, `GetObject`, and `GetBalance` |
 
-The rows with a method count, Base to Robinhood Chain, describe the release
-after `0.14.1` (`0.14.0` for the Rust crate); earlier releases offer
-`eth_chainId`, `eth_getBalance`, and `eth_call` there. [The method
+The rows with a method count, Bitcoin to TRON, describe the release after
+`0.14.1` (`0.14.0` for the Rust crate). Earlier releases offer `eth_chainId`,
+`eth_getBalance`, and `eth_call` on the EVM chains and TRON, 12 Bitcoin reads,
+and three NEAR reads. [The method
 reference](docs/METHODS.md#base-and-other-evm-chains) lists every method. In
 Rust, Base subscriptions are `erpc.base.subscriptions()`.
 
-NEAR and TRON are sealed read-only namespaces. They do
-not expose generic `raw`/`request`/`batch`, WebSocket subscriptions, signing,
-transaction submission, swap, or bridge operations. Sui is separately sealed:
-its exact paths are `/sui.rpc.v2.LedgerService/GetServiceInfo`,
+Sui is sealed: its exact paths are `/sui.rpc.v2.LedgerService/GetServiceInfo`,
 `/sui.rpc.v2.LedgerService/GetObject`, and
 `/sui.rpc.v2.StateService/GetBalance`, with binary
 `application/grpc-web+proto` requests. Existing Solana, Ethereum, and

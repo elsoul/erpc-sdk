@@ -1,4 +1,4 @@
-import { UNDOCUMENTED_PARAMETERS } from "../rpc-method-catalog.mjs";
+import { UNDOCUMENTED_PARAMETERS, snakeName } from "../rpc-method-catalog.mjs";
 
 const PARAMETERS = Object.freeze({
   address: "EthereumAddress",
@@ -24,12 +24,79 @@ const RESULTS = Object.freeze({
   "nullable-json": "JsonValue | null",
 });
 
+// The parameter types of the services, whose integers may pass 2^53 except on
+// Bitcoin, and the JSON type each one returns.
+const SERVICE_PARAMETERS = Object.freeze({
+  string: "string",
+  boolean: "boolean",
+  "string-list": "readonly string[]",
+  "string-or-integer": "string | number",
+  "string-or-number": "string | number",
+  body: "TronRequestBody",
+  "near-access-keys": "readonly NearAccessKeyReference[]",
+  "near-block": "NearBlockReference",
+  "near-block-id": "NearBlockId",
+  "near-chunk": "NearChunkReference",
+  "near-epoch": "NearEpochReference",
+  "near-transaction": "NearTransactionReference",
+  "near-wait-until": "NearWaitUntil",
+});
+const SERVICE_INTEGERS = Object.freeze({ bitcoin: "number", near: "number | bigint", tron: "number | bigint" });
+const SERVICE_JSON = Object.freeze({ bitcoin: "BitcoinJsonValue", near: "NearJsonValue", tron: "TronJsonValue" });
+const SERVICE_RESULTS = Object.freeze({ string: "string", boolean: "boolean", integer: "bigint", "address-list": "readonly string[]" });
+
+const pascal = (value) => value.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join("");
+const constant = (value) => value.replaceAll("-", "_").toUpperCase();
+
+function serviceMethod(stem, { publicOperation, wireOperation, effect, parameters, result }) {
+  const signature = parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${type === "integer" ? SERVICE_INTEGERS[stem] : SERVICE_PARAMETERS[type]}`);
+  return [
+    `  /** Calls ${wireOperation}.${effect === "broadcast" ? " The transaction is already signed and is sent exactly once." : ""} */`,
+    `  ${publicOperation}(`,
+    ...signature.map((entry) => `    ${entry},`),
+    `  ): PendingRpcRequest<${SERVICE_RESULTS[result] ?? SERVICE_JSON[stem]}>`,
+  ];
+}
+
+function serviceCall({ publicOperation, wireOperation, encoding, fixedParameters, parameters, result }) {
+  const quoted = (value) => `'${value}'`;
+  return [
+    `  ${publicOperation}: {`,
+    `    wire: '${wireOperation}',`,
+    ...(encoding === "positional" ? [] : ["    named: true,"]),
+    ...(fixedParameters === undefined ? [] : [`    fixed: { ${Object.entries(fixedParameters).map(([name, value]) => `${name}: ${quoted(value)}`).join(", ")} },`]),
+    `    parameters: [${parameters.map(({ name, type, wireName }) => `[${quoted(wireName ?? snakeName(name))}, ${quoted(type)}]`).join(", ")}],`,
+    `    result: '${result}',`,
+    "  },",
+  ];
+}
+
+function renderService({ stem, methodSetId, batchLimit, wireOperations, methods }) {
+  return [
+    "",
+    `export interface ${pascal(methodSetId)}Methods {`,
+    ...methods.flatMap((method) => serviceMethod(stem, method)),
+    "}",
+    "",
+    `export const ${constant(methodSetId)}_CALLS = {`,
+    ...methods.flatMap(serviceCall),
+    `} as const satisfies ServiceCalls<${pascal(methodSetId)}Methods>`,
+    ...(batchLimit === null ? [] : [
+      "",
+      `export const ${stem.toUpperCase()}_DOCUMENTED_METHODS = [`,
+      ...wireOperations.map((method) => `  '${method}',`),
+      "] as const",
+      `export const ${stem.toUpperCase()}_BATCH_LIMIT = ${batchLimit}`,
+    ]),
+  ];
+}
+
 function parameterTuple(parameters) {
   if (parameters === UNDOCUMENTED_PARAMETERS) return "readonly unknown[]";
   return `readonly [${parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${PARAMETERS[type]}`).join(", ")}]`;
 }
 
-export function renderTypescript({ notice, clients, methods }) {
+export function renderTypescript({ notice, clients, methods, services }) {
   return [
     `/* ${notice} */`,
     "import type {",
@@ -38,6 +105,20 @@ export function renderTypescript({ notice, clients, methods }) {
     "  EthereumObject,",
     "  Hex,",
     "} from '../rpc/ethereum'",
+    "import type { BitcoinJsonValue } from '../rpc/bitcoin_codec'",
+    "import type { PendingRpcRequest } from '../rpc/client'",
+    "import type {",
+    "  NearAccessKeyReference,",
+    "  NearBlockId,",
+    "  NearBlockReference,",
+    "  NearChunkReference,",
+    "  NearEpochReference,",
+    "  NearJsonValue,",
+    "  NearTransactionReference,",
+    "  NearWaitUntil,",
+    "} from '../rpc/near'",
+    "import type { ServiceCalls } from '../rpc/service'",
+    "import type { TronJsonValue, TronRequestBody } from '../rpc/tron'",
     "import type { JsonValue, RpcMethodSpec } from '../rpc/types'",
     "",
     "/** Every method the documented EVM chains offer, with its parameters and result. */",
@@ -69,6 +150,7 @@ export function renderTypescript({ notice, clients, methods }) {
         `export const ${name}_BATCH_LIMIT = ${client.batchLimit}`,
       ];
     }),
+    ...services.flatMap(renderService),
     "",
   ].join("\n");
 }

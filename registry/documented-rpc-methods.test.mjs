@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { documentedModel, documentedOutputs } from "./generate-documented-rpc-methods.mjs";
-import { CONTRACT, LANGUAGES, computeDigest, resolveMethodSet, validateContract } from "./rpc-network-contract.mjs";
+import { CONTRACT, LANGUAGES, computeDigest, validateContract } from "./rpc-network-contract.mjs";
 
 test("every generated method file matches the contract", async () => {
   for (const [relative, expected] of documentedOutputs("all")) {
@@ -32,6 +32,10 @@ test("a client whose methods, limits or parameters drift is rejected", () => {
     [(value) => { set(value, "evm-core").methods[1].parameters[0].optional = true; set(value, "evm-core").methods[1].parameters[1].optional = undefined; }, /required parameter after an optional one/u],
     [(value) => { set(value, "documented-monad").memberMethodSetIds.push("evm-peer"); }, /members differ/u],
     [(value) => { client(value, "client-polygon-rpc").batchLimit = 256; }, /batchLimit/u],
+    [(value) => { client(value, "client-bitcoin-rpc").batchLimit = 256; }, /batchLimit/u],
+    [(value) => { client(value, "client-tron-rpc").httpPathMethodSetIds.pop(); }, /httpPathMethodSetIds/u],
+    [(value) => { set(value, "tron-wallet").methods[0].encoding = "named"; }, /must post to a path/u],
+    [(value) => { set(value, "near-extended").methods[2].fixedParameters.request_type = 1; }, /fixedParameters/u],
     [(value) => { client(value, "client-polygon-rpc").subscriptionOperations = ["eth_subscribe"]; }, /subscriptionOperations/u],
   ]) {
     const value = structuredClone(CONTRACT);
@@ -42,8 +46,9 @@ test("a client whose methods, limits or parameters drift is rejected", () => {
 });
 
 test("resolved methods are in wire-name order without duplicates", () => {
-  for (const client of documentedModel().clients) {
-    const wires = resolveMethodSet(CONTRACT, `documented-${client.stem}`).map((method) => method.wireOperation);
-    assert.deepEqual(wires, [...new Set(wires)].sort(), client.stem);
-  }
+  const { clients, services } = documentedModel();
+  for (const [name, wires] of [
+    ...clients.map((client) => [client.stem, client.methods.map((method) => method.wireOperation)]),
+    ...services.map((service) => [service.methodSetId, service.wireOperations]),
+  ]) assert.deepEqual(wires, [...new Set(wires)].sort(), name);
 });

@@ -406,21 +406,6 @@ async def test_new_sealed_clients_are_composed_from_generated_facts() -> None:
         assert received[0].headers["x-global"] == "hosted-only"
         assert received[1].headers["x-global"] == "hosted-only"
         assert received[2].headers["x-global"] == "hosted-only"
-        assert {name for name in dir(erpc.bitcoin.rpc) if not name.startswith("_")} == {
-            "endpoint",
-            "estimate_smart_fee",
-            "get_best_block_hash",
-            "get_block",
-            "get_block_count",
-            "get_block_hash",
-            "get_block_header",
-            "get_blockchain_info",
-            "get_mempool_info",
-            "get_network_info",
-            "get_raw_mempool",
-            "get_raw_transaction",
-            "get_tx_out",
-        }
     finally:
         await erpc.close()
         await http.aclose()

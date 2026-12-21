@@ -438,35 +438,3 @@ func asBitcoinNullableObject(value any) (any, error) {
 	}
 	return value, nil
 }
-
-func unwrapBitcoinRPCResponse(value any, expectedID uint64, variants []string) (any, error) {
-	response, ok := bitcoinObject(value)
-	if !ok {
-		return nil, bitcoinInvalidResponse()
-	}
-	id, ok := response["id"]
-	if !ok || !bitcoinRPCIDMatches(id, expectedID) {
-		return nil, bitcoinInvalidResponse()
-	}
-	if errorValue, exists := response["error"]; exists && errorValue != nil {
-		errorObject, ok := bitcoinObject(errorValue)
-		if !ok {
-			return nil, bitcoinInvalidResponse()
-		}
-		code, ok := bitcoinRPCCode(errorObject["code"])
-		message, messageOK := errorObject["message"].(string)
-		if !ok || !messageOK {
-			return nil, bitcoinInvalidResponse()
-		}
-		err := &Error{Kind: ErrorRPC, Code: code, Message: redactString(message, variants)}
-		if data, present := errorObject["data"]; present {
-			err.Data = bitcoinRedactJSON(data, variants)
-		}
-		return nil, err
-	}
-	result, ok := response["result"]
-	if !ok {
-		return nil, bitcoinInvalidResponse()
-	}
-	return result, nil
-}

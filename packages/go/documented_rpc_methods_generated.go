@@ -7,6 +7,36 @@ import (
 	"encoding/json"
 )
 
+// evmAccountRPC is the evm-account part of a chain's RPC client.
+type evmAccountRPC struct{ namespace *RPCNamespace }
+
+// EthFeeHistory calls eth_feeHistory.
+func (c evmAccountRPC) EthFeeHistory(ctx context.Context, blockCount string, newestBlock string, rewardPercentiles []float64) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "eth_feeHistory", []any{blockCount, newestBlock, listOrEmpty(rewardPercentiles)})
+}
+
+// EthGetProof calls eth_getProof.
+func (c evmAccountRPC) EthGetProof(ctx context.Context, address string, storageKeys []string, block string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "eth_getProof", []any{address, listOrEmpty(storageKeys), block})
+}
+
+// EthGetTransactionCount calls eth_getTransactionCount.
+// Options, in order: block.
+func (c evmAccountRPC) EthGetTransactionCount(ctx context.Context, address string, options ...any) (string, error) {
+	return requestValue[string](ctx, c.namespace, "eth_getTransactionCount", append([]any{address}, options...))
+}
+
+// EthMaxPriorityFeePerGas calls eth_maxPriorityFeePerGas.
+func (c evmAccountRPC) EthMaxPriorityFeePerGas(ctx context.Context) (string, error) {
+	return requestValue[string](ctx, c.namespace, "eth_maxPriorityFeePerGas", []any{})
+}
+
+// EthSendRawTransaction calls eth_sendRawTransaction.
+// It is sent exactly once; the SDK never retries it.
+func (c evmAccountRPC) EthSendRawTransaction(ctx context.Context, transaction string) (string, error) {
+	return requestValue[string](ctx, c.namespace, "eth_sendRawTransaction", []any{transaction})
+}
+
 // evmCoreRPC is the evm-core part of a chain's RPC client.
 type evmCoreRPC struct{ namespace *RPCNamespace }
 
@@ -32,11 +62,6 @@ func (c evmCoreRPC) EthChainID(ctx context.Context) (string, error) {
 // Pass nil to skip one before a later one.
 func (c evmCoreRPC) EthEstimateGas(ctx context.Context, transaction any, options ...any) (string, error) {
 	return requestValue[string](ctx, c.namespace, "eth_estimateGas", append([]any{transaction}, options...))
-}
-
-// EthFeeHistory calls eth_feeHistory.
-func (c evmCoreRPC) EthFeeHistory(ctx context.Context, blockCount string, newestBlock string, rewardPercentiles []float64) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "eth_feeHistory", []any{blockCount, newestBlock, listOrEmpty(rewardPercentiles)})
 }
 
 // EthGasPrice calls eth_gasPrice.
@@ -89,11 +114,6 @@ func (c evmCoreRPC) EthGetLogs(ctx context.Context, options ...any) (json.RawMes
 	return requestJSON(ctx, c.namespace, "eth_getLogs", positional(options))
 }
 
-// EthGetProof calls eth_getProof.
-func (c evmCoreRPC) EthGetProof(ctx context.Context, address string, storageKeys []string, block string) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "eth_getProof", []any{address, listOrEmpty(storageKeys), block})
-}
-
 // EthGetStorageAt calls eth_getStorageAt.
 // Options, in order: block.
 func (c evmCoreRPC) EthGetStorageAt(ctx context.Context, address string, position string, options ...any) (string, error) {
@@ -115,26 +135,9 @@ func (c evmCoreRPC) EthGetTransactionByHash(ctx context.Context, hash string) (j
 	return requestJSON(ctx, c.namespace, "eth_getTransactionByHash", []any{hash})
 }
 
-// EthGetTransactionCount calls eth_getTransactionCount.
-// Options, in order: block.
-func (c evmCoreRPC) EthGetTransactionCount(ctx context.Context, address string, options ...any) (string, error) {
-	return requestValue[string](ctx, c.namespace, "eth_getTransactionCount", append([]any{address}, options...))
-}
-
 // EthGetTransactionReceipt calls eth_getTransactionReceipt.
 func (c evmCoreRPC) EthGetTransactionReceipt(ctx context.Context, hash string) (json.RawMessage, error) {
 	return requestJSON(ctx, c.namespace, "eth_getTransactionReceipt", []any{hash})
-}
-
-// EthMaxPriorityFeePerGas calls eth_maxPriorityFeePerGas.
-func (c evmCoreRPC) EthMaxPriorityFeePerGas(ctx context.Context) (string, error) {
-	return requestValue[string](ctx, c.namespace, "eth_maxPriorityFeePerGas", []any{})
-}
-
-// EthSendRawTransaction calls eth_sendRawTransaction.
-// It is sent exactly once; the SDK never retries it.
-func (c evmCoreRPC) EthSendRawTransaction(ctx context.Context, transaction string) (string, error) {
-	return requestValue[string](ctx, c.namespace, "eth_sendRawTransaction", []any{transaction})
 }
 
 // EthSyncing calls eth_syncing.
@@ -493,6 +496,7 @@ func (c evmTxpoolRPC) TxpoolStatus(ctx context.Context) (json.RawMessage, error)
 type ArbitrumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -503,6 +507,7 @@ func newArbitrumRPCClient(transport *c1HTTPTransport) *ArbitrumRPCClient {
 	return &ArbitrumRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -514,6 +519,7 @@ func newArbitrumRPCClient(transport *c1HTTPTransport) *ArbitrumRPCClient {
 type ArcRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -525,6 +531,7 @@ func newArcRPCClient(transport *c1HTTPTransport) *ArcRPCClient {
 	return &ArcRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -537,6 +544,7 @@ func newArcRPCClient(transport *c1HTTPTransport) *ArcRPCClient {
 type BaseRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmExtendedRPC
 	evmPeerRPC
 	evmTxpoolRPC
@@ -547,6 +555,7 @@ func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
 	return &BaseRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmExtendedRPC{namespace},
 		evmPeerRPC{namespace},
 		evmTxpoolRPC{namespace},
@@ -558,6 +567,7 @@ func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
 type BscRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -569,6 +579,7 @@ func newBscRPCClient(transport *c1HTTPTransport) *BscRPCClient {
 	return &BscRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -581,6 +592,7 @@ func newBscRPCClient(transport *c1HTTPTransport) *BscRPCClient {
 type HyperliquidRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmHyperliquidRPC
@@ -592,6 +604,7 @@ func newHyperliquidRPCClient(transport *c1HTTPTransport) *HyperliquidRPCClient {
 	return &HyperliquidRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmHyperliquidRPC{namespace},
@@ -604,6 +617,7 @@ func newHyperliquidRPCClient(transport *c1HTTPTransport) *HyperliquidRPCClient {
 type KaiaRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmKaiaRPC
@@ -616,6 +630,7 @@ func newKaiaRPCClient(transport *c1HTTPTransport) *KaiaRPCClient {
 	return &KaiaRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmKaiaRPC{namespace},
@@ -629,6 +644,7 @@ func newKaiaRPCClient(transport *c1HTTPTransport) *KaiaRPCClient {
 type MonadRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmDebugTraceRPC
 	evmTxpoolRPC
 }
@@ -638,6 +654,7 @@ func newMonadRPCClient(transport *c1HTTPTransport) *MonadRPCClient {
 	return &MonadRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmTxpoolRPC{namespace},
 	}
@@ -648,6 +665,7 @@ func newMonadRPCClient(transport *c1HTTPTransport) *MonadRPCClient {
 type OptimismRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -658,6 +676,7 @@ func newOptimismRPCClient(transport *c1HTTPTransport) *OptimismRPCClient {
 	return &OptimismRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -669,6 +688,7 @@ func newOptimismRPCClient(transport *c1HTTPTransport) *OptimismRPCClient {
 type PolygonRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -680,6 +700,7 @@ func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
 	return &PolygonRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -692,6 +713,7 @@ func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
 type RobinhoodRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 }
@@ -701,6 +723,7 @@ func newRobinhoodRPCClient(transport *c1HTTPTransport) *RobinhoodRPCClient {
 	return &RobinhoodRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 	}
@@ -711,6 +734,7 @@ func newRobinhoodRPCClient(transport *c1HTTPTransport) *RobinhoodRPCClient {
 type SoneiumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmAccountRPC
 	evmDebugTraceRPC
 	evmPeerRPC
 }
@@ -720,7 +744,465 @@ func newSoneiumRPCClient(transport *c1HTTPTransport) *SoneiumRPCClient {
 	return &SoneiumRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmAccountRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
 	}
+}
+
+// TronRPCClient offers every documented Tron JSON-RPC method, plus
+// Request, Raw and Batch. One batch holds at most 100 calls.
+type TronRPCClient struct {
+	*RPCNamespace
+	evmCoreRPC
+	evmPeerRPC
+}
+
+func newTronRPCClient(transport *c1HTTPTransport) *TronRPCClient {
+	namespace := newDocumentedNamespace(transport, 100)
+	return &TronRPCClient{
+		namespace,
+		evmCoreRPC{namespace},
+		evmPeerRPC{namespace},
+	}
+}
+
+const bitcoinBatchLimit = 100
+
+// bitcoinExtendedRPC is the bitcoin-extended part of the Bitcoin client.
+type bitcoinExtendedRPC struct{ namespace *RPCNamespace }
+
+// DecodeRawTransaction calls decoderawtransaction.
+// Options, in order: isWitness.
+func (c bitcoinExtendedRPC) DecodeRawTransaction(ctx context.Context, hex string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "decoderawtransaction", append([]any{hex}, options...))
+}
+
+// DecodeScript calls decodescript.
+func (c bitcoinExtendedRPC) DecodeScript(ctx context.Context, hex string) (any, error) {
+	return requestExact(ctx, c.namespace, "decodescript", []any{hex})
+}
+
+// GetBlockFilter calls getblockfilter.
+// Options, in order: filterType.
+func (c bitcoinExtendedRPC) GetBlockFilter(ctx context.Context, blockHash string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "getblockfilter", append([]any{blockHash}, options...))
+}
+
+// GetBlockStats calls getblockstats.
+// Options, in order: stats.
+// The hashOrHeight is a string or a number.
+func (c bitcoinExtendedRPC) GetBlockStats(ctx context.Context, hashOrHeight any, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "getblockstats", append([]any{hashOrHeight}, options...))
+}
+
+// GetChainTips calls getchaintips.
+func (c bitcoinExtendedRPC) GetChainTips(ctx context.Context) (any, error) {
+	return requestExact(ctx, c.namespace, "getchaintips", []any{})
+}
+
+// GetChainTxStats calls getchaintxstats.
+// Options, in order: blockCount, blockHash.
+// Pass nil to skip one before a later one.
+func (c bitcoinExtendedRPC) GetChainTxStats(ctx context.Context, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "getchaintxstats", positional(options))
+}
+
+// GetConnectionCount calls getconnectioncount.
+func (c bitcoinExtendedRPC) GetConnectionCount(ctx context.Context) (uint64, error) {
+	return requestInteger(ctx, c.namespace, "getconnectioncount", []any{})
+}
+
+// GetDifficulty calls getdifficulty.
+func (c bitcoinExtendedRPC) GetDifficulty(ctx context.Context) (any, error) {
+	return requestExact(ctx, c.namespace, "getdifficulty", []any{})
+}
+
+// GetMempoolAncestors calls getmempoolancestors.
+// Options, in order: verbose.
+func (c bitcoinExtendedRPC) GetMempoolAncestors(ctx context.Context, transactionID string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "getmempoolancestors", append([]any{transactionID}, options...))
+}
+
+// GetMempoolDescendants calls getmempooldescendants.
+// Options, in order: verbose.
+func (c bitcoinExtendedRPC) GetMempoolDescendants(ctx context.Context, transactionID string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "getmempooldescendants", append([]any{transactionID}, options...))
+}
+
+// GetMiningInfo calls getmininginfo.
+func (c bitcoinExtendedRPC) GetMiningInfo(ctx context.Context) (any, error) {
+	return requestExact(ctx, c.namespace, "getmininginfo", []any{})
+}
+
+// GetTransaction calls gettransaction.
+// Options, in order: includeWatchOnly, verbose.
+// Pass nil to skip one before a later one.
+func (c bitcoinExtendedRPC) GetTransaction(ctx context.Context, transactionID string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "gettransaction", append([]any{transactionID}, options...))
+}
+
+// GetTxOutProof calls gettxoutproof.
+// Options, in order: blockHash.
+func (c bitcoinExtendedRPC) GetTxOutProof(ctx context.Context, transactionIDs []string, options ...any) (string, error) {
+	return requestValue[string](ctx, c.namespace, "gettxoutproof", append([]any{listOrEmpty(transactionIDs)}, options...))
+}
+
+// GetTxOutSetInfo calls gettxoutsetinfo.
+// Options, in order: hashType, hashOrHeight, useIndex.
+// Pass nil to skip one before a later one.
+func (c bitcoinExtendedRPC) GetTxOutSetInfo(ctx context.Context, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "gettxoutsetinfo", positional(options))
+}
+
+// SendRawTransaction calls sendrawtransaction.
+// It is sent exactly once; the SDK never retries it.
+// Options, in order: maxFeeRate, maxBurnAmount.
+// Pass nil to skip one before a later one.
+func (c bitcoinExtendedRPC) SendRawTransaction(ctx context.Context, hex string, options ...any) (string, error) {
+	return requestValue[string](ctx, c.namespace, "sendrawtransaction", append([]any{hex}, options...))
+}
+
+// TestMempoolAccept calls testmempoolaccept.
+// Options, in order: maxFeeRate.
+func (c bitcoinExtendedRPC) TestMempoolAccept(ctx context.Context, transactions []string, options ...any) (any, error) {
+	return requestExact(ctx, c.namespace, "testmempoolaccept", append([]any{listOrEmpty(transactions)}, options...))
+}
+
+// ValidateAddress calls validateaddress.
+func (c bitcoinExtendedRPC) ValidateAddress(ctx context.Context, address string) (any, error) {
+	return requestExact(ctx, c.namespace, "validateaddress", []any{address})
+}
+
+// VerifyChain calls verifychain.
+// Options, in order: checkLevel, blockCount.
+// Pass nil to skip one before a later one.
+func (c bitcoinExtendedRPC) VerifyChain(ctx context.Context, options ...any) (bool, error) {
+	return requestValue[bool](ctx, c.namespace, "verifychain", positional(options))
+}
+
+// VerifyMessage calls verifymessage.
+func (c bitcoinExtendedRPC) VerifyMessage(ctx context.Context, address string, signature string, message string) (bool, error) {
+	return requestValue[bool](ctx, c.namespace, "verifymessage", []any{address, signature, message})
+}
+
+// VerifyTxOutProof calls verifytxoutproof.
+func (c bitcoinExtendedRPC) VerifyTxOutProof(ctx context.Context, proof string) ([]string, error) {
+	return requestStrings(ctx, c.namespace, "verifytxoutproof", []any{proof})
+}
+
+const nearBatchLimit = 100
+
+// nearExtendedRPC is the near-extended part of the Near client.
+type nearExtendedRPC struct{ namespace *RPCNamespace }
+
+// ExperimentalAccountChanges calls EXPERIMENTAL_changes with changes_type account_changes.
+func (c nearExtendedRPC) ExperimentalAccountChanges(ctx context.Context, accountIDs []string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"changes_type": "account_changes"},
+		parameters: []serviceParameter{{"account_ids", "string-list"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes", []any{accountIDs, block})
+}
+
+// ExperimentalAllAccessKeyChanges calls EXPERIMENTAL_changes with changes_type all_access_key_changes.
+func (c nearExtendedRPC) ExperimentalAllAccessKeyChanges(ctx context.Context, accountIDs []string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"changes_type": "all_access_key_changes"},
+		parameters: []serviceParameter{{"account_ids", "string-list"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes", []any{accountIDs, block})
+}
+
+// ExperimentalContractCodeChanges calls EXPERIMENTAL_changes with changes_type contract_code_changes.
+func (c nearExtendedRPC) ExperimentalContractCodeChanges(ctx context.Context, accountIDs []string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"changes_type": "contract_code_changes"},
+		parameters: []serviceParameter{{"account_ids", "string-list"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes", []any{accountIDs, block})
+}
+
+// ExperimentalDataChanges calls EXPERIMENTAL_changes with changes_type data_changes.
+func (c nearExtendedRPC) ExperimentalDataChanges(ctx context.Context, accountIDs []string, keyPrefixBase64 string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"changes_type": "data_changes"},
+		parameters: []serviceParameter{{"account_ids", "string-list"}, {"key_prefix_base64", "string"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes", []any{accountIDs, keyPrefixBase64, block})
+}
+
+// ExperimentalSingleAccessKeyChanges calls EXPERIMENTAL_changes with changes_type single_access_key_changes.
+func (c nearExtendedRPC) ExperimentalSingleAccessKeyChanges(ctx context.Context, keys []NearAccessKeyReference, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"changes_type": "single_access_key_changes"},
+		parameters: []serviceParameter{{"keys", "near-access-keys"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes", []any{keys, block})
+}
+
+// ExperimentalChangesInBlock calls EXPERIMENTAL_changes_in_block.
+func (c nearExtendedRPC) ExperimentalChangesInBlock(ctx context.Context, block NearBlockReference) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_changes_in_block", []any{block})
+}
+
+// ExperimentalGenesisConfig calls EXPERIMENTAL_genesis_config.
+func (c nearExtendedRPC) ExperimentalGenesisConfig(ctx context.Context) (any, error) {
+	return requestExact(ctx, c.namespace, "EXPERIMENTAL_genesis_config", []any{})
+}
+
+// ExperimentalProtocolConfig calls EXPERIMENTAL_protocol_config.
+func (c nearExtendedRPC) ExperimentalProtocolConfig(ctx context.Context, block NearBlockReference) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_protocol_config", []any{block})
+}
+
+// ExperimentalReceipt calls EXPERIMENTAL_receipt.
+func (c nearExtendedRPC) ExperimentalReceipt(ctx context.Context, receiptID string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"receipt_id", "string"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_receipt", []any{receiptID})
+}
+
+// ExperimentalReceiptToTx calls EXPERIMENTAL_receipt_to_tx.
+// Options, in order: blockHeight, shardID, window.
+// Pass nil to skip one before a later one.
+func (c nearExtendedRPC) ExperimentalReceiptToTx(ctx context.Context, receiptID string, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"receipt_id", "string"}, {"block_height", "integer"}, {"shard_id", "integer"}, {"window", "integer"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_receipt_to_tx", append([]any{receiptID}, options...))
+}
+
+// ExperimentalTxStatus calls EXPERIMENTAL_tx_status.
+// Options, in order: waitUntil.
+// The waitUntil is a NearWaitUntil.
+func (c nearExtendedRPC) ExperimentalTxStatus(ctx context.Context, transaction NearTransactionReference, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"transaction", "near-transaction"}, {"wait_until", "near-wait-until"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_tx_status", append([]any{transaction}, options...))
+}
+
+// ExperimentalValidatorsOrdered calls EXPERIMENTAL_validators_ordered.
+// Options, in order: blockID.
+// The blockID is a NearBlockID.
+func (c nearExtendedRPC) ExperimentalValidatorsOrdered(ctx context.Context, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"block_id", "near-block-id"}},
+	}.requestNamed(ctx, c.namespace, "EXPERIMENTAL_validators_ordered", options)
+}
+
+// BroadcastTxAsync calls broadcast_tx_async.
+// It is sent exactly once; the SDK never retries it.
+func (c nearExtendedRPC) BroadcastTxAsync(ctx context.Context, signedTxBase64 string) (string, error) {
+	return requestValue[string](ctx, c.namespace, "broadcast_tx_async", []any{signedTxBase64})
+}
+
+// BroadcastTxCommit calls broadcast_tx_commit.
+// It is sent exactly once; the SDK never retries it.
+func (c nearExtendedRPC) BroadcastTxCommit(ctx context.Context, signedTxBase64 string) (any, error) {
+	return requestExact(ctx, c.namespace, "broadcast_tx_commit", []any{signedTxBase64})
+}
+
+// Chunk calls chunk.
+func (c nearExtendedRPC) Chunk(ctx context.Context, chunk NearChunkReference) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"chunk", "near-chunk"}},
+	}.requestNamed(ctx, c.namespace, "chunk", []any{chunk})
+}
+
+// GasPrice calls gas_price.
+// Options, in order: blockID.
+// The blockID is a NearBlockID.
+func (c nearExtendedRPC) GasPrice(ctx context.Context, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"block_id", "near-block-id"}},
+	}.requestPositional(ctx, c.namespace, "gas_price", options)
+}
+
+// NetworkInfo calls network_info.
+func (c nearExtendedRPC) NetworkInfo(ctx context.Context) (any, error) {
+	return requestExact(ctx, c.namespace, "network_info", []any{})
+}
+
+// CallFunction calls query with request_type call_function.
+func (c nearExtendedRPC) CallFunction(ctx context.Context, accountID string, methodName string, argsBase64 string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"request_type": "call_function"},
+		parameters: []serviceParameter{{"account_id", "string"}, {"method_name", "string"}, {"args_base64", "string"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "query", []any{accountID, methodName, argsBase64, block})
+}
+
+// ViewAccessKey calls query with request_type view_access_key.
+func (c nearExtendedRPC) ViewAccessKey(ctx context.Context, accountID string, publicKey string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"request_type": "view_access_key"},
+		parameters: []serviceParameter{{"account_id", "string"}, {"public_key", "string"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "query", []any{accountID, publicKey, block})
+}
+
+// ViewAccessKeyList calls query with request_type view_access_key_list.
+// Options, in order: limit, afterKey.
+// Pass nil to skip one before a later one.
+func (c nearExtendedRPC) ViewAccessKeyList(ctx context.Context, accountID string, block NearBlockReference, options ...any) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"request_type": "view_access_key_list"},
+		parameters: []serviceParameter{{"account_id", "string"}, {"block", "near-block"}, {"limit", "integer"}, {"after_key", "string"}},
+	}.requestNamed(ctx, c.namespace, "query", append([]any{accountID, block}, options...))
+}
+
+// ViewCode calls query with request_type view_code.
+func (c nearExtendedRPC) ViewCode(ctx context.Context, accountID string, block NearBlockReference) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"request_type": "view_code"},
+		parameters: []serviceParameter{{"account_id", "string"}, {"block", "near-block"}},
+	}.requestNamed(ctx, c.namespace, "query", []any{accountID, block})
+}
+
+// ViewState calls query with request_type view_state.
+// Options, in order: limit, afterKeyBase64, includeProof.
+// Pass nil to skip one before a later one.
+func (c nearExtendedRPC) ViewState(ctx context.Context, accountID string, prefixBase64 string, block NearBlockReference, options ...any) (any, error) {
+	return serviceCall{
+		fixed:      map[string]any{"request_type": "view_state"},
+		parameters: []serviceParameter{{"account_id", "string"}, {"prefix_base64", "string"}, {"block", "near-block"}, {"limit", "integer"}, {"after_key_base64", "string"}, {"include_proof", "boolean"}},
+	}.requestNamed(ctx, c.namespace, "query", append([]any{accountID, prefixBase64, block}, options...))
+}
+
+// SendTx calls send_tx.
+// It is sent exactly once; the SDK never retries it.
+// Options, in order: waitUntil.
+// The waitUntil is a NearWaitUntil.
+func (c nearExtendedRPC) SendTx(ctx context.Context, signedTxBase64 string, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"signed_tx_base64", "string"}, {"wait_until", "near-wait-until"}},
+	}.requestNamed(ctx, c.namespace, "send_tx", append([]any{signedTxBase64}, options...))
+}
+
+// Tx calls tx.
+// Options, in order: waitUntil.
+// The waitUntil is a NearWaitUntil.
+func (c nearExtendedRPC) Tx(ctx context.Context, transaction NearTransactionReference, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"transaction", "near-transaction"}, {"wait_until", "near-wait-until"}},
+	}.requestNamed(ctx, c.namespace, "tx", append([]any{transaction}, options...))
+}
+
+// Validators calls validators.
+// Options, in order: epoch.
+// The epoch is a NearEpochReference.
+func (c nearExtendedRPC) Validators(ctx context.Context, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"epoch", "near-epoch"}},
+	}.requestNamed(ctx, c.namespace, "validators", options)
+}
+
+// tronWalletHTTP is the tron-wallet part of the Tron client.
+type tronWalletHTTP struct{ http *tronHTTPTransport }
+
+// BroadcastHex calls /wallet/broadcasthex.
+// It is sent exactly once; the SDK never retries it.
+func (c tronWalletHTTP) BroadcastHex(ctx context.Context, transaction string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"transaction", "string"}},
+	}.postTo(ctx, c.http, "/wallet/broadcasthex", []any{transaction})
+}
+
+// BroadcastTransaction calls /wallet/broadcasttransaction.
+// It is sent exactly once; the SDK never retries it.
+// The transaction is any value that encodes to one JSON object.
+func (c tronWalletHTTP) BroadcastTransaction(ctx context.Context, transaction any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"transaction", "body"}},
+	}.postTo(ctx, c.http, "/wallet/broadcasttransaction", []any{transaction})
+}
+
+// EstimateEnergy calls /wallet/estimateenergy.
+// The call is any value that encodes to one JSON object.
+func (c tronWalletHTTP) EstimateEnergy(ctx context.Context, call any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"call", "body"}},
+	}.postTo(ctx, c.http, "/wallet/estimateenergy", []any{call})
+}
+
+// GetAccount calls /wallet/getaccount.
+// Options, in order: visible.
+func (c tronWalletHTTP) GetAccount(ctx context.Context, address string, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"address", "string"}, {"visible", "boolean"}},
+	}.postTo(ctx, c.http, "/wallet/getaccount", append([]any{address}, options...))
+}
+
+// GetBlockByNum calls /wallet/getblockbynum.
+func (c tronWalletHTTP) GetBlockByNum(ctx context.Context, num uint64) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"num", "integer"}},
+	}.postTo(ctx, c.http, "/wallet/getblockbynum", []any{num})
+}
+
+// GetNowBlock calls /wallet/getnowblock.
+// Options, in order: visible.
+func (c tronWalletHTTP) GetNowBlock(ctx context.Context, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"visible", "boolean"}},
+	}.postTo(ctx, c.http, "/wallet/getnowblock", options)
+}
+
+// GetTransactionByID calls /wallet/gettransactionbyid.
+func (c tronWalletHTTP) GetTransactionByID(ctx context.Context, transactionID string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"value", "string"}},
+	}.postTo(ctx, c.http, "/wallet/gettransactionbyid", []any{transactionID})
+}
+
+// GetTransactionInfoByID calls /wallet/gettransactioninfobyid.
+func (c tronWalletHTTP) GetTransactionInfoByID(ctx context.Context, transactionID string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"value", "string"}},
+	}.postTo(ctx, c.http, "/wallet/gettransactioninfobyid", []any{transactionID})
+}
+
+// TriggerConstantContract calls /wallet/triggerconstantcontract.
+// The call is any value that encodes to one JSON object.
+func (c tronWalletHTTP) TriggerConstantContract(ctx context.Context, call any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"call", "body"}},
+	}.postTo(ctx, c.http, "/wallet/triggerconstantcontract", []any{call})
+}
+
+// tronWalletSolidityHTTP is the tron-wallet-solidity part of the Tron client.
+type tronWalletSolidityHTTP struct{ http *tronHTTPTransport }
+
+// GetAccount calls /walletsolidity/getaccount.
+// Options, in order: visible.
+func (c tronWalletSolidityHTTP) GetAccount(ctx context.Context, address string, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"address", "string"}, {"visible", "boolean"}},
+	}.postTo(ctx, c.http, "/walletsolidity/getaccount", append([]any{address}, options...))
+}
+
+// GetBlockByNum calls /walletsolidity/getblockbynum.
+func (c tronWalletSolidityHTTP) GetBlockByNum(ctx context.Context, num uint64) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"num", "integer"}},
+	}.postTo(ctx, c.http, "/walletsolidity/getblockbynum", []any{num})
+}
+
+// GetNowBlock calls /walletsolidity/getnowblock.
+// Options, in order: visible.
+func (c tronWalletSolidityHTTP) GetNowBlock(ctx context.Context, options ...any) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"visible", "boolean"}},
+	}.postTo(ctx, c.http, "/walletsolidity/getnowblock", options)
+}
+
+// GetTransactionByID calls /walletsolidity/gettransactionbyid.
+func (c tronWalletSolidityHTTP) GetTransactionByID(ctx context.Context, transactionID string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"value", "string"}},
+	}.postTo(ctx, c.http, "/walletsolidity/gettransactionbyid", []any{transactionID})
+}
+
+// GetTransactionInfoByID calls /walletsolidity/gettransactioninfobyid.
+func (c tronWalletSolidityHTTP) GetTransactionInfoByID(ctx context.Context, transactionID string) (any, error) {
+	return serviceCall{
+		parameters: []serviceParameter{{"value", "string"}},
+	}.postTo(ctx, c.http, "/walletsolidity/gettransactioninfobyid", []any{transactionID})
 }

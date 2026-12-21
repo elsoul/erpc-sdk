@@ -1,13 +1,20 @@
 #![allow(missing_docs)]
 
-use std::{collections::HashMap, ops::Deref};
+use std::{
+    collections::HashMap,
+    ops::Deref,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use erpc_sdk::{
     ARBITRUM_RPC_METHODS, ARC_RPC_METHODS, BASE_RPC_METHODS, BSC_RPC_METHODS, ErpcClient,
     ErpcClientConfig, ErpcError, ErpcErrorCode, HYPERLIQUID_RPC_METHODS, KAIA_RPC_METHODS,
     MONAD_RPC_METHODS, OPTIMISM_RPC_METHODS, POLYGON_RPC_METHODS, PendingRpcRequest,
     ROBINHOOD_RPC_METHODS, Result, RpcBatchCall, RpcEndpointConfig, RpcNamespace,
-    SONEIUM_RPC_METHODS,
+    SONEIUM_RPC_METHODS, TRON_RPC_METHODS,
 };
 use futures_util::{FutureExt, SinkExt, StreamExt, future::BoxFuture};
 use serde::{Serialize, de::DeserializeOwned};
@@ -58,15 +65,19 @@ macro_rules! add {
 macro_rules! catalog {
     (core $calls:ident $rpc:ident) => {
         add!($calls $rpc [
-            eth_block_number eth_chain_id eth_gas_price eth_max_priority_fee_per_gas eth_syncing
-            net_version web3_client_version
+            eth_block_number eth_chain_id eth_gas_price eth_syncing net_version web3_client_version
         ] [
-            eth_call eth_estimate_gas eth_fee_history eth_get_balance eth_get_block_by_hash
+            eth_call eth_estimate_gas eth_get_balance eth_get_block_by_hash
             eth_get_block_by_number eth_get_block_receipts eth_get_block_transaction_count_by_hash
-            eth_get_block_transaction_count_by_number eth_get_code eth_get_logs eth_get_proof
+            eth_get_block_transaction_count_by_number eth_get_code eth_get_logs
             eth_get_storage_at eth_get_transaction_by_block_hash_and_index
             eth_get_transaction_by_block_number_and_index eth_get_transaction_by_hash
-            eth_get_transaction_count eth_get_transaction_receipt eth_send_raw_transaction web3_sha3
+            eth_get_transaction_receipt web3_sha3
+        ]);
+    };
+    (account $calls:ident $rpc:ident) => {
+        add!($calls $rpc [eth_max_priority_fee_per_gas] [
+            eth_fee_history eth_get_proof eth_get_transaction_count eth_send_raw_transaction
         ]);
     };
     (extended $calls:ident $rpc:ident) => {
@@ -131,17 +142,18 @@ macro_rules! chain {
 #[rustfmt::skip]
 fn chains(client: &ErpcClient) -> Vec<Chain> {
     vec![
-        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core block_trace debug_trace peer]),
-        chain!(client.arc ARC_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.base BASE_RPC_METHODS [core extended peer txpool]),
-        chain!(client.bsc BSC_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core block_trace debug_trace hyperliquid peer]),
-        chain!(client.kaia KAIA_RPC_METHODS [core block_trace debug_trace kaia peer txpool]),
-        chain!(client.monad MONAD_RPC_METHODS [core debug_trace txpool]),
-        chain!(client.optimism OPTIMISM_RPC_METHODS [core block_trace debug_trace peer]),
-        chain!(client.polygon POLYGON_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core block_trace debug_trace]),
-        chain!(client.soneium SONEIUM_RPC_METHODS [core debug_trace peer]),
+        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core account block_trace debug_trace peer]),
+        chain!(client.arc ARC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.base BASE_RPC_METHODS [core account extended peer txpool]),
+        chain!(client.bsc BSC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core account block_trace debug_trace hyperliquid peer]),
+        chain!(client.kaia KAIA_RPC_METHODS [core account block_trace debug_trace kaia peer txpool]),
+        chain!(client.monad MONAD_RPC_METHODS [core account debug_trace txpool]),
+        chain!(client.optimism OPTIMISM_RPC_METHODS [core account block_trace debug_trace peer]),
+        chain!(client.polygon POLYGON_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core account block_trace debug_trace]),
+        chain!(client.soneium SONEIUM_RPC_METHODS [core account debug_trace peer]),
+        chain!(client.tron TRON_RPC_METHODS [core peer]),
     ]
 }
 
@@ -158,7 +170,8 @@ fn hosted_client(endpoint: &str) -> ErpcClient {
             .with_optimism_endpoint(endpoint)
             .with_polygon_endpoint(endpoint)
             .with_robinhood_endpoint(endpoint)
-            .with_soneium_endpoint(endpoint),
+            .with_soneium_endpoint(endpoint)
+            .with_tron_endpoint(endpoint),
     )
     .unwrap()
 }
@@ -329,47 +342,88 @@ async fn hosted_chains_do_not_follow_redirects() {
 }
 
 #[tokio::test]
-async fn raw_and_batch_keep_endpoint_secrets_out_of_errors_and_the_endpoint() {
+async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
+    const REVERT: &str =
+        "0x08c379a00000000000000000000000000000000000000000000000000000000000000001";
+    let whole_batch = Arc::new(AtomicBool::new(false));
+    let answer_whole_batch = Arc::clone(&whole_batch);
     let server = MockServer::start().await;
     Mock::given(wiremock::matchers::any())
-        .respond_with(|request: &Request| {
-            let reply = |call: &Value| {
-                json!({"jsonrpc": "2.0", "id": call["id"], "error": {
-                    "code": -32000,
-                    "message": "path-secret query-secret header-secret",
-                    "data": ["path-secret", "query-secret", "header-secret"]
+        .respond_with(move |request: &Request| {
+            let echoes = [
+                "alpha+one%2Ftwo",
+                "alpha+one/two",
+                "alpha%2Bone%2ftwo",
+                "bravo%2Fthree",
+                "bravo/three",
+                "charlie%2Ffour",
+                "charlie/four",
+                "delta-five",
+                "echo-six",
+                "fox6",
+                "%3Dfox6",
+                "%2Ffox6",
+                r"\u0026fox6",
+                r"\nfox6",
+                REVERT,
+            ];
+            let reply = |id: &Value| {
+                json!({"jsonrpc": "2.0", "id": id, "error": {
+                    "code": -32000, "message": echoes.join(" "), "data": echoes
                 }})
             };
             let body: Value = request.body_json().unwrap();
             ResponseTemplate::new(200).set_body_json(match body.as_array() {
-                Some(calls) => calls.iter().map(reply).collect(),
-                None => reply(&body),
+                Some(_) if answer_whole_batch.load(Ordering::Relaxed) => reply(&Value::Null),
+                Some(calls) => calls.iter().map(|call| reply(&call["id"])).collect(),
+                None => reply(&body["id"]),
             })
         })
         .mount(&server)
         .await;
+    let endpoint = RpcEndpointConfig::new(format!(
+        "{}/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour&tag=fox6",
+        server.uri()
+    ))
+    .with_header("authorization", "Token delta-five")
+    .with_header("x-node-key", "Bearer echo-six");
     let client = ErpcClient::new(
-        ErpcClientConfig::for_rpc().with_polygon_rpc(
-            RpcEndpointConfig::new(format!("{}/path-secret?key=query-secret", server.uri()))
-                .with_header("authorization", "Bearer header-secret"),
-        ),
+        ErpcClientConfig::for_rpc()
+            .with_avalanche_c_rpc(endpoint.clone())
+            .with_bitcoin_rpc(endpoint.clone())
+            .with_ethereum_rpc(endpoint.clone())
+            .with_near_rpc(endpoint.clone())
+            .with_polygon_rpc(endpoint.clone())
+            .with_solana_rpc(endpoint.clone())
+            .with_tron_rpc(endpoint),
     )
     .unwrap();
-    let namespace: &RpcNamespace = &client.polygon.rpc;
-    assert_eq!(namespace.endpoint(), format!("{}/", server.uri()));
-    let calls = vec![RpcBatchCall::new("eth_chainId", [(); 0]).unwrap()];
-    let errors = [
-        namespace
-            .raw::<Value>("eth_chainId", None)
-            .send()
-            .await
-            .unwrap_err(),
-        namespace.batch(calls).unwrap().send().await.unwrap_err(),
+    assert_eq!(client.polygon.rpc.endpoint(), format!("{}/", server.uri()));
+    let namespaces: [&RpcNamespace; 7] = [
+        &client.avalanche.rpc,
+        &client.bitcoin.rpc,
+        &client.ethereum.rpc,
+        &client.near.rpc,
+        &client.polygon.rpc,
+        &client.solana.rpc,
+        &client.tron.rpc,
     ];
-    for error in errors {
-        assert_eq!(error.code(), ErpcErrorCode::Rpc);
-        let rendered = format!("{error} {error:?}");
-        assert!(!rendered.contains("-secret"), "leaked: {rendered}");
+    for whole in [false, true] {
+        whole_batch.store(whole, Ordering::Relaxed);
+        for (index, namespace) in namespaces.into_iter().enumerate() {
+            let calls = vec![RpcBatchCall::without_params("a")];
+            for error in [
+                namespace.raw::<Value>("a", None).send().await.unwrap_err(),
+                namespace.batch(calls).unwrap().send().await.unwrap_err(),
+            ] {
+                assert_eq!(error.code(), ErpcErrorCode::Rpc, "{index}: {error:?}");
+                let rendered = format!("{error} {error:?}");
+                assert!(rendered.contains(REVERT), "{index} damaged: {rendered}");
+                for secret in ["alpha", "bravo", "charlie", "delta", "echo", "fox6"] {
+                    assert!(!rendered.contains(secret), "{index} leaked: {rendered}");
+                }
+            }
+        }
     }
 }
 

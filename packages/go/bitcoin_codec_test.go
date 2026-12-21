@@ -189,7 +189,7 @@ func TestBitcoinCodecRedactionPreservesLosslessErrorNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode error envelope: %v", err)
 	}
-	_, err = unwrapBitcoinRPCResponse(decoded, 1, credentialVariants("rpc-secret"))
+	_, err = unwrapC1JSONResponse(decoded, 1, credentialVariants("rpc-secret"))
 	if err == nil {
 		t.Fatal("error envelope unexpectedly succeeded")
 	}

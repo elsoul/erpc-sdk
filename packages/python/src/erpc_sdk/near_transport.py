@@ -1,35 +1,34 @@
-"""Private, lossless JSON-RPC transport for the bounded NEAR read facade."""
+"""Private, lossless JSON-RPC transport for the NEAR client."""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
+from typing import TypeAlias, TypeVar, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS
-from .bitcoin_transport import (
-    _close_response,
-    _read_stream_text,
-    _run_with_deadline,
-    _validate_http_url,
-)
+from ._exact_json import encode_exact_json, parse_exact_json
+from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
+from .bitcoin_transport import _origin_root, _post_once, _validate_http_url
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .errors import (
-    ErpcBatchPolicyError,
     ErpcConfigError,
-    ErpcHttpError,
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
-    ErpcTransportError,
     redact_text,
 )
-from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
+from .near_references import NEAR_SELECTORS
+from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions, RpcBatchCall
 
-_U64_MAX = 18_446_744_073_709_551_615
+T = TypeVar("T")
+
+NearJsonValue: TypeAlias = (
+    None | bool | int | Decimal | str | list["NearJsonValue"] | dict[str, "NearJsonValue"]
+)
+
 _SAFE_ERROR_INTEGER = 9_007_199_254_740_991
 
 
@@ -53,11 +52,6 @@ def _ordinary_integer_token(token: _NearIntegerToken) -> int:
     return value
 
 
-def _origin_root(value: str) -> str:
-    parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
-
-
 def _set_api_key(value: str, api_key: str) -> str:
     parsed = urlsplit(value)
     pairs = [
@@ -79,72 +73,6 @@ def _request_headers(headers: Mapping[str, str]) -> httpx.Headers:
     return result
 
 
-def _encode_string(value: str) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _encode_near_json(value: object, seen: set[int] | None = None) -> str:
-    """Encode the small private NEAR request domain without float coercion."""
-    active = seen if seen is not None else set()
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, Decimal):
-        if not value.is_finite():
-            raise ErpcInvalidResponseError("Invalid NEAR number")
-        return format(value, "f")
-    if isinstance(value, str):
-        return _encode_string(value)
-    if isinstance(value, Mapping):
-        identity = id(value)
-        if identity in active:
-            raise ErpcInvalidResponseError("Invalid NEAR JSON value")
-        active.add(identity)
-        try:
-            entries: list[str] = []
-            for key, item in value.items():
-                if not isinstance(key, str):
-                    raise ErpcInvalidResponseError("Invalid NEAR JSON value")
-                entries.append(f"{_encode_string(key)}:{_encode_near_json(item, active)}")
-            return "{" + ",".join(entries) + "}"
-        finally:
-            active.remove(identity)
-    if isinstance(value, (list, tuple)):
-        identity = id(value)
-        if identity in active:
-            raise ErpcInvalidResponseError("Invalid NEAR JSON value")
-        active.add(identity)
-        try:
-            return "[" + ",".join(_encode_near_json(item, active) for item in value) + "]"
-        finally:
-            active.remove(identity)
-    raise ErpcInvalidResponseError("Invalid NEAR JSON value")
-
-
-def _parse_constant(_: str) -> object:
-    raise ValueError("non-finite JSON number")
-
-
-def _parse_near_json(text: str) -> object:
-    value: object | None = None
-    failed = False
-    try:
-        value = json.loads(
-            text,
-            parse_int=_NearIntegerToken,
-            parse_float=Decimal,
-            parse_constant=_parse_constant,
-        )
-    except (TypeError, ValueError, RecursionError):
-        failed = True
-    if failed:
-        raise ErpcInvalidResponseError("ERPC returned malformed JSON")
-    return value
-
-
 def _numeric_id_matches(value: object, expected: int) -> bool:
     if isinstance(value, bool):
         return False
@@ -160,6 +88,12 @@ def _numeric_id_matches(value: object, expected: int) -> bool:
         return False
 
 
+def _response_id_matches(response: object, expected: int) -> bool:
+    if not isinstance(response, dict):
+        raise ErpcInvalidResponseError()
+    return _numeric_id_matches(response.get("id"), expected)
+
+
 def _integer_error_code(value: object) -> int | None:
     if isinstance(value, bool):
         return None
@@ -169,9 +103,7 @@ def _integer_error_code(value: object) -> int | None:
         raw = value.raw
         digits = raw[1:] if raw.startswith("-") else raw
         bound = str(_SAFE_ERROR_INTEGER)
-        if len(digits) > len(bound) or (
-            len(digits) == len(bound) and digits > bound
-        ):
+        if len(digits) > len(bound) or (len(digits) == len(bound) and digits > bound):
             return None
         try:
             result = int(raw)
@@ -217,7 +149,7 @@ def _redact_near_value(value: object, redactions: tuple[str, ...], depth: int = 
 
 
 class NearHttpTransport:
-    """One-attempt exact JSON transport for status, block, and view_account."""
+    """One-attempt exact JSON transport."""
 
     def __init__(
         self,
@@ -229,7 +161,9 @@ class NearHttpTransport:
         timeout: float = 30.0,
         http_client: httpx.AsyncClient | None = None,
         namespace: str = "near.rpc",
+        max_batch_size: int = 100,
     ) -> None:
+        self._max_batch_size = max_batch_size
         self._api_key = api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
         self._timeout = float(timeout)
         if self._timeout <= 0:
@@ -279,94 +213,124 @@ class NearHttpTransport:
         params: object | None = None,
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> object:
-        if not self._available:
-            raise ErpcNotConfiguredError(self._namespace)
-        request_id = self._next_id
-        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
-        body = (
-            '{"jsonrpc":"2.0","id":'
-            + str(request_id)
-            + ',"method":'
-            + _encode_string(method)
-            + ("" if params is None else ',"params":' + _encode_near_json(params))
-            + "}"
-        )
-        response_text = await _run_with_deadline(
-            self._send_and_read(body.encode("utf-8")), self._timeout, options
-        )
-        return self._unwrap(response_text, request_id)
+        self._ensure_configured()
+        request_id = self._id()
+        body: dict[str, object] = {"jsonrpc": "2.0", "id": request_id, "method": method}
+        if params is not None:
+            body["params"] = params
+        return self._unwrap(await self._post(body, options), request_id)
 
     async def batch(
         self,
-        _calls: object,
-        _options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> object:
-        raise ErpcBatchPolicyError("NEAR RPC does not support batch calls")
+        calls: Sequence[RpcBatchCall],
+        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+    ) -> list[object]:
+        self._ensure_configured()
+        return await send_batch(
+            calls,
+            limit=self._max_batch_size,
+            next_id=self._id,
+            post=lambda requests: self._post(requests, options),
+            id_matches=_response_id_matches,
+            raise_error=self._raise_error,
+            unwrap=self._unwrap,
+        )
 
-    async def _send_and_read(self, raw_body: bytes) -> str:
-        response: httpx.Response | None = None
-        response_text: str | None = None
-        failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError | None = None
-        try:
-            request = httpx.Request(
-                "POST",
-                self._target,
-                headers=self._request_headers,
-                content=raw_body,
-            )
-            response = await self._http_client.send(
-                request,
-                auth=None,
-                follow_redirects=False,
-                stream=True,
-            )
-            if not response.is_success:
-                raise ErpcHttpError(response.status_code)
-            response_text = await _read_stream_text(
-                response,
-                max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes,
-            )
-        except ErpcHttpError as error:
-            failure = error
-        except ErpcInvalidResponseError as error:
-            failure = error
-        except ErpcTransportError as error:
-            failure = error
-        except httpx.HTTPError:
-            failure = ErpcTransportError()
-        finally:
-            await _close_response(response)
-        if failure is not None:
-            raise failure
-        if response_text is None:
-            raise ErpcTransportError()
-        return response_text
+    def _ensure_configured(self) -> None:
+        if not self._available:
+            raise ErpcNotConfiguredError(self._namespace)
 
-    def _unwrap(self, text: str, expected_id: int) -> object:
-        value = _parse_near_json(text)
-        if not isinstance(value, dict) or not _numeric_id_matches(value.get("id"), expected_id):
-            raise ErpcInvalidResponseError("ERPC returned an unexpected response id")
-        error = value.get("error")
-        if error is not None:
-            if not isinstance(error, dict):
-                raise ErpcInvalidResponseError()
-            code = _integer_error_code(error.get("code"))
-            message = error.get("message")
-            if code is None or not isinstance(message, str):
-                raise ErpcInvalidResponseError()
-            data = error.get("data")
-            raise ErpcJsonRpcError(
-                code,
-                redact_text(message, self._redactions),
-                _redact_near_value(data, self._redactions) if data is not None else None,
-            )
-        if "result" not in value:
+    def _id(self) -> int:
+        request_id = self._next_id
+        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
+        return request_id
+
+    async def _post(self, body: object, options: RequestOptions) -> object:
+        text = await _post_once(
+            self._http_client,
+            self._target,
+            self._request_headers,
+            encode_exact_json(body),
+            self._timeout,
+            options,
+        )
+        return parse_exact_json(text, _NearIntegerToken)
+
+    def _raise_error(self, response: object) -> None:
+        """Raise the JSON-RPC error of a response that carries one."""
+        error = response.get("error") if isinstance(response, dict) else None
+        if error is None:
+            return
+        if not isinstance(error, dict):
             raise ErpcInvalidResponseError()
-        return value["result"]
+        code = _integer_error_code(error.get("code"))
+        message = error.get("message")
+        if code is None or not isinstance(message, str):
+            raise ErpcInvalidResponseError()
+        data = error.get("data")
+        raise ErpcJsonRpcError(
+            code,
+            redact_text(message, self._redactions),
+            _redact_near_value(data, self._redactions) if data is not None else None,
+        )
+
+    def _unwrap(self, response: object, expected_id: int) -> object:
+        if not isinstance(response, dict) or not _response_id_matches(response, expected_id):
+            raise ErpcInvalidResponseError("ERPC returned an unexpected response id")
+        self._raise_error(response)
+        if "result" not in response:
+            raise ErpcInvalidResponseError()
+        return response["result"]
 
     async def close(self) -> None:
         if self._owns_http_client:
             await self._http_client.aclose()
+
+
+def as_near_json(value: object) -> NearJsonValue:
+    """Turn a parsed result into plain lists and dictionaries with exact numbers."""
+    if isinstance(value, _NearIntegerToken):
+        return _ordinary_integer_token(value)
+    if isinstance(value, list):
+        return [as_near_json(item) for item in value]
+    if isinstance(value, dict):
+        return {key: as_near_json(item) for key, item in value.items()}
+    return cast(NearJsonValue, value)
+
+
+class NearPendingRequest(PendingServiceRequest[T]):
+    """An inert NEAR request; network I/O begins only when ``send`` is awaited."""
+
+    __slots__ = ()
+
+
+class NearServiceMethods:
+    """Base of the generated NEAR methods."""
+
+    __slots__ = ("_transport",)
+
+    def __init__(self, transport: NearHttpTransport) -> None:
+        self._transport = transport
+
+    @property
+    def endpoint(self) -> str:
+        return self._transport.endpoint
+
+    def _call(
+        self,
+        method: str,
+        decoder: Callable[[object], T],
+        arguments: Sequence[Argument] = (),
+        *,
+        named: bool = False,
+        fixed: Mapping[str, str] | None = None,
+    ) -> NearPendingRequest[T]:
+        params = service_params(arguments, named=named, fixed=fixed, selectors=NEAR_SELECTORS)
+
+        async def execute(options: RequestOptions) -> T:
+            return decoder(await self._transport.request(method, params, options))
+
+        return NearPendingRequest(execute)
 
 
 __all__ = ["NearHttpTransport"]

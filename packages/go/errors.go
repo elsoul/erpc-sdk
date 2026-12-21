@@ -123,6 +123,8 @@ func credentialVariants(credential string) []string {
 	return sortedVariants(values)
 }
 
+// directRedactionVariants lists every spelling of the path, query and header
+// values of a caller-owned endpoint, any of which may be a credential.
 func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string][]string) []string {
 	values := make(map[string]struct{})
 	add := func(value string) {
@@ -131,9 +133,15 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 		}
 		values[value] = struct{}{}
 	}
-	collectQueryValues := func(endpoint *url.URL) {
+	collectURLValues := func(endpoint *url.URL) {
 		if endpoint == nil {
 			return
+		}
+		for _, segment := range strings.Split(endpoint.EscapedPath(), "/") {
+			add(segment)
+			if decoded, err := url.PathUnescape(segment); err == nil {
+				add(decoded)
+			}
 		}
 		for _, component := range strings.Split(endpoint.RawQuery, "&") {
 			if component == "" {
@@ -149,17 +157,21 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 			}
 		}
 	}
-	collectQueryValues(httpURL)
-	collectQueryValues(webSocketURL)
+	collectURLValues(httpURL)
+	collectURLValues(webSocketURL)
 	for name, valuesForName := range headers {
 		for _, value := range valuesForName {
 			add(value)
-			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
+			parts := strings.Fields(value)
+			if len(parts) < 2 {
 				continue
 			}
-			parts := strings.Fields(value)
-			if len(parts) < 2 || (strings.ToLower(parts[0]) != "bearer" && strings.ToLower(parts[0]) != "basic") {
-				continue
+			switch strings.ToLower(name) {
+			case "authorization", "proxy-authorization":
+			default:
+				if !strings.EqualFold(parts[0], "bearer") && !strings.EqualFold(parts[0], "basic") {
+					continue
+				}
 			}
 			credential := strings.Join(parts[1:], " ")
 			add(credential)
@@ -201,22 +213,24 @@ func sortedVariants(values map[string]struct{}) []string {
 }
 
 func redactString(value string, variants []string) string {
+	// Escaped text such as %3Dvalue hides where a word starts.
+	wholeWords := !strings.ContainsAny(value, `%\`)
 	for _, variant := range variants {
 		// redactVariant treats only the hexadecimal digits in percent escapes as
 		// case-insensitive; ordinary credential text retains its exact case.
-		value = redactVariant(value, variant)
+		value = redactVariant(value, variant, wholeWords)
 	}
 	return value
 }
 
-func redactVariant(value, variant string) string {
+func redactVariant(value, variant string, wholeWords bool) string {
 	if variant == "" || len(value) < len(variant) {
 		return value
 	}
 	var redacted strings.Builder
 	redacted.Grow(len(value))
 	for index := 0; index < len(value); {
-		if end, ok := matchVariantAt(value, index, variant); ok {
+		if end, ok := matchVariantAt(value, index, variant, wholeWords); ok {
 			redacted.WriteString("[REDACTED]")
 			index = end
 			continue
@@ -227,8 +241,15 @@ func redactVariant(value, variant string) string {
 	return redacted.String()
 }
 
-func matchVariantAt(value string, index int, variant string) (int, bool) {
-	if index+len(variant) > len(value) {
+// matchVariantAt with wholeWords matches a variant under eight bytes only where
+// it stands alone: a chain ID in a path, for example, also occurs inside revert
+// data.
+func matchVariantAt(value string, index int, variant string, wholeWords bool) (int, bool) {
+	end := index + len(variant)
+	if end > len(value) {
+		return 0, false
+	}
+	if wholeWords && len(variant) < 8 && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
 		return 0, false
 	}
 	for variantIndex := 0; variantIndex < len(variant); {
@@ -247,7 +268,11 @@ func matchVariantAt(value string, index int, variant string) (int, bool) {
 		}
 		variantIndex++
 	}
-	return index + len(variant), true
+	return end, true
+}
+
+func isWordByte(value byte) bool {
+	return value == '_' || value >= '0' && value <= '9' || value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
 func equalHexDigit(left, right byte) bool {

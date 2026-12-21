@@ -3,7 +3,7 @@ package erpc
 import "testing"
 
 func TestSoneiumSealedReads(t *testing.T) {
-	testLaterEVM(t, "soneium", func(transport *c1HTTPTransport, _ c1EVMFacts) sealedEVMTestClient {
+	testLaterEVM(t, "soneium", func(transport *c1HTTPTransport) sealedEVMTestClient {
 		return newSoneiumClient(transport).RPC
 	})
 }

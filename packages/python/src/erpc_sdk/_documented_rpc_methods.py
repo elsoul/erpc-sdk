@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 from ._documented_rpc import (
@@ -13,8 +14,104 @@ from ._documented_rpc import (
     string_list_result,
     string_result,
 )
+from .bitcoin_codec import BitcoinJsonValue, as_bitcoin_block_count, as_bitcoin_json
+from .bitcoin_transport import BitcoinPendingRequest, BitcoinServiceMethods
+from .near_references import (
+    NearAccessKeyReference,
+    NearBlockId,
+    NearBlockReference,
+    NearChunkReference,
+    NearEpochReference,
+    NearTransactionReference,
+    NearWaitUntil,
+)
+from .near_transport import NearJsonValue, NearPendingRequest, NearServiceMethods, as_near_json
 from .rpc import PendingRpcRequest
+from .tron_transport import TronHttpMethods, TronJsonValue, TronPendingRequest, as_tron_json
 from .types import JsonValue
+
+_RESULTS: dict[str, Callable[[JsonValue], object]] = {
+    "eth_accounts": string_list_result,
+    "eth_baseFee": string_result,
+    "eth_blobBaseFee": string_result,
+    "eth_blockNumber": string_result,
+    "eth_call": string_result,
+    "eth_chainId": string_result,
+    "eth_estimateGas": string_result,
+    "eth_gasPrice": string_result,
+    "eth_getBalance": string_result,
+    "eth_getBlockTransactionCountByHash": nullable_string_result,
+    "eth_getBlockTransactionCountByNumber": nullable_string_result,
+    "eth_getCode": string_result,
+    "eth_getRawTransactionByHash": nullable_string_result,
+    "eth_getStorageAt": string_result,
+    "eth_getTransactionCount": string_result,
+    "eth_getUncleCountByBlockHash": string_result,
+    "eth_getUncleCountByBlockNumber": string_result,
+    "eth_maxPriorityFeePerGas": string_result,
+    "eth_newBlockFilter": string_result,
+    "eth_newFilter": string_result,
+    "eth_newPendingTransactionFilter": string_result,
+    "eth_sendRawTransaction": string_result,
+    "eth_signTransaction": string_result,
+    "eth_submitWork": boolean_result,
+    "eth_uninstallFilter": boolean_result,
+    "kaia_blockNumber": string_result,
+    "kaia_call": string_result,
+    "kaia_chainId": string_result,
+    "kaia_estimateGas": string_result,
+    "kaia_gasPrice": string_result,
+    "kaia_getBalance": string_result,
+    "kaia_getBlockTransactionCountByHash": nullable_string_result,
+    "kaia_getBlockTransactionCountByNumber": nullable_string_result,
+    "kaia_getCode": string_result,
+    "kaia_getStorageAt": string_result,
+    "kaia_getTransactionCount": string_result,
+    "kaia_maxPriorityFeePerGas": string_result,
+    "kaia_sendRawTransaction": string_result,
+    "net_listening": boolean_result,
+    "net_peerCount": string_result,
+    "net_version": string_result,
+    "web3_clientVersion": string_result,
+    "web3_sha3": string_result,
+}
+
+
+class EvmAccountMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def eth_fee_history(
+        self,
+        block_count: str,
+        newest_block: str,
+        reward_percentiles: Sequence[float],
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call(
+            "eth_feeHistory",
+            json_result,
+            [block_count, newest_block, reward_percentiles],
+        )
+
+    def eth_get_proof(
+        self,
+        address: str,
+        storage_keys: Sequence[str],
+        block: str,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("eth_getProof", json_result, [address, storage_keys, block])
+
+    def eth_get_transaction_count(
+        self,
+        address: str,
+        block: str | None = None,
+    ) -> PendingRpcRequest[str]:
+        return self._call("eth_getTransactionCount", string_result, [address, block], optional=1)
+
+    def eth_max_priority_fee_per_gas(self) -> PendingRpcRequest[str]:
+        return self._call("eth_maxPriorityFeePerGas", string_result, [])
+
+    def eth_send_raw_transaction(self, transaction: str) -> PendingRpcRequest[str]:
+        return self._call("eth_sendRawTransaction", string_result, [transaction])
 
 
 class EvmCoreMethods(DocumentedRpcClient):
@@ -50,18 +147,6 @@ class EvmCoreMethods(DocumentedRpcClient):
             string_result,
             [transaction, block, state_override],
             optional=2,
-        )
-
-    def eth_fee_history(
-        self,
-        block_count: str,
-        newest_block: str,
-        reward_percentiles: Sequence[float],
-    ) -> PendingRpcRequest[JsonValue]:
-        return self._call(
-            "eth_feeHistory",
-            json_result,
-            [block_count, newest_block, reward_percentiles],
         )
 
     def eth_gas_price(self) -> PendingRpcRequest[str]:
@@ -102,14 +187,6 @@ class EvmCoreMethods(DocumentedRpcClient):
     def eth_get_logs(self, filter: Mapping[str, Any] | None = None) -> PendingRpcRequest[JsonValue]:
         return self._call("eth_getLogs", json_result, [filter], optional=1)
 
-    def eth_get_proof(
-        self,
-        address: str,
-        storage_keys: Sequence[str],
-        block: str,
-    ) -> PendingRpcRequest[JsonValue]:
-        return self._call("eth_getProof", json_result, [address, storage_keys, block])
-
     def eth_get_storage_at(
         self,
         address: str,
@@ -135,21 +212,8 @@ class EvmCoreMethods(DocumentedRpcClient):
     def eth_get_transaction_by_hash(self, hash: str) -> PendingRpcRequest[JsonValue]:
         return self._call("eth_getTransactionByHash", json_result, [hash])
 
-    def eth_get_transaction_count(
-        self,
-        address: str,
-        block: str | None = None,
-    ) -> PendingRpcRequest[str]:
-        return self._call("eth_getTransactionCount", string_result, [address, block], optional=1)
-
     def eth_get_transaction_receipt(self, hash: str) -> PendingRpcRequest[JsonValue]:
         return self._call("eth_getTransactionReceipt", json_result, [hash])
-
-    def eth_max_priority_fee_per_gas(self) -> PendingRpcRequest[str]:
-        return self._call("eth_maxPriorityFeePerGas", string_result, [])
-
-    def eth_send_raw_transaction(self, transaction: str) -> PendingRpcRequest[str]:
-        return self._call("eth_sendRawTransaction", string_result, [transaction])
 
     def eth_syncing(self) -> PendingRpcRequest[JsonValue]:
         return self._call("eth_syncing", json_result, [])
@@ -494,11 +558,18 @@ ARBITRUM_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class ArbitrumRpcClient(EvmCoreMethods, EvmBlockTraceMethods, EvmDebugTraceMethods, EvmPeerMethods):
+class ArbitrumRpcClient(
+    EvmCoreMethods,
+    EvmAccountMethods,
+    EvmBlockTraceMethods,
+    EvmDebugTraceMethods,
+    EvmPeerMethods,
+):
     """Every documented Arbitrum method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = ARBITRUM_RPC_METHODS
+    _results = _RESULTS
 
 
 ARC_BATCH_LIMIT = 100
@@ -546,6 +617,7 @@ ARC_RPC_METHODS: tuple[str, ...] = (
 
 class ArcRpcClient(
     EvmCoreMethods,
+    EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
@@ -555,6 +627,7 @@ class ArcRpcClient(
 
     __slots__ = ()
     _wire_methods = ARC_RPC_METHODS
+    _results = _RESULTS
 
 
 BASE_BATCH_LIMIT = 256
@@ -615,11 +688,18 @@ BASE_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class BaseRpcClient(EvmCoreMethods, EvmExtendedMethods, EvmPeerMethods, EvmTxpoolMethods):
+class BaseRpcClient(
+    EvmCoreMethods,
+    EvmAccountMethods,
+    EvmExtendedMethods,
+    EvmPeerMethods,
+    EvmTxpoolMethods,
+):
     """Every documented Base method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = BASE_RPC_METHODS
+    _results = _RESULTS
 
 
 BSC_BATCH_LIMIT = 100
@@ -667,6 +747,7 @@ BSC_RPC_METHODS: tuple[str, ...] = (
 
 class BscRpcClient(
     EvmCoreMethods,
+    EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
@@ -676,6 +757,7 @@ class BscRpcClient(
 
     __slots__ = ()
     _wire_methods = BSC_RPC_METHODS
+    _results = _RESULTS
 
 
 HYPERLIQUID_BATCH_LIMIT = 100
@@ -723,6 +805,7 @@ HYPERLIQUID_RPC_METHODS: tuple[str, ...] = (
 
 class HyperliquidRpcClient(
     EvmCoreMethods,
+    EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmHyperliquidMethods,
@@ -732,6 +815,7 @@ class HyperliquidRpcClient(
 
     __slots__ = ()
     _wire_methods = HYPERLIQUID_RPC_METHODS
+    _results = _RESULTS
 
 
 KAIA_BATCH_LIMIT = 100
@@ -801,6 +885,7 @@ KAIA_RPC_METHODS: tuple[str, ...] = (
 
 class KaiaRpcClient(
     EvmCoreMethods,
+    EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmKaiaMethods,
@@ -811,6 +896,7 @@ class KaiaRpcClient(
 
     __slots__ = ()
     _wire_methods = KAIA_RPC_METHODS
+    _results = _RESULTS
 
 
 MONAD_BATCH_LIMIT = 100
@@ -852,11 +938,12 @@ MONAD_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class MonadRpcClient(EvmCoreMethods, EvmDebugTraceMethods, EvmTxpoolMethods):
+class MonadRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, EvmTxpoolMethods):
     """Every documented Monad method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = MONAD_RPC_METHODS
+    _results = _RESULTS
 
 
 OPTIMISM_BATCH_LIMIT = 100
@@ -899,11 +986,18 @@ OPTIMISM_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class OptimismRpcClient(EvmCoreMethods, EvmBlockTraceMethods, EvmDebugTraceMethods, EvmPeerMethods):
+class OptimismRpcClient(
+    EvmCoreMethods,
+    EvmAccountMethods,
+    EvmBlockTraceMethods,
+    EvmDebugTraceMethods,
+    EvmPeerMethods,
+):
     """Every documented Optimism method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = OPTIMISM_RPC_METHODS
+    _results = _RESULTS
 
 
 POLYGON_BATCH_LIMIT = 100
@@ -951,6 +1045,7 @@ POLYGON_RPC_METHODS: tuple[str, ...] = (
 
 class PolygonRpcClient(
     EvmCoreMethods,
+    EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
@@ -960,6 +1055,7 @@ class PolygonRpcClient(
 
     __slots__ = ()
     _wire_methods = POLYGON_RPC_METHODS
+    _results = _RESULTS
 
 
 ROBINHOOD_BATCH_LIMIT = 100
@@ -1000,11 +1096,17 @@ ROBINHOOD_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class RobinhoodRpcClient(EvmCoreMethods, EvmBlockTraceMethods, EvmDebugTraceMethods):
+class RobinhoodRpcClient(
+    EvmCoreMethods,
+    EvmAccountMethods,
+    EvmBlockTraceMethods,
+    EvmDebugTraceMethods,
+):
     """Every documented Robinhood method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = ROBINHOOD_RPC_METHODS
+    _results = _RESULTS
 
 
 SONEIUM_BATCH_LIMIT = 100
@@ -1045,8 +1147,701 @@ SONEIUM_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class SoneiumRpcClient(EvmCoreMethods, EvmDebugTraceMethods, EvmPeerMethods):
+class SoneiumRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, EvmPeerMethods):
     """Every documented Soneium method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
     _wire_methods = SONEIUM_RPC_METHODS
+    _results = _RESULTS
+
+
+TRON_BATCH_LIMIT = 100
+TRON_RPC_METHODS: tuple[str, ...] = (
+    "eth_blockNumber",
+    "eth_call",
+    "eth_chainId",
+    "eth_estimateGas",
+    "eth_gasPrice",
+    "eth_getBalance",
+    "eth_getBlockByHash",
+    "eth_getBlockByNumber",
+    "eth_getBlockReceipts",
+    "eth_getBlockTransactionCountByHash",
+    "eth_getBlockTransactionCountByNumber",
+    "eth_getCode",
+    "eth_getLogs",
+    "eth_getStorageAt",
+    "eth_getTransactionByBlockHashAndIndex",
+    "eth_getTransactionByBlockNumberAndIndex",
+    "eth_getTransactionByHash",
+    "eth_getTransactionReceipt",
+    "eth_syncing",
+    "net_listening",
+    "net_peerCount",
+    "net_version",
+    "web3_clientVersion",
+    "web3_sha3",
+)
+
+
+class TronRpcClient(EvmCoreMethods, EvmPeerMethods):
+    """Every documented Tron method, plus ``request``, ``raw``, and ``batch``."""
+
+    __slots__ = ()
+    _wire_methods = TRON_RPC_METHODS
+    _results = _RESULTS
+
+
+BITCOIN_BATCH_LIMIT = 100
+
+
+class BitcoinExtendedMethods(BitcoinServiceMethods):
+    __slots__ = ()
+
+    def decode_raw_transaction(
+        self,
+        hex: str,
+        is_witness: bool | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "decoderawtransaction",
+            as_bitcoin_json,
+            [("hex", "string", hex), ("is_witness", "boolean", is_witness)],
+        )
+
+    def decode_script(self, hex: str) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "decodescript",
+            as_bitcoin_json,
+            [("hex", "string", hex)],
+        )
+
+    def get_block_filter(
+        self,
+        block_hash: str,
+        filter_type: str | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "getblockfilter",
+            as_bitcoin_json,
+            [("block_hash", "string", block_hash), ("filter_type", "string", filter_type)],
+        )
+
+    def get_block_stats(
+        self,
+        hash_or_height: str | int,
+        stats: Sequence[str] | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "getblockstats",
+            as_bitcoin_json,
+            [
+                ("hash_or_height", "string-or-integer", hash_or_height),
+                ("stats", "string-list", stats),
+            ],
+        )
+
+    def get_chain_tips(self) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call("getchaintips", as_bitcoin_json)
+
+    def get_chain_tx_stats(
+        self,
+        block_count: int | None = None,
+        block_hash: str | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "getchaintxstats",
+            as_bitcoin_json,
+            [("block_count", "integer", block_count), ("block_hash", "string", block_hash)],
+        )
+
+    def get_connection_count(self) -> BitcoinPendingRequest[int]:
+        return self._call("getconnectioncount", as_bitcoin_block_count)
+
+    def get_difficulty(self) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call("getdifficulty", as_bitcoin_json)
+
+    def get_mempool_ancestors(
+        self,
+        transaction_id: str,
+        verbose: bool | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "getmempoolancestors",
+            as_bitcoin_json,
+            [("transaction_id", "string", transaction_id), ("verbose", "boolean", verbose)],
+        )
+
+    def get_mempool_descendants(
+        self,
+        transaction_id: str,
+        verbose: bool | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "getmempooldescendants",
+            as_bitcoin_json,
+            [("transaction_id", "string", transaction_id), ("verbose", "boolean", verbose)],
+        )
+
+    def get_mining_info(self) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call("getmininginfo", as_bitcoin_json)
+
+    def get_transaction(
+        self,
+        transaction_id: str,
+        include_watch_only: bool | None = None,
+        verbose: bool | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "gettransaction",
+            as_bitcoin_json,
+            [
+                ("transaction_id", "string", transaction_id),
+                ("include_watch_only", "boolean", include_watch_only),
+                ("verbose", "boolean", verbose),
+            ],
+        )
+
+    def get_tx_out_proof(
+        self,
+        transaction_ids: Sequence[str],
+        block_hash: str | None = None,
+    ) -> BitcoinPendingRequest[str]:
+        return self._call(
+            "gettxoutproof",
+            string_result,
+            [
+                ("transaction_ids", "string-list", transaction_ids),
+                ("block_hash", "string", block_hash),
+            ],
+        )
+
+    def get_tx_out_set_info(
+        self,
+        hash_type: str | None = None,
+        hash_or_height: str | int | None = None,
+        use_index: bool | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "gettxoutsetinfo",
+            as_bitcoin_json,
+            [
+                ("hash_type", "string", hash_type),
+                ("hash_or_height", "string-or-integer", hash_or_height),
+                ("use_index", "boolean", use_index),
+            ],
+        )
+
+    def send_raw_transaction(
+        self,
+        hex: str,
+        max_fee_rate: str | float | Decimal | None = None,
+        max_burn_amount: str | float | Decimal | None = None,
+    ) -> BitcoinPendingRequest[str]:
+        return self._call(
+            "sendrawtransaction",
+            string_result,
+            [
+                ("hex", "string", hex),
+                ("max_fee_rate", "string-or-number", max_fee_rate),
+                ("max_burn_amount", "string-or-number", max_burn_amount),
+            ],
+        )
+
+    def test_mempool_accept(
+        self,
+        transactions: Sequence[str],
+        max_fee_rate: str | float | Decimal | None = None,
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "testmempoolaccept",
+            as_bitcoin_json,
+            [
+                ("transactions", "string-list", transactions),
+                ("max_fee_rate", "string-or-number", max_fee_rate),
+            ],
+        )
+
+    def validate_address(self, address: str) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        return self._call(
+            "validateaddress",
+            as_bitcoin_json,
+            [("address", "string", address)],
+        )
+
+    def verify_chain(
+        self,
+        check_level: int | None = None,
+        block_count: int | None = None,
+    ) -> BitcoinPendingRequest[bool]:
+        return self._call(
+            "verifychain",
+            boolean_result,
+            [("check_level", "integer", check_level), ("block_count", "integer", block_count)],
+        )
+
+    def verify_message(
+        self,
+        address: str,
+        signature: str,
+        message: str,
+    ) -> BitcoinPendingRequest[bool]:
+        return self._call(
+            "verifymessage",
+            boolean_result,
+            [
+                ("address", "string", address),
+                ("signature", "string", signature),
+                ("message", "string", message),
+            ],
+        )
+
+    def verify_tx_out_proof(self, proof: str) -> BitcoinPendingRequest[list[str]]:
+        return self._call(
+            "verifytxoutproof",
+            string_list_result,
+            [("proof", "string", proof)],
+        )
+
+
+NEAR_BATCH_LIMIT = 100
+
+
+class NearExtendedMethods(NearServiceMethods):
+    __slots__ = ()
+
+    def experimental_account_changes(
+        self,
+        account_ids: Sequence[str],
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes",
+            as_near_json,
+            [("account_ids", "string-list", account_ids), ("block", "near-block", block)],
+            named=True,
+            fixed={"changes_type": "account_changes"},
+        )
+
+    def experimental_all_access_key_changes(
+        self,
+        account_ids: Sequence[str],
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes",
+            as_near_json,
+            [("account_ids", "string-list", account_ids), ("block", "near-block", block)],
+            named=True,
+            fixed={"changes_type": "all_access_key_changes"},
+        )
+
+    def experimental_contract_code_changes(
+        self,
+        account_ids: Sequence[str],
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes",
+            as_near_json,
+            [("account_ids", "string-list", account_ids), ("block", "near-block", block)],
+            named=True,
+            fixed={"changes_type": "contract_code_changes"},
+        )
+
+    def experimental_data_changes(
+        self,
+        account_ids: Sequence[str],
+        key_prefix_base64: str,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes",
+            as_near_json,
+            [
+                ("account_ids", "string-list", account_ids),
+                ("key_prefix_base64", "string", key_prefix_base64),
+                ("block", "near-block", block),
+            ],
+            named=True,
+            fixed={"changes_type": "data_changes"},
+        )
+
+    def experimental_single_access_key_changes(
+        self,
+        keys: Sequence[NearAccessKeyReference],
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes",
+            as_near_json,
+            [("keys", "near-access-keys", keys), ("block", "near-block", block)],
+            named=True,
+            fixed={"changes_type": "single_access_key_changes"},
+        )
+
+    def experimental_changes_in_block(
+        self,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_changes_in_block",
+            as_near_json,
+            [("block", "near-block", block)],
+            named=True,
+        )
+
+    def experimental_genesis_config(self) -> NearPendingRequest[NearJsonValue]:
+        return self._call("EXPERIMENTAL_genesis_config", as_near_json)
+
+    def experimental_protocol_config(
+        self,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_protocol_config",
+            as_near_json,
+            [("block", "near-block", block)],
+            named=True,
+        )
+
+    def experimental_receipt(self, receipt_id: str) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_receipt",
+            as_near_json,
+            [("receipt_id", "string", receipt_id)],
+            named=True,
+        )
+
+    def experimental_receipt_to_tx(
+        self,
+        receipt_id: str,
+        block_height: int | None = None,
+        shard_id: int | None = None,
+        window: int | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_receipt_to_tx",
+            as_near_json,
+            [
+                ("receipt_id", "string", receipt_id),
+                ("block_height", "integer", block_height),
+                ("shard_id", "integer", shard_id),
+                ("window", "integer", window),
+            ],
+            named=True,
+        )
+
+    def experimental_tx_status(
+        self,
+        transaction: NearTransactionReference,
+        wait_until: NearWaitUntil | str | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_tx_status",
+            as_near_json,
+            [
+                ("transaction", "near-transaction", transaction),
+                ("wait_until", "near-wait-until", wait_until),
+            ],
+            named=True,
+        )
+
+    def experimental_validators_ordered(
+        self,
+        block_id: NearBlockId | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "EXPERIMENTAL_validators_ordered",
+            as_near_json,
+            [("block_id", "near-block-id", block_id)],
+            named=True,
+        )
+
+    def broadcast_tx_async(self, signed_tx_base64: str) -> NearPendingRequest[str]:
+        return self._call(
+            "broadcast_tx_async",
+            string_result,
+            [("signed_tx_base64", "string", signed_tx_base64)],
+        )
+
+    def broadcast_tx_commit(self, signed_tx_base64: str) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "broadcast_tx_commit",
+            as_near_json,
+            [("signed_tx_base64", "string", signed_tx_base64)],
+        )
+
+    def chunk(self, chunk: NearChunkReference) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "chunk",
+            as_near_json,
+            [("chunk", "near-chunk", chunk)],
+            named=True,
+        )
+
+    def gas_price(self, block_id: NearBlockId | None = None) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "gas_price",
+            as_near_json,
+            [("block_id", "near-block-id", block_id)],
+        )
+
+    def network_info(self) -> NearPendingRequest[NearJsonValue]:
+        return self._call("network_info", as_near_json)
+
+    def call_function(
+        self,
+        account_id: str,
+        method_name: str,
+        args_base64: str,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "query",
+            as_near_json,
+            [
+                ("account_id", "string", account_id),
+                ("method_name", "string", method_name),
+                ("args_base64", "string", args_base64),
+                ("block", "near-block", block),
+            ],
+            named=True,
+            fixed={"request_type": "call_function"},
+        )
+
+    def view_access_key(
+        self,
+        account_id: str,
+        public_key: str,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "query",
+            as_near_json,
+            [
+                ("account_id", "string", account_id),
+                ("public_key", "string", public_key),
+                ("block", "near-block", block),
+            ],
+            named=True,
+            fixed={"request_type": "view_access_key"},
+        )
+
+    def view_access_key_list(
+        self,
+        account_id: str,
+        block: NearBlockReference,
+        limit: int | None = None,
+        after_key: str | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "query",
+            as_near_json,
+            [
+                ("account_id", "string", account_id),
+                ("block", "near-block", block),
+                ("limit", "integer", limit),
+                ("after_key", "string", after_key),
+            ],
+            named=True,
+            fixed={"request_type": "view_access_key_list"},
+        )
+
+    def view_code(
+        self,
+        account_id: str,
+        block: NearBlockReference,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "query",
+            as_near_json,
+            [("account_id", "string", account_id), ("block", "near-block", block)],
+            named=True,
+            fixed={"request_type": "view_code"},
+        )
+
+    def view_state(
+        self,
+        account_id: str,
+        prefix_base64: str,
+        block: NearBlockReference,
+        limit: int | None = None,
+        after_key_base64: str | None = None,
+        include_proof: bool | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "query",
+            as_near_json,
+            [
+                ("account_id", "string", account_id),
+                ("prefix_base64", "string", prefix_base64),
+                ("block", "near-block", block),
+                ("limit", "integer", limit),
+                ("after_key_base64", "string", after_key_base64),
+                ("include_proof", "boolean", include_proof),
+            ],
+            named=True,
+            fixed={"request_type": "view_state"},
+        )
+
+    def send_tx(
+        self,
+        signed_tx_base64: str,
+        wait_until: NearWaitUntil | str | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "send_tx",
+            as_near_json,
+            [
+                ("signed_tx_base64", "string", signed_tx_base64),
+                ("wait_until", "near-wait-until", wait_until),
+            ],
+            named=True,
+        )
+
+    def tx(
+        self,
+        transaction: NearTransactionReference,
+        wait_until: NearWaitUntil | str | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "tx",
+            as_near_json,
+            [
+                ("transaction", "near-transaction", transaction),
+                ("wait_until", "near-wait-until", wait_until),
+            ],
+            named=True,
+        )
+
+    def validators(
+        self,
+        epoch: NearEpochReference | None = None,
+    ) -> NearPendingRequest[NearJsonValue]:
+        return self._call(
+            "validators",
+            as_near_json,
+            [("epoch", "near-epoch", epoch)],
+            named=True,
+        )
+
+
+class TronWalletMethods(TronHttpMethods):
+    __slots__ = ()
+
+    def broadcast_hex(self, transaction: str) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/broadcasthex",
+            as_tron_json,
+            [("transaction", "string", transaction)],
+        )
+
+    def broadcast_transaction(
+        self,
+        transaction: Mapping[str, Any],
+    ) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/broadcasttransaction",
+            as_tron_json,
+            [("transaction", "body", transaction)],
+        )
+
+    def estimate_energy(self, call: Mapping[str, Any]) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/estimateenergy",
+            as_tron_json,
+            [("call", "body", call)],
+        )
+
+    def get_account(
+        self,
+        address: str,
+        visible: bool | None = None,
+    ) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/getaccount",
+            as_tron_json,
+            [("address", "string", address), ("visible", "boolean", visible)],
+        )
+
+    def get_block_by_num(self, num: int) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/getblockbynum",
+            as_tron_json,
+            [("num", "integer", num)],
+        )
+
+    def get_now_block(self, visible: bool | None = None) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/getnowblock",
+            as_tron_json,
+            [("visible", "boolean", visible)],
+        )
+
+    def get_transaction_by_id(self, transaction_id: str) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/gettransactionbyid",
+            as_tron_json,
+            [("value", "string", transaction_id)],
+        )
+
+    def get_transaction_info_by_id(self, transaction_id: str) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/gettransactioninfobyid",
+            as_tron_json,
+            [("value", "string", transaction_id)],
+        )
+
+    def trigger_constant_contract(
+        self,
+        call: Mapping[str, Any],
+    ) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/wallet/triggerconstantcontract",
+            as_tron_json,
+            [("call", "body", call)],
+        )
+
+
+class TronWalletSolidityMethods(TronHttpMethods):
+    __slots__ = ()
+
+    def get_account(
+        self,
+        address: str,
+        visible: bool | None = None,
+    ) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/walletsolidity/getaccount",
+            as_tron_json,
+            [("address", "string", address), ("visible", "boolean", visible)],
+        )
+
+    def get_block_by_num(self, num: int) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/walletsolidity/getblockbynum",
+            as_tron_json,
+            [("num", "integer", num)],
+        )
+
+    def get_now_block(self, visible: bool | None = None) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/walletsolidity/getnowblock",
+            as_tron_json,
+            [("visible", "boolean", visible)],
+        )
+
+    def get_transaction_by_id(self, transaction_id: str) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/walletsolidity/gettransactionbyid",
+            as_tron_json,
+            [("value", "string", transaction_id)],
+        )
+
+    def get_transaction_info_by_id(self, transaction_id: str) -> TronPendingRequest[TronJsonValue]:
+        return self._call(
+            "/walletsolidity/gettransactioninfobyid",
+            as_tron_json,
+            [("value", "string", transaction_id)],
+        )

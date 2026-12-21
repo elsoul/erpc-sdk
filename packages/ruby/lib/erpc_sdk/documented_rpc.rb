@@ -6,23 +6,23 @@ require_relative "generated/documented_rpc_methods"
 require_relative "rpc"
 
 module ERPC
-  # The RPC client of one EVM chain. A subclass includes the chain's generated methods.
-  class DocumentedRpc
-    RESULT_CHECKS = {
-      hex: ->(result) { result.is_a?(String) },
-      nullable_hex: ->(result) { result.nil? || result.is_a?(String) },
-      string: ->(result) { result.is_a?(String) },
-      boolean: ->(result) { [true, false].include?(result) },
-      address_list: ->(result) { result.is_a?(Array) && result.all?(String) },
-      json: ->(_result) { true },
-      nullable_json: ->(_result) { true }
-    }.freeze
-    private_constant :RESULT_CHECKS
+  RPC_RESULT_CHECKS = {
+    hex: ->(result) { result.is_a?(String) },
+    nullable_hex: ->(result) { result.nil? || result.is_a?(String) },
+    string: ->(result) { result.is_a?(String) },
+    boolean: ->(result) { [true, false].include?(result) },
+    integer: ->(result) { result.is_a?(Integer) },
+    address_list: ->(result) { result.is_a?(Array) && result.all?(String) },
+    json: ->(_result) { true },
+    nullable_json: ->(_result) { true }
+  }.freeze
 
+  # The calls by wire name that every documented RPC client offers.
+  class GenericRpc
     attr_reader :endpoint
 
-    def initialize(transport)
-      @namespace = RpcNamespace.new(transport, self.class::METHOD_RESULTS.keys, parameter_mode: :positional)
+    def initialize(transport, methods)
+      @namespace = RpcNamespace.new(transport, methods, parameter_mode: :positional)
       @endpoint = @namespace.endpoint
     end
 
@@ -30,15 +30,9 @@ module ERPC
       "#<#{self.class} endpoint=#{endpoint.inspect}>"
     end
 
-    # Calls a documented method by its wire name and rejects a result of the wrong JSON type.
+    # Calls a documented method by its wire name.
     def request(method, params = nil, decoder: nil)
-      valid = RESULT_CHECKS[self.class::METHOD_RESULTS[method]]
-      checked = lambda do |result|
-        raise InvalidResponseError, "ERPC returned an invalid response" unless valid.call(result)
-
-        decoder ? decoder.call(result) : result
-      end
-      @namespace.request(method, params, decoder: checked)
+      @namespace.request(method, params, decoder: decoder)
     end
 
     # Calls any method and returns the result as the endpoint sent it.
@@ -50,6 +44,24 @@ module ERPC
     def batch(calls)
       @namespace.batch(calls)
     end
+  end
+
+  # The RPC client of one EVM chain. A subclass includes the chain's generated methods.
+  class DocumentedRpc < GenericRpc
+    def initialize(transport)
+      super(transport, self.class::METHOD_RESULTS.keys)
+    end
+
+    # Calls a documented method by its wire name and rejects a result of the wrong JSON type.
+    def request(method, params = nil, decoder: nil)
+      valid = RPC_RESULT_CHECKS[self.class::METHOD_RESULTS[method]]
+      checked = lambda do |result|
+        raise InvalidResponseError, "ERPC returned an invalid response" unless valid.call(result)
+
+        decoder ? decoder.call(result) : result
+      end
+      super(method, params, decoder: checked)
+    end
 
     private
 
@@ -60,5 +72,5 @@ module ERPC
     end
   end
 
-  private_constant :DocumentedRpc
+  private_constant :RPC_RESULT_CHECKS, :GenericRpc, :DocumentedRpc
 end

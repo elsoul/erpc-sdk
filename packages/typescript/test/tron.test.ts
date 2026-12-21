@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createTronClient, TRON_RPC_METHODS } from '../src/rpc/tron'
+import { createTronClient } from '../src/rpc/tron'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
-describe('TRON sealed read facade', () => {
+describe('TRON JSON-RPC', () => {
   it('keeps raw hexadecimal values and performs no address conversion', async () => {
     const calls: Array<{ method: string; params?: unknown }> = []
     const transport: JsonRpcTransport = {
@@ -14,8 +14,7 @@ describe('TRON sealed read facade', () => {
       },
       batch: async <TResult extends readonly unknown[]>() => [] as unknown as TResult,
     }
-    const rpc = createTronClient(transport).rpc
-    expect(TRON_RPC_METHODS).toEqual(['eth_call', 'eth_chainId', 'eth_getBalance'])
+    const rpc = createTronClient(transport, { endpoint: '', post: async () => null }).rpc
     await expect(rpc.eth_chainId().send()).resolves.toBe('0x2b6653dc')
     await rpc.eth_getBalance('0x41abcdef', 'latest').send()
     await rpc.eth_call({ to: '0x41abcdef', data: '0x' }, 'latest').send()

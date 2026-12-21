@@ -10,6 +10,7 @@ import {
   POLYGON_BATCH_LIMIT,
   ROBINHOOD_BATCH_LIMIT,
   SONEIUM_BATCH_LIMIT,
+  TRON_BATCH_LIMIT,
 } from './generated/documented_rpc_methods'
 import { AccountClient } from './account'
 import {
@@ -60,7 +61,7 @@ import {
 } from './rpc/robinhood'
 import { createNearClient, type ErpcNearClient } from './rpc/near'
 import { createSuiClient, type ErpcSuiClient } from './rpc/sui'
-import { createTronClient, type ErpcTronClient } from './rpc/tron'
+import { createTronClient, type ErpcTronNamespace } from './rpc/tron'
 import {
   EthereumSubscriptions,
   SolanaSubscriptions,
@@ -73,6 +74,7 @@ import {
 import { BitcoinHttpTransport } from './transport/bitcoin_http'
 import { NearHttpTransport } from './transport/near_http'
 import { SuiGrpcWebTransport } from './transport/sui-grpc-web'
+import { TronHttpTransport } from './transport/tron_http'
 import { RestTransport } from './transport/rest'
 import { WebSocketJsonRpcTransport } from './transport/websocket'
 import { UsageClient } from './usage'
@@ -107,7 +109,7 @@ export interface ErpcClient {
   readonly robinhood: ErpcRobinhoodClient
   readonly near: ErpcNearClient
   readonly sui: ErpcSuiClient
-  readonly tron: ErpcTronClient
+  readonly tron: ErpcTronNamespace
   readonly solana: ErpcSolanaClient
   readonly swap: SwapClient
   readonly usage: UsageClient
@@ -116,11 +118,10 @@ export interface ErpcClient {
 
 type HttpPolicy = Pick<
   HttpTransportConfig,
-  'maxBatchSize' | 'strictResponse' | 'stringResult'
+  'maxBatchSize' | 'strictResponse'
 >
 
 const BASE_HTTP: HttpPolicy = { maxBatchSize: BASE_BATCH_LIMIT }
-const TRON_HTTP: HttpPolicy = { strictResponse: true, stringResult: true }
 const documentedHttp = (maxBatchSize: number): HttpPolicy => ({
   maxBatchSize,
   strictResponse: true,
@@ -429,9 +430,32 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       : createLegacyHttp(
         resolved.tronEndpoint,
         'manual',
-        TRON_HTTP,
+        documentedHttp(TRON_BATCH_LIMIT),
       )
-    : createDirectSealedHttp(resolved.tronRpc, TRON_HTTP)
+    : createDirectSealedHttp(resolved.tronRpc, documentedHttp(TRON_BATCH_LIMIT))
+
+  const tronHttp = { fetch: resolved.fetch, timeoutMs: resolved.timeoutMs }
+  // With only the JSON-RPC URL of a caller's node, the wallet calls stay
+  // unconfigured: sending them to the hosted endpoint would change the target.
+  const tronWalletTransport = resolved.tronHttp !== undefined
+    ? new TronHttpTransport({
+        ...tronHttp,
+        endpoint: resolved.tronHttp.httpUrl,
+        headers: resolved.tronHttp.headers,
+      })
+    : resolved.apiKey === undefined || resolved.tronRpc !== undefined
+      ? new TronHttpTransport({
+          ...tronHttp,
+          endpoint: unavailableEndpoint('tron.wallet'),
+          headers: {},
+          unavailableNamespace: 'tron.wallet',
+        })
+      : new TronHttpTransport({
+          ...tronHttp,
+          apiKey: resolved.apiKey,
+          endpoint: resolved.tronEndpoint,
+          headers: resolved.headers,
+        })
 
   const suiTransport = resolved.suiGrpcWeb === undefined
     ? resolved.apiKey === undefined
@@ -568,7 +592,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     robinhood: createRobinhoodClient(robinhoodTransport),
     near: createNearClient(nearTransport),
     sui: createSuiClient(suiTransport),
-    tron: createTronClient(tronTransport),
+    tron: createTronClient(tronTransport, tronWalletTransport),
     account: new AccountClient(accountTransport),
     swap,
     usage: new UsageClient(userTransport),

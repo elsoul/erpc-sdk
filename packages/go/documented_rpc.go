@@ -1,13 +1,14 @@
 package erpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strconv"
 )
 
-// documentedTransport sends any JSON-RPC method of one EVM chain, alone or in
-// one batch. The sealed clients keep using c1HTTPTransport directly.
+// documentedTransport sends any JSON-RPC method of one chain, alone or in one
+// batch.
 type documentedTransport struct {
 	http     *c1HTTPTransport
 	maxBatch int
@@ -26,15 +27,22 @@ func (t *documentedTransport) request(ctx context.Context, method string, params
 		return err
 	}
 	id := t.http.nextRequestID()
-	var response map[string]json.RawMessage
-	if err := t.post(ctx, wireRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}, &response); err != nil {
+	body, err := t.post(ctx, wireRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params})
+	if err != nil {
 		return err
+	}
+	var response map[string]json.RawMessage
+	if json.Unmarshal(body, &response) != nil {
+		return malformedJSON()
 	}
 	raw, err := t.result(response, id)
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(raw, result); err != nil {
+	// UseNumber keeps every digit when the caller decodes into an any.
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if decoder.Decode(result) != nil {
 		return unexpectedResultShape()
 	}
 	return nil
@@ -52,9 +60,13 @@ func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall) ([]j
 	if len(requests) == 0 {
 		return results, nil
 	}
-	var responses []map[string]json.RawMessage
-	if err := t.post(ctx, requests, &responses); err != nil {
+	body, err := t.post(ctx, requests)
+	if err != nil {
 		return nil, err
+	}
+	var responses []map[string]json.RawMessage
+	if json.Unmarshal(body, &responses) != nil {
+		return nil, t.batchError(body)
 	}
 	byID := make(map[string]map[string]json.RawMessage, len(responses))
 	for _, response := range responses {
@@ -81,22 +93,37 @@ func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall) ([]j
 	return results, nil
 }
 
-func (t *documentedTransport) post(ctx context.Context, body, destination any) error {
-	payload, err := json.Marshal(body)
+func (t *documentedTransport) post(ctx context.Context, request any) ([]byte, error) {
+	payload, err := json.Marshal(request)
 	if err != nil {
-		return sdkError(ErrorConfig, "RPC parameters could not be serialized")
+		return nil, sdkError(ErrorConfig, "RPC parameters could not be serialized")
 	}
-	response, err := t.http.post(ctx, payload)
+	body, err := t.http.post(ctx, payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if json.Unmarshal(response, destination) != nil {
-		return sdkError(ErrorInvalidResponse, "ERPC returned malformed JSON")
+	if t.http.bitcoin {
+		if err := preflightBitcoinJSON(body); err != nil {
+			return nil, err
+		}
 	}
-	return nil
+	return body, nil
 }
 
-// result applies the sealed clients' id and error checks and returns the
+// batchError reads the one error object a node may answer a whole batch with.
+func (t *documentedTransport) batchError(body []byte) error {
+	value, err := decodeC1JSON(body)
+	if err != nil {
+		return malformedJSON()
+	}
+	response, _ := bitcoinObject(value)
+	if response["error"] == nil {
+		return bitcoinInvalidResponse()
+	}
+	return c1RPCError(response["error"], t.http.redactionVariants)
+}
+
+// result applies the id and error checks and returns the
 // result bytes as sent, so no number loses precision.
 func (t *documentedTransport) result(response map[string]json.RawMessage, id uint64) (json.RawMessage, error) {
 	envelope := make(map[string]any, 3)
@@ -117,6 +144,10 @@ func (t *documentedTransport) result(response map[string]json.RawMessage, id uin
 		return nil, err
 	}
 	return result.(json.RawMessage), nil
+}
+
+func malformedJSON() error {
+	return sdkError(ErrorInvalidResponse, "ERPC returned malformed JSON")
 }
 
 func unexpectedResultShape() error {
@@ -162,6 +193,19 @@ func requestStrings(ctx context.Context, namespace *RPCNamespace, method string,
 
 func requestJSON(ctx context.Context, namespace *RPCNamespace, method string, params []any) (json.RawMessage, error) {
 	return NewRequest[json.RawMessage](namespace, method, params).Send(ctx)
+}
+
+// requestExact decodes the result with every number as a json.Number.
+func requestExact(ctx context.Context, namespace *RPCNamespace, method string, params any) (any, error) {
+	return NewRequest[any](namespace, method, params).Send(ctx)
+}
+
+func requestInteger(ctx context.Context, namespace *RPCNamespace, method string, params []any) (uint64, error) {
+	value, err := requestExact(ctx, namespace, method, params)
+	if err != nil {
+		return 0, err
+	}
+	return asBitcoinBlockCount(value)
 }
 
 // listOrEmpty sends a nil list as [] because nodes read null as a missing argument.

@@ -45,10 +45,6 @@ func NewClient(config Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	tronFacts, err := generatedC1Facts("sealed-evm-read3")
-	if err != nil {
-		return nil, err
-	}
 	nearFacts, err := generatedC1Facts("near-read3")
 	if err != nil {
 		nearFacts = c1MethodFacts{}
@@ -96,7 +92,11 @@ func NewClient(config Config) (*Client, error) {
 	baseWS := rpcWebSocketTransport(resolved, resolved.baseRPC, websocketURL(resolved.baseEndpoint, resolved.apiKey, ""), "base.subscriptions")
 	baseWS.hidePath(resolved.baseRPC)
 	nearTransport := newC1EVMTransport(resolved, resolved.nearEndpoint, resolved.nearRPC, nearFacts, "near.rpc")
-	tronTransport := newC1EVMTransport(resolved, resolved.tronEndpoint, resolved.tronRPC, tronFacts, "tron.rpc")
+	tronHTTPEndpoint := resolved.tronEndpoint
+	if resolved.tronRPC != nil {
+		// A caller with an own node never falls back to the hosted HTTP API.
+		tronHTTPEndpoint = nil
+	}
 	suiTransport := newSuiGRPCWebTransport(resolved, resolved.suiEndpoint, resolved.suiGRPCWeb)
 	solana := newSolanaClient(solanaHTTP, solanaWS)
 	if resolved.solanaRPC == nil && resolved.apiKey == "" {
@@ -129,12 +129,15 @@ func NewClient(config Config) (*Client, error) {
 		Hyperliquid: newHyperliquidClient(documentedHTTP(resolved.hyperliquidEndpoint, resolved.hyperliquidRPC, "hyperliquid.rpc")),
 		Arc:         newArcClient(documentedHTTP(resolved.arcEndpoint, resolved.arcRPC, "arc.rpc")),
 		Robinhood:   newRobinhoodClient(documentedHTTP(resolved.robinhoodEndpoint, resolved.robinhoodRPC, "robinhood.rpc")),
-		Near:        newNearClient(nearTransport, c1EVMFacts{methods: nearFacts.methods}),
-		Tron:        newTronClient(tronTransport, c1EVMFacts{methods: tronFacts.methods}),
-		Sui:         newSuiClient(suiTransport),
-		Swap:        newSwapClient(ethereumHTTP, avalancheHTTP),
-		Account:     &AccountClient{transport: accountREST},
-		Usage:       &UsageClient{transport: userREST},
+		Near:        newNearClient(nearTransport, c1NearFacts{methods: nearFacts.methods}),
+		Tron: newTronClient(
+			documentedHTTP(resolved.tronEndpoint, resolved.tronRPC, "tron.rpc"),
+			documentedHTTP(tronHTTPEndpoint, resolved.tronHTTP, "tron.wallet"),
+		),
+		Sui:     newSuiClient(suiTransport),
+		Swap:    newSwapClient(ethereumHTTP, avalancheHTTP),
+		Account: &AccountClient{transport: accountREST},
+		Usage:   &UsageClient{transport: userREST},
 	}, nil
 }
 

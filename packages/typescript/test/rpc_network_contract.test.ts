@@ -593,9 +593,11 @@ const methodSetFor = (clientContractId: string): AnyRecord => {
 }
 
 const tsPublicOperation = (entry: FixtureCase): string => {
-  const methodSet = methodSetFor(entry.clientContractId)
-  const capability = methodSet.capabilities?.find((item: AnyRecord) => item.wireOperation === entry.operation.wireOperation)
-  return capability?.publicNames?.typescript ?? capability?.publicOperation ?? entry.operation.publicOperation
+  const { publicOperation } = entry.operation
+  const surface = vectors.surfaces.find((item: AnyRecord) => item.clientContractId === entry.clientContractId)
+  const methods = surface?.methods ?? (methodSetFor(entry.clientContractId).capabilities ?? [])
+    .map((item: AnyRecord) => ({ operation: item.publicOperation, publicNames: item.publicNames }))
+  return methods.find((item: AnyRecord) => item.operation === publicOperation)?.publicNames?.typescript ?? publicOperation
 }
 
 const expectedScope = (throughCohort: number): AnyRecord => ({
@@ -648,7 +650,8 @@ const captureSurface = (scope: AnyRecord, inventories: ReadonlyMap<string, reado
 }
 
 const documentedMethods = (clientContractId: string): string[] =>
-  vectors.clients.find((item: AnyRecord) => item.clientContractId === clientContractId).wireOperations
+  vectors.surfaces.find((item: AnyRecord) => item.clientContractId === clientContractId)
+    .methods.map((item: AnyRecord) => item.publicNames.typescript)
 
 const baseSurface = (): AnyRecord => ({
   allowed: documentedMethods('client-base-rpc'),
@@ -657,21 +660,20 @@ const baseSurface = (): AnyRecord => ({
 
 const fullBitcoinSurface = (): AnyRecord => ({
   allowed: ['estimateSmartFee', 'getBestBlockHash', 'getBlock', 'getBlockchainInfo', 'getBlockCount', 'getBlockHash', 'getBlockHeader', 'getMempoolInfo', 'getNetworkInfo', 'getRawMempool', 'getRawTransaction', 'getTxOut'],
-  forbidden: ['raw', 'request', 'batch', 'subscription'],
+  forbidden: ['subscription'],
 })
 
 const fullSuiForbidden = ['raw', 'request', 'bytes', 'protobuf', 'transport', 'batch', 'stream', 'subscription', 'swap', 'bridge']
 
 const surfacePolicy = (entry: FixtureCase): AnyRecord => {
   if (entry.caseId === 'c1-one-attempt-no-redirect-timeout-and-cancellation' || entry.scheduleId?.startsWith('life-')) return { allowed: ['timeout', 'aborted-or-context-cancelled'], forbidden: ['redirect-follow', 'retry'] }
-  if (entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription') return { allowed: ['named-read-methods'], forbidden: ['raw', 'request', 'batch', 'subscription'] }
   if (entry.caseId === 'c1-base-documented-surface-and-forbidden-capabilities') return baseSurface()
   if (entry.caseId === 'c4-hyperevm-arc-robinhood-product-scope') return { allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'], forbidden: ['hypercore', 'info', 'nanoreth', 'brokerage', 'swap', 'bridge'] }
   if (entry.caseId === 'c1-typescript-base-unconfigured-placeholder-exception') return { allowed: ['https://unconfigured.invalid/base'], forbidden: [] }
   if (entry.caseId === 'c1-hosted-base-root-query-auth') return { allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'], forbidden: ['transport', 'sign', 'approve', 'swap', 'bridge'] }
   if (entry.caseId === 'c1-existing-ethereum-solana-avalanche-and-typescript-base-regression') return { allowed: ['legacy-solana-namespace', 'explicit-direct-only'], forbidden: ['hosted-devnet-preset', 'network-switch'] }
   if (entry.caseId === 'c3-mainnet-only-monad-soneium-kaia') return { allowed: ['mainnet-identity'], forbidden: ['testnet-relabel', 'swap', 'bridge'] }
-  if (entry.caseId === 'c5-near-tron-sui-native-protocol-contracts' || entry.clientContractId === 'client-near-rpc') return { allowed: ['status', 'block', 'view_account'], forbidden: ['query', 'raw', 'request', 'batch'] }
+  if (entry.caseId === 'c5-near-tron-sui-native-protocol-contracts' || entry.clientContractId === 'client-near-rpc') return { allowed: ['status', 'block', 'view_account'], forbidden: ['query'] }
   if (entry.clientContractId === 'client-sui-grpc') {
     if (entry.caseId === 'c5-sui-binary-limit-descriptor') return { allowed: ['getServiceInfo'], forbidden: [] }
     if (entry.caseId === 'sui-request-bytes-inclusive-case') return { allowed: ['request-1MiB-inclusive', 'response-8MiB-inclusive', 'trailer-8KiB-inclusive'], forbidden: ['request-1MiB-plus-one'] }
@@ -684,7 +686,6 @@ const surfacePolicy = (entry: FixtureCase): AnyRecord => {
   if (entry.clientContractId === 'client-bitcoin-rpc') {
     if (entry.caseId === 'c1-bitcoin-twelve-named-methods-and-result-shapes' || entry.caseId === 'btc-gettxout-null-result') return fullBitcoinSurface()
     if (entry.caseId === 'c1-bitcoin-exact-integer-decimal-and-exponent-semantic-values' || entry.caseId === 'btc-resource-exponent-boundary-and-overflow') return entry.caseId.startsWith('btc-resource') ? { allowed: ['bounded-preflight'], forbidden: ['float-rounding', 'unbounded-expansion'] } : { allowed: ['getNetworkInfo'], forbidden: [] }
-    if (entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription') return { allowed: ['named-read-methods'], forbidden: ['raw', 'request', 'batch', 'subscription'] }
     if (entry.caseId === 'btc-duplicate-escaped-key-last-wins') return { allowed: ['duplicate-last-wins', 'escaped-equivalent-keys'], forbidden: ['prototype-mutation'] }
     if (entry.caseId === 'btc-u64-overflow-and-integer-token-rejection') return { allowed: ['integer-token-check'], forbidden: ['rounding', 'saturation'] }
     if (entry.caseId === 'btc-u64-maximum-integer-projection') return { allowed: ['getBlockCount'], forbidden: [] }
@@ -693,8 +694,8 @@ const surfacePolicy = (entry: FixtureCase): AnyRecord => {
     if (entry.caseId.startsWith('btc-u64-')) return { allowed: ['getblockcount'], forbidden: [] }
     if (entry.caseId.startsWith('btc-explicit-') || entry.caseId.startsWith('btc-long-coefficient-')) return { allowed: ['getnetworkinfo'], forbidden: [] }
     if (entry.caseId.startsWith('btc-')) return { allowed: ['getNetworkInfo'], forbidden: [] }
-    if (entry.caseId === 'c1-direct-bitcoin-exact-target-scoped-header-keyless') return { allowed: ['getBestBlockHash'], forbidden: ['raw', 'request', 'batch', 'subscription'] }
-    if (entry.caseId === 'c1-hosted-bitcoin-bearer-no-query-null-error') return { allowed: ['getBlockchainInfo'], forbidden: ['raw', 'request', 'batch', 'subscription'] }
+    if (entry.caseId === 'c1-direct-bitcoin-exact-target-scoped-header-keyless') return { allowed: ['getBestBlockHash'], forbidden: ['subscription'] }
+    if (entry.caseId === 'c1-hosted-bitcoin-bearer-no-query-null-error') return { allowed: ['getBlockchainInfo'], forbidden: ['subscription'] }
     return { allowed: [entry.caseId.startsWith('btc-') ? entry.operation.wireOperation : tsPublicOperation(entry)], forbidden: [] }
   }
   if (entry.caseId === 'c1-path-query-header-and-api-key-redaction') return { allowed: ['credential-safe-errors'], forbidden: ['credential-leak'] }
@@ -750,7 +751,6 @@ const assertSuiResultShape = (entry: FixtureCase, result: AnyRecord): void => {
 
 const successPolicyLabel = (entry: FixtureCase): unknown => {
   if (entry.caseId === 'c1-bitcoin-twelve-named-methods-and-result-shapes') return undefined
-  if (entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription') return 'named-only'
   if (entry.caseId === 'c1-base-documented-surface-and-forbidden-capabilities') return 'documented-surface'
   if (entry.caseId === 'c4-hyperevm-arc-robinhood-product-scope') return 'HyperEVM-only'
   if (entry.caseId === 'c1-schedule-immediate-response') return 'schedule-control'
@@ -1221,9 +1221,7 @@ const observedBehavior = (entry: FixtureCase, run: AnyRecord): AnyRecord => {
   const actualPublicEndpoint = assertPublicEndpointGetter(entry, run.client)
   if (hasError) outcome = errorSummary(entry, run.error, run.responseStatus)
   else if (entry.operation.publicOperation === 'surface') {
-    outcome = entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription'
-      ? { kind: 'not-applicable', value: 'named-only' }
-      : { kind: 'success', value: successPolicyLabel(entry) }
+    outcome = { kind: 'success', value: successPolicyLabel(entry) }
   } else if (entry.operation.publicOperation === 'cancellation') {
     outcome = { kind: 'not-applicable', value: 'https://unconfigured.invalid/base' }
   } else outcome = { kind: 'success', value: invokeOutcomeValue(entry, run.result) }
@@ -1257,7 +1255,7 @@ const nativeCapture = async (): Promise<void> => {
   const applicable = fixture.cases
     .filter((entry: FixtureCase) => entry.applicability.includes('typescript'))
     .sort((left: FixtureCase, right: FixtureCase) => left.caseId.localeCompare(right.caseId))
-  expect(applicable).toHaveLength(122)
+  expect(applicable).toHaveLength(121)
   const { server, port } = await installCaptureServer()
   const behavior: Record<string, AnyRecord> = {}
   const rawLog: AnyRecord[] = []
@@ -1387,20 +1385,7 @@ const nativeCapture = async (): Promise<void> => {
 describe('C1 generated TypeScript contract binding', () => {
   it('binds approved C1 method and endpoint facts without exposing the generated object', () => {
     expect(RPC_NETWORK_CONTRACT_DIGEST).toBe(RPC_NETWORK_CONTRACT.contentDigest)
-    expect(BITCOIN_RPC_METHODS).toEqual([
-      'estimatesmartfee',
-      'getbestblockhash',
-      'getblock',
-      'getblockchaininfo',
-      'getblockcount',
-      'getblockhash',
-      'getblockheader',
-      'getmempoolinfo',
-      'getnetworkinfo',
-      'getrawmempool',
-      'getrawtransaction',
-      'gettxout',
-    ])
+    expect(BITCOIN_RPC_METHODS).toEqual(vectors.services.find((item: AnyRecord) => item.methodSetId === 'bitcoin-extended').wireOperations)
     expect(ARBITRUM_RPC_METHODS).toEqual(documentedMethods('client-arbitrum-rpc'))
     expect(DEFAULT_ARBITRUM_ENDPOINT).toBe('https://arbitrum.erpc.global')
     expect('RPC_NETWORK_CONTRACT' in globalThis).toBe(false)

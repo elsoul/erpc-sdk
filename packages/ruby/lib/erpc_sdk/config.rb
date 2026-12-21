@@ -211,7 +211,7 @@ module ERPC
                 :optimism_endpoint, :optimism_rpc, :kaia_endpoint, :kaia_rpc,
                 :soneium_endpoint, :soneium_rpc, :monad_endpoint, :monad_rpc,
                 :hyperliquid_endpoint, :hyperliquid_rpc, :arc_endpoint, :arc_rpc,
-                :robinhood_endpoint, :robinhood_rpc, :tron_endpoint, :tron_rpc,
+                :robinhood_endpoint, :robinhood_rpc, :tron_endpoint, :tron_rpc, :tron_http,
                 :near_endpoint, :near_rpc, :sui_endpoint, :sui_rpc, :sui_grpc_web
 
     def initialize(api_key: nil, endpoint: DEFAULT_ENDPOINT, account_endpoint: DEFAULT_ACCOUNT_ENDPOINT,
@@ -230,12 +230,13 @@ module ERPC
                    hyperliquid_endpoint: DEFAULT_HYPERLIQUID_ENDPOINT, hyperliquid_rpc: nil,
                    arc_endpoint: DEFAULT_ARC_ENDPOINT, arc_rpc: nil,
                    robinhood_endpoint: DEFAULT_ROBINHOOD_ENDPOINT, robinhood_rpc: nil,
-                   tron_endpoint: DEFAULT_TRON_ENDPOINT, tron_rpc: nil,
+                   tron_endpoint: DEFAULT_TRON_ENDPOINT, tron_rpc: nil, tron_http: nil,
                    near_endpoint: DEFAULT_NEAR_ENDPOINT, near_rpc: nil,
                    sui_endpoint: DEFAULT_SUI_ENDPOINT, sui_rpc: nil, sui_grpc_web: nil)
       direct_endpoints = [solana_rpc, ethereum_rpc, avalanche_c_rpc, base_rpc, arbitrum_rpc, bitcoin_rpc,
                           polygon_rpc, bsc_rpc, optimism_rpc, kaia_rpc, soneium_rpc, monad_rpc,
-                          hyperliquid_rpc, arc_rpc, robinhood_rpc, tron_rpc, near_rpc, sui_rpc, sui_grpc_web]
+                          hyperliquid_rpc, arc_rpc, robinhood_rpc, tron_rpc, tron_http, near_rpc, sui_rpc,
+                          sui_grpc_web]
       allowed_sui = defined?(SuiGrpcWebEndpointConfig) ? SuiGrpcWebEndpointConfig : Object
       unless direct_endpoints.all? { |value| value.nil? || value.is_a?(RpcEndpointConfig) || value.is_a?(allowed_sui) }
         raise ConfigError, "direct RPC overrides must use RpcEndpointConfig"
@@ -288,6 +289,7 @@ module ERPC
       @arc_rpc = arc_rpc
       @robinhood_rpc = robinhood_rpc
       @tron_rpc = tron_rpc
+      @tron_http = tron_http
       @near_rpc = near_rpc
       @sui_rpc = sui_rpc
       @sui_grpc_web = sui_grpc_web
@@ -300,7 +302,7 @@ module ERPC
         "soneium_rpc" => soneium_rpc, "monad_rpc" => monad_rpc,
         "hyperliquid_rpc" => hyperliquid_rpc, "arc_rpc" => arc_rpc,
         "robinhood_rpc" => robinhood_rpc, "tron_rpc" => tron_rpc,
-        "near_rpc" => near_rpc, "sui_rpc" => sui_rpc
+        "tron_http" => tron_http, "near_rpc" => near_rpc, "sui_rpc" => sui_rpc
       }.each do |name, value|
         next if value.nil? || value.websocket_url.nil?
 

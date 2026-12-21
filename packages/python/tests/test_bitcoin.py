@@ -115,7 +115,6 @@ async def test_direct_bitcoin_named_reads_preserve_target_headers_and_exact_valu
             request.headers.get("content-type") == "application/json" for request in received
         )
         assert transport.endpoint == "https://customer.example/"
-        assert "request" not in {name for name in dir(client.rpc) if not name.startswith("_")}
     finally:
         await transport.close()
         await http.aclose()
@@ -155,7 +154,7 @@ async def test_hosted_bitcoin_uses_bearer_without_api_key_query_or_global_author
 
 
 @pytest.mark.asyncio
-async def test_bitcoin_public_surface_has_exact_named_methods_and_positional_params() -> None:
+async def test_bitcoin_named_reads_are_inert_and_send_positional_params() -> None:
     received: list[dict[str, Any]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -167,22 +166,6 @@ async def test_bitcoin_public_surface_has_exact_named_methods_and_positional_par
     transport = BitcoinHttpTransport(facts=_facts(), api_key="key", http_client=http)
     client = create_bitcoin_client(transport)
     try:
-        public = {name for name in dir(client.rpc) if not name.startswith("_")}
-        assert public == {
-            "endpoint",
-            "estimate_smart_fee",
-            "get_best_block_hash",
-            "get_block",
-            "get_block_hash",
-            "get_block_header",
-            "get_block_count",
-            "get_blockchain_info",
-            "get_mempool_info",
-            "get_network_info",
-            "get_raw_mempool",
-            "get_raw_transaction",
-            "get_tx_out",
-        }
         pending = client.rpc.get_best_block_hash()
         assert isinstance(pending, BitcoinPendingRequest)
         assert received == []

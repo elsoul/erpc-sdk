@@ -151,52 +151,37 @@ fn redaction_variants(secrets: &[String]) -> Vec<String> {
 }
 
 fn redact_text_with_variants(value: &str, variants: &[String]) -> String {
+    // Escaped text such as `%3Dvalue` hides where a word starts.
+    let whole_words = !value.contains(['%', '\\']);
     variants.iter().fold(value.to_owned(), |result, variant| {
-        let result = result.replace(variant, "[REDACTED]");
-        if has_percent_escape(variant) {
-            redact_percent_escape_case_insensitive(&result, variant)
-        } else {
-            result
-        }
+        redact_variant(&result, variant, whole_words)
     })
 }
 
-fn has_percent_escape(value: &str) -> bool {
-    value.as_bytes().windows(3).any(is_percent_escape)
-}
-
-fn is_percent_escape(bytes: &[u8]) -> bool {
-    bytes.len() == 3
-        && bytes[0] == b'%'
-        && bytes[1].is_ascii_hexdigit()
-        && bytes[2].is_ascii_hexdigit()
-}
-
-fn redact_percent_escape_case_insensitive(value: &str, pattern: &str) -> String {
-    let value_bytes = value.as_bytes();
-    let pattern_bytes = pattern.as_bytes();
-    if !pattern.is_ascii() || pattern_bytes.len() > value_bytes.len() {
-        return value.to_owned();
-    }
+/// Removes one variant, folding only the case of hex digits in percent escapes.
+///
+/// With `whole_words`, a variant under eight bytes must stand alone: a chain ID
+/// in a path, for example, also occurs inside revert data.
+fn redact_variant(value: &str, variant: &str, whole_words: bool) -> String {
+    let (bytes, pattern) = (value.as_bytes(), variant.as_bytes());
+    let is_word = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
     let mut result = String::with_capacity(value.len());
-    let mut cursor = 0;
-    while cursor + pattern_bytes.len() <= value_bytes.len() {
-        let Some(relative) = value_bytes[cursor..]
-            .windows(pattern_bytes.len())
-            .position(|candidate| percent_escape_pattern_matches(candidate, pattern_bytes))
-        else {
-            break;
-        };
-        let start = cursor + relative;
-        let end = start + pattern_bytes.len();
-        result.push_str(&value[cursor..start]);
-        result.push_str("[REDACTED]");
-        cursor = end;
+    let (mut copied, mut start) = (0, 0);
+    while start + pattern.len() <= bytes.len() {
+        let end = start + pattern.len();
+        let inside_word = whole_words
+            && pattern.len() < 8
+            && (bytes[..start].last().is_some_and(is_word) || bytes.get(end).is_some_and(is_word));
+        if !inside_word && percent_escape_pattern_matches(&bytes[start..end], pattern) {
+            result.push_str(&value[copied..start]);
+            result.push_str("[REDACTED]");
+            start = end;
+            copied = end;
+        } else {
+            start += 1;
+        }
     }
-    if result.is_empty() {
-        return value.to_owned();
-    }
-    result.push_str(&value[cursor..]);
+    result.push_str(&value[copied..]);
     result
 }
 

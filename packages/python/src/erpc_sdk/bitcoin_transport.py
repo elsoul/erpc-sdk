@@ -1,21 +1,25 @@
-"""Dedicated streamed HTTP transport for the Bitcoin read facade."""
+"""Dedicated streamed HTTP transport for the Bitcoin client."""
 
 from __future__ import annotations
 
 import asyncio
-import json
-from collections.abc import Awaitable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
+from ._exact_json import encode_exact_json
+from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .bitcoin_codec import (
     BITCOIN_RESPONSE_LIMITS,
     BitcoinJsonValue,
     BitcoinResultProjector,
-    unwrap_bitcoin_rpc_response,
+    bitcoin_response_id_matches,
+    parse_bitcoin_response,
+    raise_bitcoin_rpc_error,
+    unwrap_bitcoin_response,
 )
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .errors import (
@@ -27,7 +31,9 @@ from .errors import (
     ErpcTimeoutError,
     ErpcTransportError,
 )
-from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, RequestOptions
+from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, RequestOptions, RpcBatchCall
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +56,7 @@ def _invalid_facts() -> ErpcConfigError:
 
 
 def bitcoin_transport_facts(contract: Mapping[str, object]) -> BitcoinTransportFacts:
-    """Select only Bitcoin's accepted A facts without copying a production list."""
+    """Select Bitcoin's hosted target and the methods the contract names one by one."""
 
     try:
         client_contracts = contract["clientContracts"]
@@ -70,13 +76,14 @@ def bitcoin_transport_facts(contract: Mapping[str, object]) -> BitcoinTransportF
             item for item in modes if isinstance(item, dict) and item.get("mode") == "hosted"
         )
         target = hosted.get("defaultTarget")
-        method_set = next(
-            item
-            for item in method_sets
-            if isinstance(item, dict) and item.get("methodSetId") == method_set_id
-        )
-        capabilities = method_set["capabilities"]
-        if not isinstance(target, str) or not isinstance(capabilities, list):
+        by_id = {item["methodSetId"]: item for item in method_sets if isinstance(item, dict)}
+        method_set = by_id[method_set_id]
+        capabilities = [
+            capability
+            for member in method_set.get("memberMethodSetIds", [method_set_id])
+            for capability in by_id[member].get("capabilities", [])
+        ]
+        if not isinstance(target, str):
             raise _invalid_facts()
         selected: list[tuple[str, str]] = []
         for capability in capabilities:
@@ -249,6 +256,48 @@ async def _close_response(response: httpx.Response | None) -> None:
         return
 
 
+async def _send_and_read(
+    http_client: httpx.AsyncClient, url: str, headers: httpx.Headers, body: bytes
+) -> str:
+    response: httpx.Response | None = None
+    response_text: str | None = None
+    failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError | None = None
+    try:
+        request = httpx.Request("POST", url, headers=headers, content=body)
+        response = await http_client.send(request, auth=None, follow_redirects=False, stream=True)
+        if not response.is_success:
+            raise ErpcHttpError(response.status_code)
+        response_text = await _read_stream_text(
+            response, max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
+        )
+    except (ErpcHttpError, ErpcInvalidResponseError, ErpcTransportError) as error:
+        failure = error
+    except (httpx.HTTPError, httpx.InvalidURL):
+        failure = ErpcTransportError()
+    finally:
+        await _close_response(response)
+    if failure is not None:
+        raise failure
+    if response_text is None:
+        raise ErpcTransportError()
+    return response_text
+
+
+async def _post_once(
+    http_client: httpx.AsyncClient,
+    url: str,
+    headers: httpx.Headers,
+    body: bytes,
+    timeout: float,
+    options: RequestOptions,
+) -> str:
+    """Send one JSON body once, without following a redirect, and return the answer's text."""
+    text = await _run_with_deadline(
+        _send_and_read(http_client, url, headers, body), timeout, options
+    )
+    return cast(str, text)
+
+
 class BitcoinHttpTransport:
     """One-attempt, credential-scoped, streamed Bitcoin JSON-RPC transport."""
 
@@ -263,7 +312,9 @@ class BitcoinHttpTransport:
         timeout: float = 30.0,
         http_client: httpx.AsyncClient | None = None,
         namespace: str = "bitcoin.rpc",
+        max_batch_size: int = 100,
     ) -> None:
+        self._max_batch_size = max_batch_size
         self._facts = facts
         self._api_key = api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
         self._timeout = float(timeout)
@@ -333,78 +384,101 @@ class BitcoinHttpTransport:
         *,
         projector: BitcoinResultProjector | None = None,
     ) -> BitcoinJsonValue | Any:
-        if method not in self._facts.method_names:
-            raise ErpcConfigError("Bitcoin method is not in the accepted named-read contract")
-        if not self._available:
-            raise ErpcNotConfiguredError(self._namespace)
-        request_id = self._next_id
-        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
-        body: dict[str, object] = {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "method": method,
-            "params": list(params) if params is not None else [],
-        }
-        try:
-            raw_body = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        except (TypeError, ValueError):
-            raise ErpcInvalidResponseError() from None
-        response_text = await _run_with_deadline(
-            self._send_and_read(raw_body), self._timeout, options
+        self._ensure_configured()
+        request_id = self._id()
+        response = await self._post(
+            {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "method": method,
+                "params": params if params is not None else [],
+            },
+            options,
         )
-        return unwrap_bitcoin_rpc_response(
-            response_text,
-            request_id,
-            redactions=self._redactions,
-            projector=projector,
+        return unwrap_bitcoin_response(
+            response, request_id, redactions=self._redactions, projector=projector
         )
 
-    async def _send_and_read(self, raw_body: bytes) -> str:
-        response: httpx.Response | None = None
-        response_text: str | None = None
-        failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError | None = None
-        try:
-            request = httpx.Request(
-                "POST",
-                self._target,
-                headers=self._request_headers,
-                content=raw_body,
-            )
-            response = await self._http_client.send(
-                request,
-                auth=None,
-                follow_redirects=False,
-                stream=True,
-            )
-            if not response.is_success:
-                raise ErpcHttpError(response.status_code)
-            response_text = await _read_stream_text(
-                response,
-                max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes,
-            )
-        except ErpcHttpError as error:
-            failure = error
-        except ErpcInvalidResponseError as error:
-            failure = error
-        except ErpcTransportError as error:
-            failure = error
-        except httpx.HTTPError:
-            failure = ErpcTransportError()
-        finally:
-            await _close_response(response)
-        if failure is not None:
-            raise failure
-        if response_text is None:
-            raise ErpcTransportError()
-        return response_text
+    async def batch(
+        self,
+        calls: Sequence[RpcBatchCall],
+        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+    ) -> list[BitcoinJsonValue]:
+        self._ensure_configured()
+        return await send_batch(
+            calls,
+            limit=self._max_batch_size,
+            next_id=self._id,
+            post=lambda requests: self._post(requests, options),
+            id_matches=bitcoin_response_id_matches,
+            raise_error=lambda response: raise_bitcoin_rpc_error(response, self._redactions),
+            unwrap=lambda response, request_id: unwrap_bitcoin_response(
+                response, request_id, redactions=self._redactions
+            ),
+        )
+
+    def _ensure_configured(self) -> None:
+        if not self._available:
+            raise ErpcNotConfiguredError(self._namespace)
+
+    def _id(self) -> int:
+        request_id = self._next_id
+        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
+        return request_id
+
+    async def _post(self, body: object, options: RequestOptions) -> object:
+        text = await _post_once(
+            self._http_client,
+            self._target,
+            self._request_headers,
+            encode_exact_json(body),
+            self._timeout,
+            options,
+        )
+        return parse_bitcoin_response(text)
 
     async def close(self) -> None:
         if self._owns_http_client:
             await self._http_client.aclose()
 
 
+class BitcoinPendingRequest(PendingServiceRequest[T]):
+    """An inert Bitcoin request; network I/O begins only when ``send`` is awaited."""
+
+    __slots__ = ()
+
+
+class BitcoinServiceMethods:
+    """Base of the generated Bitcoin methods."""
+
+    __slots__ = ("_transport",)
+
+    def __init__(self, transport: BitcoinHttpTransport) -> None:
+        self._transport = transport
+
+    @property
+    def endpoint(self) -> str:
+        return self._transport.endpoint
+
+    def _call(
+        self,
+        method: str,
+        projector: Callable[[object], T],
+        arguments: Sequence[Argument] = (),
+    ) -> BitcoinPendingRequest[T]:
+        params = cast(JsonRpcParams, service_params(arguments))
+
+        async def execute(options: RequestOptions) -> T:
+            value = await self._transport.request(method, params, options, projector=projector)
+            return cast(T, value)
+
+        return BitcoinPendingRequest(execute)
+
+
 __all__ = [
     "BitcoinHttpTransport",
+    "BitcoinPendingRequest",
+    "BitcoinServiceMethods",
     "BitcoinTransportFacts",
     "bitcoin_transport_facts",
 ]

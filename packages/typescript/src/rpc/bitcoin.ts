@@ -1,12 +1,17 @@
-import { PendingRpcRequest } from './client'
 import {
-  BITCOIN_RPC_METHODS,
+  BITCOIN_DOCUMENTED_METHODS,
+  BITCOIN_EXTENDED_CALLS,
+  type BitcoinExtendedMethods,
+} from '../generated/documented_rpc_methods'
+import { PendingRpcBatchRequest, PendingRpcRequest } from './client'
+import {
   asBitcoinBlockCount,
   asBitcoinString,
   BitcoinJsonNumber,
   type BitcoinJsonValue,
 } from './bitcoin_codec'
-import type { JsonRpcParams, RpcSendOptions } from './types'
+import { checkedResult, createServiceMethods } from './service'
+import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from './types'
 import { ErpcInvalidResponseError } from '../errors'
 
 export { BITCOIN_RPC_METHODS, BitcoinJsonNumber } from './bitcoin_codec'
@@ -25,12 +30,32 @@ export interface BitcoinRpcTransport {
     params?: JsonRpcParams,
     options?: RpcSendOptions,
   ): Promise<TResult>
+
+  batch(
+    calls: readonly RpcBatchCall[],
+    options?: RpcSendOptions,
+  ): Promise<readonly BitcoinJsonValue[]>
 }
 
-export type BitcoinJsonParams = readonly unknown[]
+/** The wire name of a documented Bitcoin method. */
+export type BitcoinRpcMethod = (typeof BITCOIN_DOCUMENTED_METHODS)[number]
 
-export interface BitcoinRpcClient {
+export interface BitcoinRpcClient extends BitcoinExtendedMethods {
   readonly endpoint: string
+  /** Calls a documented method by its wire name. */
+  request(
+    method: BitcoinRpcMethod,
+    params?: readonly unknown[],
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls any method the endpoint accepts. */
+  raw(
+    method: string,
+    params?: JsonRpcParams,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Sends up to 100 calls in one request; results come back in call order. */
+  batch(
+    calls: readonly RpcBatchCall[],
+  ): PendingRpcBatchRequest<readonly BitcoinJsonValue[]>
   estimateSmartFee(
     ...params: readonly [confTarget?: number, estimateMode?: string]
   ): PendingRpcRequest<BitcoinJsonValue>
@@ -70,18 +95,12 @@ export interface ErpcBitcoinClient {
 const project = <TResult>(
   transport: BitcoinRpcTransport,
   method: string,
-  params: BitcoinJsonParams,
+  params: JsonRpcParams,
   transform: (value: BitcoinJsonValue) => TResult = (value) => value as TResult,
 ): PendingRpcRequest<TResult> =>
   new PendingRpcRequest((options) =>
     transport.request<BitcoinJsonValue>(method, params, options).then(transform),
   )
-
-const bitcoinMethod = (index: number): string => {
-  const method = BITCOIN_RPC_METHODS[index]
-  if (method === undefined) throw new Error('Missing generated Bitcoin method')
-  return method
-}
 
 const asNullableObject = (value: BitcoinJsonValue): BitcoinJsonValue | null => {
   if (value === null) return null
@@ -100,36 +119,48 @@ export const createBitcoinClient = (
 ): ErpcBitcoinClient => ({
   rpc: {
     endpoint: transport.endpoint,
+    request: (method, params = []) => project(transport, method, params),
+    raw: (method, params = []) => project(transport, method, params),
+    batch: (calls) =>
+      new PendingRpcBatchRequest((options) => transport.batch(calls, options)),
+    ...createServiceMethods<BitcoinExtendedMethods>(
+      BITCOIN_EXTENDED_CALLS,
+      ({ wire, result }, params) =>
+        project<unknown>(transport, wire, params, (value) =>
+          result === 'integer'
+            ? asBitcoinBlockCount(value)
+            : checkedResult(result, value)),
+    ),
     estimateSmartFee: (...params) =>
-      project(transport, bitcoinMethod(0), params),
+      project(transport, 'estimatesmartfee', params),
     getBestBlockHash: () =>
-      project(transport, bitcoinMethod(1), [], asBitcoinString),
+      project(transport, 'getbestblockhash', [], asBitcoinString),
     getBlock: (blockHash, verbosity) =>
-      project(transport, bitcoinMethod(2), [
+      project(transport, 'getblock', [
         blockHash,
         ...(verbosity === undefined ? [] : [verbosity]),
       ]),
     getBlockchainInfo: () =>
-      project(transport, bitcoinMethod(3), []),
+      project(transport, 'getblockchaininfo', []),
     getBlockCount: () =>
-      project(transport, bitcoinMethod(4), [], asBitcoinBlockCount),
+      project(transport, 'getblockcount', [], asBitcoinBlockCount),
     getBlockHash: (height) =>
-      project(transport, bitcoinMethod(5), [height], asBitcoinString),
+      project(transport, 'getblockhash', [height], asBitcoinString),
     getBlockHeader: (blockHash, verbose) =>
-      project(transport, bitcoinMethod(6), [
+      project(transport, 'getblockheader', [
         blockHash,
         ...(verbose === undefined ? [] : [verbose]),
       ]),
     getMempoolInfo: () =>
-      project(transport, bitcoinMethod(7), []),
+      project(transport, 'getmempoolinfo', []),
     getNetworkInfo: () =>
-      project(transport, bitcoinMethod(8), []),
+      project(transport, 'getnetworkinfo', []),
     getRawMempool: (verbose) =>
-      project(transport, bitcoinMethod(9), [
+      project(transport, 'getrawmempool', [
         ...(verbose === undefined ? [] : [verbose]),
       ]),
     getRawTransaction: (transactionId, verbose, blockHash) =>
-      project(transport, bitcoinMethod(10), [
+      project(transport, 'getrawtransaction', [
         transactionId,
         ...(verbose === undefined ? [] : [verbose]),
         ...(blockHash === undefined ? [] : [blockHash]),
@@ -137,7 +168,7 @@ export const createBitcoinClient = (
     getTxOut: (transactionId, outputIndex, includeMempool) =>
       project(
         transport,
-        bitcoinMethod(11),
+        'gettxout',
         [
           transactionId,
           outputIndex,

@@ -16,7 +16,7 @@ module ERPC
       if direct_endpoint
         target = direct_endpoint.http_url
         headers = direct_endpoint.headers
-        redactions = Redaction.send(:direct_variants_with_path, http_url: target, headers: headers)
+        redactions = Redaction.direct_variants(http_url: target, headers: headers)
       elsif api_key
         target = hosted_target(endpoint, api_key)
         redactions = [api_key]
@@ -40,7 +40,7 @@ module ERPC
       uri.to_s
     end
 
-    def post(body)
+    def post(body, path = "")
       Timeout.timeout(@timeout) { super }
     rescue ::Timeout::Error
       raise TimeoutError, @timeout, cause: nil

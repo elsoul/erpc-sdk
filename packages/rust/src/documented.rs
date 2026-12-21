@@ -1,9 +1,9 @@
-//! Shared shape of the documented EVM chain clients.
+//! Shared shape of the documented JSON-RPC clients.
 
 /// Defines the JSON-RPC client of one chain. Its typed methods come from
 /// `generated::documented_rpc_methods`.
 macro_rules! documented_rpc_client {
-    ($(#[$doc:meta])* $client:ident $({ $field:ident: $type:ty })?) => {
+    ($(#[$doc:meta])* $client:ident $({ $($field:ident: $type:ty),+ })?) => {
         $(#[$doc])*
         ///
         /// `raw`, `request` and `batch` come from [`RpcNamespace`](crate::RpcNamespace).
@@ -26,17 +26,17 @@ macro_rules! documented_rpc_client {
         #[derive(Clone)]
         pub struct $client {
             namespace: $crate::RpcNamespace,
-            $($field: $type,)?
+            $($($field: $type,)+)?
         }
 
         impl $client {
             pub(crate) const fn new(
                 transport: ::std::sync::Arc<$crate::HttpJsonRpcTransport>,
-                $($field: $type,)?
+                $($($field: $type,)+)?
             ) -> Self {
                 Self {
                     namespace: $crate::RpcNamespace::origin_only(transport),
-                    $($field,)?
+                    $($($field,)+)?
                 }
             }
 

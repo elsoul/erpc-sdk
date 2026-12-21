@@ -123,7 +123,7 @@ async def test_a_skipped_middle_argument_is_sent_as_null() -> None:
         assert sent[0]["params"] == [{"to": "0xabc"}, None, override]
 
 
-async def test_a_typed_result_of_the_wrong_json_type_is_rejected_but_returned_by_raw() -> None:
+async def test_a_documented_result_of_the_wrong_json_type_is_returned_only_by_raw() -> None:
     wrong = {
         "hex": "1",
         "nullable-hex": "1",
@@ -145,8 +145,9 @@ async def test_a_typed_result_of_the_wrong_json_type_is_rejected_but_returned_by
                     continue
                 checked.add(vector["result"])
                 method = getattr(rpc, vector["publicNames"]["python"])
-                with pytest.raises(ErpcInvalidResponseError):
-                    await method(*vector["params"]).send()
+                for pending in (method(*vector["params"]), rpc.request(wire, [])):
+                    with pytest.raises(ErpcInvalidResponseError):
+                        await pending.send()
                 assert await rpc.raw(wire, []).send() == json.loads(wrong[vector["result"]])
     assert checked == set(wrong)
 

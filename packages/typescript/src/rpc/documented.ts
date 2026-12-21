@@ -31,7 +31,7 @@ const RESULT_CHECKS: Readonly<
 }
 
 /** Drops omitted trailing arguments; an omitted middle one is sent as null. */
-const positionalParams = (args: readonly unknown[]): readonly unknown[] => {
+export const positionalParams = (args: readonly unknown[]): readonly unknown[] => {
   let length = args.length
   while (length > 0 && args[length - 1] === undefined) length -= 1
   return args.slice(0, length).map((value) => value === undefined ? null : value)

@@ -1,37 +1,16 @@
 import { parse } from 'lossless-json'
-import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
+import { BITCOIN_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import {
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
+  credentialVariants,
+  redactString,
 } from '../errors'
 import type { JsonRpcId, JsonRpcErrorObject } from './types'
 
-interface GeneratedCapability {
-  readonly wireOperation: string
-}
-
-interface GeneratedMethodSet {
-  readonly methodSetId: string
-  readonly capabilities?: readonly GeneratedCapability[]
-}
-
-interface GeneratedContract {
-  readonly methodSets: readonly GeneratedMethodSet[]
-}
-
-const generatedContract = RPC_NETWORK_CONTRACT as unknown as GeneratedContract
-
-const generatedWireMethods = (methodSetId: string): readonly string[] => {
-  const methodSet = generatedContract.methodSets.find(
-    (candidate) => candidate.methodSetId === methodSetId,
-  )
-  if (methodSet?.capabilities === undefined) {
-    throw new Error(`Missing generated method set: ${methodSetId}`)
-  }
-  return Object.freeze(methodSet.capabilities.map(({ wireOperation }) => wireOperation))
-}
-
-export const BITCOIN_RPC_METHODS = generatedWireMethods('bitcoin-read12')
+export const BITCOIN_RPC_METHODS: readonly string[] = Object.freeze([
+  ...BITCOIN_DOCUMENTED_METHODS,
+])
 
 export const BITCOIN_RESPONSE_LIMITS = Object.freeze({
   maxBodyBytes: 67_108_864,
@@ -341,49 +320,6 @@ const parseRpcCode = (value: unknown): number | undefined => {
   return Number.isSafeInteger(result) ? result : undefined
 }
 
-const escapeRegex = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-
-const percentPattern = (value: string): string => {
-  const pattern = /%([0-9a-f])([0-9a-f])/giu
-  let result = ''
-  let offset = 0
-  for (const match of value.matchAll(pattern)) {
-    const index = match.index ?? 0
-    result += escapeRegex(value.slice(offset, index))
-    const first = match[1] ?? ''
-    const second = match[2] ?? ''
-    result += `%[${first.toLowerCase()}${first.toUpperCase()}][${second.toLowerCase()}${second.toUpperCase()}]`
-    offset = index + match[0].length
-  }
-  return result + escapeRegex(value.slice(offset))
-}
-
-const redactString = (value: string, variants: readonly string[]): string => {
-  let result = value
-  for (const variant of variants) {
-    if (!variant) continue
-    const pattern = percentPattern(variant)
-    if (pattern === escapeRegex(variant)) result = result.replaceAll(variant, '[REDACTED]')
-    else result = result.replace(new RegExp(pattern, 'gu'), '[REDACTED]')
-  }
-  return result
-}
-
-const credentialVariants = (credential: string): readonly string[] => {
-  const queryEncoded = new URLSearchParams({ value: credential })
-    .toString()
-    .slice('value='.length)
-  let componentEncoded: string | undefined
-  try {
-    componentEncoded = encodeURIComponent(credential)
-  } catch {
-    componentEncoded = undefined
-  }
-  return [...new Set([credential, queryEncoded, componentEncoded])]
-    .filter((value): value is string => Boolean(value))
-}
-
 const redactionVariants = (config: BitcoinRedactionConfig): readonly string[] => {
   const values = [
     ...(config.credential === undefined ? [] : credentialVariants(config.credential)),
@@ -441,34 +377,47 @@ export const redactBitcoinRpcError = (
   return result
 }
 
+export const bitcoinResponseIdMatches = (
+  response: BitcoinJsonValue,
+  expectedId: JsonRpcId,
+): boolean =>
+  isBitcoinJsonObject(response) &&
+  hasOwn(response, 'id') &&
+  responseIdMatches(response.id, expectedId)
+
+/** Throws the JSON-RPC error a response carries, if it carries one. */
+export const throwBitcoinRpcError = (
+  response: BitcoinJsonValue,
+  redaction: BitcoinRedactionConfig = {},
+): void => {
+  if (!isBitcoinJsonObject(response)) throw invalidResponse()
+  if (!hasOwn(response, 'error') || response.error === null) return
+  if (!isBitcoinJsonObject(response.error)) throw invalidResponse()
+  const code = parseRpcCode(response.error.code)
+  if (code === undefined || typeof response.error.message !== 'string') {
+    throw invalidResponse()
+  }
+  const error = redactBitcoinRpcError(
+    {
+      code,
+      message: response.error.message,
+      ...(hasOwn(response.error, 'data') ? { data: response.error.data } : {}),
+    },
+    redaction,
+  )
+  throw new ErpcJsonRpcError(error)
+}
+
 export const unwrapBitcoinRpcResponse = <TResult extends BitcoinJsonValue>(
   response: BitcoinJsonValue,
   expectedId: JsonRpcId,
   redaction: BitcoinRedactionConfig = {},
 ): TResult => {
-  if (!isBitcoinJsonObject(response) || !hasOwn(response, 'id')) {
+  if (!bitcoinResponseIdMatches(response, expectedId)) throw invalidResponse()
+  throwBitcoinRpcError(response, redaction)
+  if (!isBitcoinJsonObject(response) || !hasOwn(response, 'result')) {
     throw invalidResponse()
   }
-  if (!responseIdMatches(response.id, expectedId)) throw invalidResponse()
-
-  if (hasOwn(response, 'error') && response.error !== null) {
-    if (!isBitcoinJsonObject(response.error)) throw invalidResponse()
-    const code = parseRpcCode(response.error.code)
-    if (code === undefined || typeof response.error.message !== 'string') {
-      throw invalidResponse()
-    }
-    const error = redactBitcoinRpcError(
-      {
-        code,
-        message: response.error.message,
-        ...(hasOwn(response.error, 'data') ? { data: response.error.data } : {}),
-      },
-      redaction,
-    )
-    throw new ErpcJsonRpcError(error)
-  }
-
-  if (!hasOwn(response, 'result')) throw invalidResponse()
   return response.result as TResult
 }
 

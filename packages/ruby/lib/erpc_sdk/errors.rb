@@ -53,13 +53,10 @@ module ERPC
     PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/.freeze
 
     def text(value, credential)
-      result = value.to_s
-      variants(credential).each do |secret|
-        result = result.gsub(secret, "[REDACTED]") unless secret.empty?
-        next unless secret.match?(PERCENT_ESCAPE)
-
-        result = result.gsub(percent_escape_pattern(secret), "[REDACTED]")
-      end
+      result = value.to_s.scrub
+      # Escaped text such as `%3Dvalue` hides where a word starts.
+      whole_words = !result.match?(/[%\\]/)
+      variants(credential).each { |secret| result = result.gsub(variant_pattern(secret, whole_words), "[REDACTED]") }
       result
     end
 
@@ -85,7 +82,7 @@ module ERPC
       encoded = values.flat_map do |value|
         next [] if value.nil? || value.to_s.empty?
 
-        text = value.to_s
+        text = value.to_s.dup.force_encoding(Encoding::UTF_8)
         percent_encoded = text.b.each_byte.map do |byte|
           character = byte.chr
           character.match?(/[A-Za-z0-9_.~-]/) ? character : format("%%%02X", byte)
@@ -96,58 +93,42 @@ module ERPC
           percent_encoded
         ]
       end
-      encoded.uniq.sort_by { |value| [-value.length, value] }
+      # Bytes that are not UTF-8 cannot appear in a JSON text as they are.
+      encoded.select(&:valid_encoding?).uniq.sort_by { |value| [-value.length, value] }
     end
     private_class_method :variants
 
-    def percent_escape_pattern(value)
-      escaped = Regexp.escape(value.to_s)
+    # Folds only the hex digits in percent escapes. With `whole_words`, a value
+    # under eight characters must stand alone: a chain ID in a path, for
+    # example, also occurs inside revert data.
+    def variant_pattern(value, whole_words)
+      escaped = Regexp.escape(value)
       pattern = escaped.gsub(PERCENT_ESCAPE) do |escape|
         "%#{percent_character_class(escape[1])}#{percent_character_class(escape[2])}"
       end
-      Regexp.new(pattern)
+      Regexp.new(whole_words && value.length < 8 ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
     end
-    private_class_method :percent_escape_pattern
+    private_class_method :variant_pattern
 
     def percent_character_class(value)
       "[#{[value.upcase, value.downcase].uniq.join}]"
     end
     private_class_method :percent_character_class
 
+    # Every spelling of the path, query and header values of a caller-owned
+    # endpoint, any of which may be a credential.
     def direct_variants(http_url:, websocket_url: nil, headers: {})
       variants(direct_values(http_url: http_url, websocket_url: websocket_url, headers: headers))
     end
 
-    def direct_variants_with_path(http_url:, websocket_url: nil, headers: {})
-      values = direct_values(http_url: http_url, websocket_url: websocket_url, headers: headers)
-      [http_url, websocket_url].compact.each do |endpoint|
-        path = URI.parse(endpoint).path.to_s
-        next if path.empty? || path == "/"
-
-        values << path
-        begin
-          values << URI.decode_www_form_component(path)
-        rescue ArgumentError
-          values << path
-        end
-        path.split("/").reject(&:empty?).each do |component|
-          values << component
-          begin
-            values << URI.decode_www_form_component(component)
-          rescue ArgumentError
-            values << component
-          end
-        end
-      end
-      variants(values)
-    end
-    private_class_method :direct_variants_with_path
-
     def direct_values(http_url:, websocket_url:, headers:)
       values = []
       [http_url, websocket_url].compact.each do |endpoint|
-        query = URI.parse(endpoint).query.to_s
-        query.split("&").each do |component|
+        uri = URI.parse(endpoint)
+        uri.path.to_s.split("/").reject(&:empty?).each do |component|
+          values << component << component.gsub(PERCENT_ESCAPE) { |escape| escape.delete("%").hex.chr }
+        end
+        uri.query.to_s.split("&").each do |component|
           next if component.empty?
 
           raw_value = component.include?("=") ? component.split("=", 2).last : component
@@ -167,10 +148,9 @@ module ERPC
         next unless value.is_a?(String) && !value.empty?
 
         values << value
-        next unless %w[authorization proxy-authorization].include?(name.to_s.downcase)
-
         parts = value.strip.split(/\s+/, 2)
-        next unless parts.length == 2 && %w[bearer basic].include?(parts.first.downcase)
+        next unless parts.length == 2
+        next unless %w[authorization proxy-authorization].include?(name.to_s.downcase) || %w[bearer basic].include?(parts.first.downcase)
 
         credential = parts.last
         values << credential

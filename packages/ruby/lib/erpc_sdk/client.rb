@@ -90,7 +90,7 @@ module ERPC
           )
         end
       end
-      # origin_only leaves the path out of the endpoint and of errors, because it may hold a key.
+      # origin_only leaves the path out of the endpoint, because it may hold a key.
       direct_websocket = lambda do |override, namespace, origin_only: false|
         if override.websocket_url.nil?
           unavailable_websocket.call(namespace)
@@ -102,8 +102,7 @@ module ERPC
             connection_factory: websocket_factory,
             direct: true,
             origin_only: origin_only,
-            redactions: Redaction.send(
-              origin_only ? :direct_variants_with_path : :direct_variants,
+            redactions: Redaction.direct_variants(
               http_url: override.http_url,
               websocket_url: override.websocket_url,
               headers: override.headers
@@ -115,8 +114,8 @@ module ERPC
         override.nil? ? legacy_websocket.call(endpoint, namespace) : direct_websocket.call(override, namespace)
       end
 
-      evm_transport = lambda do |namespace, endpoint, direct_endpoint, max_batch_size|
-        EvmHttpTransport.new(
+      evm_transport = lambda do |namespace, endpoint, direct_endpoint, max_batch_size, transport_class = EvmHttpTransport|
+        transport_class.new(
           namespace: namespace,
           endpoint: endpoint,
           api_key: config.api_key,
@@ -358,28 +357,21 @@ module ERPC
           evm_transport.call("robinhood.rpc", config.robinhood_endpoint, config.robinhood_rpc, RobinhoodRpc::BATCH_LIMIT)
         )
         @tron = TronClient.new(
-          SealedEvmHttpTransport.new(
-            facts: TRON_TRANSPORT_FACTS,
-            api_key: config.api_key,
+          evm_transport.call("tron.rpc", config.tron_endpoint, config.tron_rpc, TronRpc::BATCH_LIMIT),
+          TronHttpTransport.new(
+            namespace: "tron.wallet",
             endpoint: config.tron_endpoint,
-            direct_endpoint: config.tron_rpc,
+            # With only the JSON-RPC URL of a caller's node, the wallet calls stay unconfigured:
+            # sending them to the hosted endpoint would change the target.
+            api_key: config.tron_rpc ? nil : config.api_key,
+            direct_endpoint: config.tron_http,
             headers: config.headers,
             timeout: config.timeout,
-            adapter: adapter,
-            namespace: "tron.rpc"
+            adapter: adapter
           )
         )
         @near = NearClient.new(
-          NearHttpTransport.new(
-            facts: NEAR_TRANSPORT_FACTS,
-            api_key: config.api_key,
-            endpoint: config.near_endpoint,
-            direct_endpoint: config.near_rpc,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter,
-            namespace: "near.rpc"
-          )
+          evm_transport.call("near.rpc", config.near_endpoint, config.near_rpc, NearRpc::BATCH_LIMIT, NearHttpTransport)
         )
         @sui = SuiClient.new(
           SuiGrpcWebTransport.new(

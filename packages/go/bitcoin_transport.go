@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -129,9 +128,8 @@ func (facts c1MethodFacts) containsWire(method string) bool {
 	return false
 }
 
-// c1HTTPTransport is private to the sealed clients and to documentedTransport.
-// It deliberately does not implement or expose RPCNamespace, Raw, Batch, or a
-// public transport type.
+// c1HTTPTransport sends one POST per call: no retry, no redirect. It is private
+// and has no Raw or Batch of its own; documentedTransport adds those.
 type c1HTTPTransport struct {
 	requestEndpoint      *url.URL
 	publicEndpoint       string
@@ -209,7 +207,7 @@ func newC1Transport(
 		transport.requestEndpoint = cloneURL(directEndpoint.httpURL)
 		transport.headers = directEndpoint.headers.Clone()
 		transport.publicEndpoint = c1OriginRoot(transport.requestEndpoint)
-		transport.redactionVariants = c1DirectRedactionVariants(
+		transport.redactionVariants = directRedactionVariants(
 			directEndpoint.httpURL,
 			directEndpoint.webSocketURL,
 			directEndpoint.headers,
@@ -301,61 +299,6 @@ func deleteHeaderFold(headers http.Header, name string) {
 	}
 }
 
-func c1DirectRedactionVariants(httpURL, webSocketURL *url.URL, headers http.Header) []string {
-	values := make(map[string]struct{})
-	add := func(value string) {
-		if value != "" {
-			values[value] = struct{}{}
-		}
-	}
-	for _, endpoint := range []*url.URL{httpURL, webSocketURL} {
-		if endpoint == nil {
-			continue
-		}
-		for _, component := range strings.Split(endpoint.RawQuery, "&") {
-			if component == "" {
-				continue
-			}
-			rawValue := component
-			if separator := strings.IndexByte(component, '='); separator >= 0 {
-				rawValue = component[separator+1:]
-			}
-			add(rawValue)
-			if decoded, err := url.QueryUnescape(rawValue); err == nil {
-				add(decoded)
-			}
-		}
-		pathValues := []string{endpoint.EscapedPath(), endpoint.Path, endpoint.RawPath}
-		for _, pathValue := range pathValues {
-			for _, segment := range strings.Split(pathValue, "/") {
-				add(segment)
-				if decoded, err := url.PathUnescape(segment); err == nil {
-					add(decoded)
-					add(url.PathEscape(decoded))
-				}
-			}
-		}
-	}
-	for name, valuesForName := range headers {
-		for _, value := range valuesForName {
-			add(value)
-			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-				continue
-			}
-			parts := strings.Fields(value)
-			if len(parts) < 2 || (strings.ToLower(parts[0]) != "bearer" && strings.ToLower(parts[0]) != "basic") {
-				continue
-			}
-			credential := strings.Join(parts[1:], " ")
-			add(credential)
-		}
-	}
-	for _, value := range directRedactionVariants(httpURL, webSocketURL, headers) {
-		add(value)
-	}
-	return sortedVariants(values)
-}
-
 func c1ValidHeaderToken(value string) bool {
 	if value == "" {
 		return false
@@ -437,19 +380,7 @@ func (transport *c1HTTPTransport) requestBitcoin(ctx context.Context, method str
 	if err != nil {
 		return nil, err
 	}
-	return unwrapBitcoinRPCResponse(decoded, requestID, transport.redactionVariants)
-}
-
-func (transport *c1HTTPTransport) requestEVM(ctx context.Context, method string, params []any) (string, error) {
-	value, err := transport.requestJSON(ctx, method, params)
-	if err != nil {
-		return "", err
-	}
-	result, ok := value.(string)
-	if !ok {
-		return "", bitcoinInvalidResponse()
-	}
-	return result, nil
+	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants)
 }
 
 func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string, params []any) (any, error) {
@@ -457,7 +388,7 @@ func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string
 		return nil, err
 	}
 	if !transport.facts.containsWire(method) {
-		return nil, sdkError(ErrorConfig, "sealed JSON-RPC method is not in the accepted named-read contract")
+		return nil, sdkError(ErrorConfig, "JSON-RPC method is not in the accepted named-read contract")
 	}
 	requestID := transport.nextRequestID()
 	payload, err := json.Marshal(c1WireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: normalizeParams(params)})
@@ -480,7 +411,7 @@ func (transport *c1HTTPTransport) requestNamedJSON(ctx context.Context, method s
 		return nil, err
 	}
 	if !transport.facts.containsWire(method) {
-		return nil, sdkError(ErrorConfig, "sealed JSON-RPC method is not in the accepted named-read contract")
+		return nil, sdkError(ErrorConfig, "JSON-RPC method is not in the accepted named-read contract")
 	}
 	requestID := transport.nextRequestID()
 	payload, err := json.Marshal(c1NamedWireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: params})
@@ -506,12 +437,16 @@ func normalizeParams(params []any) []any {
 }
 
 func (transport *c1HTTPTransport) post(ctx context.Context, payload []byte) ([]byte, error) {
+	return transport.postTo(ctx, transport.requestEndpoint, payload)
+}
+
+func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL, payload []byte) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	requestContext, cancel := context.WithTimeout(ctx, transport.timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, transport.requestEndpoint.String(), bytes.NewReader(payload))
+	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create RPC request")
 	}
@@ -615,38 +550,13 @@ func decodeC1JSON(value []byte) (any, error) {
 	return result, nil
 }
 
-func unwrapC1EVMResponse(value any, expectedID uint64, variants []string) (string, error) {
-	result, err := unwrapC1JSONResponse(value, expectedID, variants)
-	if err != nil {
-		return "", err
-	}
-	stringResult, ok := result.(string)
-	if !ok {
-		return "", bitcoinInvalidResponse()
-	}
-	return stringResult, nil
-}
-
 func unwrapC1JSONResponse(value any, expectedID uint64, variants []string) (any, error) {
 	response, ok := bitcoinObject(value)
 	if !ok || !bitcoinRPCIDMatches(response["id"], expectedID) {
 		return nil, bitcoinInvalidResponse()
 	}
 	if errorValue, exists := response["error"]; exists && errorValue != nil {
-		errorObject, ok := bitcoinObject(errorValue)
-		if !ok {
-			return nil, bitcoinInvalidResponse()
-		}
-		code, ok := bitcoinRPCCode(errorObject["code"])
-		message, messageOK := errorObject["message"].(string)
-		if !ok || !messageOK {
-			return nil, bitcoinInvalidResponse()
-		}
-		err := &Error{Kind: ErrorRPC, Code: code, Message: redactString(message, variants)}
-		if data, present := errorObject["data"]; present {
-			err.Data = bitcoinRedactJSON(data, variants)
-		}
-		return nil, err
+		return nil, c1RPCError(errorValue, variants)
 	}
 	result, ok := response["result"]
 	if !ok {
@@ -655,12 +565,20 @@ func unwrapC1JSONResponse(value any, expectedID uint64, variants []string) (any,
 	return result, nil
 }
 
-// c1MethodList returns a deterministic copy for exported method variables.
-func c1MethodList(facts c1MethodFacts) []string {
-	methods := make([]string, 0, len(facts.methods))
-	for _, method := range facts.methods {
-		methods = append(methods, method)
+// c1RPCError turns a JSON-RPC error object into a redacted Error.
+func c1RPCError(value any, variants []string) error {
+	errorObject, ok := bitcoinObject(value)
+	if !ok {
+		return bitcoinInvalidResponse()
 	}
-	sort.Strings(methods)
-	return methods
+	code, ok := bitcoinRPCCode(errorObject["code"])
+	message, messageOK := errorObject["message"].(string)
+	if !ok || !messageOK {
+		return bitcoinInvalidResponse()
+	}
+	err := &Error{Kind: ErrorRPC, Code: code, Message: redactString(message, variants)}
+	if data, present := errorObject["data"]; present {
+		err.Data = bitcoinRedactJSON(data, variants)
+	}
+	return err
 }

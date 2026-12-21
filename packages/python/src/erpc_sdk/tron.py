@@ -1,29 +1,60 @@
-"""Explicit sealed TRON EVM-compatible JSON-RPC read facade."""
+"""TRON JSON-RPC and node HTTP API client."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
-from .base import SealedEvmRpcClient, _EvmHttpTransport, sealed_evm_transport_facts
+from ._documented_rpc_methods import (
+    TRON_RPC_METHODS,
+    TronRpcClient,
+    TronWalletMethods,
+    TronWalletSolidityMethods,
+)
+from .base import _EvmHttpTransport
+from .tron_transport import TronHttpTransport, TronJsonValue, TronPendingRequest
 
-_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-tron-rpc")
-TRON_RPC_METHODS = _TRANSPORT_FACTS.method_names
+
+class TronWalletClient(TronWalletMethods):
+    """The node's ``/wallet`` HTTP API: the latest state, and broadcasting."""
+
+    __slots__ = ()
 
 
-class TronRpcClient(SealedEvmRpcClient):
-    """TRON reads preserve the provider root and caller supplied addresses."""
+class TronWalletSolidityClient(TronWalletSolidityMethods):
+    """The node's ``/walletsolidity`` HTTP API: solidified state only."""
 
     __slots__ = ()
 
 
 @dataclass(frozen=True, slots=True)
 class TronClient:
+    """``wallet`` and ``wallet_solidity`` are unconfigured when only ``rpc`` is given."""
+
     rpc: TronRpcClient
+    wallet: TronWalletClient = field(
+        default_factory=lambda: TronWalletClient(TronHttpTransport()), compare=False
+    )
+    wallet_solidity: TronWalletSolidityClient = field(
+        default_factory=lambda: TronWalletSolidityClient(TronHttpTransport()), compare=False
+    )
 
 
-def create_tron_client(transport: _EvmHttpTransport) -> TronClient:
-    return TronClient(rpc=TronRpcClient(transport))
+def create_tron_client(
+    transport: _EvmHttpTransport, http: TronHttpTransport | None = None
+) -> TronClient:
+    rpc = TronRpcClient(transport)
+    if http is None:
+        return TronClient(rpc)
+    return TronClient(rpc, TronWalletClient(http), TronWalletSolidityClient(http))
 
 
-__all__ = ["TRON_RPC_METHODS", "TronClient", "TronRpcClient", "create_tron_client"]
+__all__ = [
+    "TRON_RPC_METHODS",
+    "TronClient",
+    "TronJsonValue",
+    "TronPendingRequest",
+    "TronRpcClient",
+    "TronWalletClient",
+    "TronWalletSolidityClient",
+    "create_tron_client",
+]
