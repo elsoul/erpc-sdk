@@ -29,6 +29,8 @@ export type RpcNotificationListener = (notification: RpcNotification) => void
 export interface WebSocketTransportConfig {
   readonly endpoint: URL
   readonly maxBatchSize?: number
+  /** Leaves the path out of `endpoint`, because it may hold a key. */
+  readonly originOnly?: boolean
   readonly redactionHeaders?: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly unavailableNamespace?: string
@@ -49,8 +51,9 @@ const isRpcError = (value: unknown): value is JsonRpcErrorObject =>
   typeof value.code === 'number' &&
   typeof value.message === 'string'
 
-const publicEndpoint = (endpoint: URL): string => {
+const publicEndpoint = (endpoint: URL, originOnly = false): string => {
   const url = new URL(endpoint)
+  if (originOnly) url.pathname = '/'
   url.search = ''
   url.hash = ''
   return url.toString()
@@ -77,7 +80,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     if (typeof implementation === 'function') this.#webSocket = implementation
     this.#credential = config.endpoint.searchParams.get('api-key') ?? undefined
     this.#connectionUrl = config.endpoint.toString()
-    this.endpoint = publicEndpoint(config.endpoint)
+    this.endpoint = publicEndpoint(config.endpoint, config.originOnly)
     this.maxBatchSize = config.maxBatchSize ?? 256
     this.#redactionVariants = directRedactionVariants(
       config.endpoint,

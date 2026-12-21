@@ -212,14 +212,14 @@ module ERPC
     attr_reader :endpoint
 
     def initialize(connection_url, credential, timeout, connection_factory: nil, direct: false,
-                   redactions: [], unavailable_namespace: nil)
+                   redactions: [], unavailable_namespace: nil, origin_only: false)
       @connection_url = connection_url
       @credential = credential
       @timeout = timeout
       @direct = direct
       @redactions = redactions
       @unavailable_namespace = unavailable_namespace
-      @endpoint = URLs.public_endpoint(connection_url)
+      @endpoint = origin_only ? URLs.origin(connection_url) : URLs.public_endpoint(connection_url)
       @connection_factory = connection_factory || ->(url, seconds) { WebSocketConnection.new(url, seconds) }
       @mutex = Mutex.new
       @connection = nil

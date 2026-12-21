@@ -78,16 +78,10 @@ class FakeWebSocketTransport
   end
 end
 
-module SealedChainTestSupport
-  def exercise_sealed_chain(contract_id:, client_class:, rpc_client_name:)
-    contract = JSON.parse(File.read(File.expand_path("../../../registry/rpc-network-contract.json", __dir__)))
-    contract_factory = ERPC.const_get(:SealedEvmContract, true)
-    transport_class = ERPC.const_get(:SealedEvmHttpTransport, true)
-    facts = contract_factory.facts_from_contract(contract, contract_id)
-    requests = []
-    adapter = Object.new
-    adapter.define_singleton_method(:request) do |**request|
-      requests << request
+module ChainReadsTestSupport
+  # Sends the three reads every EVM chain has always offered through the public client.
+  def exercise_chain_reads(client_class:, rpc_client_name:)
+    adapter = FakeHttpAdapter.new do |request|
       body = JSON.parse(request.fetch(:body))
       ERPC::HttpResponse.new(
         status: 200,
@@ -98,25 +92,25 @@ module SealedChainTestSupport
       http_url: "https://customer.example/#{rpc_client_name}?token=direct&region=eu",
       headers: { "authorization" => "Bearer direct-secret", "x-chain-scope" => rpc_client_name }
     )
-    transport = transport_class.new(
-      facts: facts,
-      direct_endpoint: endpoint,
-      adapter: adapter,
-      namespace: "#{rpc_client_name}.rpc"
+    config = ERPC::ClientConfig.new(
+      api_key: "shared-key", headers: { "x-global" => "1" }, "#{rpc_client_name}_rpc": endpoint
     )
-    rpc = client_class.new(transport).rpc
+    erpc = ERPC::Client.new(config, http_adapter: adapter)
+    client = erpc.public_send(rpc_client_name)
+    assert_instance_of client_class, client
+    rpc = client.rpc
     assert_equal "0xresult", rpc.eth_chain_id.send
     assert_equal "0xresult", rpc.eth_get_balance("0xabc", "latest").send
     assert_equal "0xresult", rpc.eth_call({ "to" => "0xabc" }, "latest", { "0xabc" => {} }).send
     assert_equal "https://customer.example/", rpc.endpoint
+    requests = adapter.requests
     assert_equal "https://customer.example/#{rpc_client_name}?token=direct&region=eu", requests.first.fetch(:url)
     assert_equal "Bearer direct-secret", requests.first.fetch(:headers).fetch("authorization")
     assert_equal rpc_client_name, requests.first.fetch(:headers).fetch("x-chain-scope")
     refute requests.first.fetch(:headers).key?("x-global")
     assert_equal ["0xabc", "latest"], JSON.parse(requests[1].fetch(:body)).fetch("params")
-    assert_equal [ { "to" => "0xabc" }, "latest", { "0xabc" => {} } ], JSON.parse(requests[2].fetch(:body)).fetch("params")
-    assert_equal %w[endpoint eth_call eth_chain_id eth_get_balance].sort, rpc.public_methods(false).map(&:to_s).sort
-    refute rpc.respond_to?(:raw)
-    refute rpc.respond_to?(:request)
+    assert_equal [{ "to" => "0xabc" }, "latest", { "0xabc" => {} }], JSON.parse(requests[2].fetch(:body)).fetch("params")
+  ensure
+    erpc&.close
   end
 end

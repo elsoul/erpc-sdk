@@ -6,17 +6,24 @@ from dataclasses import dataclass
 
 import httpx
 
+from ._documented_rpc_methods import (
+    ARBITRUM_BATCH_LIMIT,
+    ARC_BATCH_LIMIT,
+    BASE_BATCH_LIMIT,
+    BSC_BATCH_LIMIT,
+    HYPERLIQUID_BATCH_LIMIT,
+    KAIA_BATCH_LIMIT,
+    MONAD_BATCH_LIMIT,
+    OPTIMISM_BATCH_LIMIT,
+    POLYGON_BATCH_LIMIT,
+    ROBINHOOD_BATCH_LIMIT,
+    SONEIUM_BATCH_LIMIT,
+)
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_grpc_web import SuiGrpcWebTransport
 from .arbitrum import ArbitrumClient, create_arbitrum_client
 from .arc import ArcClient, create_arc_client
-from .base import (
-    BaseClient,
-    SealedEvmTransportFacts,
-    _SealedEvmHttpTransport,
-    create_base_client,
-    sealed_evm_transport_facts,
-)
+from .base import BaseClient, _EvmHttpTransport, create_base_client
 from .bitcoin import BitcoinClient, create_bitcoin_client
 from .bitcoin_transport import BitcoinHttpTransport, bitcoin_transport_facts
 from .bsc import BscClient, create_bsc_client
@@ -114,29 +121,7 @@ class AvalancheClient:
     subscriptions: EthereumSubscriptions
 
 
-_BASE_TRANSPORT_FACTS = sealed_evm_transport_facts(
-    _RPC_NETWORK_CONTRACT,
-    "client-base-rpc",
-)
-_ARBITRUM_TRANSPORT_FACTS = sealed_evm_transport_facts(
-    _RPC_NETWORK_CONTRACT,
-    "client-arbitrum-rpc",
-)
 _BITCOIN_TRANSPORT_FACTS = bitcoin_transport_facts(_RPC_NETWORK_CONTRACT)
-_POLYGON_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-polygon-rpc")
-_BSC_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-bsc-rpc")
-_OPTIMISM_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-optimism-rpc")
-_KAIA_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-kaia-rpc")
-_SONEIUM_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-soneium-rpc")
-_MONAD_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-monad-rpc")
-_HYPERLIQUID_TRANSPORT_FACTS = sealed_evm_transport_facts(
-    _RPC_NETWORK_CONTRACT, "client-hyperliquid-rpc"
-)
-_ARC_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-arc-rpc")
-_ROBINHOOD_TRANSPORT_FACTS = sealed_evm_transport_facts(
-    _RPC_NETWORK_CONTRACT, "client-robinhood-rpc"
-)
-_TRON_TRANSPORT_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-tron-rpc")
 
 
 def _rpc_transport(
@@ -164,40 +149,6 @@ def _rpc_transport(
         headers=config.headers,
         timeout=config.timeout,
         client=client,
-    )
-
-
-def _sealed_evm_transport(
-    config: ErpcClientConfig,
-    override: RpcEndpointConfig | None,
-    hosted_endpoint: str,
-    namespace: str,
-    facts: SealedEvmTransportFacts,
-    client: httpx.AsyncClient,
-) -> _SealedEvmHttpTransport:
-    if override is not None:
-        return _SealedEvmHttpTransport(
-            facts=facts,
-            direct_endpoint=override,
-            timeout=config.timeout,
-            http_client=client,
-            namespace=namespace,
-        )
-    if config.api_key is None:
-        return _SealedEvmHttpTransport(
-            facts=facts,
-            timeout=config.timeout,
-            http_client=client,
-            namespace=namespace,
-        )
-    return _SealedEvmHttpTransport(
-        facts=facts,
-        api_key=config.api_key,
-        endpoint=hosted_endpoint,
-        headers=config.headers,
-        timeout=config.timeout,
-        http_client=client,
-        namespace=namespace,
     )
 
 
@@ -356,103 +307,23 @@ class ErpcClient:
         client = http_client or httpx.AsyncClient(timeout=None, follow_redirects=False)
         self._http_client = client
         self._owns_http_client = http_client is None
-        base_transport = _sealed_evm_transport(
-            config,
-            config.base_rpc,
-            config.base_endpoint,
-            "base.rpc",
-            _BASE_TRANSPORT_FACTS,
-            client,
-        )
-        arbitrum_transport = _sealed_evm_transport(
-            config,
-            config.arbitrum_rpc,
-            config.arbitrum_endpoint,
-            "arbitrum.rpc",
-            _ARBITRUM_TRANSPORT_FACTS,
-            client,
-        )
+
+        def evm_transport(
+            chain: str,
+            endpoint: RpcEndpointConfig | str,
+            max_batch_size: int = 256,
+        ) -> _EvmHttpTransport:
+            return _EvmHttpTransport(
+                endpoint=endpoint,
+                api_key=config.api_key,
+                headers=config.headers,
+                timeout=config.timeout,
+                http_client=client,
+                namespace=f"{chain}.rpc",
+                max_batch_size=max_batch_size,
+            )
+
         bitcoin_transport = _bitcoin_transport(config, client)
-        polygon_transport = _sealed_evm_transport(
-            config,
-            config.polygon_rpc,
-            config.polygon_endpoint,
-            "polygon.rpc",
-            _POLYGON_TRANSPORT_FACTS,
-            client,
-        )
-        bsc_transport = _sealed_evm_transport(
-            config,
-            config.bsc_rpc,
-            config.bsc_endpoint,
-            "bsc.rpc",
-            _BSC_TRANSPORT_FACTS,
-            client,
-        )
-        optimism_transport = _sealed_evm_transport(
-            config,
-            config.optimism_rpc,
-            config.optimism_endpoint,
-            "optimism.rpc",
-            _OPTIMISM_TRANSPORT_FACTS,
-            client,
-        )
-        kaia_transport = _sealed_evm_transport(
-            config,
-            config.kaia_rpc,
-            config.kaia_endpoint,
-            "kaia.rpc",
-            _KAIA_TRANSPORT_FACTS,
-            client,
-        )
-        soneium_transport = _sealed_evm_transport(
-            config,
-            config.soneium_rpc,
-            config.soneium_endpoint,
-            "soneium.rpc",
-            _SONEIUM_TRANSPORT_FACTS,
-            client,
-        )
-        monad_transport = _sealed_evm_transport(
-            config,
-            config.monad_rpc,
-            config.monad_endpoint,
-            "monad.rpc",
-            _MONAD_TRANSPORT_FACTS,
-            client,
-        )
-        hyperliquid_transport = _sealed_evm_transport(
-            config,
-            config.hyperliquid_rpc,
-            config.hyperliquid_endpoint,
-            "hyperliquid.rpc",
-            _HYPERLIQUID_TRANSPORT_FACTS,
-            client,
-        )
-        arc_transport = _sealed_evm_transport(
-            config,
-            config.arc_rpc,
-            config.arc_endpoint,
-            "arc.rpc",
-            _ARC_TRANSPORT_FACTS,
-            client,
-        )
-        robinhood_transport = _sealed_evm_transport(
-            config,
-            config.robinhood_rpc,
-            config.robinhood_endpoint,
-            "robinhood.rpc",
-            _ROBINHOOD_TRANSPORT_FACTS,
-            client,
-        )
-        tron_transport = _sealed_evm_transport(
-            config,
-            config.tron_rpc,
-            config.tron_endpoint,
-            "tron.rpc",
-            _TRON_TRANSPORT_FACTS,
-            client,
-        )
         near_transport = _near_transport(config, client)
         sui_transport = _sui_transport(config, client)
         solana_transport = _rpc_transport(
@@ -530,6 +401,14 @@ class ErpcClient:
             if config.api_key is not None
             else "",
             "ethereum.subscriptions",
+        )
+        base_ws = _websocket_transport(
+            config,
+            config.base_rpc,
+            websocket_url(config.base_endpoint, config.api_key or "")
+            if config.api_key is not None
+            else "",
+            "base.subscriptions",
         )
         avalanche_ws = _websocket_transport(
             config,
@@ -648,37 +527,64 @@ class ErpcClient:
             ),
             subscriptions=EthereumSubscriptions(avalanche_ws),
         )
-        self.base = create_base_client(base_transport)
-        self.arbitrum = create_arbitrum_client(arbitrum_transport)
+        self.base = create_base_client(
+            evm_transport("base", config.base_rpc or config.base_endpoint, BASE_BATCH_LIMIT),
+            base_ws,
+        )
+        self.arbitrum = create_arbitrum_client(
+            evm_transport(
+                "arbitrum", config.arbitrum_rpc or config.arbitrum_endpoint, ARBITRUM_BATCH_LIMIT
+            )
+        )
         self.bitcoin = create_bitcoin_client(bitcoin_transport)
-        self.polygon = create_polygon_client(polygon_transport)
-        self.bsc = create_bsc_client(bsc_transport)
-        self.optimism = create_optimism_client(optimism_transport)
-        self.kaia = create_kaia_client(kaia_transport)
-        self.soneium = create_soneium_client(soneium_transport)
-        self.monad = create_monad_client(monad_transport)
-        self.hyperliquid = create_hyperliquid_client(hyperliquid_transport)
-        self.arc = create_arc_client(arc_transport)
-        self.robinhood = create_robinhood_client(robinhood_transport)
+        self.polygon = create_polygon_client(
+            evm_transport(
+                "polygon", config.polygon_rpc or config.polygon_endpoint, POLYGON_BATCH_LIMIT
+            )
+        )
+        self.bsc = create_bsc_client(
+            evm_transport("bsc", config.bsc_rpc or config.bsc_endpoint, BSC_BATCH_LIMIT)
+        )
+        self.optimism = create_optimism_client(
+            evm_transport(
+                "optimism", config.optimism_rpc or config.optimism_endpoint, OPTIMISM_BATCH_LIMIT
+            )
+        )
+        self.kaia = create_kaia_client(
+            evm_transport("kaia", config.kaia_rpc or config.kaia_endpoint, KAIA_BATCH_LIMIT)
+        )
+        self.soneium = create_soneium_client(
+            evm_transport(
+                "soneium", config.soneium_rpc or config.soneium_endpoint, SONEIUM_BATCH_LIMIT
+            )
+        )
+        self.monad = create_monad_client(
+            evm_transport("monad", config.monad_rpc or config.monad_endpoint, MONAD_BATCH_LIMIT)
+        )
+        self.hyperliquid = create_hyperliquid_client(
+            evm_transport(
+                "hyperliquid",
+                config.hyperliquid_rpc or config.hyperliquid_endpoint,
+                HYPERLIQUID_BATCH_LIMIT,
+            )
+        )
+        self.arc = create_arc_client(
+            evm_transport("arc", config.arc_rpc or config.arc_endpoint, ARC_BATCH_LIMIT)
+        )
+        self.robinhood = create_robinhood_client(
+            evm_transport(
+                "robinhood",
+                config.robinhood_rpc or config.robinhood_endpoint,
+                ROBINHOOD_BATCH_LIMIT,
+            )
+        )
         self.near = create_near_client(near_transport)
-        self.tron = create_tron_client(tron_transport)
+        self.tron = create_tron_client(
+            evm_transport("tron", config.tron_rpc or config.tron_endpoint)
+        )
         self.sui = create_sui_client(sui_transport)
         self.swap = SwapClient(ethereum_transport, avalanche_transport)
-        self._base_transport = base_transport
-        self._arbitrum_transport = arbitrum_transport
         self._bitcoin_transport = bitcoin_transport
-        self._sealed_chain_transports = (
-            polygon_transport,
-            bsc_transport,
-            optimism_transport,
-            kaia_transport,
-            soneium_transport,
-            monad_transport,
-            hyperliquid_transport,
-            arc_transport,
-            robinhood_transport,
-            tron_transport,
-        )
         self._near_transport = near_transport
         self._sui_transport = sui_transport
         if config.api_key is None:
@@ -711,12 +617,9 @@ class ErpcClient:
         self._closed = True
         await self.solana.subscriptions.close()
         await self.ethereum.subscriptions.close()
+        await self.base.subscriptions.close()
         await self.avalanche.subscriptions.close()
-        await self._base_transport.close()
-        await self._arbitrum_transport.close()
         await self._bitcoin_transport.close()
-        for transport in self._sealed_chain_transports:
-            await transport.close()
         await self._near_transport.close()
         await self._sui_transport.close()
         if self._owns_http_client:

@@ -226,6 +226,142 @@ eth_subscribe
 eth_unsubscribe
 ```
 
+### Base and other EVM chains
+
+These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+Earlier releases offer `eth_chainId`, `eth_getBalance` and `eth_call` on these
+chains.
+
+Base (`erpc.base.rpc`) exposes the same 53 HTTP methods listed for Ethereum above,
+and `erpc.base.subscriptions` exposes `eth_subscribe` and `eth_unsubscribe`.
+
+The ten chains below combine these groups. Each one offers exactly the methods the
+ERPC API reference lists for it.
+
+| Chain | Namespace | Methods | Groups |
+| --- | --- | ---: | --- |
+| Arbitrum One | `erpc.arbitrum.rpc` | 35 | Core, Block trace, Debug trace, Network |
+| Arc | `erpc.arc.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
+| BNB Smart Chain | `erpc.bsc.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
+| Hyperliquid HyperEVM | `erpc.hyperliquid.rpc` | 38 | Core, Block trace, Debug trace, Hyperliquid, Network |
+| Kaia | `erpc.kaia.rpc` | 60 | Core, Block trace, Debug trace, Kaia, Network, Transaction pool |
+| Monad | `erpc.monad.rpc` | 34 | Core, Debug trace, Transaction pool |
+| OP Mainnet | `erpc.optimism.rpc` | 35 | Core, Block trace, Debug trace, Network |
+| Polygon PoS | `erpc.polygon.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
+| Robinhood Chain | `erpc.robinhood.rpc` | 33 | Core, Block trace, Debug trace |
+| Soneium | `erpc.soneium.rpc` | 33 | Core, Debug trace, Network |
+
+Core (27):
+
+```text
+eth_blockNumber
+eth_call
+eth_chainId
+eth_estimateGas
+eth_feeHistory
+eth_gasPrice
+eth_getBalance
+eth_getBlockByHash
+eth_getBlockByNumber
+eth_getBlockReceipts
+eth_getBlockTransactionCountByHash
+eth_getBlockTransactionCountByNumber
+eth_getCode
+eth_getLogs
+eth_getProof
+eth_getStorageAt
+eth_getTransactionByBlockHashAndIndex
+eth_getTransactionByBlockNumberAndIndex
+eth_getTransactionByHash
+eth_getTransactionCount
+eth_getTransactionReceipt
+eth_maxPriorityFeePerGas
+eth_sendRawTransaction
+eth_syncing
+net_version
+web3_clientVersion
+web3_sha3
+```
+
+Debug trace (4):
+
+```text
+debug_traceBlockByHash
+debug_traceBlockByNumber
+debug_traceCall
+debug_traceTransaction
+```
+
+Block trace (2):
+
+```text
+trace_block
+trace_transaction
+```
+
+Network (2):
+
+```text
+net_listening
+net_peerCount
+```
+
+Transaction pool (3):
+
+```text
+txpool_content
+txpool_inspect
+txpool_status
+```
+
+Hyperliquid (3):
+
+```text
+hl_getBlock
+hl_getLatestBlockNumber
+hl_portfolioState
+```
+
+Kaia (22):
+
+```text
+kaia_blockNumber
+kaia_call
+kaia_chainId
+kaia_estimateGas
+kaia_feeHistory
+kaia_gasPrice
+kaia_getBalance
+kaia_getBlockByHash
+kaia_getBlockByNumber
+kaia_getBlockTransactionCountByHash
+kaia_getBlockTransactionCountByNumber
+kaia_getCode
+kaia_getProof
+kaia_getStorageAt
+kaia_getTransactionByBlockHashAndIndex
+kaia_getTransactionByBlockNumberAndIndex
+kaia_getTransactionByHash
+kaia_getTransactionCount
+kaia_getTransactionReceipt
+kaia_maxPriorityFeePerGas
+kaia_sendRawTransaction
+kaia_syncing
+```
+
+Every namespace also has `request`, `raw` and `batch`. A batch holds at most 100
+calls, or 256 on Base, and is sent as one HTTP request. A larger one is refused
+before anything is sent.
+
+- Omitted trailing arguments are left out. An optional argument skipped in the
+  middle is sent as `null`, so the ones after it keep their position.
+- The `hl_*` methods take any positional arguments and return JSON, because their
+  parameters are not documented.
+- `eth_sendRawTransaction` and `kaia_sendRawTransaction` take a transaction you
+  have already signed and send it once. The SDK never asks for a wallet key.
+- `eth_signTransaction` on Base asks the node to sign with an account the node
+  holds. It does not use a key of yours.
+
 ### Avalanche JSON-RPC
 
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)

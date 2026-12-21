@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestArbitrumDirectFacadeUsesOnlyThreeReads(t *testing.T) {
+func TestArbitrumDirectFacadeSendsTheFirstThreeReads(t *testing.T) {
 	var methods []string
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		var body c1WireRequest
@@ -29,9 +29,7 @@ func TestArbitrumDirectFacadeUsesOnlyThreeReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveRPCEndpoint() error = %v", err)
 	}
-	facts := evmTestFacts()
-	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{methods: facts.methods}, "arbitrum.rpc")
-	client := newArbitrumClient(transport, facts)
+	client := newArbitrumClient(newC1EVMTransport(resolved, nil, direct, c1MethodFacts{}, "arbitrum.rpc"))
 	if got, err := client.RPC.EthChainID(context.Background()); err != nil || got != "0xa4b1" {
 		t.Fatalf("EthChainID() = %q, %v", got, err)
 	}

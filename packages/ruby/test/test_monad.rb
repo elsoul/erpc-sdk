@@ -3,9 +3,9 @@
 require_relative "test_helper"
 
 class MonadTest < Minitest::Test
-  include SealedChainTestSupport
+  include ChainReadsTestSupport
 
-  def test_sealed_monad_reads
-    exercise_sealed_chain(contract_id: "client-monad-rpc", client_class: ERPC::MonadClient, rpc_client_name: "monad")
+  def test_monad_reads
+    exercise_chain_reads(client_class: ERPC::MonadClient, rpc_client_name: "monad")
   end
 end

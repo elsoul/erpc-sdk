@@ -3,8 +3,7 @@
 use std::time::Duration;
 
 use erpc_sdk::{
-    CancellationToken, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode,
-    HYPERLIQUID_RPC_METHODS, RpcEndpointConfig,
+    CancellationToken, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -33,10 +32,6 @@ fn dynamic_response(request: &Request) -> ResponseTemplate {
 
 #[tokio::test]
 async fn hosted_hyperliquid_routes_root_and_edge_override_without_evm_suffix() {
-    assert_eq!(
-        HYPERLIQUID_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))

@@ -68,6 +68,10 @@ def test_new_sealed_config_defaults_and_origin_only_diagnostics() -> None:
             "https://bitcoin.example/customer/path?token=btc-secret",
             headers={"authorization": "Bearer bitcoin-secret"},
         ),
+        base_rpc=RpcEndpointConfig(
+            "https://base-node.example/customer/path?token=node-secret",
+            websocket_url="wss://base-ws.example/customer/path?token=ws-secret",
+        ),
     )
     assert config.base_endpoint == "https://base.example/customer/path"
     assert config.arbitrum_endpoint == "https://arbitrum.example/customer/path"
@@ -75,12 +79,20 @@ def test_new_sealed_config_defaults_and_origin_only_diagnostics() -> None:
     assert "base.example/" in rendered
     assert "arbitrum.example/" in rendered
     assert "bitcoin.example/" in rendered
-    for secret in ("base-secret", "arb-secret", "btc-secret", "bitcoin-secret"):
+    assert "wss://base-ws.example/" in rendered
+    for secret in (
+        "base-secret",
+        "arb-secret",
+        "btc-secret",
+        "bitcoin-secret",
+        "node-secret",
+        "ws-secret",
+    ):
         assert secret not in rendered
     assert "customer/path" not in rendered
 
 
-@pytest.mark.parametrize("field", ["base_rpc", "arbitrum_rpc", "bitcoin_rpc"])
+@pytest.mark.parametrize("field", ["polygon_rpc", "arbitrum_rpc", "bitcoin_rpc"])
 def test_new_sealed_config_rejects_websocket_overrides(field: str) -> None:
     endpoint = RpcEndpointConfig(
         "https://rpc.example/path",

@@ -53,6 +53,51 @@ class MockWebSocket extends EventTarget {
 }
 
 describe('WebSocket subscriptions', () => {
+  it('opens Base subscriptions on the hosted root and on a direct URL', async () => {
+    MockWebSocket.instances.length = 0
+    const webSocket = MockWebSocket as unknown as typeof WebSocket
+    const hosted = createErpcClient({ apiKey: 'base-key', webSocket })
+    const direct = createErpcClient({
+      baseRpc: { httpUrl: 'https://node.example/rpc', webSocketUrl: 'wss://node.example/socket' },
+      webSocket,
+    })
+    const httpOnly = createErpcClient({ baseRpc: { httpUrl: 'https://node.example/rpc' }, webSocket })
+    const heads: unknown[] = []
+    await hosted.base.subscriptions.subscribe('newHeads', (head) => heads.push(head))
+    await direct.base.subscriptions.subscribe('newHeads', () => undefined)
+    expect(MockWebSocket.instances.map(({ url }) => url)).toEqual([
+      'wss://base.erpc.global/?api-key=base-key',
+      'wss://node.example/socket',
+    ])
+    MockWebSocket.instances[0]?.notify({ number: '0x1' })
+    await Promise.resolve()
+    expect(heads).toEqual([{ number: '0x1' }])
+    await expect(httpOnly.base.subscriptions.subscribe('newHeads', () => undefined))
+      .rejects.toMatchObject({ code: 'ERPC_NOT_CONFIGURED', namespace: 'base.subscriptions' })
+    for (const client of [hosted, direct, httpOnly]) client.close()
+    expect(MockWebSocket.instances.map(({ readyState }) => readyState)).toEqual([3, 3])
+  })
+
+  it('keeps the path of a direct Base WebSocket URL out of the endpoint and errors', async () => {
+    class RefusingWebSocket extends MockWebSocket {
+      override send(data: string): void {
+        const { id } = JSON.parse(data) as { readonly id: number }
+        const error = { code: -32000, message: 'no path-secret' }
+        queueMicrotask(() => this.dispatchEvent(
+          new MessageEvent('message', { data: JSON.stringify({ jsonrpc: '2.0', id, error }) }),
+        ))
+      }
+    }
+    const { base, close } = createErpcClient({
+      baseRpc: { httpUrl: 'https://node.example', webSocketUrl: 'wss://node.example/path-secret' },
+      webSocket: RefusingWebSocket as unknown as typeof WebSocket,
+    })
+    expect(base.subscriptions.rpc.endpoint).toBe('wss://node.example/')
+    await expect(base.subscriptions.subscribe('newHeads', () => undefined))
+      .rejects.toMatchObject({ message: 'no [REDACTED]' })
+    close()
+  })
+
   it('subscribes, dispatches notifications, and unsubscribes', async () => {
     MockWebSocket.instances.length = 0
     const received: unknown[] = []

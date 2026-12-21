@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Add the documented JSON-RPC methods of eleven EVM chains to all five
+  packages: Base (53 methods), Kaia (60), Polygon, BNB Smart Chain, Arc and
+  Hyperliquid (38 each), Arbitrum and OP Mainnet (35 each), Monad (34),
+  Robinhood Chain and Soneium (33 each). Until now each offered `eth_chainId`,
+  `eth_getBalance` and `eth_call`. `docs/METHODS.md` lists every method.
+  - Each of these namespaces also gets `request`, `raw` and `batch`, as the
+    Ethereum namespace has. A batch holds at most 100 calls (256 on Base).
+  - Base gets `subscriptions` with `eth_subscribe` and `eth_unsubscribe`, over
+    the configured Base endpoint or the WebSocket URL of a direct endpoint.
+  - The names, parameters and return types of the three existing methods are
+    unchanged. A transaction is sent once and never retried.
+- Fix `eth_call` on these chains when the block is omitted and a state override
+  is given: the override was sent in the position of the block. The block is
+  now sent as `null`.
+- Rust: hosted calls on these chains no longer follow redirects, as in the
+  other packages. `BaseClient` has a new public field, `subscriptions`.
+
 ## 0.14.0 (Node.js addon `@elsoul/erpc-sdk-swqos`)
 
 - The Node.js addon moves from the release candidate `0.14.0-rc.1` to `0.14.0`

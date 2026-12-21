@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import contract from "./rpc-network-contract.json" with { type: "json" };
+import { APPROVED_CATALOGS, APPROVED_COMPOSITES, resolveMethodSet, validateCatalogSet, validateCompositeSet } from "./rpc-method-catalog.mjs";
 
 export const LANGUAGES = Object.freeze(["typescript", "rust", "python", "go", "ruby"]);
 export const COHORTS = Object.freeze([0, 1, 2, 3, 4, 5]);
@@ -22,7 +23,7 @@ export const CONTRACT_KEYS = Object.freeze([
   "compatibilityExceptions",
   "languageBindings",
 ]);
-export const METHOD_SET_KEYS = Object.freeze(["methodSetId", "kind", "catalogRef", "capabilities"]);
+export const METHOD_SET_KEYS = Object.freeze(["methodSetId", "kind", "catalogRef", "capabilities", "methods", "memberMethodSetIds"]);
 export const CAPABILITY_KEYS = Object.freeze([
   "capabilityId",
   "publicOperation",
@@ -56,6 +57,8 @@ export const CLIENT_KEYS = Object.freeze([
   "surfaceClass",
   "protocolFamily",
   "methodSetId",
+  "batchLimit",
+  "subscriptionOperations",
   "endpointModes",
   "endpointDiagnosticPolicyId",
   "networkIds",
@@ -98,7 +101,7 @@ export const EXCEPTION_KEYS = Object.freeze([
   "evidence",
   "reviewCondition",
 ]);
-export const LANGUAGE_BINDING_KEYS = Object.freeze(["bindingId", "language", "clientContractId", "status", "capabilityIds", "exceptionIds"]);
+export const LANGUAGE_BINDING_KEYS = Object.freeze(["bindingId", "language", "clientContractId", "status", "capabilityIds", "methodSetId", "exceptionIds"]);
 
 export const OUTPUTS = Object.freeze({
   typescript: "packages/typescript/src/generated/rpc_network_contract.ts",
@@ -106,6 +109,14 @@ export const OUTPUTS = Object.freeze({
   python: "packages/python/src/erpc_sdk/_rpc_network_contract_data.py",
   go: "packages/go/rpc_network_contract_generated.go",
   ruby: "packages/ruby/lib/erpc_sdk/generated/rpc_network_contract.rb",
+});
+
+export const DOCUMENTED_RPC_OUTPUTS = Object.freeze({
+  typescript: "packages/typescript/src/generated/documented_rpc_methods.ts",
+  rust: "packages/rust/src/generated/documented_rpc_methods.rs",
+  python: "packages/python/src/erpc_sdk/_documented_rpc_methods.py",
+  go: "packages/go/documented_rpc_methods_generated.go",
+  ruby: "packages/ruby/lib/erpc_sdk/generated/documented_rpc_methods.rb",
 });
 
 export const NETWORK_IDS = Object.freeze([
@@ -249,19 +260,19 @@ const EXPECTED_CLIENT_TUPLES = Object.freeze({
   "client-ethereum-rpc": ["ethereum", "ethereum.rpc", "legacy-reference", "evm-jsonrpc", "legacy-ethereum-current"],
   "client-solana-rpc": ["solana", "solana.rpc", "legacy-reference", "solana-jsonrpc", "legacy-solana-current"],
   "client-avalanche-rpc": ["avalanche-c", "avalanche.rpc", "legacy-reference", "avalanche-jsonrpc", "legacy-avalanche-current"],
-  "client-base-rpc": ["base", "base.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
+  "client-base-rpc": ["base", "base.rpc", "documented-rpc", "evm-jsonrpc", "documented-base"],
   "client-bitcoin-rpc": ["bitcoin", "bitcoin.rpc", "bounded-binary-read", "bitcoin-jsonrpc", "bitcoin-read12"],
-  "client-polygon-rpc": ["polygon-pos", "polygon.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-kaia-rpc": ["kaia", "kaia.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-bsc-rpc": ["bsc", "bsc.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-arbitrum-rpc": ["arbitrum", "arbitrum.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
+  "client-polygon-rpc": ["polygon-pos", "polygon.rpc", "documented-rpc", "evm-jsonrpc", "documented-polygon"],
+  "client-kaia-rpc": ["kaia", "kaia.rpc", "documented-rpc", "evm-jsonrpc", "documented-kaia"],
+  "client-bsc-rpc": ["bsc", "bsc.rpc", "documented-rpc", "evm-jsonrpc", "documented-bsc"],
+  "client-arbitrum-rpc": ["arbitrum", "arbitrum.rpc", "documented-rpc", "evm-jsonrpc", "documented-arbitrum"],
   "client-tron-rpc": ["tron", "tron.rpc", "sealed-read", "tron-evm-compatible-jsonrpc", "sealed-evm-read3"],
-  "client-hyperliquid-rpc": ["hyperliquid-hyperevm", "hyperliquid.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-monad-rpc": ["monad", "monad.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-robinhood-rpc": ["robinhood-chain", "robinhood.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-soneium-rpc": ["soneium", "soneium.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-arc-rpc": ["arc", "arc.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
-  "client-optimism-rpc": ["optimism", "optimism.rpc", "sealed-read", "evm-jsonrpc", "sealed-evm-read3"],
+  "client-hyperliquid-rpc": ["hyperliquid-hyperevm", "hyperliquid.rpc", "documented-rpc", "evm-jsonrpc", "documented-hyperliquid"],
+  "client-monad-rpc": ["monad", "monad.rpc", "documented-rpc", "evm-jsonrpc", "documented-monad"],
+  "client-robinhood-rpc": ["robinhood-chain", "robinhood.rpc", "documented-rpc", "evm-jsonrpc", "documented-robinhood"],
+  "client-soneium-rpc": ["soneium", "soneium.rpc", "documented-rpc", "evm-jsonrpc", "documented-soneium"],
+  "client-arc-rpc": ["arc", "arc.rpc", "documented-rpc", "evm-jsonrpc", "documented-arc"],
+  "client-optimism-rpc": ["optimism", "optimism.rpc", "documented-rpc", "evm-jsonrpc", "documented-optimism"],
   "client-sui-grpc": ["sui", "sui.grpc", "bounded-binary-read", "sui-grpc-web", "sui-unary3"],
   "client-near-rpc": ["near", "near.rpc", "sealed-read", "near-jsonrpc", "near-read3"],
 });
@@ -272,6 +283,12 @@ const EXPECTED_DIAGNOSTIC_POLICIES = Object.freeze({
 });
 
 const NEW_CLIENT_FORBIDDEN = Object.freeze(["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]);
+// A documented client offers raw, request, batch and the methods of its set. It
+// still never exposes its transport, signs locally or approves, swaps or bridges.
+const DOCUMENTED_CLIENT_FORBIDDEN = Object.freeze(["transport", "websocket", "subscription", "sign", "approve", "swap", "bridge"]);
+const DOCUMENTED_BATCH_LIMIT = 100;
+const EXPECTED_BATCH_LIMITS = Object.freeze({ "client-base-rpc": 256 });
+const EXPECTED_SUBSCRIPTIONS = Object.freeze({ "client-base-rpc": ["eth_subscribe", "eth_unsubscribe"] });
 const EXPECTED_CLIENT_EXCEPTIONS = Object.freeze({
   "client-ethereum-rpc": [], "client-solana-rpc": [], "client-avalanche-rpc": [],
   "client-base-rpc": ["ruby-base-synchronous-request-v1", "typescript-base-unconfigured-placeholder-v1"].sort(),
@@ -475,6 +492,7 @@ function canonicalMethodSet(methodSet) {
   if (methodSet.kind === "legacy-reference") {
     return { methodSetId: methodSet.methodSetId, kind: methodSet.kind, catalogRef: methodSet.catalogRef };
   }
+  if (methodSet.kind === "catalog" || methodSet.kind === "composite") return { ...methodSet };
   return {
     methodSetId: methodSet.methodSetId,
     kind: methodSet.kind,
@@ -565,11 +583,12 @@ function validateCapability(value, label) {
 }
 
 function validateMethodSets(value) {
-  if (!Array.isArray(value) || value.length !== 7) fail("methodSets must contain exactly seven records");
+  const approvedCount = 7 + Object.keys(APPROVED_CATALOGS).length + Object.keys(APPROVED_COMPOSITES).length;
+  if (!Array.isArray(value) || value.length !== approvedCount) fail(`methodSets must contain exactly ${approvedCount} records`);
   const ids = new Set();
   const legacyIds = new Set(["legacy-ethereum-current", "legacy-solana-current", "legacy-avalanche-current"]);
   for (const entry of value) {
-    exactKeys(entry, ["methodSetId", "kind"], `methodSets.${entry?.methodSetId ?? "?"}`, ["catalogRef", "capabilities"]);
+    exactKeys(entry, ["methodSetId", "kind"], `methodSets.${entry?.methodSetId ?? "?"}`, ["catalogRef", "capabilities", "methods", "memberMethodSetIds"]);
     idValue(entry.methodSetId, "methodSetId");
     if (ids.has(entry.methodSetId)) fail(`duplicate method set ${entry.methodSetId}`);
     ids.add(entry.methodSetId);
@@ -579,6 +598,8 @@ function validateMethodSets(value) {
       }
       continue;
     }
+    if (entry.kind === "catalog") { validateCatalogSet(entry, { fail, exactKeys }); continue; }
+    if (entry.kind === "composite") { validateCompositeSet(entry, { fail, exactKeys }); continue; }
     if (entry.kind !== "expanded" || entry.catalogRef !== undefined || !Array.isArray(entry.capabilities) || entry.capabilities.length === 0) {
       fail(`${entry.methodSetId} must be an expanded capability set`);
     }
@@ -608,7 +629,7 @@ function validateMethodSets(value) {
       }
     }
   }
-  for (const required of ["bitcoin-read12", "sealed-evm-read3", "near-read3", "sui-unary3"]) {
+  for (const required of ["bitcoin-read12", "sealed-evm-read3", "near-read3", "sui-unary3", ...Object.keys(APPROVED_CATALOGS), ...Object.keys(APPROVED_COMPOSITES)]) {
     if (!ids.has(required)) fail(`missing method set ${required}`);
   }
   const bitcoin = value.find((entry) => entry.methodSetId === "bitcoin-read12");
@@ -708,7 +729,7 @@ function validateClients(value, methodSetIds, profileIds) {
   const namespaces = new Set();
   const capabilities = new Set(["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]);
   for (const client of value) {
-    exactKeys(client, CLIENT_KEYS.filter((key) => !["responsePolicy", "nativeBindingStatus"].includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, ["responsePolicy", "nativeBindingStatus"]);
+    exactKeys(client, CLIENT_KEYS.filter((key) => !["batchLimit", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"].includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, ["batchLimit", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"]);
     idValue(client.clientContractId, "clientContractId");
     idValue(client.chainKey, `${client.clientContractId}.chainKey`);
     if (ids.has(client.clientContractId)) fail(`duplicate client contract ${client.clientContractId}`);
@@ -716,7 +737,7 @@ function validateClients(value, methodSetIds, profileIds) {
     if (namespaces.has(client.namespace)) fail(`duplicate client namespace ${client.namespace}`);
     ids.add(client.clientContractId); chains.add(client.chainKey); namespaces.add(client.namespace);
     stringValue(client.namespace, `${client.clientContractId}.namespace`);
-    if (!["legacy-reference", "sealed-read", "bounded-binary-read"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
+    if (!["legacy-reference", "sealed-read", "bounded-binary-read", "documented-rpc"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
     if (!["evm-jsonrpc", "solana-jsonrpc", "avalanche-jsonrpc", "bitcoin-jsonrpc", "near-jsonrpc", "tron-evm-compatible-jsonrpc", "sui-grpc-web"].includes(client.protocolFamily)) fail(`${client.clientContractId}.protocolFamily is unsupported`);
     if (!methodSetIds.has(client.methodSetId)) fail(`${client.clientContractId} references unknown method set`);
     const expectedClient = EXPECTED_CLIENT_TUPLES[client.clientContractId];
@@ -756,7 +777,11 @@ function validateClients(value, methodSetIds, profileIds) {
     if (!Array.isArray(client.compatibilityExceptionIds)) fail(`${client.clientContractId}.compatibilityExceptionIds must be an array`);
     for (const exceptionId of client.compatibilityExceptionIds) idValue(exceptionId, `${client.clientContractId}.compatibilityExceptionIds entry`);
     if (JSON.stringify([...client.compatibilityExceptionIds].sort()) !== JSON.stringify(EXPECTED_CLIENT_EXCEPTIONS[client.clientContractId])) fail(`${client.clientContractId} exception backreferences differ from the approved set`);
-    const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : NEW_CLIENT_FORBIDDEN;
+    const documented = client.surfaceClass === "documented-rpc";
+    if (client.batchLimit !== (documented ? EXPECTED_BATCH_LIMITS[client.clientContractId] ?? DOCUMENTED_BATCH_LIMIT : undefined)) fail(`${client.clientContractId}.batchLimit differs from the approved limit`);
+    const subscriptions = EXPECTED_SUBSCRIPTIONS[client.clientContractId];
+    if (JSON.stringify(client.subscriptionOperations) !== JSON.stringify(subscriptions)) fail(`${client.clientContractId}.subscriptionOperations differ from the approved set`);
+    const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : documented ? DOCUMENTED_CLIENT_FORBIDDEN.filter((capability) => subscriptions === undefined || !["websocket", "subscription"].includes(capability)) : NEW_CLIENT_FORBIDDEN;
     if (JSON.stringify([...client.forbiddenCapabilities].sort()) !== JSON.stringify([...expectedForbidden].sort())) fail(`${client.clientContractId} forbidden capability set differs from the approved set`);
     if (client.responsePolicy !== undefined) validateResponsePolicy(client.responsePolicy, `${client.clientContractId}.responsePolicy`);
     if (client.nativeBindingStatus !== undefined && !/^approved-c[1-5]$/u.test(client.nativeBindingStatus) && client.nativeBindingStatus !== "pending-later-brief") fail(`${client.clientContractId}.nativeBindingStatus is invalid`);
@@ -835,7 +860,7 @@ function validateNetworks(value, clientIds, clientById) {
     if (network.cohort !== EXPECTED_COHORTS[network.networkId]) fail(`${network.networkId}.cohort differs from the accepted cumulative scope`);
     exactKeys(network.inventoryEvidence, INVENTORY_EVIDENCE_KEYS, `${network.networkId}.inventoryEvidence`);
     stringValue(network.inventoryEvidence.sourceId, `${network.networkId}.inventoryEvidence.sourceId`);
-    if (network.inventoryEvidence.sourceId !== "quicknode-manifest-2026-10-21") fail(`${network.networkId} inventory source differs from the accepted manifest`);
+    if (network.inventoryEvidence.sourceId !== "network-inventory-2026-10-21") fail(`${network.networkId} inventory source differs from the accepted manifest`);
     if (network.inventoryEvidence.sourceSha256 !== "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb") fail(`${network.networkId}.inventoryEvidence.sourceSha256 differs from the accepted manifest`);
     stringValue(network.inventoryEvidence.observedAt, `${network.networkId}.inventoryEvidence.observedAt`);
     stringValue(network.inventoryEvidence.endpointId, `${network.networkId}.inventoryEvidence.endpointId`);
@@ -899,7 +924,7 @@ function validateLanguageBindings(value, clientById, methodSetById, networkById)
   if (!Array.isArray(value) || value.length !== expectedClients.size * LANGUAGES.length) fail(`languageBindings must contain exactly ${expectedClients.size * LANGUAGES.length} approved client-language bindings`);
   const seen = new Set();
   for (const binding of value) {
-    exactKeys(binding, LANGUAGE_BINDING_KEYS, `languageBindings.${binding?.bindingId ?? "?"}`);
+    exactKeys(binding, LANGUAGE_BINDING_KEYS.filter((key) => !["capabilityIds", "methodSetId"].includes(key)), `languageBindings.${binding?.bindingId ?? "?"}`, ["capabilityIds", "methodSetId"]);
     idValue(binding.bindingId, "bindingId");
     if (seen.has(binding.bindingId)) fail(`duplicate language binding ${binding.bindingId}`);
     seen.add(binding.bindingId);
@@ -909,12 +934,16 @@ function validateLanguageBindings(value, clientById, methodSetById, networkById)
     const network = networkById.get(client?.networkIds?.[0]);
     const expectedStatus = `approved-c${network?.cohort ?? 1}`;
     if (binding.status !== expectedStatus) fail(`${binding.bindingId}.status must be ${expectedStatus}`);
-    if (!Array.isArray(binding.capabilityIds) || binding.capabilityIds.length === 0 || new Set(binding.capabilityIds).size !== binding.capabilityIds.length) fail(`${binding.bindingId}.capabilityIds must be unique`);
     const methodSet = methodSetById.get(client.methodSetId);
-    if (methodSet.kind !== "expanded") fail(`${binding.bindingId} requires an expanded method set`);
-    const known = new Set(methodSet.capabilities.map((entry) => entry.capabilityId));
-    for (const capabilityId of binding.capabilityIds) if (!known.has(capabilityId)) fail(`${binding.bindingId} references unknown capability ${capabilityId}`);
-    if (JSON.stringify(binding.capabilityIds) !== JSON.stringify(methodSet.capabilities.map((entry) => entry.capabilityId))) fail(`${binding.bindingId}.capabilityIds must equal the complete approved method set`);
+    if (methodSet.kind === "composite") {
+      if (binding.capabilityIds !== undefined || binding.methodSetId !== client.methodSetId) fail(`${binding.bindingId}.methodSetId must name the complete approved method set`);
+    } else {
+      if (methodSet.kind !== "expanded" || binding.methodSetId !== undefined) fail(`${binding.bindingId} requires an expanded method set`);
+      if (!Array.isArray(binding.capabilityIds) || binding.capabilityIds.length === 0 || new Set(binding.capabilityIds).size !== binding.capabilityIds.length) fail(`${binding.bindingId}.capabilityIds must be unique`);
+      const known = new Set(methodSet.capabilities.map((entry) => entry.capabilityId));
+      for (const capabilityId of binding.capabilityIds) if (!known.has(capabilityId)) fail(`${binding.bindingId} references unknown capability ${capabilityId}`);
+      if (JSON.stringify(binding.capabilityIds) !== JSON.stringify(methodSet.capabilities.map((entry) => entry.capabilityId))) fail(`${binding.bindingId}.capabilityIds must equal the complete approved method set`);
+    }
     if (!Array.isArray(binding.exceptionIds) || binding.exceptionIds.some((exceptionId) => typeof exceptionId !== "string")) fail(`${binding.bindingId}.exceptionIds must be a string list`);
     const expectedExceptions = [...clientById.get(binding.clientContractId).compatibilityExceptionIds].filter((exceptionId) => exceptionId.startsWith(`${binding.language === "typescript" ? "typescript" : binding.language}-`) || (binding.language === "rust" && exceptionId.startsWith("rust-")) || (binding.language === "ruby" && exceptionId.startsWith("ruby-"))).sort();
     if (JSON.stringify([...binding.exceptionIds].sort()) !== JSON.stringify(expectedExceptions)) fail(`${binding.bindingId}.exceptionIds differ from the client/language binding`);
@@ -975,6 +1004,13 @@ export function expectedScope(throughCohort = 5, value = contract) {
   return { mode: "through-cohort", throughCohort, cohortIds, networkIds };
 }
 
+// The packages carry generated signatures for catalog methods, so the embedded
+// contract only needs their names.
+function runtimeMethodSet(methodSet) {
+  if (methodSet.kind !== "catalog") return canonicalMethodSet(methodSet);
+  return { methodSetId: methodSet.methodSetId, kind: methodSet.kind, wireOperations: methodSet.methods.map((method) => method.wireOperation) };
+}
+
 export function runtimeProjection(value = contract) {
   validateContract(value);
   const projection = {
@@ -982,7 +1018,7 @@ export function runtimeProjection(value = contract) {
     contractVersion: value.contractVersion,
     transportContractVersion: value.transportContractVersion,
     contentDigest: value.contentDigest,
-    methodSets: sortById(value.methodSets, "methodSetId").map(canonicalMethodSet),
+    methodSets: sortById(value.methodSets, "methodSetId").map(runtimeMethodSet),
     transportProfiles: sortById(value.transportProfiles, "transportProfileId"),
     clientContracts: sortById(value.clientContracts, "clientContractId").map((client) => canonicalClient(client)),
     networks: sortById(value.networks, "networkId").map((network) => {
@@ -1008,6 +1044,6 @@ function stableJson(value) {
   return JSON.stringify(canonicalize(value));
 }
 
-export { contract as CONTRACT, stableJson };
+export { contract as CONTRACT, resolveMethodSet, stableJson };
 
 validateContract(contract);

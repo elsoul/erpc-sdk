@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_ROBINHOOD_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, ROBINHOOD_RPC_METHODS, RobinhoodClient, RobinhoodRpcClient, RpcEndpointConfig,
+    ErpcErrorCode, RobinhoodClient, RobinhoodRpcClient, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -38,10 +38,6 @@ fn assert_public_shape(client: &RobinhoodClient) {
 #[tokio::test]
 async fn hosted_robinhood_routes_root_and_edge_override_without_duplicate_suffix() {
     assert_eq!(DEFAULT_ROBINHOOD_ENDPOINT, "https://robinhood.erpc.global");
-    assert_eq!(
-        ROBINHOOD_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))

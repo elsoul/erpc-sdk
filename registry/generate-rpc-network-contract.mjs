@@ -10,6 +10,7 @@ import {
   LANGUAGES,
   OUTPUTS,
   computeDigest,
+  resolveMethodSet,
   runtimeProjection,
   validateContract,
 } from "./rpc-network-contract.mjs";
@@ -90,11 +91,10 @@ function hostedPublicDefault(clientContractId) {
 
 function wireOperations(clientContractId) {
   const client = contractClient(clientContractId);
-  const methodSet = CONTRACT.methodSets.find((entry) => entry.methodSetId === client.methodSetId);
-  if (methodSet === undefined) cliError(`canonical contract is missing ${client.methodSetId}`);
-  const operations = methodSet.capabilities.map((capability) => capability.wireOperation);
+  const operations = resolveMethodSet(CONTRACT, client.methodSetId)?.map((method) => method.wireOperation);
+  if (operations === undefined) cliError(`canonical contract is missing ${client.methodSetId}`);
   if (operations.some((operation) => typeof operation !== "string" || operation === "")) {
-    cliError(`canonical contract has an invalid wire operation in ${methodSet.methodSetId}`);
+    cliError(`canonical contract has an invalid wire operation in ${client.methodSetId}`);
   }
   return operations;
 }
@@ -125,9 +125,8 @@ function goClientFacts() {
     .map((client) => {
       const stem = goIdentifier(client.chainKey.replace(/-(?:pos|one|chain|hyperevm)$/u, ""));
       const methodStem = client.chainKey === "sui" ? "SuiGRPCWeb" : stem;
-      const methodSet = CONTRACT.methodSets.find((entry) => entry.methodSetId === client.methodSetId);
       const hosted = client.endpointModes.find((entry) => entry.mode === "hosted");
-      if (methodSet === undefined || typeof hosted?.publicDefault !== "string") {
+      if (typeof hosted?.publicDefault !== "string") {
         cliError(`canonical contract is missing generated Go facts for ${client.clientContractId}`);
       }
       return {
@@ -135,7 +134,7 @@ function goClientFacts() {
         stem,
         methodStem,
         endpoint: hosted.publicDefault,
-        methods: methodSet.capabilities.map((capability) => capability.wireOperation),
+        methods: wireOperations(client.clientContractId),
       };
     });
 }

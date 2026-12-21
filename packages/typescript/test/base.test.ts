@@ -45,7 +45,7 @@ const BASE_PINNED_BLOCK = '0x3167564'
 const ERC20_BALANCE_OF = '0x70a08231'
 const BALANCE_OF_CALLDATA = `${ERC20_BALANCE_OF}${BASE_WALLET.slice(2).padStart(64, '0')}`
 
-describe('Base read-only facade', () => {
+describe('Base client', () => {
   it('routes API-key calls to the default Base root endpoint', async () => {
     const calls: CapturedCall[] = []
     const client = createErpcClient({
@@ -54,13 +54,6 @@ describe('Base read-only facade', () => {
       fetch: createRpcFetch(calls),
     })
 
-    expect(Object.keys(client.base)).toEqual(['rpc'])
-    expect(Object.keys(client.base.rpc).sort()).toEqual([
-      'endpoint',
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
     expect(client.base.rpc.endpoint).toBe('https://base.erpc.global/')
     await expect(client.base.rpc.eth_chainId().send()).resolves.toBe('0x2105')
     await expect(

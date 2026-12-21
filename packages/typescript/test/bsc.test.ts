@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createBscClient, BSC_RPC_METHODS } from '../src/rpc/bsc'
+import { createBscClient } from '../src/rpc/bsc'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
-describe('BSC sealed read facade', () => {
-  it('routes all three reads and has no generic escape hatch', async () => {
+describe('BSC reads', () => {
+  it('sends the wire name and parameters of the three reads', async () => {
     const calls: Array<{ method: string; params?: unknown }> = []
     const transport: JsonRpcTransport = {
       endpoint: 'https://bsc.example/',
@@ -15,15 +15,6 @@ describe('BSC sealed read facade', () => {
       batch: async <TResult extends readonly unknown[]>() => [] as unknown as TResult,
     }
     const rpc = createBscClient(transport).rpc
-    expect(BSC_RPC_METHODS).toEqual(['eth_call', 'eth_chainId', 'eth_getBalance'])
-    expect(Object.keys(rpc).sort()).toEqual([
-      'endpoint',
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
-    expect('raw' in rpc).toBe(false)
-    expect('request' in rpc).toBe(false)
     await rpc.eth_chainId().send()
     await rpc.eth_getBalance('0xabc', 'finalized').send()
     await rpc.eth_call({ to: '0xabc' }).send()

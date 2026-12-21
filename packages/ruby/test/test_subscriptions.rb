@@ -91,6 +91,51 @@ class SubscriptionsTest < Minitest::Test
     erpc&.close
   end
 
+  def test_base_subscribes_on_the_hosted_root_and_on_a_direct_url
+    connections = {}
+    factory = ->(url, _timeout) { connections[url] = FakeSocketConnection.new }
+    http_url = "https://node.example/rpc"
+    clients = [
+      ERPC::ClientConfig.new(api_key: "base-key"),
+      ERPC::ClientConfig.new(
+        base_rpc: ERPC::RpcEndpointConfig.new(http_url: http_url, websocket_url: "wss://node.example/socket")
+      ),
+      ERPC::ClientConfig.new(api_key: "base-key", base_rpc: ERPC::RpcEndpointConfig.new(http_url: http_url))
+    ].map { |config| ERPC::Client.new(config, websocket_factory: factory) }
+    hosted, direct, http_only = clients
+
+    heads = hosted.base.subscriptions.subscribe("newHeads")
+    direct.base.subscriptions.subscribe("newHeads")
+    assert_equal ["wss://base.erpc.global/?api-key=base-key", "wss://node.example/socket"], connections.keys
+    connections.values.first.notify("socket-sub", { "number" => "0x1" })
+    assert_equal({ "number" => "0x1" }, heads.next(timeout: 0.5))
+
+    error = assert_raises(ERPC::NotConfiguredError) { http_only.base.subscriptions.subscribe("newHeads") }
+    assert_equal "base.subscriptions", error.namespace
+
+    hosted.close
+    error = assert_raises(ERPC::TransportError) { hosted.base.subscriptions.subscribe("newHeads") }
+    assert_equal "WebSocket transport is closed", error.message
+  ensure
+    clients&.each(&:close)
+  end
+
+  def test_the_path_of_a_direct_base_websocket_url_stays_out_of_the_endpoint_and_errors
+    refusing = Class.new(FakeSocketConnection) do
+      def write_text(text)
+        error = { "code" => -32_000, "message" => "no path-secret" }
+        @incoming << JSON.generate("jsonrpc" => "2.0", "id" => JSON.parse(text).fetch("id"), "error" => error)
+      end
+    end
+    endpoint = ERPC::RpcEndpointConfig.new(http_url: "https://node.example", websocket_url: "wss://node.example/path-secret")
+    erpc = ERPC::Client.new(ERPC::ClientConfig.new(base_rpc: endpoint), websocket_factory: ->(_url, _timeout) { refusing.new })
+    assert_equal "wss://node.example/", erpc.base.subscriptions.endpoint
+    error = assert_raises(ERPC::JsonRpcError) { erpc.base.subscriptions.subscribe("newHeads") }
+    assert_equal "no [REDACTED]", error.message
+  ensure
+    erpc&.close
+  end
+
   def test_solana_routes_notifications_and_unsubscribes_once
     transport = FakeWebSocketTransport.new(7)
     subscriptions = ERPC::SolanaSubscriptions.new(transport)

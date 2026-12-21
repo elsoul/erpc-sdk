@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_SONEIUM_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, RpcEndpointConfig, SONEIUM_RPC_METHODS,
+    ErpcErrorCode, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -34,10 +34,6 @@ fn dynamic_response(request: &Request) -> ResponseTemplate {
 #[tokio::test]
 async fn hosted_soneium_routes_root_and_edge_override_without_duplicate_suffix() {
     assert_eq!(DEFAULT_SONEIUM_ENDPOINT, "https://soneium.erpc.global");
-    assert_eq!(
-        SONEIUM_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))

@@ -12,7 +12,7 @@
     "asOfDate": { "$ref": "#/$defs/date" },
     "contentDigest": { "$ref": "#/$defs/digest" },
     "claimBoundaries": { "$ref": "#/$defs/claimBoundaries" },
-    "methodSets": { "type": "array", "minItems": 7, "maxItems": 7, "items": { "$ref": "#/$defs/methodSet" } },
+    "methodSets": { "type": "array", "minItems": 26, "maxItems": 26, "items": { "$ref": "#/$defs/methodSet" } },
     "transportProfiles": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/transportProfile" } },
     "clientContracts": { "type": "array", "minItems": 18, "maxItems": 18, "items": { "$ref": "#/$defs/clientContract" } },
     "networks": { "type": "array", "minItems": 20, "maxItems": 20, "items": { "$ref": "#/$defs/network" } },
@@ -54,6 +54,34 @@
         "nativeResultTypes": { "type": "object", "minProperties": 5, "maxProperties": 5, "additionalProperties": { "$ref": "#/$defs/text" } }
       }
     },
+    "catalogMethod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wireOperation", "effect", "parameters", "result"],
+      "properties": {
+        "wireOperation": { "type": "string", "pattern": "^[a-z][a-z0-9]*_[A-Za-z0-9]+$" },
+        "effect": { "enum": ["read", "broadcast", "node-state", "node-signing"] },
+        "parameters": {
+          "oneOf": [
+            { "const": "undocumented" },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "type"],
+                "properties": {
+                  "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+                  "type": { "enum": ["address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list"] },
+                  "optional": { "const": true }
+                }
+              }
+            }
+          ]
+        },
+        "result": { "enum": ["hex", "nullable-hex", "string", "boolean", "address-list", "json", "nullable-json"] }
+      }
+    },
     "methodSet": {
       "oneOf": [
         {
@@ -67,6 +95,18 @@
           "additionalProperties": false,
           "required": ["methodSetId", "kind", "capabilities"],
           "properties": { "methodSetId": { "$ref": "#/$defs/id" }, "kind": { "const": "expanded" }, "capabilities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/capability" } } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["methodSetId", "kind", "methods"],
+          "properties": { "methodSetId": { "$ref": "#/$defs/id" }, "kind": { "const": "catalog" }, "methods": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/catalogMethod" } } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["methodSetId", "kind", "memberMethodSetIds"],
+          "properties": { "methodSetId": { "$ref": "#/$defs/id" }, "kind": { "const": "composite" }, "memberMethodSetIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } } }
         }
       ]
     },
@@ -149,16 +189,18 @@
         "clientContractId": { "$ref": "#/$defs/id" },
         "chainKey": { "$ref": "#/$defs/id" },
         "namespace": { "$ref": "#/$defs/text" },
-        "surfaceClass": { "enum": ["legacy-reference", "sealed-read", "bounded-binary-read"] },
+        "surfaceClass": { "enum": ["legacy-reference", "sealed-read", "bounded-binary-read", "documented-rpc"] },
         "protocolFamily": { "enum": ["evm-jsonrpc", "solana-jsonrpc", "avalanche-jsonrpc", "bitcoin-jsonrpc", "near-jsonrpc", "tron-evm-compatible-jsonrpc", "sui-grpc-web"] },
         "methodSetId": { "$ref": "#/$defs/id" },
+        "batchLimit": { "type": "integer", "minimum": 1 },
+        "subscriptionOperations": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
         "endpointModes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/endpointMode" } },
         "endpointDiagnosticPolicyId": { "$ref": "#/$defs/id" },
         "networkIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
         "forbiddenCapabilities": { "type": "array", "items": { "enum": ["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"] } },
         "compatibilityExceptionIds": { "type": "array", "items": { "$ref": "#/$defs/id" } },
         "responsePolicy": { "$ref": "#/$defs/responsePolicy" },
-        "nativeBindingStatus": { "enum": ["approved-c1", "pending-later-brief"] }
+        "nativeBindingStatus": { "enum": ["approved-c1", "approved-c2", "approved-c3", "approved-c4", "approved-c5", "pending-later-brief"] }
       }
     },
     "evidence": {
@@ -221,8 +263,9 @@
     "languageBinding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bindingId", "language", "clientContractId", "status", "capabilityIds", "exceptionIds"],
-      "properties": { "bindingId": { "$ref": "#/$defs/id" }, "language": { "enum": ["typescript", "rust", "python", "go", "ruby"] }, "clientContractId": { "$ref": "#/$defs/id" }, "status": { "enum": ["approved-c1", "approved-c2", "approved-c3", "approved-c4", "approved-c5"] }, "capabilityIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }, "exceptionIds": { "type": "array", "items": { "$ref": "#/$defs/id" } } }
+      "required": ["bindingId", "language", "clientContractId", "status", "exceptionIds"],
+      "oneOf": [{ "required": ["capabilityIds"] }, { "required": ["methodSetId"] }],
+      "properties": { "bindingId": { "$ref": "#/$defs/id" }, "language": { "enum": ["typescript", "rust", "python", "go", "ruby"] }, "clientContractId": { "$ref": "#/$defs/id" }, "status": { "enum": ["approved-c1", "approved-c2", "approved-c3", "approved-c4", "approved-c5"] }, "capabilityIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }, "methodSetId": { "$ref": "#/$defs/id" }, "exceptionIds": { "type": "array", "items": { "$ref": "#/$defs/id" } } }
     }
   }
 }

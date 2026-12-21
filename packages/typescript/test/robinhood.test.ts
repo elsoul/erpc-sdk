@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createRobinhoodClient, ROBINHOOD_RPC_METHODS } from '../src/rpc/robinhood'
+import { createRobinhoodClient } from '../src/rpc/robinhood'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
-describe('Robinhood Chain Public Mainnet sealed read facade', () => {
-  it('keeps the public chain root limited to three reads', async () => {
+describe('Robinhood Chain Public Mainnet reads', () => {
+  it('sends the wire name and parameters of its reads', async () => {
     const calls: Array<{ method: string; params?: unknown }> = []
     const transport: JsonRpcTransport = {
       endpoint: 'https://robinhood.example/',
@@ -15,13 +15,6 @@ describe('Robinhood Chain Public Mainnet sealed read facade', () => {
       batch: async <TResult extends readonly unknown[]>() => [] as unknown as TResult,
     }
     const rpc = createRobinhoodClient(transport).rpc
-    expect(ROBINHOOD_RPC_METHODS).toEqual(['eth_call', 'eth_chainId', 'eth_getBalance'])
-    expect(Object.keys(rpc).sort()).toEqual([
-      'endpoint',
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
     await rpc.eth_chainId().send()
     await rpc.eth_getBalance('0xabc', 'latest').send()
     expect(calls).toEqual([

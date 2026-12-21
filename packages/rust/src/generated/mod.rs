@@ -10,6 +10,8 @@ pub mod dex_catalog;
 #[allow(missing_docs)]
 pub mod bridge_capabilities;
 
+pub mod documented_rpc_methods;
+
 #[allow(missing_docs)]
 pub mod swap_execution_capabilities;
 

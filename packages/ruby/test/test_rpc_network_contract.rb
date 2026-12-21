@@ -13,8 +13,8 @@ require "timeout"
 require "uri"
 
 class RpcNetworkContractTest < Minitest::Test
-  FINAL_CONTRACT_DIGEST = "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67"
-  FINAL_FIXTURE_DIGEST = "80c9465eac93e1536125d0af98d24b0215226cb9857f5d026ac4998923bd26d3"
+  FINAL_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
+  FINAL_FIXTURE_DIGEST = "572a91b11424a532fee06b962c7ac0e8b620a6cc1dbfff5fa7e26243c15797fb"
 
   class NativeCaptureServer
     attr_reader :port, :requests
@@ -206,6 +206,14 @@ class RpcNetworkContractTest < Minitest::Test
 
   def fixture
     @fixture ||= JSON.parse(File.read(File.expand_path("../../../registry/fixtures/rpc-chain-contract-cases.json", __dir__)))
+  end
+
+  def vectors
+    @vectors ||= JSON.parse(File.read(File.expand_path("../../../registry/fixtures/documented-rpc-vectors.json", __dir__)))
+  end
+
+  def documented_methods(client_id)
+    vectors.fetch("clients").find { |client| client.fetch("clientContractId") == client_id }.fetch("wireOperations")
   end
 
   def materialized
@@ -730,10 +738,9 @@ class RpcNetworkContractTest < Minitest::Test
   end
 
   def surface_inventory(surface)
-    # public_methods(false) deliberately excludes inherited Ruby core methods
-    # such as Object#send, #object_id and #hash. The contract inventories only
-    # methods declared by the SDK surface itself.
-    surface.public_methods(false).map(&:to_s).reject { |name| %w[endpoint inspect].include?(name) }.sort
+    # Ruby core methods such as Object#send, #object_id and #hash are left out.
+    # The contract inventories only methods the SDK itself defines.
+    (surface.public_methods - Object.new.public_methods - [:endpoint]).map(&:to_s).sort
   end
 
   def client_contract(client_id)
@@ -750,7 +757,13 @@ class RpcNetworkContractTest < Minitest::Test
   end
 
   def actual_capability_names(client_id)
-    method_set_for(client_id).fetch("capabilities", []).each_with_object({}) do |capability, names|
+    method_set = method_set_for(client_id)
+    if method_set.fetch("kind") == "composite"
+      public_names = vectors.fetch("methods").to_h { |method| [method.fetch("wireOperation"), method.dig("publicNames", "ruby")] }
+      return documented_methods(client_id).to_h { |wire| [wire, public_names.fetch(wire)] }
+    end
+
+    method_set.fetch("capabilities", []).each_with_object({}) do |capability, names|
       names[capability.fetch("publicOperation")] = capability.dig("publicNames", "ruby") || capability.fetch("publicOperation")
     end
   end
@@ -788,8 +801,8 @@ class RpcNetworkContractTest < Minitest::Test
     if case_id == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription"
       return { "allowed" => ["named-read-methods"], "forbidden" => %w[raw request batch subscription] }
     end
-    if case_id == "c1-sealed-evm-three-method-payloads-and-no-escape-hatches"
-      return { "allowed" => %w[eth_chainId eth_getBalance eth_call], "forbidden" => %w[raw request batch transport websocket subscription sign send approve broadcast swap bridge] }
+    if case_id == "c1-base-documented-surface-and-forbidden-capabilities"
+      return { "allowed" => documented_methods("client-base-rpc"), "forbidden" => %w[transport sign approve swap bridge] }
     end
     if case_id == "c4-hyperevm-arc-robinhood-product-scope"
       return { "allowed" => %w[eth_chainId eth_getBalance eth_call], "forbidden" => %w[hypercore info nanoreth brokerage swap bridge] }
@@ -833,7 +846,7 @@ class RpcNetworkContractTest < Minitest::Test
       return { "allowed" => ["getNetworkInfo"], "forbidden" => [] }
     end
     return { "allowed" => ["mainnet-identity"], "forbidden" => %w[testnet-relabel swap bridge] } if case_id == "c3-mainnet-only-monad-soneium-kaia"
-    return { "allowed" => %w[eth_chainId eth_getBalance eth_call], "forbidden" => %w[raw request batch websocket subscription send swap bridge] } if case_id == "c1-hosted-base-root-query-auth"
+    return { "allowed" => %w[eth_chainId eth_getBalance eth_call], "forbidden" => %w[transport sign approve swap bridge] } if case_id == "c1-hosted-base-root-query-auth"
 
     { "allowed" => [entry.dig("operation", "publicOperation")], "forbidden" => [] }
   end
@@ -841,14 +854,15 @@ class RpcNetworkContractTest < Minitest::Test
   def validate_surface_inventory(entry, inventory)
     policy = surface_policy(entry)
     names = actual_capability_names(entry.fetch("clientContractId"))
-    method_set = method_set_for(entry.fetch("clientContractId"))
+    kind = method_set_for(entry.fetch("clientContractId")).fetch("kind")
     actual = inventory.to_set
-    if method_set.fetch("kind") == "expanded"
+    if kind != "legacy-reference"
       expected_methods = names.values.to_set
+      expected_methods.merge(%w[raw request batch]) if kind == "composite"
       assert_equal expected_methods, actual, "#{entry['caseId']} observed SDK surface"
     end
     required = Set.new
-    if method_set.fetch("kind") == "expanded"
+    if kind != "legacy-reference"
       policy.fetch("allowed").each do |label|
         if label == "named-read-methods"
           required.merge(names.values)
@@ -868,11 +882,10 @@ class RpcNetworkContractTest < Minitest::Test
     client_ids = network_ids.map { |network_id| contract.fetch("networks").find { |network| network["networkId"] == network_id }.fetch("clientContractId") }.uniq.sort
     client_ids.map do |client_id|
       client = client_contract(client_id)
-      method_set = method_set_for(client_id)
-      allowed = if method_set.fetch("kind") == "expanded"
-                  method_set.fetch("capabilities").map { |capability| capability.dig("publicNames", "ruby") || capability.fetch("publicOperation") }
-                else
+      allowed = if method_set_for(client_id).fetch("kind") == "legacy-reference"
                   ["legacy-reference"]
+                else
+                  actual_capability_names(client_id).values
                 end
       { "clientContractId" => client_id, "allowed" => allowed, "forbidden" => client.fetch("forbiddenCapabilities").sort }
     end
@@ -1011,7 +1024,7 @@ class RpcNetworkContractTest < Minitest::Test
     case entry["caseId"]
     when /method-coverage$/ then "method coverage"
     when "c1-schedule-immediate-response" then "schedule-control"
-    when "c1-sealed-evm-three-method-payloads-and-no-escape-hatches" then "sealed-read3"
+    when "c1-base-documented-surface-and-forbidden-capabilities" then "documented-surface"
     when "c4-hyperevm-arc-robinhood-product-scope" then "HyperEVM-only"
     when "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" then "named-only"
     when "sui-request-bytes-inclusive-case", "sui-response-bytes-inclusive-case" then "response boundary"
@@ -1180,7 +1193,7 @@ class RpcNetworkContractTest < Minitest::Test
   end
 
   def new_endpoint_client?(entry)
-    method_set_for(entry.fetch("clientContractId")).fetch("kind") == "expanded"
+    method_set_for(entry.fetch("clientContractId")).fetch("kind") != "legacy-reference"
   end
 
   def expected_endpoint_getter(entry)
@@ -1414,9 +1427,7 @@ class RpcNetworkContractTest < Minitest::Test
 
   def test_c1_factories_bind_only_the_accepted_contract_rows
     bitcoin = ERPC.const_get(:BitcoinTransportContract, true).facts_from_contract(contract)
-    sealed_contract = ERPC.const_get(:SealedEvmContract, true)
-    base = sealed_contract.facts_from_contract(contract, "client-base-rpc")
-    arbitrum = sealed_contract.facts_from_contract(contract, "client-arbitrum-rpc")
+    tron = ERPC.const_get(:SealedEvmContract, true).facts_from_contract(contract, "client-tron-rpc")
 
     assert_equal "https://edge.erpc.global/bitcoin", bitcoin.hosted_target
     assert_equal %w[
@@ -1424,11 +1435,12 @@ class RpcNetworkContractTest < Minitest::Test
       getblockheader getmempoolinfo getnetworkinfo getrawmempool getrawtransaction gettxout
     ], bitcoin.method_names
     assert_equal "getblockcount", bitcoin.wire_method("get_block_count")
-    assert_equal "https://base.erpc.global/", base.hosted_target
-    assert_equal "https://arbitrum.erpc.global/", arbitrum.hosted_target
-    assert_equal %w[eth_call eth_chainId eth_getBalance], base.method_names
-    assert_equal base.method_names, arbitrum.method_names
-    assert_equal "eth_chainId", base.wire_method("eth_chain_id")
+    assert_equal "https://base.erpc.global", ERPC::DEFAULT_BASE_ENDPOINT
+    assert_equal "https://arbitrum.erpc.global", ERPC::DEFAULT_ARBITRUM_ENDPOINT
+    assert_equal documented_methods("client-arbitrum-rpc"), ERPC::ARBITRUM_RPC_METHODS
+    assert_equal "https://tron.erpc.global/", tron.hosted_target
+    assert_equal %w[eth_call eth_chainId eth_getBalance], tron.method_names
+    assert_equal "eth_chainId", tron.wire_method("eth_chain_id")
   end
 
   def test_generated_projection_is_private_and_matches_the_accepted_digest
@@ -1439,8 +1451,8 @@ class RpcNetworkContractTest < Minitest::Test
     assert_equal 20, generated.fetch("networks").length
     assert_equal 18, generated.fetch("clientContracts").length
     generated_path = File.expand_path("../lib/erpc_sdk/generated/rpc_network_contract.rb", __dir__)
-    assert_equal 92_639, File.binread(generated_path).bytesize
-    assert_equal "483eb1c9e0d5d7a24aa9c51eae6fcbc063f081143c4548bda09c7d03fdea1841", Digest::SHA256.file(generated_path).hexdigest
+    assert_equal 93_859, File.binread(generated_path).bytesize
+    assert_equal "74109ebe362b472e86743cde2584a1247a32754e09a42427bc900e6e10783f6b", Digest::SHA256.file(generated_path).hexdigest
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT, false)
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT_DIGEST, false)
     assert_raises(NameError) { ERPC::RPC_NETWORK_CONTRACT }

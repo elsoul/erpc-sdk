@@ -146,7 +146,7 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	baseRPC, err := resolveSealedRPCEndpoint(config.BaseRPC, "BaseRPC")
+	baseRPC, err := resolveRPCEndpoint(config.BaseRPC, "BaseRPC")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
@@ -555,8 +555,12 @@ func c1RPCEndpointString(endpoint *RPCEndpointConfig) string {
 	if endpoint == nil {
 		return "<nil>"
 	}
+	webSocket := ""
+	if strings.TrimSpace(endpoint.WebSocketURL) != "" {
+		webSocket = publicOriginEndpoint(endpoint.WebSocketURL)
+	}
 	return fmt.Sprintf("RPCEndpointConfig{HTTPURL:%q, WebSocketURL:%q, HeaderNames:%q}",
-		publicOriginEndpoint(endpoint.HTTPURL), "", headerNames(endpoint.Headers))
+		publicOriginEndpoint(endpoint.HTTPURL), webSocket, headerNames(endpoint.Headers))
 }
 
 func c1ConfigOrigin(value, clientContractID string) string {

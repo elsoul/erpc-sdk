@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "fixtureKind": "rpc-chain-contract-cases",
   "contractVersion": "1.0.0",
-  "contractDigest": "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67",
-  "fixtureDigest": "80c9465eac93e1536125d0af98d24b0215226cb9857f5d026ac4998923bd26d3",
+  "contractDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
+  "fixtureDigest": "572a91b11424a532fee06b962c7ac0e8b620a6cc1dbfff5fa7e26243c15797fb",
   "cases": [
     {
       "caseId": "arbitrum-get-balance-method-coverage",
@@ -4776,12 +4776,9 @@
             "eth_call"
           ],
           "forbidden": [
-            "raw",
-            "request",
-            "batch",
-            "websocket",
-            "subscription",
-            "send",
+            "transport",
+            "sign",
+            "approve",
             "swap",
             "bridge"
           ]
@@ -6463,7 +6460,7 @@
       "scheduleId": "life-withhold-headers"
     },
     {
-      "caseId": "c1-sealed-evm-three-method-payloads-and-no-escape-hatches",
+      "caseId": "c1-base-documented-surface-and-forbidden-capabilities",
       "cohort": 1,
       "clientContractId": "client-base-rpc",
       "networkId": "rpc-base-mainnet",
@@ -6500,14 +6497,14 @@
           "headers": {
             "content-type": "application/json"
           },
-          "body": "{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":\"sealed-read3\"}",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":\"documented-surface\"}",
           "bodyEncoding": "json"
         }
       },
       "expected": {
         "outcome": {
           "kind": "success",
-          "value": "sealed-read3"
+          "value": "documented-surface"
         },
         "trace": {
           "method": "NONE",
@@ -6521,21 +6518,64 @@
         "ioCount": 0,
         "surface": {
           "allowed": [
+            "eth_accounts",
+            "eth_baseFee",
+            "eth_blobBaseFee",
+            "eth_blockNumber",
+            "eth_call",
+            "eth_callMany",
+            "eth_capabilities",
             "eth_chainId",
+            "eth_createAccessList",
+            "eth_estimateGas",
+            "eth_feeHistory",
+            "eth_gasPrice",
+            "eth_getAccount",
             "eth_getBalance",
-            "eth_call"
+            "eth_getBlockByHash",
+            "eth_getBlockByNumber",
+            "eth_getBlockReceipts",
+            "eth_getBlockTransactionCountByHash",
+            "eth_getBlockTransactionCountByNumber",
+            "eth_getCode",
+            "eth_getFilterChanges",
+            "eth_getFilterLogs",
+            "eth_getLogs",
+            "eth_getProof",
+            "eth_getRawTransactionByHash",
+            "eth_getStorageAt",
+            "eth_getTransactionByBlockHashAndIndex",
+            "eth_getTransactionByBlockNumberAndIndex",
+            "eth_getTransactionByHash",
+            "eth_getTransactionBySenderAndNonce",
+            "eth_getTransactionCount",
+            "eth_getTransactionReceipt",
+            "eth_getUncleCountByBlockHash",
+            "eth_getUncleCountByBlockNumber",
+            "eth_maxPriorityFeePerGas",
+            "eth_newBlockFilter",
+            "eth_newFilter",
+            "eth_newPendingTransactionFilter",
+            "eth_sendRawTransaction",
+            "eth_signTransaction",
+            "eth_simulateV1",
+            "eth_submitWork",
+            "eth_syncing",
+            "eth_uninstallFilter",
+            "net_listening",
+            "net_peerCount",
+            "net_version",
+            "txpool_content",
+            "txpool_contentFrom",
+            "txpool_inspect",
+            "txpool_status",
+            "web3_clientVersion",
+            "web3_sha3"
           ],
           "forbidden": [
-            "raw",
-            "request",
-            "batch",
             "transport",
-            "websocket",
-            "subscription",
             "sign",
-            "send",
             "approve",
-            "broadcast",
             "swap",
             "bridge"
           ]
@@ -6549,16 +6589,16 @@
         "descriptor": {
           "kind": "literal-bytes-v1",
           "encoding": "utf8",
-          "value": "{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":\"sealed-read3\"}",
-          "decodedLength": 49,
-          "sha256": "30bff4ce8bb5cec821f1784ef5971e412049cb8c1358e5ed5b4e922e7f2d7d26"
+          "value": "{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":\"documented-surface\"}",
+          "decodedLength": 55,
+          "sha256": "302d2f03239bf406f9dadf190fcfc64fd8acb529e661b8cc59858dd39648bda4"
         },
         "chunkPlan": {
           "kind": "single-v1"
         },
         "measurement": {
-          "decodedLength": 49,
-          "sha256": "30bff4ce8bb5cec821f1784ef5971e412049cb8c1358e5ed5b4e922e7f2d7d26"
+          "decodedLength": 55,
+          "sha256": "302d2f03239bf406f9dadf190fcfc64fd8acb529e661b8cc59858dd39648bda4"
         }
       }
     },

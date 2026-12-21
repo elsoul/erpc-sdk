@@ -130,6 +130,14 @@ module ERPC
       "[REDACTED]"
     end
 
+    # Scheme, host and port, with "/" as the path.
+    def origin(endpoint)
+      uri = URI.parse(endpoint)
+      uri.path = "/"
+      uri.query = nil
+      uri.to_s
+    end
+
     def unavailable_endpoint(namespace)
       safe = namespace.to_s.gsub(/[^a-z\d._-]+/i, "-")
       "https://unconfigured.invalid/#{safe}"
@@ -286,7 +294,6 @@ module ERPC
       @sui_grpc_web = sui_grpc_web
 
       {
-        "base_rpc" => base_rpc,
         "arbitrum_rpc" => arbitrum_rpc,
         "bitcoin_rpc" => bitcoin_rpc,
         "polygon_rpc" => polygon_rpc, "bsc_rpc" => bsc_rpc,
@@ -322,14 +329,9 @@ module ERPC
     def new_direct_inspect(value)
       return "nil" if value.nil?
 
-      uri = URI.parse(value.http_url)
-      uri.path = "/"
-      uri.query = nil
-      uri.fragment = nil
-      "#<#{value.class} http_url=#{uri.to_s.inspect} websocket_url=nil " \
+      websocket = value.websocket_url && new_origin(value.websocket_url)
+      "#<#{value.class} http_url=#{new_origin(value.http_url).inspect} websocket_url=#{websocket.inspect} " \
         "header_names=#{value.headers.keys.inspect}>"
-    rescue URI::InvalidURIError, ArgumentError
-      "#<#{value.class} http_url=\"[REDACTED]\" websocket_url=nil header_names=#{value.headers.keys.inspect}>"
     end
 
     def new_origin(value)

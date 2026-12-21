@@ -2,6 +2,33 @@ package erpc
 
 import "context"
 
+type c1EVMFacts struct {
+	methods map[string]string
+}
+
+func c1EVMEndpoint(transport *c1HTTPTransport) string {
+	if transport == nil {
+		return ""
+	}
+	return transport.publicEndpoint
+}
+
+func c1EVMRequest(transport *c1HTTPTransport, facts c1EVMFacts, ctx context.Context, publicName string, params ...any) (string, error) {
+	method, err := facts.wire(publicName)
+	if err != nil {
+		return "", err
+	}
+	return transport.requestEVM(ctx, method, params)
+}
+
+func (facts c1EVMFacts) wire(publicName string) (string, error) {
+	method, ok := facts.methods[publicName]
+	if !ok || method == "" {
+		return "", sdkError(ErrorConfig, "sealed EVM method is absent from the accepted contract")
+	}
+	return method, nil
+}
+
 type TronClient struct{ RPC *TronRPCClient }
 type TronRPCClient struct {
 	transport *c1HTTPTransport

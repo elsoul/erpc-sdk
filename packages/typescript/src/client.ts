@@ -1,3 +1,16 @@
+import {
+  ARBITRUM_BATCH_LIMIT,
+  ARC_BATCH_LIMIT,
+  BASE_BATCH_LIMIT,
+  BSC_BATCH_LIMIT,
+  HYPERLIQUID_BATCH_LIMIT,
+  KAIA_BATCH_LIMIT,
+  MONAD_BATCH_LIMIT,
+  OPTIMISM_BATCH_LIMIT,
+  POLYGON_BATCH_LIMIT,
+  ROBINHOOD_BATCH_LIMIT,
+  SONEIUM_BATCH_LIMIT,
+} from './generated/documented_rpc_methods'
 import { AccountClient } from './account'
 import {
   endpointWithPath,
@@ -53,7 +66,10 @@ import {
   SolanaSubscriptions,
 } from './subscriptions'
 import { createSwapClient, type SwapClient } from './swap'
-import { HttpJsonRpcTransport } from './transport/http'
+import {
+  HttpJsonRpcTransport,
+  type HttpTransportConfig,
+} from './transport/http'
 import { BitcoinHttpTransport } from './transport/bitcoin_http'
 import { NearHttpTransport } from './transport/near_http'
 import { SuiGrpcWebTransport } from './transport/sui-grpc-web'
@@ -97,6 +113,18 @@ export interface ErpcClient {
   readonly usage: UsageClient
   close(): void
 }
+
+type HttpPolicy = Pick<
+  HttpTransportConfig,
+  'maxBatchSize' | 'strictResponse' | 'stringResult'
+>
+
+const BASE_HTTP: HttpPolicy = { maxBatchSize: BASE_BATCH_LIMIT }
+const TRON_HTTP: HttpPolicy = { strictResponse: true, stringResult: true }
+const documentedHttp = (maxBatchSize: number): HttpPolicy => ({
+  maxBatchSize,
+  strictResponse: true,
+})
 
 const unavailableEndpoint = (namespace: string): URL =>
   new URL(
@@ -163,7 +191,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
 
   const createDirectSealedHttp = (
     endpoint: ResolvedRpcEndpointConfig | ResolvedArbitrumRpcEndpointConfig,
-    strictResponse: boolean,
+    policy: HttpPolicy,
   ) =>
     new HttpJsonRpcTransport({
       direct: true,
@@ -171,7 +199,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       fetch: resolved.fetch,
       headers: endpoint.headers,
       timeoutMs: resolved.timeoutMs,
-      strictResponse,
+      ...policy,
     })
 
   const createDirectBitcoin = (endpoint: ResolvedBitcoinRpcEndpointConfig) =>
@@ -204,12 +232,14 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const createDirectWebSocket = (
     endpoint: ResolvedRpcEndpointConfig,
     namespace: string,
+    originOnly = false,
   ) => {
     if (endpoint.webSocketUrl === undefined) {
       return createUnavailableWebSocket(namespace)
     }
     return new WebSocketJsonRpcTransport({
       endpoint: endpoint.webSocketUrl,
+      originOnly,
       redactionHeaders: endpoint.headers,
       timeoutMs: resolved.timeoutMs,
       ...(resolved.webSocket === undefined
@@ -221,12 +251,12 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const createLegacyHttp = (
     endpoint: URL,
     redirect?: RequestRedirect,
-    strictResponse = false,
+    policy: HttpPolicy = {},
   ) =>
     new HttpJsonRpcTransport({
       ...legacyTransport,
       endpoint,
-      strictResponse,
+      ...policy,
       ...(redirect === undefined ? {} : { redirect }),
     })
 
@@ -260,14 +290,18 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const baseTransport = resolved.baseRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('base')
-      : createLegacyHttp(resolved.baseEndpoint, 'manual')
-    : createDirectSealedHttp(resolved.baseRpc, false)
+      : createLegacyHttp(resolved.baseEndpoint, 'manual', BASE_HTTP)
+    : createDirectSealedHttp(resolved.baseRpc, BASE_HTTP)
 
   const arbitrumTransport = resolved.arbitrumRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('arbitrum.rpc')
-      : createLegacyHttp(resolved.arbitrumEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.arbitrumRpc, true)
+      : createLegacyHttp(
+        resolved.arbitrumEndpoint,
+        'manual',
+        documentedHttp(ARBITRUM_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.arbitrumRpc, documentedHttp(ARBITRUM_BATCH_LIMIT))
 
   const bitcoinTransport = resolved.bitcoinRpc === undefined
     ? resolved.apiKey === undefined
@@ -284,56 +318,92 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const bscTransport = resolved.bscRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('bsc.rpc')
-      : createLegacyHttp(resolved.bscEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.bscRpc, true)
+      : createLegacyHttp(
+        resolved.bscEndpoint,
+        'manual',
+        documentedHttp(BSC_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.bscRpc, documentedHttp(BSC_BATCH_LIMIT))
 
   const arcTransport = resolved.arcRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('arc.rpc')
-      : createLegacyHttp(resolved.arcEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.arcRpc, true)
+      : createLegacyHttp(
+        resolved.arcEndpoint,
+        'manual',
+        documentedHttp(ARC_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.arcRpc, documentedHttp(ARC_BATCH_LIMIT))
 
   const hyperliquidTransport = resolved.hyperliquidRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('hyperliquid.rpc')
-      : createLegacyHttp(resolved.hyperliquidEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.hyperliquidRpc, true)
+      : createLegacyHttp(
+        resolved.hyperliquidEndpoint,
+        'manual',
+        documentedHttp(HYPERLIQUID_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.hyperliquidRpc, documentedHttp(HYPERLIQUID_BATCH_LIMIT))
 
   const kaiaTransport = resolved.kaiaRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('kaia.rpc')
-      : createLegacyHttp(resolved.kaiaEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.kaiaRpc, true)
+      : createLegacyHttp(
+        resolved.kaiaEndpoint,
+        'manual',
+        documentedHttp(KAIA_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.kaiaRpc, documentedHttp(KAIA_BATCH_LIMIT))
 
   const monadTransport = resolved.monadRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('monad.rpc')
-      : createLegacyHttp(resolved.monadEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.monadRpc, true)
+      : createLegacyHttp(
+        resolved.monadEndpoint,
+        'manual',
+        documentedHttp(MONAD_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.monadRpc, documentedHttp(MONAD_BATCH_LIMIT))
 
   const optimismTransport = resolved.optimismRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('optimism.rpc')
-      : createLegacyHttp(resolved.optimismEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.optimismRpc, true)
+      : createLegacyHttp(
+        resolved.optimismEndpoint,
+        'manual',
+        documentedHttp(OPTIMISM_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.optimismRpc, documentedHttp(OPTIMISM_BATCH_LIMIT))
 
   const polygonTransport = resolved.polygonRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('polygon.rpc')
-      : createLegacyHttp(resolved.polygonEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.polygonRpc, true)
+      : createLegacyHttp(
+        resolved.polygonEndpoint,
+        'manual',
+        documentedHttp(POLYGON_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.polygonRpc, documentedHttp(POLYGON_BATCH_LIMIT))
 
   const soneiumTransport = resolved.soneiumRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('soneium.rpc')
-      : createLegacyHttp(resolved.soneiumEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.soneiumRpc, true)
+      : createLegacyHttp(
+        resolved.soneiumEndpoint,
+        'manual',
+        documentedHttp(SONEIUM_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.soneiumRpc, documentedHttp(SONEIUM_BATCH_LIMIT))
 
   const robinhoodTransport = resolved.robinhoodRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('robinhood.rpc')
-      : createLegacyHttp(resolved.robinhoodEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.robinhoodRpc, true)
+      : createLegacyHttp(
+        resolved.robinhoodEndpoint,
+        'manual',
+        documentedHttp(ROBINHOOD_BATCH_LIMIT),
+      )
+    : createDirectSealedHttp(resolved.robinhoodRpc, documentedHttp(ROBINHOOD_BATCH_LIMIT))
 
   const nearTransport = resolved.nearRpc === undefined
     ? resolved.apiKey === undefined
@@ -356,8 +426,12 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const tronTransport = resolved.tronRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('tron.rpc')
-      : createLegacyHttp(resolved.tronEndpoint, 'manual', true)
-    : createDirectSealedHttp(resolved.tronRpc, true)
+      : createLegacyHttp(
+        resolved.tronEndpoint,
+        'manual',
+        TRON_HTTP,
+      )
+    : createDirectSealedHttp(resolved.tronRpc, TRON_HTTP)
 
   const suiTransport = resolved.suiGrpcWeb === undefined
     ? resolved.apiKey === undefined
@@ -400,6 +474,14 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       )
     : createDirectWebSocket(resolved.ethereumRpc, 'ethereum.subscriptions')
 
+  const baseWebSocket = resolved.baseRpc === undefined
+    ? resolved.apiKey === undefined
+      ? createUnavailableWebSocket('base.subscriptions')
+      : createLegacyWebSocket(
+        websocketUrl(resolved.baseEndpoint, resolved.apiKey),
+      )
+    : createDirectWebSocket(resolved.baseRpc, 'base.subscriptions', true)
+
   const avalancheWebSocket = resolved.avalancheCRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableWebSocket('avalanche.subscriptions')
@@ -438,6 +520,10 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     ...createEthereumClient(ethereumTransport),
     subscriptions: new EthereumSubscriptions(ethereumWebSocket),
   }
+  const base = createBaseClient(
+    baseTransport,
+    new EthereumSubscriptions(baseWebSocket),
+  )
   const avalanche: ErpcAvalancheClient = {
     ...createAvalancheClient(avalancheTransport, {
       cChainBlocks: avalancheIndexTransport(
@@ -469,7 +555,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     ethereum,
     avalanche,
     arbitrum: createArbitrumClient(arbitrumTransport),
-    base: createBaseClient(baseTransport),
+    base,
     bitcoin: createBitcoinClient(bitcoinTransport),
     bsc: createBscClient(bscTransport),
     arc: createArcClient(arcTransport),
@@ -489,6 +575,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     close: () => {
       solana.subscriptions.close()
       ethereum.subscriptions.close()
+      base.subscriptions.close()
       avalanche.subscriptions.close()
     },
   }

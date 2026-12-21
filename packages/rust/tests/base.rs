@@ -2,9 +2,7 @@
 
 use std::time::Duration;
 
-use erpc_sdk::{
-    BASE_RPC_METHODS, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig,
-};
+use erpc_sdk::{ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig};
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, Request, ResponseTemplate,
@@ -31,11 +29,7 @@ fn dynamic_response(request: &Request) -> ResponseTemplate {
 }
 
 #[tokio::test]
-async fn hosted_base_uses_root_query_auth_and_exact_three_method_surface() {
-    assert_eq!(
-        BASE_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
+async fn hosted_base_uses_root_query_auth() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/"))
@@ -261,21 +255,18 @@ async fn keyless_direct_base_works_and_other_only_is_not_configured() {
 }
 
 #[test]
-fn base_websocket_configuration_is_rejected_without_credentials_in_error() {
-    let error = ErpcClient::new(
-        ErpcClientConfig::for_rpc().with_base_rpc(
-            RpcEndpointConfig::new("https://base.example/rpc?secret=query-secret")
-                .with_websocket_url("wss://base.example/ws?secret=ws-secret")
-                .with_header("authorization", "Bearer header-secret"),
-        ),
-    )
-    .err()
-    .expect("Base WebSocket configuration must fail");
-    assert_eq!(error.code(), ErpcErrorCode::Config);
-    let rendered = format!("{error:?}");
-    for secret in ["query-secret", "ws-secret", "header-secret"] {
-        assert!(!rendered.contains(secret));
+fn base_websocket_configuration_shows_no_credentials() {
+    let config = ErpcClientConfig::for_rpc().with_base_rpc(
+        RpcEndpointConfig::new("https://base.example/rpc?secret=query-secret")
+            .with_websocket_url("wss://base.example/path-secret/ws?secret=ws-secret")
+            .with_header("authorization", "Bearer header-secret"),
+    );
+    let rendered = format!("{config:?}");
+    for secret in ["query-secret", "path-secret", "ws-secret", "header-secret"] {
+        assert!(!rendered.contains(secret), "debug leaked {secret}");
     }
+    let client = ErpcClient::new(config).unwrap();
+    assert_eq!(client.base.subscriptions.endpoint(), "wss://base.example/");
 }
 
 #[tokio::test]

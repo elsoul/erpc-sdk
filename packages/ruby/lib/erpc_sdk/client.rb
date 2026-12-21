@@ -90,7 +90,8 @@ module ERPC
           )
         end
       end
-      direct_websocket = lambda do |override, namespace|
+      # origin_only leaves the path out of the endpoint and of errors, because it may hold a key.
+      direct_websocket = lambda do |override, namespace, origin_only: false|
         if override.websocket_url.nil?
           unavailable_websocket.call(namespace)
         else
@@ -100,7 +101,9 @@ module ERPC
             config.timeout,
             connection_factory: websocket_factory,
             direct: true,
-            redactions: Redaction.direct_variants(
+            origin_only: origin_only,
+            redactions: Redaction.send(
+              origin_only ? :direct_variants_with_path : :direct_variants,
               http_url: override.http_url,
               websocket_url: override.websocket_url,
               headers: override.headers
@@ -110,6 +113,19 @@ module ERPC
       end
       selected_websocket = lambda do |override, endpoint, namespace|
         override.nil? ? legacy_websocket.call(endpoint, namespace) : direct_websocket.call(override, namespace)
+      end
+
+      evm_transport = lambda do |namespace, endpoint, direct_endpoint, max_batch_size|
+        EvmHttpTransport.new(
+          namespace: namespace,
+          endpoint: endpoint,
+          api_key: config.api_key,
+          direct_endpoint: direct_endpoint,
+          headers: config.headers,
+          timeout: config.timeout,
+          adapter: adapter,
+          max_batch_size: max_batch_size
+        )
       end
 
       solana_transport = selected_http.call(config.solana_rpc, config.endpoint, "solana.rpc")
@@ -180,6 +196,13 @@ module ERPC
         config.api_key.nil? ? URLs.unavailable_endpoint("ethereum.subscriptions") : URLs.websocket(config.endpoint, config.api_key, "/eth"),
         "ethereum.subscriptions"
       )
+      base_ws = if config.base_rpc
+                  direct_websocket.call(config.base_rpc, "base.subscriptions", origin_only: true)
+                elsif config.api_key
+                  legacy_websocket.call(URLs.websocket(config.base_endpoint, config.api_key, ""), "base.subscriptions")
+                else
+                  unavailable_websocket.call("base.subscriptions")
+                end
       avalanche_ws = selected_websocket.call(
         config.avalanche_c_rpc,
         config.api_key.nil? ? URLs.unavailable_endpoint("avalanche.subscriptions") : URLs.websocket(config.avalanche_endpoint, config.api_key, "/ava-ws"),
@@ -301,49 +324,51 @@ module ERPC
           )
         )
         @base = BaseClient.new(
-          SealedEvmHttpTransport.new(
-            facts: BASE_TRANSPORT_FACTS,
-            api_key: config.api_key,
-            endpoint: config.base_endpoint,
-            direct_endpoint: config.base_rpc,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter,
-            namespace: "base.rpc"
-          )
+          evm_transport.call("base.rpc", config.base_endpoint, config.base_rpc, BaseRpc::BATCH_LIMIT),
+          EthereumSubscriptions.new(base_ws)
         )
         @arbitrum = ArbitrumClient.new(
+          evm_transport.call("arbitrum.rpc", config.arbitrum_endpoint, config.arbitrum_rpc, ArbitrumRpc::BATCH_LIMIT)
+        )
+        @polygon = PolygonClient.new(
+          evm_transport.call("polygon.rpc", config.polygon_endpoint, config.polygon_rpc, PolygonRpc::BATCH_LIMIT)
+        )
+        @bsc = BscClient.new(
+          evm_transport.call("bsc.rpc", config.bsc_endpoint, config.bsc_rpc, BscRpc::BATCH_LIMIT)
+        )
+        @optimism = OptimismClient.new(
+          evm_transport.call("optimism.rpc", config.optimism_endpoint, config.optimism_rpc, OptimismRpc::BATCH_LIMIT)
+        )
+        @kaia = KaiaClient.new(
+          evm_transport.call("kaia.rpc", config.kaia_endpoint, config.kaia_rpc, KaiaRpc::BATCH_LIMIT)
+        )
+        @soneium = SoneiumClient.new(
+          evm_transport.call("soneium.rpc", config.soneium_endpoint, config.soneium_rpc, SoneiumRpc::BATCH_LIMIT)
+        )
+        @monad = MonadClient.new(
+          evm_transport.call("monad.rpc", config.monad_endpoint, config.monad_rpc, MonadRpc::BATCH_LIMIT)
+        )
+        @hyperliquid = HyperliquidClient.new(
+          evm_transport.call("hyperliquid.rpc", config.hyperliquid_endpoint, config.hyperliquid_rpc, HyperliquidRpc::BATCH_LIMIT)
+        )
+        @arc = ArcClient.new(
+          evm_transport.call("arc.rpc", config.arc_endpoint, config.arc_rpc, ArcRpc::BATCH_LIMIT)
+        )
+        @robinhood = RobinhoodClient.new(
+          evm_transport.call("robinhood.rpc", config.robinhood_endpoint, config.robinhood_rpc, RobinhoodRpc::BATCH_LIMIT)
+        )
+        @tron = TronClient.new(
           SealedEvmHttpTransport.new(
-            facts: ARBITRUM_TRANSPORT_FACTS,
+            facts: TRON_TRANSPORT_FACTS,
             api_key: config.api_key,
-            endpoint: config.arbitrum_endpoint,
-            direct_endpoint: config.arbitrum_rpc,
+            endpoint: config.tron_endpoint,
+            direct_endpoint: config.tron_rpc,
             headers: config.headers,
             timeout: config.timeout,
             adapter: adapter,
-            namespace: "arbitrum.rpc"
+            namespace: "tron.rpc"
           )
         )
-        @polygon = sealed_client(config, POLYGON_TRANSPORT_FACTS, config.polygon_rpc,
-                                 config.polygon_endpoint, "polygon.rpc", PolygonClient, adapter)
-        @bsc = sealed_client(config, BSC_TRANSPORT_FACTS, config.bsc_rpc,
-                             config.bsc_endpoint, "bsc.rpc", BscClient, adapter)
-        @optimism = sealed_client(config, OPTIMISM_TRANSPORT_FACTS, config.optimism_rpc,
-                                  config.optimism_endpoint, "optimism.rpc", OptimismClient, adapter)
-        @kaia = sealed_client(config, KAIA_TRANSPORT_FACTS, config.kaia_rpc,
-                              config.kaia_endpoint, "kaia.rpc", KaiaClient, adapter)
-        @soneium = sealed_client(config, SONEIUM_TRANSPORT_FACTS, config.soneium_rpc,
-                                 config.soneium_endpoint, "soneium.rpc", SoneiumClient, adapter)
-        @monad = sealed_client(config, MONAD_TRANSPORT_FACTS, config.monad_rpc,
-                               config.monad_endpoint, "monad.rpc", MonadClient, adapter)
-        @hyperliquid = sealed_client(config, HYPERLIQUID_TRANSPORT_FACTS, config.hyperliquid_rpc,
-                                     config.hyperliquid_endpoint, "hyperliquid.rpc", HyperliquidClient, adapter)
-        @arc = sealed_client(config, ARC_TRANSPORT_FACTS, config.arc_rpc,
-                             config.arc_endpoint, "arc.rpc", ArcClient, adapter)
-        @robinhood = sealed_client(config, ROBINHOOD_TRANSPORT_FACTS, config.robinhood_rpc,
-                                   config.robinhood_endpoint, "robinhood.rpc", RobinhoodClient, adapter)
-        @tron = sealed_client(config, TRON_TRANSPORT_FACTS, config.tron_rpc,
-                              config.tron_endpoint, "tron.rpc", TronClient, adapter)
         @near = NearClient.new(
           NearHttpTransport.new(
             facts: NEAR_TRANSPORT_FACTS,
@@ -388,25 +413,11 @@ module ERPC
       solana.subscriptions.close
       ethereum.subscriptions.close
       avalanche.subscriptions.close
+      base&.subscriptions&.close
       nil
     end
 
     private
-
-    def sealed_client(config, facts, override, endpoint, namespace, client_class, adapter)
-      client_class.new(
-        SealedEvmHttpTransport.new(
-          facts: facts,
-          api_key: config.api_key,
-          endpoint: endpoint,
-          direct_endpoint: override,
-          headers: config.headers,
-          timeout: config.timeout,
-          adapter: adapter,
-          namespace: namespace
-        )
-      )
-    end
 
     def avalanche_namespace(transport, methods, prefix)
       RpcNamespace.new(

@@ -313,7 +313,7 @@ func TestBitcoinDirectTransportDoesNotFollowRedirectsOrMutateHTTPClient(t *testi
 	}
 }
 
-func TestSealedEVMFacadesExposeOnlyNamedReads(t *testing.T) {
+func TestBaseHostedFacadeSendsTheFirstThreeReads(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		var body c1WireRequest
 		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
@@ -326,9 +326,7 @@ func TestSealedEVMFacadesExposeOnlyNamedReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveConfig() error = %v", err)
 	}
-	facts := evmTestFacts()
-	transport := newC1EVMTransport(resolved, resolved.endpoint, nil, c1MethodFacts{methods: facts.methods}, "base.rpc")
-	base := newBaseClient(transport, facts)
+	base := newBaseClient(newC1EVMTransport(resolved, resolved.endpoint, nil, c1MethodFacts{}, "base.rpc"), nil)
 	if got, err := base.RPC.EthChainID(context.Background()); err != nil || got != "0x2105" {
 		t.Fatalf("EthChainID() = %q, %v", got, err)
 	}
@@ -337,9 +335,6 @@ func TestSealedEVMFacadesExposeOnlyNamedReads(t *testing.T) {
 	}
 	if _, err := base.RPC.EthCall(context.Background(), map[string]any{"to": "0xabc"}, "latest"); err != nil {
 		t.Fatalf("EthCall() error = %v", err)
-	}
-	if got := reflect.TypeOf(base.RPC).NumMethod(); got != 4 {
-		t.Fatalf("BaseRPCClient exported method count = %d, want 4", got)
 	}
 	if got := base.RPC.Endpoint(); !strings.HasSuffix(got, "/") {
 		t.Fatalf("Base endpoint diagnostic = %q", got)

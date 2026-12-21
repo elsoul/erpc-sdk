@@ -1,18 +1,13 @@
 # frozen_string_literal: true
 
-require_relative "base"
+require_relative "documented_rpc"
 
 module ERPC
-  SONEIUM_TRANSPORT_FACTS = SealedEvmContract.facts_from_contract(RPC_NETWORK_CONTRACT, "client-soneium-rpc")
-  SONEIUM_RPC_METHODS = SONEIUM_TRANSPORT_FACTS.method_names
-  private_constant :SONEIUM_TRANSPORT_FACTS
-
-  class SoneiumRpc < BaseRpc
-    alias_method :endpoint, :endpoint
-    alias_method :eth_chain_id, :eth_chain_id
-    alias_method :eth_get_balance, :eth_get_balance
-    alias_method :eth_call, :eth_call
+  class SoneiumRpc < DocumentedRpc
+    include DocumentedRpcMethods::Soneium
   end
+
+  SONEIUM_RPC_METHODS = SoneiumRpc::METHOD_RESULTS.keys.freeze
 
   class SoneiumClient
     attr_reader :rpc

@@ -1,18 +1,13 @@
 # frozen_string_literal: true
 
-require_relative "base"
+require_relative "documented_rpc"
 
 module ERPC
-  KAIA_TRANSPORT_FACTS = SealedEvmContract.facts_from_contract(RPC_NETWORK_CONTRACT, "client-kaia-rpc")
-  KAIA_RPC_METHODS = KAIA_TRANSPORT_FACTS.method_names
-  private_constant :KAIA_TRANSPORT_FACTS
-
-  class KaiaRpc < BaseRpc
-    alias_method :endpoint, :endpoint
-    alias_method :eth_chain_id, :eth_chain_id
-    alias_method :eth_get_balance, :eth_get_balance
-    alias_method :eth_call, :eth_call
+  class KaiaRpc < DocumentedRpc
+    include DocumentedRpcMethods::Kaia
   end
+
+  KAIA_RPC_METHODS = KaiaRpc::METHOD_RESULTS.keys.freeze
 
   class KaiaClient
     attr_reader :rpc

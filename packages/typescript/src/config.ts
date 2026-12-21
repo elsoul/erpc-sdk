@@ -69,21 +69,13 @@ export interface RpcEndpointConfig {
   readonly webSocketUrl?: string
 }
 
-/** Caller-owned Base HTTP JSON-RPC endpoint. Base has no WebSocket facade. */
-export interface BaseRpcEndpointConfig {
-  readonly headers?: Readonly<Record<string, string>>
-  readonly httpUrl: string
-}
+/** Caller-owned Base endpoints. Subscriptions need `webSocketUrl`. */
+export interface BaseRpcEndpointConfig extends RpcEndpointConfig {}
 
 export interface ResolvedRpcEndpointConfig {
   readonly headers: Readonly<Record<string, string>>
   readonly httpUrl: URL
   readonly webSocketUrl?: URL
-}
-
-interface ResolvedBaseRpcEndpointConfig {
-  readonly headers: Readonly<Record<string, string>>
-  readonly httpUrl: URL
 }
 
 export interface ResolvedBitcoinRpcEndpointConfig {
@@ -153,7 +145,7 @@ export interface ResolvedErpcClientConfig {
   readonly arbitrumEndpoint: URL
   readonly arbitrumRpc?: ResolvedArbitrumRpcEndpointConfig
   readonly baseEndpoint: URL
-  readonly baseRpc?: ResolvedBaseRpcEndpointConfig
+  readonly baseRpc?: ResolvedRpcEndpointConfig
   readonly bitcoinRpc?: ResolvedBitcoinRpcEndpointConfig
   readonly bscEndpoint: URL
   readonly bscRpc?: ResolvedRpcEndpointConfig
@@ -313,18 +305,6 @@ const resolveRpcEndpoint = (
   }
 }
 
-const resolveBaseRpcEndpoint = (
-  value: unknown,
-): ResolvedBaseRpcEndpointConfig => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ErpcConfigError('baseRpc must define an HTTP(S) URL')
-  }
-  const config = value as Record<string, unknown>
-  const httpUrl = parseDirectUrl(config.httpUrl, 'baseRpc.httpUrl', 'HTTP(S)')
-  const headers = directHeaders(config.headers, 'baseRpc')
-  return { headers, httpUrl }
-}
-
 const resolveSealedRpcEndpoint = (
   value: unknown,
   namespace: string,
@@ -378,7 +358,7 @@ export const resolveConfig = (
     : resolveSealedRpcEndpoint(config.arbitrumRpc, 'arbitrumRpc')
   const baseRpc = config.baseRpc === undefined
     ? undefined
-    : resolveBaseRpcEndpoint(config.baseRpc)
+    : resolveRpcEndpoint(config.baseRpc, 'baseRpc')
   const bitcoinRpc = config.bitcoinRpc === undefined
     ? undefined
     : resolveSealedRpcEndpoint(config.bitcoinRpc, 'bitcoinRpc')

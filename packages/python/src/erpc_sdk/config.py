@@ -469,7 +469,6 @@ class ErpcClientConfig:
         ):
             raise ErpcConfigError("sui_grpc_web must use SuiGrpcWebEndpointConfig")
         for name, endpoint in (
-            ("base_rpc", self.base_rpc),
             ("arbitrum_rpc", self.arbitrum_rpc),
             ("bitcoin_rpc", self.bitcoin_rpc),
             ("polygon_rpc", self.polygon_rpc),
@@ -491,10 +490,11 @@ class ErpcClientConfig:
     def _new_direct_repr(endpoint: RpcEndpointConfig | None) -> str:
         if endpoint is None:
             return "None"
+        websocket = None if endpoint.websocket_url is None else _origin_url(endpoint.websocket_url)
         return (
             "RpcEndpointConfig("
             f"http_url={_origin_url(endpoint.http_url)!r}, "
-            f"websocket_url=None, header_names={list(endpoint.headers)!r})"
+            f"websocket_url={websocket!r}, header_names={list(endpoint.headers)!r})"
         )
 
     def __repr__(self) -> str:

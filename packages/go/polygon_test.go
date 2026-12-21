@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -57,12 +56,9 @@ func testLaterEVM(t *testing.T, name string, build func(*c1HTTPTransport, c1EVMF
 }
 
 func TestPolygonSealedReads(t *testing.T) {
-	testLaterEVM(t, "polygon", func(transport *c1HTTPTransport, facts c1EVMFacts) sealedEVMTestClient {
-		return newPolygonClient(transport, facts).RPC
+	testLaterEVM(t, "polygon", func(transport *c1HTTPTransport, _ c1EVMFacts) sealedEVMTestClient {
+		return newPolygonClient(transport).RPC
 	})
-	if got := reflect.TypeOf((*PolygonRPCClient)(nil)).NumMethod(); got != 4 {
-		t.Fatalf("Polygon methods = %d", got)
-	}
 }
 
 func TestNewClientWiresLaterHostedDefaultsFromGeneratedFacts(t *testing.T) {

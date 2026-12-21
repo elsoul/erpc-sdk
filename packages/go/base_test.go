@@ -42,9 +42,8 @@ func TestBaseDirectFacadePreservesExactTargetAndScopedHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveRPCEndpoint() error = %v", err)
 	}
-	facts := evmTestFacts()
-	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{methods: facts.methods}, "base.rpc")
-	client := newBaseClient(transport, facts)
+	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{}, "base.rpc")
+	client := newBaseClient(transport, nil)
 	if got, err := client.RPC.EthChainID(context.Background()); err != nil || got != "0x2105" {
 		t.Fatalf("EthChainID() = %q, %v", got, err)
 	}
@@ -66,9 +65,8 @@ func TestBaseHostedTargetUsesQueryAPIKeyWithoutSuffix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveConfig() error = %v", err)
 	}
-	facts := evmTestFacts()
-	transport := newC1EVMTransport(resolved, resolved.endpoint, nil, c1MethodFacts{methods: facts.methods}, "base.rpc")
-	if _, err := newBaseClient(transport, facts).RPC.EthChainID(context.Background()); err != nil {
+	transport := newC1EVMTransport(resolved, resolved.endpoint, nil, c1MethodFacts{}, "base.rpc")
+	if _, err := newBaseClient(transport, nil).RPC.EthChainID(context.Background()); err != nil {
 		t.Fatalf("EthChainID() error = %v", err)
 	}
 	if captured != "/?api-key=base-key" {
@@ -138,7 +136,7 @@ func TestNewClientWiresC1HostedDefaultsAndKeylessDirectOverrides(t *testing.T) {
 func TestNewClientRejectsWebSocketOnSealedOverrides(t *testing.T) {
 	for name, field := range map[string]**RPCEndpointConfig{
 		"BitcoinRPC":  new(*RPCEndpointConfig),
-		"BaseRPC":     new(*RPCEndpointConfig),
+		"PolygonRPC":  new(*RPCEndpointConfig),
 		"ArbitrumRPC": new(*RPCEndpointConfig),
 	} {
 		*field = &RPCEndpointConfig{HTTPURL: "https://rpc.example/path", WebSocketURL: "wss://rpc.example/socket"}
@@ -146,8 +144,8 @@ func TestNewClientRejectsWebSocketOnSealedOverrides(t *testing.T) {
 		switch name {
 		case "BitcoinRPC":
 			config.BitcoinRPC = *field
-		case "BaseRPC":
-			config.BaseRPC = *field
+		case "PolygonRPC":
+			config.PolygonRPC = *field
 		case "ArbitrumRPC":
 			config.ArbitrumRPC = *field
 		}
@@ -227,9 +225,8 @@ func TestBaseDirectErrorsRedactPathQueryAndHeaderCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveRPCEndpoint() error = %v", err)
 	}
-	facts := evmTestFacts()
-	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{methods: facts.methods}, "base.rpc")
-	_, err = newBaseClient(transport, facts).RPC.EthChainID(context.Background())
+	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{}, "base.rpc")
+	_, err = newBaseClient(transport, nil).RPC.EthChainID(context.Background())
 	if err == nil {
 		t.Fatal("direct RPC error unexpectedly succeeded")
 	}

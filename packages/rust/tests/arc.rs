@@ -3,8 +3,7 @@
 use std::time::Duration;
 
 use erpc_sdk::{
-    ARC_RPC_METHODS, DEFAULT_ARC_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode,
-    RpcEndpointConfig,
+    DEFAULT_ARC_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -36,12 +35,8 @@ fn arc_response(request: &Request) -> ResponseTemplate {
 }
 
 #[tokio::test]
-async fn hosted_arc_uses_root_query_auth_and_exact_three_method_surface() {
+async fn hosted_arc_uses_root_query_auth() {
     assert_eq!(DEFAULT_ARC_ENDPOINT, "https://arc.erpc.global");
-    assert_eq!(
-        ARC_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/"))

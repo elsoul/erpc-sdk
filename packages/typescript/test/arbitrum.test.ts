@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createArbitrumClient, ARBITRUM_RPC_METHODS } from '../src/rpc/arbitrum'
+import { createArbitrumClient } from '../src/rpc/arbitrum'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
-describe('Arbitrum sealed read facade', () => {
-  it('uses the exact three read methods and no generic escape hatch', async () => {
+describe('Arbitrum reads', () => {
+  it('sends the wire name and parameters of the three reads', async () => {
     const calls: Array<{ readonly method: string; readonly params?: unknown }> = []
     const transport: JsonRpcTransport = {
       endpoint: 'https://arbitrum.example/',
@@ -16,21 +16,6 @@ describe('Arbitrum sealed read facade', () => {
     }
     const rpc = createArbitrumClient(transport).rpc
 
-    expect(ARBITRUM_RPC_METHODS).toEqual([
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
-    expect(Object.keys(rpc).sort()).toEqual([
-      'endpoint',
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
-    expect('raw' in rpc).toBe(false)
-    expect('request' in rpc).toBe(false)
-    expect('batch' in rpc).toBe(false)
-    expect('subscribe' in rpc).toBe(false)
 
     await expect(rpc.eth_chainId().send()).resolves.toBe('0xa4b1')
     await expect(rpc.eth_getBalance('0xabc', 'latest').send()).resolves.toBe('0x0')

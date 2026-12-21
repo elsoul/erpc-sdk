@@ -3,9 +3,9 @@
 require_relative "test_helper"
 
 class OptimismTest < Minitest::Test
-  include SealedChainTestSupport
+  include ChainReadsTestSupport
 
-  def test_sealed_optimism_reads
-    exercise_sealed_chain(contract_id: "client-optimism-rpc", client_class: ERPC::OptimismClient, rpc_client_name: "optimism")
+  def test_optimism_reads
+    exercise_chain_reads(client_class: ERPC::OptimismClient, rpc_client_name: "optimism")
   end
 end

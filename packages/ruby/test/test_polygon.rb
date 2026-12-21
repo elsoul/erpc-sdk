@@ -3,9 +3,9 @@
 require_relative "test_helper"
 
 class PolygonTest < Minitest::Test
-  include SealedChainTestSupport
+  include ChainReadsTestSupport
 
-  def test_sealed_polygon_reads
-    exercise_sealed_chain(contract_id: "client-polygon-rpc", client_class: ERPC::PolygonClient, rpc_client_name: "polygon")
+  def test_polygon_reads
+    exercise_chain_reads(client_class: ERPC::PolygonClient, rpc_client_name: "polygon")
   end
 end

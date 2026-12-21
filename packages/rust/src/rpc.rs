@@ -22,7 +22,7 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::redaction_secrets_for_headers,
+    config::{origin, redaction_secrets_for_headers},
     error::{invalid_response, rpc_error_with_secrets, timeout},
 };
 
@@ -617,17 +617,37 @@ pub(crate) enum BatchPolicy {
 pub struct RpcNamespace {
     transport: Arc<HttpJsonRpcTransport>,
     policy: BatchPolicy,
+    origin_only: bool,
 }
 
 impl RpcNamespace {
     pub(crate) const fn new(transport: Arc<HttpJsonRpcTransport>, policy: BatchPolicy) -> Self {
-        Self { transport, policy }
+        Self {
+            transport,
+            policy,
+            origin_only: false,
+        }
+    }
+
+    /// Any batch, and an endpoint shown without its path, which may hold a
+    /// credential.
+    pub(crate) const fn origin_only(transport: Arc<HttpJsonRpcTransport>) -> Self {
+        Self {
+            transport,
+            policy: BatchPolicy::Any,
+            origin_only: true,
+        }
     }
 
     /// Public endpoint without credentials.
     #[must_use]
     pub fn endpoint(&self) -> String {
-        self.transport.endpoint()
+        let endpoint = self.transport.endpoint();
+        if self.origin_only {
+            origin(&endpoint).unwrap_or_default()
+        } else {
+            endpoint
+        }
     }
 
     /// Creates a typed request using wire-compatible method and parameters.

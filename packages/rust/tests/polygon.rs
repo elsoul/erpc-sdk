@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_POLYGON_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, POLYGON_RPC_METHODS, RpcEndpointConfig,
+    ErpcErrorCode, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -34,10 +34,6 @@ fn dynamic_response(request: &Request) -> ResponseTemplate {
 #[tokio::test]
 async fn hosted_polygon_routes_root_and_edge_override_without_duplicate_suffix() {
     assert_eq!(DEFAULT_POLYGON_ENDPOINT, "https://polygon.erpc.global");
-    assert_eq!(
-        POLYGON_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))
