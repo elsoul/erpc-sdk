@@ -134,14 +134,16 @@ const percentTripletPattern = (value: string): string => {
 
 /**
  * A value under eight characters is only removed as a whole word: a chain ID
- * in a path, for example, also occurs inside revert data.
+ * in a path, for example, also occurs inside revert data. Escaped text such as
+ * `%3Dvalue` hides where a word starts, so there it is removed everywhere.
  */
 export const redactString = (value: string, variants: readonly string[]): string => {
+  const wholeWords = !/[%\\]/u.test(value)
   let redacted = value
   for (const variant of variants) {
     if (!variant) continue
     const pattern = percentTripletPattern(variant)
-    redacted = variant.length < 8
+    redacted = wholeWords && variant.length < 8
       ? redacted.replace(new RegExp(`(^|\\W)${pattern}(?!\\w)`, 'gu'), `$1${REDACTED}`)
       : redacted.replace(new RegExp(pattern, 'gu'), REDACTED)
   }

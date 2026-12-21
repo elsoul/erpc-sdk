@@ -151,23 +151,26 @@ fn redaction_variants(secrets: &[String]) -> Vec<String> {
 }
 
 fn redact_text_with_variants(value: &str, variants: &[String]) -> String {
+    // Escaped text such as `%3Dvalue` hides where a word starts.
+    let whole_words = !value.contains(['%', '\\']);
     variants.iter().fold(value.to_owned(), |result, variant| {
-        redact_variant(&result, variant)
+        redact_variant(&result, variant, whole_words)
     })
 }
 
 /// Removes one variant, folding only the case of hex digits in percent escapes.
 ///
-/// A variant under eight bytes is only removed as a whole word: a chain ID in a
-/// path, for example, also occurs inside revert data.
-fn redact_variant(value: &str, variant: &str) -> String {
+/// With `whole_words`, a variant under eight bytes must stand alone: a chain ID
+/// in a path, for example, also occurs inside revert data.
+fn redact_variant(value: &str, variant: &str, whole_words: bool) -> String {
     let (bytes, pattern) = (value.as_bytes(), variant.as_bytes());
     let is_word = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
     let mut result = String::with_capacity(value.len());
     let (mut copied, mut start) = (0, 0);
     while start + pattern.len() <= bytes.len() {
         let end = start + pattern.len();
-        let inside_word = pattern.len() < 8
+        let inside_word = whole_words
+            && pattern.len() < 8
             && (bytes[..start].last().is_some_and(is_word) || bytes.get(end).is_some_and(is_word));
         if !inside_word && percent_escape_pattern_matches(&bytes[start..end], pattern) {
             result.push_str(&value[copied..start]);

@@ -53,8 +53,10 @@ module ERPC
     PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/.freeze
 
     def text(value, credential)
-      result = value.to_s
-      variants(credential).each { |secret| result = result.gsub(variant_pattern(secret), "[REDACTED]") }
+      result = value.to_s.scrub
+      # Escaped text such as `%3Dvalue` hides where a word starts.
+      whole_words = !result.match?(/[%\\]/)
+      variants(credential).each { |secret| result = result.gsub(variant_pattern(secret, whole_words), "[REDACTED]") }
       result
     end
 
@@ -96,15 +98,15 @@ module ERPC
     end
     private_class_method :variants
 
-    # Folds only the hex digits in percent escapes. A value under eight
-    # characters is only matched as a whole word: a chain ID in a path, for
+    # Folds only the hex digits in percent escapes. With `whole_words`, a value
+    # under eight characters must stand alone: a chain ID in a path, for
     # example, also occurs inside revert data.
-    def variant_pattern(value)
+    def variant_pattern(value, whole_words)
       escaped = Regexp.escape(value)
       pattern = escaped.gsub(PERCENT_ESCAPE) do |escape|
         "%#{percent_character_class(escape[1])}#{percent_character_class(escape[2])}"
       end
-      Regexp.new(value.length < 8 ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
+      Regexp.new(whole_words && value.length < 8 ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
     end
     private_class_method :variant_pattern
 

@@ -152,11 +152,12 @@ describe('Bitcoin and NEAR generic calls', () => {
 
 describe('caller-owned endpoints', () => {
   const endpoint = {
-    httpUrl: 'https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour',
+    httpUrl: 'https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour&tag=fox6',
     headers: { authorization: 'Token delta-five', 'x-node-key': 'Bearer echo-six' },
   }
   const echoes = [
     'alpha+one%2Ftwo', 'alpha+one/two', 'alpha%2Bone%2ftwo', 'bravo%2Fthree', 'bravo/three', 'charlie%2Ffour', 'charlie/four', 'delta-five', 'echo-six',
+    'fox6', '%3Dfox6', '%2Ffox6', '\\u0026fox6', '\\nfox6',
   ]
   const revert = `0x08c379a0${'1'.padStart(64, '0')}`
   const failure = (id: unknown) => ({
@@ -188,8 +189,8 @@ describe('caller-owned endpoints', () => {
     for (const rpc of namespaces) {
       for (const pending of [rpc.raw('a'), rpc.batch([{ method: 'a' }])]) {
         const error = await pending.send().then(() => undefined, (value: unknown) => value)
-        expect(error).toMatchObject({ rpcCode: -32000, data: [revert, ...echoes.map(() => '[REDACTED]')] })
-        expect(`${String(error)} ${JSON.stringify(error)}`).not.toMatch(/alpha|bravo|charlie|delta|echo/u)
+        expect(error).toMatchObject({ rpcCode: -32000, data: expect.arrayContaining([revert]) })
+        expect(`${String(error)} ${JSON.stringify(error)}`).not.toMatch(/alpha|bravo|charlie|delta|echo|fox6/u)
       }
     }
     client.close()

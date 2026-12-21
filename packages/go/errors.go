@@ -213,22 +213,24 @@ func sortedVariants(values map[string]struct{}) []string {
 }
 
 func redactString(value string, variants []string) string {
+	// Escaped text such as %3Dvalue hides where a word starts.
+	wholeWords := !strings.ContainsAny(value, `%\`)
 	for _, variant := range variants {
 		// redactVariant treats only the hexadecimal digits in percent escapes as
 		// case-insensitive; ordinary credential text retains its exact case.
-		value = redactVariant(value, variant)
+		value = redactVariant(value, variant, wholeWords)
 	}
 	return value
 }
 
-func redactVariant(value, variant string) string {
+func redactVariant(value, variant string, wholeWords bool) string {
 	if variant == "" || len(value) < len(variant) {
 		return value
 	}
 	var redacted strings.Builder
 	redacted.Grow(len(value))
 	for index := 0; index < len(value); {
-		if end, ok := matchVariantAt(value, index, variant); ok {
+		if end, ok := matchVariantAt(value, index, variant, wholeWords); ok {
 			redacted.WriteString("[REDACTED]")
 			index = end
 			continue
@@ -239,14 +241,15 @@ func redactVariant(value, variant string) string {
 	return redacted.String()
 }
 
-// matchVariantAt matches a variant under eight bytes only as a whole word: a
-// chain ID in a path, for example, also occurs inside revert data.
-func matchVariantAt(value string, index int, variant string) (int, bool) {
+// matchVariantAt with wholeWords matches a variant under eight bytes only where
+// it stands alone: a chain ID in a path, for example, also occurs inside revert
+// data.
+func matchVariantAt(value string, index int, variant string, wholeWords bool) (int, bool) {
 	end := index + len(variant)
 	if end > len(value) {
 		return 0, false
 	}
-	if len(variant) < 8 && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
+	if wholeWords && len(variant) < 8 && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
 		return 0, false
 	}
 	for variantIndex := 0; variantIndex < len(variant); {

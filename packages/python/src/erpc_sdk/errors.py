@@ -118,11 +118,11 @@ def credential_variants(credential: str | Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted((value for value in values if value), key=len, reverse=True))
 
 
-def _variant_pattern(value: str) -> str:
+def _variant_pattern(value: str, whole_words: bool) -> str:
     """Match one variant, folding only the hex digits in percent escapes.
 
-    A value under eight characters is only matched as a whole word: a chain ID
-    in a path, for example, also occurs inside revert data.
+    With ``whole_words``, a value under eight characters must stand alone: a
+    chain ID in a path, for example, also occurs inside revert data.
     """
     parts: list[str] = []
     index = 0
@@ -143,16 +143,19 @@ def _variant_pattern(value: str) -> str:
         parts.append(re.escape(value[index]))
         index += 1
     pattern = "".join(parts)
-    return rf"(?<!\w){pattern}(?!\w)" if len(value) < 8 else pattern
+    return rf"(?<!\w){pattern}(?!\w)" if whole_words and len(value) < 8 else pattern
 
 
 def redact_text(value: str, credential: str | Iterable[str]) -> str:
     # Materialize iterable credentials once.  Direct endpoint redaction is
     # applied independently to the message, data keys, and data values.
+    # Escaped text such as `%3Dvalue` hides where a word starts.
+    whole_words = re.search(r"[%\\]", value) is None
     # URL encoders differ in the case of hexadecimal digits after `%`. Match
     # that case variation while keeping ordinary credential characters exact.
     for variant in credential_variants(_credential_values(credential)):
-        value = re.sub(_variant_pattern(variant), "[REDACTED]", value, flags=re.ASCII)
+        pattern = _variant_pattern(variant, whole_words)
+        value = re.sub(pattern, "[REDACTED]", value, flags=re.ASCII)
     return value
 
 

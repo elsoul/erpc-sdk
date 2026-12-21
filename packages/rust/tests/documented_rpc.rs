@@ -360,6 +360,11 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
                 "charlie/four",
                 "delta-five",
                 "echo-six",
+                "fox6",
+                "%3Dfox6",
+                "%2Ffox6",
+                r"\u0026fox6",
+                r"\nfox6",
                 REVERT,
             ];
             let reply = |id: &Value| {
@@ -377,7 +382,7 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
         .mount(&server)
         .await;
     let endpoint = RpcEndpointConfig::new(format!(
-        "{}/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+        "{}/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour&tag=fox6",
         server.uri()
     ))
     .with_header("authorization", "Token delta-five")
@@ -414,7 +419,7 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
                 assert_eq!(error.code(), ErpcErrorCode::Rpc, "{index}: {error:?}");
                 let rendered = format!("{error} {error:?}");
                 assert!(rendered.contains(REVERT), "{index} damaged: {rendered}");
-                for secret in ["alpha", "bravo", "charlie", "delta", "echo"] {
+                for secret in ["alpha", "bravo", "charlie", "delta", "echo", "fox6"] {
                     assert!(!rendered.contains(secret), "{index} leaked: {rendered}");
                 }
             }

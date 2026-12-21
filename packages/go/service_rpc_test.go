@@ -490,6 +490,7 @@ func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 	echoes := []string{
 		"alpha+one%2Ftwo", "alpha+one/two", "alpha%2Bone%2ftwo", "bravo%2Fthree",
 		"bravo/three", "charlie%2Ffour", "charlie/four", "delta-five", "echo-six",
+		"fox6", "%3Dfox6", "%2Ffox6", `\u0026fox6`, `\nfox6`,
 	}
 	revert := fmt.Sprintf("0x08c379a0%064d", 1)
 	data, err := json.Marshal(append([]string{revert}, echoes...))
@@ -499,7 +500,7 @@ func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 	failure := fmt.Sprintf(`"error":{"code":-32000,"message":%q,"data":%s}`, strings.Join(echoes, " "), data)
 	wholeBatch := false
 	endpoint := &RPCEndpointConfig{
-		HTTPURL: "https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+		HTTPURL: "https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour&tag=fox6",
 		Headers: http.Header{"Authorization": {"Token delta-five"}, "X-Node-Key": {"Bearer echo-six"}},
 	}
 	client, err := NewClient(Config{
@@ -558,7 +559,7 @@ func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 				t.Fatalf("%s error = %+v, want the JSON-RPC error with its revert data", chain, err)
 			}
 			rendered := fmt.Sprintf("%v %+v %s", err, err, failed.Data)
-			for _, secret := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
+			for _, secret := range []string{"alpha", "bravo", "charlie", "delta", "echo", "fox6"} {
 				if strings.Contains(rendered, secret) {
 					t.Errorf("%s error leaked a credential: %s", chain, rendered)
 				}

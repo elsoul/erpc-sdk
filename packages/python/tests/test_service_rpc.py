@@ -337,6 +337,7 @@ async def test_errors_carry_no_spelling_of_a_direct_endpoint_credential(
     echoes = [
         *("alpha+one%2Ftwo", "alpha+one/two", "alpha%2Bone%2ftwo", "bravo%2Fthree"),
         *("bravo/three", "charlie%2Ffour", "charlie/four", "delta-five", "echo-six"),
+        *("fox6", "%3Dfox6", "%2Ffox6", "\\u0026fox6", "\\nfox6"),
     ]
     revert = "0x08c379a0" + "1".zfill(64)
     error = {"code": -32000, "message": " ".join(echoes), "data": [revert, *echoes]}
@@ -350,7 +351,7 @@ async def test_errors_carry_no_spelling_of_a_direct_endpoint_credential(
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": identifier, "error": error})
 
     endpoint = RpcEndpointConfig(
-        "https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+        "https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour&tag=fox6",
         headers={"Authorization": "Token delta-five", "X-Node-Key": "Bearer echo-six"},
     )
     field = "avalanche_c_rpc" if chain == "avalanche" else f"{chain}_rpc"
@@ -363,7 +364,7 @@ async def test_errors_carry_no_spelling_of_a_direct_endpoint_credential(
             data = captured.value.data
             assert isinstance(data, list) and data[0] == revert
             shown = f"{captured.value!r} {captured.value} {data!r}"
-            assert not re.search("alpha|bravo|charlie|delta|echo", shown)
+            assert not re.search("alpha|bravo|charlie|delta|echo|fox6", shown)
 
 
 async def test_tron_http_uses_a_direct_url_with_its_own_query_and_headers_only() -> None:
