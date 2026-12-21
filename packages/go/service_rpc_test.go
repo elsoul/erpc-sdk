@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -488,17 +489,18 @@ func TestZeroServiceClientsReturnAnErrorInsteadOfPanicking(t *testing.T) {
 func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 	echoes := []string{
 		"alpha+one%2Ftwo", "alpha+one/two", "alpha%2Bone%2ftwo", "bravo%2Fthree",
-		"bravo/three", "charlie%2Ffour", "charlie/four", "delta-five",
+		"bravo/three", "charlie%2Ffour", "charlie/four", "delta-five", "echo-six",
 	}
-	data, err := json.Marshal(echoes)
+	revert := fmt.Sprintf("0x08c379a0%064d", 1)
+	data, err := json.Marshal(append([]string{revert}, echoes...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	failure := fmt.Sprintf(`"error":{"code":-32000,"message":%q,"data":%s}`, strings.Join(echoes, " "), data)
 	wholeBatch := false
 	endpoint := &RPCEndpointConfig{
-		HTTPURL: "https://node.example/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
-		Headers: http.Header{"Authorization": {"Token delta-five"}},
+		HTTPURL: "https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+		Headers: http.Header{"Authorization": {"Token delta-five"}, "X-Node-Key": {"Bearer echo-six"}},
 	}
 	client, err := NewClient(Config{
 		AvalancheCRPC: endpoint, BitcoinRPC: endpoint, EthereumRPC: endpoint, NearRPC: endpoint,
@@ -538,16 +540,25 @@ func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 	} {
 		var raw json.RawMessage
 		wholeBatch = false
-		errs := []error{rpc.Raw(context.Background(), "a", nil, &raw)}
+		callErr := rpc.Raw(context.Background(), "a", nil, &raw)
 		_, itemErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
 		wholeBatch = true
 		_, batchErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
-		for _, err := range append(errs, itemErr, batchErr) {
-			if err == nil {
-				t.Fatalf("%s returned no error", chain)
+		for index, err := range []error{callErr, itemErr, batchErr} {
+			var failed *Error
+			if !errors.As(err, &failed) {
+				t.Fatalf("%s error = %v", chain, err)
 			}
-			rendered := fmt.Sprintf("%v %+v %s", err, err, err.(*Error).Data)
-			for _, secret := range []string{"alpha", "bravo", "charlie", "delta"} {
+			// These three clients read a single error for a whole batch as malformed.
+			if index == 2 && (chain == "avalanche" || chain == "ethereum" || chain == "solana") {
+				if failed.Kind != ErrorInvalidResponse || failed.Data != nil {
+					t.Fatalf("%s error = %+v, want an invalid response", chain, err)
+				}
+			} else if failed.Kind != ErrorRPC || !strings.Contains(string(failed.Data), revert) {
+				t.Fatalf("%s error = %+v, want the JSON-RPC error with its revert data", chain, err)
+			}
+			rendered := fmt.Sprintf("%v %+v %s", err, err, failed.Data)
+			for _, secret := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
 				if strings.Contains(rendered, secret) {
 					t.Errorf("%s error leaked a credential: %s", chain, rendered)
 				}

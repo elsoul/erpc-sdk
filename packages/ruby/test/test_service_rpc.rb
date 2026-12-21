@@ -194,13 +194,14 @@ class ServiceRpcTest < Minitest::Test
 
   def test_errors_carry_no_spelling_of_a_direct_endpoint_credential
     endpoint = ERPC::RpcEndpointConfig.new(
-      http_url: "https://node.example/%FF/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
-      headers: { "Authorization" => "Token delta-five" }
+      http_url: "https://node.example/evm/1/%FF/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+      headers: { "Authorization" => "Token delta-five", "X-Node-Key" => "Bearer echo-six" }
     )
     echoes = %w[
-      alpha+one%2Ftwo alpha+one/two alpha%2Bone%2ftwo bravo%2Fthree bravo/three charlie%2Ffour charlie/four delta-five
+      alpha+one%2Ftwo alpha+one/two alpha%2Bone%2ftwo bravo%2Fthree bravo/three charlie%2Ffour charlie/four delta-five echo-six
     ]
-    failure = { "jsonrpc" => "2.0", "error" => { "code" => -32_000, "message" => echoes.join(" "), "data" => echoes } }
+    revert = "0x08c379a0#{"1".rjust(64, "0")}"
+    failure = { "jsonrpc" => "2.0", "error" => { "code" => -32_000, "message" => echoes.join(" "), "data" => [revert, *echoes] } }
     whole_batch = false
     adapter = Adapter.new do |request|
       call = JSON.parse(request.fetch(:body))
@@ -221,9 +222,9 @@ class ServiceRpcTest < Minitest::Test
       chains.each do |chain|
         rpc = erpc.public_send(chain).rpc
         [rpc.raw("a"), rpc.batch([{ method: "a" }])].each do |pending|
-          error = assert_raises(ERPC::Error) { pending.send }
-          data = error.data if error.respond_to?(:data)
-          refute_match(/alpha|bravo|charlie|delta/, "#{error.full_message} #{data}", chain)
+          error = assert_raises(ERPC::JsonRpcError) { pending.send }
+          assert_equal revert, error.data.first, chain
+          refute_match(/alpha|bravo|charlie|delta|echo/, "#{error.full_message} #{error.data}", chain)
         end
       end
     end

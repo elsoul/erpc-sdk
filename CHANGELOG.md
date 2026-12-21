@@ -31,7 +31,9 @@
   handshake, on any chain. A redirected connection could have delivered a
   subscription request or a transaction to a host you had not configured.
 - Errors of calls to a direct endpoint leave out the values of its URL path, its
-  query and its headers the same way in all five packages, on every chain.
+  query and its headers the same way in all five packages, on every chain. A
+  value under eight characters, such as a chain ID in the path, is left out only
+  where it stands as a whole word, so revert data is no longer damaged.
 - Python, Go, Ruby and Rust: printing a direct endpoint configuration shows the
   origin of its URLs only. The path was shown before, and many providers put
   the key there.

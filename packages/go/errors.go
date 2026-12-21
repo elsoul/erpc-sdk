@@ -162,12 +162,16 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 	for name, valuesForName := range headers {
 		for _, value := range valuesForName {
 			add(value)
-			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-				continue
-			}
 			parts := strings.Fields(value)
 			if len(parts) < 2 {
 				continue
+			}
+			switch strings.ToLower(name) {
+			case "authorization", "proxy-authorization":
+			default:
+				if !strings.EqualFold(parts[0], "bearer") && !strings.EqualFold(parts[0], "basic") {
+					continue
+				}
 			}
 			credential := strings.Join(parts[1:], " ")
 			add(credential)
@@ -235,8 +239,14 @@ func redactVariant(value, variant string) string {
 	return redacted.String()
 }
 
+// matchVariantAt matches a variant under eight bytes only as a whole word: a
+// chain ID in a path, for example, also occurs inside revert data.
 func matchVariantAt(value string, index int, variant string) (int, bool) {
-	if index+len(variant) > len(value) {
+	end := index + len(variant)
+	if end > len(value) {
+		return 0, false
+	}
+	if len(variant) < 8 && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
 		return 0, false
 	}
 	for variantIndex := 0; variantIndex < len(variant); {
@@ -255,7 +265,11 @@ func matchVariantAt(value string, index int, variant string) (int, bool) {
 		}
 		variantIndex++
 	}
-	return index + len(variant), true
+	return end, true
+}
+
+func isWordByte(value byte) bool {
+	return value == '_' || value >= '0' && value <= '9' || value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
 func equalHexDigit(left, right byte) bool {

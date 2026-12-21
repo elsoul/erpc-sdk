@@ -343,6 +343,8 @@ async fn hosted_chains_do_not_follow_redirects() {
 
 #[tokio::test]
 async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
+    const REVERT: &str =
+        "0x08c379a00000000000000000000000000000000000000000000000000000000000000001";
     let whole_batch = Arc::new(AtomicBool::new(false));
     let answer_whole_batch = Arc::clone(&whole_batch);
     let server = MockServer::start().await;
@@ -357,6 +359,8 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
                 "charlie%2Ffour",
                 "charlie/four",
                 "delta-five",
+                "echo-six",
+                REVERT,
             ];
             let reply = |id: &Value| {
                 json!({"jsonrpc": "2.0", "id": id, "error": {
@@ -373,10 +377,11 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
         .mount(&server)
         .await;
     let endpoint = RpcEndpointConfig::new(format!(
-        "{}/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+        "{}/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
         server.uri()
     ))
-    .with_header("authorization", "Token delta-five");
+    .with_header("authorization", "Token delta-five")
+    .with_header("x-node-key", "Bearer echo-six");
     let client = ErpcClient::new(
         ErpcClientConfig::for_rpc()
             .with_avalanche_c_rpc(endpoint.clone())
@@ -406,8 +411,10 @@ async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
                 namespace.raw::<Value>("a", None).send().await.unwrap_err(),
                 namespace.batch(calls).unwrap().send().await.unwrap_err(),
             ] {
+                assert_eq!(error.code(), ErpcErrorCode::Rpc, "{index}: {error:?}");
                 let rendered = format!("{error} {error:?}");
-                for secret in ["alpha", "bravo", "charlie", "delta"] {
+                assert!(rendered.contains(REVERT), "{index} damaged: {rendered}");
+                for secret in ["alpha", "bravo", "charlie", "delta", "echo"] {
                     assert!(!rendered.contains(secret), "{index} leaked: {rendered}");
                 }
             }

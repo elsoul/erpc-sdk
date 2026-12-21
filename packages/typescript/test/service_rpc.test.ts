@@ -152,16 +152,17 @@ describe('Bitcoin and NEAR generic calls', () => {
 
 describe('caller-owned endpoints', () => {
   const endpoint = {
-    httpUrl: 'https://node.example/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour',
-    headers: { authorization: 'Token delta-five' },
+    httpUrl: 'https://node.example/evm/1/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour',
+    headers: { authorization: 'Token delta-five', 'x-node-key': 'Bearer echo-six' },
   }
   const echoes = [
-    'alpha+one%2Ftwo', 'alpha+one/two', 'alpha%2Bone%2ftwo', 'bravo%2Fthree', 'bravo/three', 'charlie%2Ffour', 'charlie/four', 'delta-five',
+    'alpha+one%2Ftwo', 'alpha+one/two', 'alpha%2Bone%2ftwo', 'bravo%2Fthree', 'bravo/three', 'charlie%2Ffour', 'charlie/four', 'delta-five', 'echo-six',
   ]
+  const revert = `0x08c379a0${'1'.padStart(64, '0')}`
   const failure = (id: unknown) => ({
     jsonrpc: '2.0',
     id,
-    error: { code: -32000, message: echoes.join(' '), data: echoes },
+    error: { code: -32000, message: echoes.join(' '), data: [revert, ...echoes] },
   })
 
   it.each([false, true])('keep every spelling of their credentials out of errors (whole batch: %s)', async (wholeBatch) => {
@@ -187,8 +188,8 @@ describe('caller-owned endpoints', () => {
     for (const rpc of namespaces) {
       for (const pending of [rpc.raw('a'), rpc.batch([{ method: 'a' }])]) {
         const error = await pending.send().then(() => undefined, (value: unknown) => value)
-        expect(error).toBeInstanceOf(Error)
-        expect(`${String(error)} ${JSON.stringify(error)}`).not.toMatch(/alpha|bravo|charlie|delta/u)
+        expect(error).toMatchObject({ rpcCode: -32000, data: [revert, ...echoes.map(() => '[REDACTED]')] })
+        expect(`${String(error)} ${JSON.stringify(error)}`).not.toMatch(/alpha|bravo|charlie|delta|echo/u)
       }
     }
     client.close()

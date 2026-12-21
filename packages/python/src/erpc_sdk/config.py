@@ -122,12 +122,8 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
             continue
         parsed = urlsplit(url)
         for component in parsed.path.split("/"):
-            if not component:
-                continue
-            values.append(component)
-            decoded = unquote(component)
-            if decoded:
-                values.append(decoded)
+            if component:
+                values.extend((component, unquote(component)))
         # Keep both raw query components (for already encoded values) and
         # decoded values (for native JSON-RPC error data).
         for component in parsed.query.split("&"):
@@ -137,20 +133,23 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
     for name, value in endpoint.headers.items():
         if value:
             values.append(value)
-            if name.lower() in {"authorization", "proxy-authorization"}:
-                parts = value.strip().split(None, 1)
-                if len(parts) == 2:
-                    values.append(parts[1])
-                    if parts[0].lower() == "basic":
-                        try:
-                            decoded = base64.b64decode(parts[1], validate=True).decode()
-                        except (ValueError, UnicodeDecodeError):
-                            pass
-                        else:
-                            values.append(decoded)
-                            if ":" in decoded:
-                                username, password = decoded.split(":", 1)
-                                values.extend((username, password))
+            scheme, _, credential = " ".join(value.split(None, 1)).partition(" ")
+            if credential and (
+                name.lower() in {"authorization", "proxy-authorization"}
+                or scheme.lower() in {"bearer", "basic"}
+            ):
+                credential = credential.strip()
+                values.append(credential)
+                if scheme.lower() == "basic":
+                    try:
+                        decoded = base64.b64decode(credential, validate=True).decode()
+                    except (ValueError, UnicodeDecodeError):
+                        pass
+                    else:
+                        values.append(decoded)
+                        if ":" in decoded:
+                            username, password = decoded.split(":", 1)
+                            values.extend((username, password))
     # Preserve order for deterministic diagnostics while removing duplicates.
     return tuple(dict.fromkeys(values))
 

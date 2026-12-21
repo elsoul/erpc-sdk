@@ -118,10 +118,13 @@ def credential_variants(credential: str | Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted((value for value in values if value), key=len, reverse=True))
 
 
-def _percent_escape_pattern(value: str) -> str | None:
-    """Build one pattern that folds only hex digits in percent escapes."""
+def _variant_pattern(value: str) -> str:
+    """Match one variant, folding only the hex digits in percent escapes.
+
+    A value under eight characters is only matched as a whole word: a chain ID
+    in a path, for example, also occurs inside revert data.
+    """
     parts: list[str] = []
-    has_escape = False
     index = 0
     while index < len(value):
         if (
@@ -136,26 +139,20 @@ def _percent_escape_pattern(value: str) -> str | None:
             second_class = second if second.isdigit() else f"{second.lower()}{second.upper()}"
             parts.append(f"%[{first_class}][{second_class}]")
             index += 3
-            has_escape = True
             continue
         parts.append(re.escape(value[index]))
         index += 1
-    return "".join(parts) if has_escape else None
+    pattern = "".join(parts)
+    return rf"(?<!\w){pattern}(?!\w)" if len(value) < 8 else pattern
 
 
 def redact_text(value: str, credential: str | Iterable[str]) -> str:
     # Materialize iterable credentials once.  Direct endpoint redaction is
     # applied independently to the message, data keys, and data values.
-    credentials = _credential_values(credential)
-    variants = credential_variants(credentials)
-    for variant in variants:
-        value = value.replace(variant, "[REDACTED]")
     # URL encoders differ in the case of hexadecimal digits after `%`. Match
     # that case variation while keeping ordinary credential characters exact.
-    for variant in variants:
-        pattern = _percent_escape_pattern(variant)
-        if pattern is not None:
-            value = re.sub(pattern, "[REDACTED]", value)
+    for variant in credential_variants(_credential_values(credential)):
+        value = re.sub(_variant_pattern(variant), "[REDACTED]", value, flags=re.ASCII)
     return value
 
 

@@ -3,6 +3,8 @@ import { BITCOIN_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import {
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
+  credentialVariants,
+  redactString,
 } from '../errors'
 import type { JsonRpcId, JsonRpcErrorObject } from './types'
 
@@ -316,49 +318,6 @@ const parseRpcCode = (value: unknown): number | undefined => {
   }
   const result = Number(value.value)
   return Number.isSafeInteger(result) ? result : undefined
-}
-
-const escapeRegex = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-
-const percentPattern = (value: string): string => {
-  const pattern = /%([0-9a-f])([0-9a-f])/giu
-  let result = ''
-  let offset = 0
-  for (const match of value.matchAll(pattern)) {
-    const index = match.index ?? 0
-    result += escapeRegex(value.slice(offset, index))
-    const first = match[1] ?? ''
-    const second = match[2] ?? ''
-    result += `%[${first.toLowerCase()}${first.toUpperCase()}][${second.toLowerCase()}${second.toUpperCase()}]`
-    offset = index + match[0].length
-  }
-  return result + escapeRegex(value.slice(offset))
-}
-
-const redactString = (value: string, variants: readonly string[]): string => {
-  let result = value
-  for (const variant of variants) {
-    if (!variant) continue
-    const pattern = percentPattern(variant)
-    if (pattern === escapeRegex(variant)) result = result.replaceAll(variant, '[REDACTED]')
-    else result = result.replace(new RegExp(pattern, 'gu'), '[REDACTED]')
-  }
-  return result
-}
-
-const credentialVariants = (credential: string): readonly string[] => {
-  const queryEncoded = new URLSearchParams({ value: credential })
-    .toString()
-    .slice('value='.length)
-  let componentEncoded: string | undefined
-  try {
-    componentEncoded = encodeURIComponent(credential)
-  } catch {
-    componentEncoded = undefined
-  }
-  return [...new Set([credential, queryEncoded, componentEncoded])]
-    .filter((value): value is string => Boolean(value))
 }
 
 const redactionVariants = (config: BitcoinRedactionConfig): readonly string[] => {

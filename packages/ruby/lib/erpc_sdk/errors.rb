@@ -54,12 +54,7 @@ module ERPC
 
     def text(value, credential)
       result = value.to_s
-      variants(credential).each do |secret|
-        result = result.gsub(secret, "[REDACTED]") unless secret.empty?
-        next unless secret.match?(PERCENT_ESCAPE)
-
-        result = result.gsub(percent_escape_pattern(secret), "[REDACTED]")
-      end
+      variants(credential).each { |secret| result = result.gsub(variant_pattern(secret), "[REDACTED]") }
       result
     end
 
@@ -101,14 +96,17 @@ module ERPC
     end
     private_class_method :variants
 
-    def percent_escape_pattern(value)
-      escaped = Regexp.escape(value.to_s)
+    # Folds only the hex digits in percent escapes. A value under eight
+    # characters is only matched as a whole word: a chain ID in a path, for
+    # example, also occurs inside revert data.
+    def variant_pattern(value)
+      escaped = Regexp.escape(value)
       pattern = escaped.gsub(PERCENT_ESCAPE) do |escape|
         "%#{percent_character_class(escape[1])}#{percent_character_class(escape[2])}"
       end
-      Regexp.new(pattern)
+      Regexp.new(value.length < 8 ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
     end
-    private_class_method :percent_escape_pattern
+    private_class_method :variant_pattern
 
     def percent_character_class(value)
       "[#{[value.upcase, value.downcase].uniq.join}]"
@@ -148,10 +146,9 @@ module ERPC
         next unless value.is_a?(String) && !value.empty?
 
         values << value
-        next unless %w[authorization proxy-authorization].include?(name.to_s.downcase)
-
         parts = value.strip.split(/\s+/, 2)
         next unless parts.length == 2
+        next unless %w[authorization proxy-authorization].include?(name.to_s.downcase) || %w[bearer basic].include?(parts.first.downcase)
 
         credential = parts.last
         values << credential
