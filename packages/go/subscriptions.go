@@ -88,6 +88,16 @@ func newConfiguredWebSocketTransport(
 	}
 }
 
+// hidePath keeps the path of a caller's own WebSocket URL out of the endpoint
+// and of errors, because it may hold a key.
+func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
+	if direct == nil || direct.webSocketURL == nil {
+		return
+	}
+	t.publicEndpoint = c1OriginRoot(direct.webSocketURL)
+	t.redactionVariants = c1DirectRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers)
+}
+
 func (t *webSocketTransport) endpoint() string { return t.publicEndpoint }
 
 func (t *webSocketTransport) String() string {

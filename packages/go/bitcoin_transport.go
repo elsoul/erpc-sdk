@@ -129,9 +129,9 @@ func (facts c1MethodFacts) containsWire(method string) bool {
 	return false
 }
 
-// c1HTTPTransport is private to the new sealed C1 clients.  It deliberately
-// does not implement or expose RPCNamespace, Raw, Batch, or a public transport
-// type.
+// c1HTTPTransport is private to the sealed clients and to documentedTransport.
+// It deliberately does not implement or expose RPCNamespace, Raw, Batch, or a
+// public transport type.
 type c1HTTPTransport struct {
 	requestEndpoint      *url.URL
 	publicEndpoint       string

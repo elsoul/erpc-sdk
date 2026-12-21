@@ -130,6 +130,14 @@ module ERPC
       "[REDACTED]"
     end
 
+    # Scheme, host and port, with "/" as the path.
+    def origin(endpoint)
+      uri = URI.parse(endpoint)
+      uri.path = "/"
+      uri.query = nil
+      uri.to_s
+    end
+
     def unavailable_endpoint(namespace)
       safe = namespace.to_s.gsub(/[^a-z\d._-]+/i, "-")
       "https://unconfigured.invalid/#{safe}"
@@ -187,9 +195,8 @@ module ERPC
     end
 
     def inspect
-      websocket = websocket_url.nil? ? "nil" : URLs.public_endpoint(websocket_url).inspect
-      "#<#{self.class} http_url=#{URLs.public_endpoint(http_url).inspect} " \
-        "websocket_url=#{websocket} " \
+      websocket = websocket_url && URLs.origin(websocket_url)
+      "#<#{self.class} http_url=#{URLs.origin(http_url).inspect} websocket_url=#{websocket.inspect} " \
         "header_names=#{headers.keys.inspect}>"
     end
 
@@ -286,7 +293,6 @@ module ERPC
       @sui_grpc_web = sui_grpc_web
 
       {
-        "base_rpc" => base_rpc,
         "arbitrum_rpc" => arbitrum_rpc,
         "bitcoin_rpc" => bitcoin_rpc,
         "polygon_rpc" => polygon_rpc, "bsc_rpc" => bsc_rpc,
@@ -311,26 +317,13 @@ module ERPC
         "solana_rpc=#{solana_rpc.inspect} ethereum_rpc=#{ethereum_rpc.inspect} " \
         "avalanche_c_rpc=#{avalanche_c_rpc.inspect} " \
         "base_endpoint=#{new_origin(base_endpoint).inspect} " \
-        "base_rpc=#{new_direct_inspect(base_rpc)} " \
+        "base_rpc=#{base_rpc.inspect} " \
         "arbitrum_endpoint=#{new_origin(arbitrum_endpoint).inspect} " \
-        "arbitrum_rpc=#{new_direct_inspect(arbitrum_rpc)} " \
-        "bitcoin_rpc=#{new_direct_inspect(bitcoin_rpc)}>"
+        "arbitrum_rpc=#{arbitrum_rpc.inspect} " \
+        "bitcoin_rpc=#{bitcoin_rpc.inspect}>"
     end
 
     private
-
-    def new_direct_inspect(value)
-      return "nil" if value.nil?
-
-      uri = URI.parse(value.http_url)
-      uri.path = "/"
-      uri.query = nil
-      uri.fragment = nil
-      "#<#{value.class} http_url=#{uri.to_s.inspect} websocket_url=nil " \
-        "header_names=#{value.headers.keys.inspect}>"
-    rescue URI::InvalidURIError, ArgumentError
-      "#<#{value.class} http_url=\"[REDACTED]\" websocket_url=nil header_names=#{value.headers.keys.inspect}>"
-    end
 
     def new_origin(value)
       uri = URI.parse(value.to_s)

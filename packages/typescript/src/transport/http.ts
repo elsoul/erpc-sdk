@@ -28,6 +28,8 @@ export interface HttpTransportConfig {
   readonly maxBatchSize?: number
   readonly redirect?: RequestRedirect
   readonly strictResponse?: boolean
+  /** Reject a result that is not a JSON string. */
+  readonly stringResult?: boolean
   readonly timeoutMs: number
   readonly diagnosticEndpoint?: string
   readonly unavailableNamespace?: string
@@ -117,6 +119,7 @@ export class HttpJsonRpcTransport {
   readonly #redirect: RequestRedirect | undefined
   readonly #redactionVariants: readonly string[]
   readonly #strictResponse: boolean
+  readonly #stringResult: boolean
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
   #nextId = 1
@@ -129,6 +132,7 @@ export class HttpJsonRpcTransport {
     this.#headers = config.headers
     this.#redirect = config.redirect
     this.#strictResponse = config.strictResponse ?? false
+    this.#stringResult = config.stringResult ?? false
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
       : []
@@ -326,7 +330,7 @@ export class HttpJsonRpcTransport {
       throw new ErpcInvalidResponseError()
     }
     if (!('result' in response)) throw new ErpcInvalidResponseError()
-    if (this.#strictResponse && typeof response.result !== 'string') {
+    if (this.#stringResult && typeof response.result !== 'string') {
       throw new ErpcInvalidResponseError()
     }
     return (response as unknown as JsonRpcResponse<TResult> & { result: TResult })

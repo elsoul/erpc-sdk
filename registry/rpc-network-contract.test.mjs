@@ -18,6 +18,7 @@ import {
   canonicalProjection,
   computeDigest,
   expectedScope,
+  resolveMethodSet,
   runtimeProjection,
   validateContract,
 } from "./rpc-network-contract.mjs";
@@ -36,11 +37,11 @@ import {
 const clone = (value) => structuredClone(value);
 
 const EXPECTED_RENDER_HASHES = Object.freeze({
-  typescript: "5159bb1bf61b4e8ed63518c3f0e3368037ecd4e716dbc3f5ebfb0391afbc4dbe",
-  rust: "1686f589bb5dfb751f357b96b8587999323c91835f37e2c6318d8b9f45d348de",
-  python: "fcaba9df6a1f4972d6f52647d0f4f0ee769b07b74def4bdab5fd3adb2b35ff08",
-  go: "3b49009fa21d7aa88d850c0c8e3c5a3c8a52b5664fa11d96f9b099559267bc84",
-  ruby: "483eb1c9e0d5d7a24aa9c51eae6fcbc063f081143c4548bda09c7d03fdea1841",
+  typescript: "4e395ddb0024de665baace81e8abf9fc0020468df4a6fd3b0b499a708a640480",
+  rust: "f4b82e9d651ad4527eb7ecefa8d85d36093fe60b2ca798c918ebbdbd42d5799c",
+  python: "fc40d0d0927a07f165dd4b57c606e95ccac1026004f85b1795a8d1d724c12b4a",
+  go: "4c1b1371e718ab798ff3c29ad22237f53e19fda99c43ea7241d81127bd5f4358",
+  ruby: "74109ebe362b472e86743cde2584a1247a32754e09a42427bc900e6e10783f6b",
 });
 
 test("canonical RPC contract is closed, exact, and claim-bounded", () => {
@@ -209,7 +210,7 @@ test("all renderers are deterministic and source-order independent", async () =>
     assert.equal(createHash("sha256").update(first).digest("hex"), EXPECTED_RENDER_HASHES[language]);
     assert.match(first, new RegExp(contract.contentDigest, "u"));
     assert.match(first, /rpc-bitcoin-mainnet/u);
-    assert.doesNotMatch(first, /reviewCondition|quicknode-manifest-2026-10-21|inventory-only/u);
+    assert.doesNotMatch(first, /reviewCondition|network-inventory-2026-10-21|inventory-only/u);
   }
   const python = renderLanguage("python");
   const canonicalPayload = JSON.stringify(runtimeProjection(CONTRACT));
@@ -247,6 +248,7 @@ test("all renderers are deterministic and source-order independent", async () =>
   assert.ok(goPayloadMatch);
   assert.deepEqual(JSON.parse(goPayloadMatch[1].replaceAll("\\u0060", "`")), runtimeProjection(CONTRACT));
 
+  const goMethods = (methodSetId) => resolveMethodSet(CONTRACT, methodSetId).map((method) => JSON.stringify(method.wireOperation)).join(", ");
   const goRoot = await mkdtemp(path.join(os.tmpdir(), "erpc-rpc-contract-go-"));
   const goPath = path.join(goRoot, "rpc_network_contract_generated.go");
   await writeFile(goPath, go, "utf8");
@@ -263,12 +265,14 @@ test("all renderers are deterministic and source-order independent", async () =>
     "func TestGeneratedC1Facts(t *testing.T) {",
     "\tif DefaultBaseEndpoint != \"https://base.erpc.global\" || DefaultArbitrumEndpoint != \"https://arbitrum.erpc.global\" { t.Fatal(\"endpoint constants drifted\") }",
     "\twantBitcoin := []string{\"estimatesmartfee\", \"getbestblockhash\", \"getblock\", \"getblockchaininfo\", \"getblockcount\", \"getblockhash\", \"getblockheader\", \"getmempoolinfo\", \"getnetworkinfo\", \"getrawmempool\", \"getrawtransaction\", \"gettxout\"}",
-    "\twantEVM := []string{\"eth_call\", \"eth_chainId\", \"eth_getBalance\"}",
-    "\tif len(BitcoinRPCMethods) != len(wantBitcoin) || len(BaseRPCMethods) != len(wantEVM) || len(ArbitrumRPCMethods) != len(wantEVM) { t.Fatal(\"public method slices have unexpected lengths\") }",
+    `\twantBase := []string{${goMethods("documented-base")}}`,
+    `\twantArbitrum := []string{${goMethods("documented-arbitrum")}}`,
+    "\tif len(BitcoinRPCMethods) != len(wantBitcoin) || len(BaseRPCMethods) != len(wantBase) || len(ArbitrumRPCMethods) != len(wantArbitrum) { t.Fatal(\"public method slices have unexpected lengths\") }",
     "\tfor i := range wantBitcoin { if BitcoinRPCMethods[i] != wantBitcoin[i] || bitcoinRPCMethods[i] != wantBitcoin[i] { t.Fatalf(\"Bitcoin method %d drifted\", i) } }",
-    "\tfor i := range wantEVM { if BaseRPCMethods[i] != wantEVM[i] || baseRPCMethods[i] != wantEVM[i] || ArbitrumRPCMethods[i] != wantEVM[i] || arbitrumRPCMethods[i] != wantEVM[i] { t.Fatalf(\"EVM method %d drifted\", i) } }",
+    "\tfor i := range wantBase { if BaseRPCMethods[i] != wantBase[i] || baseRPCMethods[i] != wantBase[i] { t.Fatalf(\"Base method %d drifted\", i) } }",
+    "\tfor i := range wantArbitrum { if ArbitrumRPCMethods[i] != wantArbitrum[i] || arbitrumRPCMethods[i] != wantArbitrum[i] { t.Fatalf(\"Arbitrum method %d drifted\", i) } }",
     "\tBitcoinRPCMethods[0], BaseRPCMethods[0], ArbitrumRPCMethods[0] = \"mutated\", \"mutated\", \"mutated\"",
-    "\tif bitcoinRPCMethods[0] != wantBitcoin[0] || baseRPCMethods[0] != wantEVM[0] || arbitrumRPCMethods[0] != wantEVM[0] { t.Fatal(\"private routing facts followed mutable public slices\") }",
+    "\tif bitcoinRPCMethods[0] != wantBitcoin[0] || baseRPCMethods[0] != wantBase[0] || arbitrumRPCMethods[0] != wantArbitrum[0] { t.Fatal(\"private routing facts followed mutable public slices\") }",
     "\tvar decoded map[string]any",
     "\tif err := json.Unmarshal([]byte(rpcNetworkContractJSON), &decoded); err != nil { t.Fatal(err) }",
     "\tif decoded[\"contentDigest\"] != rpcNetworkContractDigest { t.Fatal(\"private JSON/digest binding drifted\") }",

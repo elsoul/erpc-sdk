@@ -750,7 +750,6 @@ describe('ERPC client', () => {
     expect(client.arbitrum.rpc.endpoint).toBe('https://arbitrum.erpc.global/')
     expect(client.base.rpc.endpoint).toBe('https://base.erpc.global/')
     expect('raw' in client.bitcoin.rpc).toBe(false)
-    expect('request' in client.arbitrum.rpc).toBe(false)
 
     await expect(client.bitcoin.rpc.getBlockCount().send()).resolves.toBe(
       18_446_744_073_709_551_615n,

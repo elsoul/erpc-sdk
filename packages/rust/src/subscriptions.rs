@@ -10,6 +10,7 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
+    config::origin,
     error::{invalid_response, rpc_error_with_secrets, timeout},
     rpc::{decode_json, parse_json_rpc_id},
 };
@@ -115,6 +116,12 @@ impl WebSocketJsonRpcTransport {
             configured,
             namespace: namespace.into(),
         }
+    }
+
+    /// Shows the endpoint without its path, which may hold a credential.
+    pub(crate) fn with_origin_endpoint(mut self) -> Self {
+        self.public_endpoint = origin(&self.public_endpoint).unwrap_or_default();
+        self
     }
 
     pub fn endpoint(&self) -> &str {

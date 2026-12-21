@@ -342,6 +342,12 @@ fn configuration_debug_redacts_credentials() {
     assert!(!rendered.contains("super-secret"));
     assert!(rendered.contains("[REDACTED]"));
 
+    let endpoint = RpcEndpointConfig::new("https://node.example/v1/http-secret")
+        .with_websocket_url("wss://node.example/v1/socket-secret");
+    let rendered = format!("{endpoint:?}");
+    assert!(rendered.contains("wss://node.example/"));
+    assert!(!rendered.contains("-secret"));
+
     let rendered = format!("{:?}", ErpcCloudClientConfig::new("cloud-secret"));
     assert!(!rendered.contains("cloud-secret"));
     assert!(rendered.contains("[REDACTED]"));

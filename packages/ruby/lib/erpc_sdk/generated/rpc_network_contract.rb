@@ -2,12 +2,12 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67",
+  "contentDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
   "methodSets": [
     {
       "methodSetId": "bitcoin-read12",
@@ -421,6 +421,251 @@ module ERPC
             "ruby": "BitcoinJsonValue|nil"
           }
         }
+      ]
+    },
+    {
+      "methodSetId": "documented-arbitrum",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-arc",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-base",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-extended",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-bsc",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-hyperliquid",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-hyperliquid",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-kaia",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-kaia",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-monad",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-debug-trace",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-optimism",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-polygon",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-robinhood",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace"
+      ]
+    },
+    {
+      "methodSetId": "documented-soneium",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "evm-block-trace",
+      "kind": "catalog",
+      "wireOperations": [
+        "trace_block",
+        "trace_transaction"
+      ]
+    },
+    {
+      "methodSetId": "evm-core",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_version",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "methodSetId": "evm-debug-trace",
+      "kind": "catalog",
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction"
+      ]
+    },
+    {
+      "methodSetId": "evm-extended",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_accounts",
+        "eth_baseFee",
+        "eth_blobBaseFee",
+        "eth_callMany",
+        "eth_capabilities",
+        "eth_createAccessList",
+        "eth_getAccount",
+        "eth_getFilterChanges",
+        "eth_getFilterLogs",
+        "eth_getRawTransactionByHash",
+        "eth_getTransactionBySenderAndNonce",
+        "eth_getUncleCountByBlockHash",
+        "eth_getUncleCountByBlockNumber",
+        "eth_newBlockFilter",
+        "eth_newFilter",
+        "eth_newPendingTransactionFilter",
+        "eth_signTransaction",
+        "eth_simulateV1",
+        "eth_submitWork",
+        "eth_uninstallFilter",
+        "txpool_contentFrom"
+      ]
+    },
+    {
+      "methodSetId": "evm-hyperliquid",
+      "kind": "catalog",
+      "wireOperations": [
+        "hl_getBlock",
+        "hl_getLatestBlockNumber",
+        "hl_portfolioState"
+      ]
+    },
+    {
+      "methodSetId": "evm-kaia",
+      "kind": "catalog",
+      "wireOperations": [
+        "kaia_blockNumber",
+        "kaia_call",
+        "kaia_chainId",
+        "kaia_estimateGas",
+        "kaia_feeHistory",
+        "kaia_gasPrice",
+        "kaia_getBalance",
+        "kaia_getBlockByHash",
+        "kaia_getBlockByNumber",
+        "kaia_getBlockTransactionCountByHash",
+        "kaia_getBlockTransactionCountByNumber",
+        "kaia_getCode",
+        "kaia_getProof",
+        "kaia_getStorageAt",
+        "kaia_getTransactionByBlockHashAndIndex",
+        "kaia_getTransactionByBlockNumberAndIndex",
+        "kaia_getTransactionByHash",
+        "kaia_getTransactionCount",
+        "kaia_getTransactionReceipt",
+        "kaia_maxPriorityFeePerGas",
+        "kaia_sendRawTransaction",
+        "kaia_syncing"
+      ]
+    },
+    {
+      "methodSetId": "evm-peer",
+      "kind": "catalog",
+      "wireOperations": [
+        "net_listening",
+        "net_peerCount"
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool",
+      "kind": "catalog",
+      "wireOperations": [
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status"
       ]
     },
     {
@@ -854,9 +1099,10 @@ module ERPC
       "clientContractId": "client-arbitrum-rpc",
       "chainKey": "arbitrum",
       "namespace": "arbitrum.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-arbitrum",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -889,12 +1135,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -910,9 +1151,10 @@ module ERPC
       "clientContractId": "client-arc-rpc",
       "chainKey": "arc",
       "namespace": "arc.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-arc",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -945,12 +1187,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -991,9 +1228,14 @@ module ERPC
       "clientContractId": "client-base-rpc",
       "chainKey": "base",
       "namespace": "base.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-base",
+      "batchLimit": 256,
+      "subscriptionOperations": [
+        "eth_subscribe",
+        "eth_unsubscribe"
+      ],
       "endpointModes": [
         {
           "mode": "direct",
@@ -1026,17 +1268,10 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
-        "subscription",
         "swap",
-        "transport",
-        "websocket"
+        "transport"
       ],
       "compatibilityExceptionIds": [
         "ruby-base-synchronous-request-v1",
@@ -1140,9 +1375,10 @@ module ERPC
       "clientContractId": "client-bsc-rpc",
       "chainKey": "bsc",
       "namespace": "bsc.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-bsc",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1175,12 +1411,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1221,9 +1452,10 @@ module ERPC
       "clientContractId": "client-hyperliquid-rpc",
       "chainKey": "hyperliquid-hyperevm",
       "namespace": "hyperliquid.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-hyperliquid",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1256,12 +1488,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1277,9 +1504,10 @@ module ERPC
       "clientContractId": "client-kaia-rpc",
       "chainKey": "kaia",
       "namespace": "kaia.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-kaia",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1312,12 +1540,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1333,9 +1556,10 @@ module ERPC
       "clientContractId": "client-monad-rpc",
       "chainKey": "monad",
       "namespace": "monad.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-monad",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1368,12 +1592,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1445,9 +1664,10 @@ module ERPC
       "clientContractId": "client-optimism-rpc",
       "chainKey": "optimism",
       "namespace": "optimism.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-optimism",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1480,12 +1700,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1501,9 +1716,10 @@ module ERPC
       "clientContractId": "client-polygon-rpc",
       "chainKey": "polygon-pos",
       "namespace": "polygon.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-polygon",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1536,12 +1752,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1557,9 +1768,10 @@ module ERPC
       "clientContractId": "client-robinhood-rpc",
       "chainKey": "robinhood-chain",
       "namespace": "robinhood.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-robinhood",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1592,12 +1804,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1640,9 +1847,10 @@ module ERPC
       "clientContractId": "client-soneium-rpc",
       "chainKey": "soneium",
       "namespace": "soneium.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-soneium",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1675,12 +1883,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -2214,11 +2417,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -2226,11 +2425,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -2238,11 +2433,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -2271,11 +2462,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -2283,11 +2470,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -2295,11 +2478,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -2307,11 +2486,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -2331,11 +2506,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -2343,11 +2514,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -2355,11 +2522,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -2367,11 +2530,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -2403,11 +2562,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -2415,11 +2570,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -2427,11 +2578,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -2460,11 +2607,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -2472,11 +2615,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -2484,11 +2623,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -2496,11 +2631,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -2520,11 +2651,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -2532,11 +2659,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -2544,11 +2667,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -2556,11 +2675,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -2592,11 +2707,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": [
         "ruby-arbitrum-synchronous-request-v1"
       ]
@@ -2606,11 +2717,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": [
         "ruby-arc-synchronous-request-v1"
       ]
@@ -2620,11 +2727,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": [
         "ruby-base-synchronous-request-v1"
       ]
@@ -2657,11 +2760,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": [
         "ruby-bsc-synchronous-request-v1"
       ]
@@ -2671,11 +2770,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": [
         "ruby-hyperliquid-synchronous-request-v1"
       ]
@@ -2685,11 +2780,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": [
         "ruby-kaia-synchronous-request-v1"
       ]
@@ -2699,11 +2790,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": [
         "ruby-monad-synchronous-request-v1"
       ]
@@ -2727,11 +2814,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": [
         "ruby-optimism-synchronous-request-v1"
       ]
@@ -2741,11 +2824,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": [
         "ruby-polygon-synchronous-request-v1"
       ]
@@ -2755,11 +2834,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": [
         "ruby-robinhood-synchronous-request-v1"
       ]
@@ -2769,11 +2844,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": [
         "ruby-soneium-synchronous-request-v1"
       ]
@@ -2811,11 +2882,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -2823,11 +2890,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -2835,11 +2898,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -2872,11 +2931,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -2884,11 +2939,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -2896,11 +2947,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -2908,11 +2955,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -2932,11 +2975,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -2944,11 +2983,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -2956,11 +2991,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -2968,11 +2999,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -3004,11 +3031,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -3016,11 +3039,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -3028,11 +3047,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": [
         "typescript-base-unconfigured-placeholder-v1"
       ]
@@ -3063,11 +3078,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -3075,11 +3086,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -3087,11 +3094,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -3099,11 +3102,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -3123,11 +3122,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -3135,11 +3130,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -3147,11 +3138,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -3159,11 +3146,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {

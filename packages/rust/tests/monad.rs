@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_MONAD_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, MONAD_RPC_METHODS, MonadClient, MonadRpcClient, RpcEndpointConfig,
+    ErpcErrorCode, MonadClient, MonadRpcClient, RpcEndpointConfig,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -38,10 +38,6 @@ fn assert_public_shape(client: &MonadClient) {
 #[tokio::test]
 async fn hosted_monad_routes_root_and_edge_override_without_duplicate_suffix() {
     assert_eq!(DEFAULT_MONAD_ENDPOINT, "https://monad.erpc.global");
-    assert_eq!(
-        MONAD_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))

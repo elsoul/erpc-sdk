@@ -26,14 +26,34 @@ const (
 	batchUnsupported
 )
 
+type rpcTransport interface {
+	diagnosticEndpoint() string
+	ensureConfigured() error
+	request(ctx context.Context, method string, params, result any) error
+	batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error)
+}
+
 // RPCNamespace provides generic and batch JSON-RPC access.
 type RPCNamespace struct {
-	transport *httpRPCTransport
+	transport rpcTransport
 	policy    batchPolicy
 }
 
 // Endpoint returns the public endpoint without credentials, query, or fragment.
-func (n *RPCNamespace) Endpoint() string { return n.transport.publicEndpoint }
+func (n *RPCNamespace) Endpoint() string {
+	if n.ensureCreated() != nil {
+		return ""
+	}
+	return n.transport.diagnosticEndpoint()
+}
+
+// ensureCreated turns the use of a zero value into an error instead of a panic.
+func (n *RPCNamespace) ensureCreated() error {
+	if n == nil || n.transport == nil {
+		return sdkError(ErrorConfig, "RPC client is not initialized; create it with NewClient")
+	}
+	return nil
+}
 
 func (n *RPCNamespace) String() string {
 	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", n.Endpoint())
@@ -43,6 +63,9 @@ func (n *RPCNamespace) GoString() string { return n.String() }
 
 // Request executes one JSON-RPC call and decodes its result into result.
 func (n *RPCNamespace) Request(ctx context.Context, method string, params any, result any) error {
+	if err := n.ensureCreated(); err != nil {
+		return err
+	}
 	return n.transport.request(ctx, method, params, result)
 }
 
@@ -54,6 +77,9 @@ func (n *RPCNamespace) Raw(ctx context.Context, method string, params any, resul
 // Batch sends exactly one JSON-RPC batch and returns results in caller order.
 // The transport never silently splits a batch.
 func (n *RPCNamespace) Batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error) {
+	if err := n.ensureCreated(); err != nil {
+		return nil, err
+	}
 	if n.policy == batchUnsupported && len(calls) != 0 {
 		return nil, sdkError(ErrorBatchPolicy, "this RPC namespace does not support batching")
 	}
@@ -177,6 +203,8 @@ func cloneURL(endpoint *url.URL) *url.URL {
 
 func (t *httpRPCTransport) id() uint64 { return t.nextID.Add(1) }
 
+func (t *httpRPCTransport) diagnosticEndpoint() string { return t.publicEndpoint }
+
 func (t *httpRPCTransport) request(ctx context.Context, method string, params, result any) error {
 	if err := t.ensureConfigured(); err != nil {
 		return err
@@ -201,22 +229,28 @@ func (t *httpRPCTransport) request(ctx context.Context, method string, params, r
 	return nil
 }
 
+// batchRequests numbers the calls in order and refuses more than limit.
+func batchRequests(calls []BatchCall, limit int, nextID func() uint64) ([]wireRequest, error) {
+	if len(calls) > limit {
+		return nil, sdkError(ErrorInvalidResponse, fmt.Sprintf("a batch may contain at most %d calls", limit))
+	}
+	requests := make([]wireRequest, len(calls))
+	for i, call := range calls {
+		requests[i] = wireRequest{JSONRPC: "2.0", ID: nextID(), Method: call.Method, Params: call.Params}
+	}
+	return requests, nil
+}
+
 func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error) {
 	if err := t.ensureConfigured(); err != nil {
 		return nil, err
 	}
-	if len(calls) == 0 {
+	requests, err := batchRequests(calls, t.maxBatch, t.id)
+	if err != nil {
+		return nil, err
+	}
+	if len(requests) == 0 {
 		return []json.RawMessage{}, nil
-	}
-	if len(calls) > t.maxBatch {
-		return nil, sdkError(ErrorInvalidResponse, fmt.Sprintf("a batch may contain at most %d calls", t.maxBatch))
-	}
-	requests := make([]wireRequest, len(calls))
-	order := make([]uint64, len(calls))
-	for i, call := range calls {
-		id := t.id()
-		order[i] = id
-		requests[i] = wireRequest{JSONRPC: "2.0", ID: id, Method: call.Method, Params: call.Params}
 	}
 	var responses []wireResponse
 	if err := t.post(ctx, requests, &responses); err != nil {
@@ -229,8 +263,9 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 		}
 		byID[response.ID] = response
 	}
-	results := make([]json.RawMessage, len(order))
-	for i, id := range order {
+	results := make([]json.RawMessage, len(requests))
+	for i, request := range requests {
+		id := request.ID
 		response, exists := byID[id]
 		if !exists {
 			return nil, sdkError(ErrorInvalidResponse, "ERPC omitted a batch response")

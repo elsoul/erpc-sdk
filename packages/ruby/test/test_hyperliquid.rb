@@ -3,9 +3,9 @@
 require_relative "test_helper"
 
 class HyperliquidTest < Minitest::Test
-  include SealedChainTestSupport
+  include ChainReadsTestSupport
 
-  def test_sealed_hyperliquid_reads
-    exercise_sealed_chain(contract_id: "client-hyperliquid-rpc", client_class: ERPC::HyperliquidClient, rpc_client_name: "hyperliquid")
+  def test_hyperliquid_reads
+    exercise_chain_reads(client_class: ERPC::HyperliquidClient, rpc_client_name: "hyperliquid")
   end
 end

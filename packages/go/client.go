@@ -45,7 +45,7 @@ func NewClient(config Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	evmFacts, err := generatedC1Facts("sealed-evm-read3")
+	tronFacts, err := generatedC1Facts("sealed-evm-read3")
 	if err != nil {
 		return nil, err
 	}
@@ -90,31 +90,13 @@ func NewClient(config Config) (*Client, error) {
 		resolved.bitcoinRPC,
 		bitcoinFacts,
 	)
-	baseTransport := newC1EVMTransport(
-		resolved,
-		resolved.baseEndpoint,
-		resolved.baseRPC,
-		evmFacts,
-		"base.rpc",
-	)
-	arbitrumTransport := newC1EVMTransport(
-		resolved,
-		resolved.arbitrumEndpoint,
-		resolved.arbitrumRPC,
-		evmFacts,
-		"arbitrum.rpc",
-	)
-	polygonTransport := newC1EVMTransport(resolved, resolved.polygonEndpoint, resolved.polygonRPC, evmFacts, "polygon.rpc")
-	bscTransport := newC1EVMTransport(resolved, resolved.bscEndpoint, resolved.bscRPC, evmFacts, "bsc.rpc")
-	optimismTransport := newC1EVMTransport(resolved, resolved.optimismEndpoint, resolved.optimismRPC, evmFacts, "optimism.rpc")
-	kaiaTransport := newC1EVMTransport(resolved, resolved.kaiaEndpoint, resolved.kaiaRPC, evmFacts, "kaia.rpc")
-	soneiumTransport := newC1EVMTransport(resolved, resolved.soneiumEndpoint, resolved.soneiumRPC, evmFacts, "soneium.rpc")
-	monadTransport := newC1EVMTransport(resolved, resolved.monadEndpoint, resolved.monadRPC, evmFacts, "monad.rpc")
-	hyperliquidTransport := newC1EVMTransport(resolved, resolved.hyperliquidEndpoint, resolved.hyperliquidRPC, evmFacts, "hyperliquid.rpc")
-	arcTransport := newC1EVMTransport(resolved, resolved.arcEndpoint, resolved.arcRPC, evmFacts, "arc.rpc")
-	robinhoodTransport := newC1EVMTransport(resolved, resolved.robinhoodEndpoint, resolved.robinhoodRPC, evmFacts, "robinhood.rpc")
+	documentedHTTP := func(endpoint *url.URL, direct *resolvedRPCEndpointConfig, namespace string) *c1HTTPTransport {
+		return newC1EVMTransport(resolved, endpoint, direct, c1MethodFacts{}, namespace)
+	}
+	baseWS := rpcWebSocketTransport(resolved, resolved.baseRPC, websocketURL(resolved.baseEndpoint, resolved.apiKey, ""), "base.subscriptions")
+	baseWS.hidePath(resolved.baseRPC)
 	nearTransport := newC1EVMTransport(resolved, resolved.nearEndpoint, resolved.nearRPC, nearFacts, "near.rpc")
-	tronTransport := newC1EVMTransport(resolved, resolved.tronEndpoint, resolved.tronRPC, evmFacts, "tron.rpc")
+	tronTransport := newC1EVMTransport(resolved, resolved.tronEndpoint, resolved.tronRPC, tronFacts, "tron.rpc")
 	suiTransport := newSuiGRPCWebTransport(resolved, resolved.suiEndpoint, resolved.suiGRPCWeb)
 	solana := newSolanaClient(solanaHTTP, solanaWS)
 	if resolved.solanaRPC == nil && resolved.apiKey == "" {
@@ -136,19 +118,19 @@ func NewClient(config Config) (*Client, error) {
 		Ethereum:    newEthereumClient(ethereumHTTP, ethereumWS),
 		Avalanche:   avalanche,
 		Bitcoin:     newBitcoinClient(bitcoinTransport, c1BitcoinFacts{methods: bitcoinFacts.methods}),
-		Base:        newBaseClient(baseTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Arbitrum:    newArbitrumClient(arbitrumTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Polygon:     newPolygonClient(polygonTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Bsc:         newBscClient(bscTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Optimism:    newOptimismClient(optimismTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Kaia:        newKaiaClient(kaiaTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Soneium:     newSoneiumClient(soneiumTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Monad:       newMonadClient(monadTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Hyperliquid: newHyperliquidClient(hyperliquidTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Arc:         newArcClient(arcTransport, c1EVMFacts{methods: evmFacts.methods}),
-		Robinhood:   newRobinhoodClient(robinhoodTransport, c1EVMFacts{methods: evmFacts.methods}),
+		Base:        newBaseClient(documentedHTTP(resolved.baseEndpoint, resolved.baseRPC, "base.rpc"), baseWS),
+		Arbitrum:    newArbitrumClient(documentedHTTP(resolved.arbitrumEndpoint, resolved.arbitrumRPC, "arbitrum.rpc")),
+		Polygon:     newPolygonClient(documentedHTTP(resolved.polygonEndpoint, resolved.polygonRPC, "polygon.rpc")),
+		Bsc:         newBscClient(documentedHTTP(resolved.bscEndpoint, resolved.bscRPC, "bsc.rpc")),
+		Optimism:    newOptimismClient(documentedHTTP(resolved.optimismEndpoint, resolved.optimismRPC, "optimism.rpc")),
+		Kaia:        newKaiaClient(documentedHTTP(resolved.kaiaEndpoint, resolved.kaiaRPC, "kaia.rpc")),
+		Soneium:     newSoneiumClient(documentedHTTP(resolved.soneiumEndpoint, resolved.soneiumRPC, "soneium.rpc")),
+		Monad:       newMonadClient(documentedHTTP(resolved.monadEndpoint, resolved.monadRPC, "monad.rpc")),
+		Hyperliquid: newHyperliquidClient(documentedHTTP(resolved.hyperliquidEndpoint, resolved.hyperliquidRPC, "hyperliquid.rpc")),
+		Arc:         newArcClient(documentedHTTP(resolved.arcEndpoint, resolved.arcRPC, "arc.rpc")),
+		Robinhood:   newRobinhoodClient(documentedHTTP(resolved.robinhoodEndpoint, resolved.robinhoodRPC, "robinhood.rpc")),
 		Near:        newNearClient(nearTransport, c1EVMFacts{methods: nearFacts.methods}),
-		Tron:        newTronClient(tronTransport, c1EVMFacts{methods: evmFacts.methods}),
+		Tron:        newTronClient(tronTransport, c1EVMFacts{methods: tronFacts.methods}),
 		Sui:         newSuiClient(suiTransport),
 		Swap:        newSwapClient(ethereumHTTP, avalancheHTTP),
 		Account:     &AccountClient{transport: accountREST},
@@ -201,6 +183,9 @@ func legacyOrUnavailableRESTTransport(config resolvedConfig, endpoint *url.URL, 
 func (c *Client) Close() error {
 	first := c.Solana.Subscriptions.close()
 	if err := c.Ethereum.Subscriptions.close(); first == nil {
+		first = err
+	}
+	if err := c.Base.Subscriptions.close(); first == nil {
 		first = err
 	}
 	if err := c.Avalanche.Subscriptions.close(); first == nil {

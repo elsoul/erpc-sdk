@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	approvedRPCNetworkContractDigest = "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67"
-	approvedGoProjectionBytes        = 96436
-	approvedGoProjectionSHA256       = "3b49009fa21d7aa88d850c0c8e3c5a3c8a52b5664fa11d96f9b099559267bc84"
+	approvedRPCNetworkContractDigest = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
+	approvedGoProjectionBytes        = 117070
+	approvedGoProjectionSHA256       = "4c1b1371e718ab798ff3c29ad22237f53e19fda99c43ea7241d81127bd5f4358"
 )
 
 func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {
@@ -56,9 +56,6 @@ func TestC1PrivateFactsKeepPublicNamesSeparateFromWireOperations(t *testing.T) {
 		"getnetworkinfo", "getrawmempool", "getrawtransaction", "gettxout",
 	}) {
 		t.Fatalf("generated Bitcoin methods = %#v", BitcoinRPCMethods)
-	}
-	if !sameStringSlice(BaseRPCMethods, []string{"eth_call", "eth_chainId", "eth_getBalance"}) || !sameStringSlice(ArbitrumRPCMethods, BaseRPCMethods) {
-		t.Fatalf("generated EVM methods = base %#v, arbitrum %#v", BaseRPCMethods, ArbitrumRPCMethods)
 	}
 	if DefaultBaseEndpoint != "https://base.erpc.global" || DefaultArbitrumEndpoint != "https://arbitrum.erpc.global" {
 		t.Fatalf("generated endpoints = %q, %q", DefaultBaseEndpoint, DefaultArbitrumEndpoint)
@@ -844,6 +841,10 @@ func goSurfaceSnapshot(contract map[string]any, client *Client, seen map[string]
 					name = goString(capability["publicOperation"])
 				}
 				allowed = append(allowed, name)
+			}
+		} else if goString(methodSet["kind"]) == "composite" {
+			for _, wireOperation := range documentedVectors.client(clientID).WireOperations {
+				allowed = append(allowed, documentedVectors.method(wireOperation).PublicNames.Go)
 			}
 		} else {
 			allowed = []string{"legacy-reference"}
@@ -2250,8 +2251,8 @@ func goSuccessLabel(entry map[string]any) any {
 	if caseID == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" {
 		return "named-only"
 	}
-	if caseID == "c1-sealed-evm-three-method-payloads-and-no-escape-hatches" {
-		return "sealed-read3"
+	if caseID == "c1-base-documented-surface-and-forbidden-capabilities" {
+		return "documented-surface"
 	}
 	if caseID == "c4-hyperevm-arc-robinhood-product-scope" {
 		return "HyperEVM-only"
@@ -2303,8 +2304,8 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 	if caseID == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" {
 		return goPolicy([]string{"named-read-methods"}, []string{"raw", "request", "batch", "subscription"})
 	}
-	if caseID == "c1-sealed-evm-three-method-payloads-and-no-escape-hatches" {
-		return goPolicy([]string{"eth_chainId", "eth_getBalance", "eth_call"}, []string{"raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"})
+	if caseID == "c1-base-documented-surface-and-forbidden-capabilities" {
+		return goPolicy(documentedVectors.client("client-base-rpc").WireOperations, []string{"transport", "sign", "approve", "swap", "bridge"})
 	}
 	if caseID == "c4-hyperevm-arc-robinhood-product-scope" {
 		return goPolicy([]string{"eth_chainId", "eth_getBalance", "eth_call"}, []string{"hypercore", "info", "nanoreth", "brokerage", "swap", "bridge"})
@@ -2316,7 +2317,7 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 		return goPolicy([]string{"legacy-solana-namespace", "explicit-direct-only"}, []string{"hosted-devnet-preset", "network-switch"})
 	}
 	if caseID == "c1-hosted-base-root-query-auth" {
-		return goPolicy([]string{"eth_chainId", "eth_getBalance", "eth_call"}, []string{"raw", "request", "batch", "websocket", "subscription", "send", "swap", "bridge"})
+		return goPolicy([]string{"eth_chainId", "eth_getBalance", "eth_call"}, []string{"transport", "sign", "approve", "swap", "bridge"})
 	}
 	if caseID == "c3-mainnet-only-monad-soneium-kaia" {
 		return goPolicy([]string{"mainnet-identity"}, []string{"testnet-relabel", "swap", "bridge"})

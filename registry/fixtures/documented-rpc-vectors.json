@@ -1,0 +1,2356 @@
+{
+  "generatedBy": "registry/generate-documented-rpc-methods.mjs",
+  "contractDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
+  "clients": [
+    {
+      "clientContractId": "client-arbitrum-rpc",
+      "namespace": "arbitrum.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-arc-rpc",
+      "namespace": "arc.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-base-rpc",
+      "namespace": "base.rpc",
+      "batchLimit": 256,
+      "subscriptionOperations": [
+        "eth_subscribe",
+        "eth_unsubscribe"
+      ],
+      "wireOperations": [
+        "eth_accounts",
+        "eth_baseFee",
+        "eth_blobBaseFee",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_callMany",
+        "eth_capabilities",
+        "eth_chainId",
+        "eth_createAccessList",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getAccount",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getFilterChanges",
+        "eth_getFilterLogs",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getRawTransactionByHash",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionBySenderAndNonce",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_getUncleCountByBlockHash",
+        "eth_getUncleCountByBlockNumber",
+        "eth_maxPriorityFeePerGas",
+        "eth_newBlockFilter",
+        "eth_newFilter",
+        "eth_newPendingTransactionFilter",
+        "eth_sendRawTransaction",
+        "eth_signTransaction",
+        "eth_simulateV1",
+        "eth_submitWork",
+        "eth_syncing",
+        "eth_uninstallFilter",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "txpool_content",
+        "txpool_contentFrom",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-bsc-rpc",
+      "namespace": "bsc.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-hyperliquid-rpc",
+      "namespace": "hyperliquid.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "hl_getBlock",
+        "hl_getLatestBlockNumber",
+        "hl_portfolioState",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-kaia-rpc",
+      "namespace": "kaia.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "kaia_blockNumber",
+        "kaia_call",
+        "kaia_chainId",
+        "kaia_estimateGas",
+        "kaia_feeHistory",
+        "kaia_gasPrice",
+        "kaia_getBalance",
+        "kaia_getBlockByHash",
+        "kaia_getBlockByNumber",
+        "kaia_getBlockTransactionCountByHash",
+        "kaia_getBlockTransactionCountByNumber",
+        "kaia_getCode",
+        "kaia_getProof",
+        "kaia_getStorageAt",
+        "kaia_getTransactionByBlockHashAndIndex",
+        "kaia_getTransactionByBlockNumberAndIndex",
+        "kaia_getTransactionByHash",
+        "kaia_getTransactionCount",
+        "kaia_getTransactionReceipt",
+        "kaia_maxPriorityFeePerGas",
+        "kaia_sendRawTransaction",
+        "kaia_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-monad-rpc",
+      "namespace": "monad.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_version",
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-optimism-rpc",
+      "namespace": "optimism.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-polygon-rpc",
+      "namespace": "polygon.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "txpool_content",
+        "txpool_inspect",
+        "txpool_status",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-robinhood-rpc",
+      "namespace": "robinhood.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_version",
+        "trace_block",
+        "trace_transaction",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    },
+    {
+      "clientContractId": "client-soneium-rpc",
+      "namespace": "soneium.rpc",
+      "batchLimit": 100,
+      "subscriptionOperations": [],
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceTransaction",
+        "eth_blockNumber",
+        "eth_call",
+        "eth_chainId",
+        "eth_estimateGas",
+        "eth_feeHistory",
+        "eth_gasPrice",
+        "eth_getBalance",
+        "eth_getBlockByHash",
+        "eth_getBlockByNumber",
+        "eth_getBlockReceipts",
+        "eth_getBlockTransactionCountByHash",
+        "eth_getBlockTransactionCountByNumber",
+        "eth_getCode",
+        "eth_getLogs",
+        "eth_getProof",
+        "eth_getStorageAt",
+        "eth_getTransactionByBlockHashAndIndex",
+        "eth_getTransactionByBlockNumberAndIndex",
+        "eth_getTransactionByHash",
+        "eth_getTransactionCount",
+        "eth_getTransactionReceipt",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction",
+        "eth_syncing",
+        "net_listening",
+        "net_peerCount",
+        "net_version",
+        "web3_clientVersion",
+        "web3_sha3"
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "wireOperation": "debug_traceBlockByHash",
+      "publicNames": {
+        "typescript": "debug_traceBlockByHash",
+        "rust": "debug_trace_block_by_hash",
+        "python": "debug_trace_block_by_hash",
+        "go": "DebugTraceBlockByHash",
+        "ruby": "debug_trace_block_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "options"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_traceBlockByNumber",
+      "publicNames": {
+        "typescript": "debug_traceBlockByNumber",
+        "rust": "debug_trace_block_by_number",
+        "python": "debug_trace_block_by_number",
+        "go": "DebugTraceBlockByNumber",
+        "ruby": "debug_trace_block_by_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "options"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_traceCall",
+      "publicNames": {
+        "typescript": "debug_traceCall",
+        "rust": "debug_trace_call",
+        "python": "debug_trace_call",
+        "go": "DebugTraceCall",
+        "ruby": "debug_trace_call"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block",
+        "options"
+      ],
+      "requiredCount": 2,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        "latest",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_traceTransaction",
+      "publicNames": {
+        "typescript": "debug_traceTransaction",
+        "rust": "debug_trace_transaction",
+        "python": "debug_trace_transaction",
+        "go": "DebugTraceTransaction",
+        "ruby": "debug_trace_transaction"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "options"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_accounts",
+      "publicNames": {
+        "typescript": "eth_accounts",
+        "rust": "eth_accounts",
+        "python": "eth_accounts",
+        "go": "EthAccounts",
+        "ruby": "eth_accounts"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "address-list",
+      "resultJson": "[\"0x00000000000000000000000000000000000000a1\"]"
+    },
+    {
+      "wireOperation": "eth_baseFee",
+      "publicNames": {
+        "typescript": "eth_baseFee",
+        "rust": "eth_base_fee",
+        "python": "eth_base_fee",
+        "go": "EthBaseFee",
+        "ruby": "eth_base_fee"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_blobBaseFee",
+      "publicNames": {
+        "typescript": "eth_blobBaseFee",
+        "rust": "eth_blob_base_fee",
+        "python": "eth_blob_base_fee",
+        "go": "EthBlobBaseFee",
+        "ruby": "eth_blob_base_fee"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_blockNumber",
+      "publicNames": {
+        "typescript": "eth_blockNumber",
+        "rust": "eth_block_number",
+        "python": "eth_block_number",
+        "go": "EthBlockNumber",
+        "ruby": "eth_block_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_call",
+      "publicNames": {
+        "typescript": "eth_call",
+        "rust": "eth_call",
+        "python": "eth_call",
+        "go": "EthCall",
+        "ruby": "eth_call"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block",
+        "stateOverride"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        "latest",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_callMany",
+      "publicNames": {
+        "typescript": "eth_callMany",
+        "rust": "eth_call_many",
+        "python": "eth_call_many",
+        "go": "EthCallMany",
+        "ruby": "eth_call_many"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "calls",
+        "simulationContext",
+        "stateOverride",
+        "timeout"
+      ],
+      "requiredCount": 1,
+      "params": [
+        [
+          {
+            "transactions": []
+          }
+        ],
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        5000
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_capabilities",
+      "publicNames": {
+        "typescript": "eth_capabilities",
+        "rust": "eth_capabilities",
+        "python": "eth_capabilities",
+        "go": "EthCapabilities",
+        "ruby": "eth_capabilities"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_chainId",
+      "publicNames": {
+        "typescript": "eth_chainId",
+        "rust": "eth_chain_id",
+        "python": "eth_chain_id",
+        "go": "EthChainID",
+        "ruby": "eth_chain_id"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_createAccessList",
+      "publicNames": {
+        "typescript": "eth_createAccessList",
+        "rust": "eth_create_access_list",
+        "python": "eth_create_access_list",
+        "go": "EthCreateAccessList",
+        "ruby": "eth_create_access_list"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_estimateGas",
+      "publicNames": {
+        "typescript": "eth_estimateGas",
+        "rust": "eth_estimate_gas",
+        "python": "eth_estimate_gas",
+        "go": "EthEstimateGas",
+        "ruby": "eth_estimate_gas"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block",
+        "stateOverride"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        "latest",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_feeHistory",
+      "publicNames": {
+        "typescript": "eth_feeHistory",
+        "rust": "eth_fee_history",
+        "python": "eth_fee_history",
+        "go": "EthFeeHistory",
+        "ruby": "eth_fee_history"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "blockCount",
+        "newestBlock",
+        "rewardPercentiles"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x2a",
+        "latest",
+        [
+          25,
+          75.5
+        ]
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_gasPrice",
+      "publicNames": {
+        "typescript": "eth_gasPrice",
+        "rust": "eth_gas_price",
+        "python": "eth_gas_price",
+        "go": "EthGasPrice",
+        "ruby": "eth_gas_price"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getAccount",
+      "publicNames": {
+        "typescript": "eth_getAccount",
+        "rust": "eth_get_account",
+        "python": "eth_get_account",
+        "go": "EthGetAccount",
+        "ruby": "eth_get_account"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getBalance",
+      "publicNames": {
+        "typescript": "eth_getBalance",
+        "rust": "eth_get_balance",
+        "python": "eth_get_balance",
+        "go": "EthGetBalance",
+        "ruby": "eth_get_balance"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "latest"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getBlockByHash",
+      "publicNames": {
+        "typescript": "eth_getBlockByHash",
+        "rust": "eth_get_block_by_hash",
+        "python": "eth_get_block_by_hash",
+        "go": "EthGetBlockByHash",
+        "ruby": "eth_get_block_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "includeTransactions"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        true
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getBlockByNumber",
+      "publicNames": {
+        "typescript": "eth_getBlockByNumber",
+        "rust": "eth_get_block_by_number",
+        "python": "eth_get_block_by_number",
+        "go": "EthGetBlockByNumber",
+        "ruby": "eth_get_block_by_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "includeTransactions"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "latest",
+        true
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getBlockReceipts",
+      "publicNames": {
+        "typescript": "eth_getBlockReceipts",
+        "rust": "eth_get_block_receipts",
+        "python": "eth_get_block_receipts",
+        "go": "EthGetBlockReceipts",
+        "ruby": "eth_get_block_receipts"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getBlockTransactionCountByHash",
+      "publicNames": {
+        "typescript": "eth_getBlockTransactionCountByHash",
+        "rust": "eth_get_block_transaction_count_by_hash",
+        "python": "eth_get_block_transaction_count_by_hash",
+        "go": "EthGetBlockTransactionCountByHash",
+        "ruby": "eth_get_block_transaction_count_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getBlockTransactionCountByNumber",
+      "publicNames": {
+        "typescript": "eth_getBlockTransactionCountByNumber",
+        "rust": "eth_get_block_transaction_count_by_number",
+        "python": "eth_get_block_transaction_count_by_number",
+        "go": "EthGetBlockTransactionCountByNumber",
+        "ruby": "eth_get_block_transaction_count_by_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest"
+      ],
+      "result": "nullable-hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getCode",
+      "publicNames": {
+        "typescript": "eth_getCode",
+        "rust": "eth_get_code",
+        "python": "eth_get_code",
+        "go": "EthGetCode",
+        "ruby": "eth_get_code"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "latest"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getFilterChanges",
+      "publicNames": {
+        "typescript": "eth_getFilterChanges",
+        "rust": "eth_get_filter_changes",
+        "python": "eth_get_filter_changes",
+        "go": "EthGetFilterChanges",
+        "ruby": "eth_get_filter_changes"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filterId"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getFilterLogs",
+      "publicNames": {
+        "typescript": "eth_getFilterLogs",
+        "rust": "eth_get_filter_logs",
+        "python": "eth_get_filter_logs",
+        "go": "EthGetFilterLogs",
+        "ruby": "eth_get_filter_logs"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filterId"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getLogs",
+      "publicNames": {
+        "typescript": "eth_getLogs",
+        "rust": "eth_get_logs",
+        "python": "eth_get_logs",
+        "go": "EthGetLogs",
+        "ruby": "eth_get_logs"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filter"
+      ],
+      "requiredCount": 0,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getProof",
+      "publicNames": {
+        "typescript": "eth_getProof",
+        "rust": "eth_get_proof",
+        "python": "eth_get_proof",
+        "go": "EthGetProof",
+        "ruby": "eth_get_proof"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "storageKeys",
+        "block"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        [
+          "0x0",
+          "0x1"
+        ],
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getRawTransactionByHash",
+      "publicNames": {
+        "typescript": "eth_getRawTransactionByHash",
+        "rust": "eth_get_raw_transaction_by_hash",
+        "python": "eth_get_raw_transaction_by_hash",
+        "go": "EthGetRawTransactionByHash",
+        "ruby": "eth_get_raw_transaction_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getStorageAt",
+      "publicNames": {
+        "typescript": "eth_getStorageAt",
+        "rust": "eth_get_storage_at",
+        "python": "eth_get_storage_at",
+        "go": "EthGetStorageAt",
+        "ruby": "eth_get_storage_at"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "position",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "0x2a",
+        "latest"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getTransactionByBlockHashAndIndex",
+      "publicNames": {
+        "typescript": "eth_getTransactionByBlockHashAndIndex",
+        "rust": "eth_get_transaction_by_block_hash_and_index",
+        "python": "eth_get_transaction_by_block_hash_and_index",
+        "go": "EthGetTransactionByBlockHashAndIndex",
+        "ruby": "eth_get_transaction_by_block_hash_and_index"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "blockHash",
+        "index"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        "0x2a"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getTransactionByBlockNumberAndIndex",
+      "publicNames": {
+        "typescript": "eth_getTransactionByBlockNumberAndIndex",
+        "rust": "eth_get_transaction_by_block_number_and_index",
+        "python": "eth_get_transaction_by_block_number_and_index",
+        "go": "EthGetTransactionByBlockNumberAndIndex",
+        "ruby": "eth_get_transaction_by_block_number_and_index"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "index"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "latest",
+        "0x2a"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getTransactionByHash",
+      "publicNames": {
+        "typescript": "eth_getTransactionByHash",
+        "rust": "eth_get_transaction_by_hash",
+        "python": "eth_get_transaction_by_hash",
+        "go": "EthGetTransactionByHash",
+        "ruby": "eth_get_transaction_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getTransactionBySenderAndNonce",
+      "publicNames": {
+        "typescript": "eth_getTransactionBySenderAndNonce",
+        "rust": "eth_get_transaction_by_sender_and_nonce",
+        "python": "eth_get_transaction_by_sender_and_nonce",
+        "go": "EthGetTransactionBySenderAndNonce",
+        "ruby": "eth_get_transaction_by_sender_and_nonce"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "sender",
+        "nonce"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "0x2a"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getTransactionCount",
+      "publicNames": {
+        "typescript": "eth_getTransactionCount",
+        "rust": "eth_get_transaction_count",
+        "python": "eth_get_transaction_count",
+        "go": "EthGetTransactionCount",
+        "ruby": "eth_get_transaction_count"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "latest"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getTransactionReceipt",
+      "publicNames": {
+        "typescript": "eth_getTransactionReceipt",
+        "rust": "eth_get_transaction_receipt",
+        "python": "eth_get_transaction_receipt",
+        "go": "EthGetTransactionReceipt",
+        "ruby": "eth_get_transaction_receipt"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getUncleCountByBlockHash",
+      "publicNames": {
+        "typescript": "eth_getUncleCountByBlockHash",
+        "rust": "eth_get_uncle_count_by_block_hash",
+        "python": "eth_get_uncle_count_by_block_hash",
+        "go": "EthGetUncleCountByBlockHash",
+        "ruby": "eth_get_uncle_count_by_block_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_getUncleCountByBlockNumber",
+      "publicNames": {
+        "typescript": "eth_getUncleCountByBlockNumber",
+        "rust": "eth_get_uncle_count_by_block_number",
+        "python": "eth_get_uncle_count_by_block_number",
+        "go": "EthGetUncleCountByBlockNumber",
+        "ruby": "eth_get_uncle_count_by_block_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_maxPriorityFeePerGas",
+      "publicNames": {
+        "typescript": "eth_maxPriorityFeePerGas",
+        "rust": "eth_max_priority_fee_per_gas",
+        "python": "eth_max_priority_fee_per_gas",
+        "go": "EthMaxPriorityFeePerGas",
+        "ruby": "eth_max_priority_fee_per_gas"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_newBlockFilter",
+      "publicNames": {
+        "typescript": "eth_newBlockFilter",
+        "rust": "eth_new_block_filter",
+        "python": "eth_new_block_filter",
+        "go": "EthNewBlockFilter",
+        "ruby": "eth_new_block_filter"
+      },
+      "effect": "node-state",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_newFilter",
+      "publicNames": {
+        "typescript": "eth_newFilter",
+        "rust": "eth_new_filter",
+        "python": "eth_new_filter",
+        "go": "EthNewFilter",
+        "ruby": "eth_new_filter"
+      },
+      "effect": "node-state",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filter"
+      ],
+      "requiredCount": 0,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_newPendingTransactionFilter",
+      "publicNames": {
+        "typescript": "eth_newPendingTransactionFilter",
+        "rust": "eth_new_pending_transaction_filter",
+        "python": "eth_new_pending_transaction_filter",
+        "go": "EthNewPendingTransactionFilter",
+        "ruby": "eth_new_pending_transaction_filter"
+      },
+      "effect": "node-state",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_sendRawTransaction",
+      "publicNames": {
+        "typescript": "eth_sendRawTransaction",
+        "rust": "eth_send_raw_transaction",
+        "python": "eth_send_raw_transaction",
+        "go": "EthSendRawTransaction",
+        "ruby": "eth_send_raw_transaction"
+      },
+      "effect": "broadcast",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_signTransaction",
+      "publicNames": {
+        "typescript": "eth_signTransaction",
+        "rust": "eth_sign_transaction",
+        "python": "eth_sign_transaction",
+        "go": "EthSignTransaction",
+        "ruby": "eth_sign_transaction"
+      },
+      "effect": "node-signing",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "eth_simulateV1",
+      "publicNames": {
+        "typescript": "eth_simulateV1",
+        "rust": "eth_simulate_v1",
+        "python": "eth_simulate_v1",
+        "go": "EthSimulateV1",
+        "ruby": "eth_simulate_v1"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "simulation",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_submitWork",
+      "publicNames": {
+        "typescript": "eth_submitWork",
+        "rust": "eth_submit_work",
+        "python": "eth_submit_work",
+        "go": "EthSubmitWork",
+        "ruby": "eth_submit_work"
+      },
+      "effect": "node-state",
+      "documentedParameters": true,
+      "parameterNames": [
+        "nonce",
+        "proofOfWorkHash",
+        "digest"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x2a",
+        "0x2a",
+        "0x2a"
+      ],
+      "result": "boolean",
+      "resultJson": "true"
+    },
+    {
+      "wireOperation": "eth_syncing",
+      "publicNames": {
+        "typescript": "eth_syncing",
+        "rust": "eth_syncing",
+        "python": "eth_syncing",
+        "go": "EthSyncing",
+        "ruby": "eth_syncing"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_uninstallFilter",
+      "publicNames": {
+        "typescript": "eth_uninstallFilter",
+        "rust": "eth_uninstall_filter",
+        "python": "eth_uninstall_filter",
+        "go": "EthUninstallFilter",
+        "ruby": "eth_uninstall_filter"
+      },
+      "effect": "node-state",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filterId"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "boolean",
+      "resultJson": "true"
+    },
+    {
+      "wireOperation": "hl_getBlock",
+      "publicNames": {
+        "typescript": "hl_getBlock",
+        "rust": "hl_get_block",
+        "python": "hl_get_block",
+        "go": "HlGetBlock",
+        "ruby": "hl_get_block"
+      },
+      "effect": "read",
+      "documentedParameters": false,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "hl_getLatestBlockNumber",
+      "publicNames": {
+        "typescript": "hl_getLatestBlockNumber",
+        "rust": "hl_get_latest_block_number",
+        "python": "hl_get_latest_block_number",
+        "go": "HlGetLatestBlockNumber",
+        "ruby": "hl_get_latest_block_number"
+      },
+      "effect": "read",
+      "documentedParameters": false,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "hl_portfolioState",
+      "publicNames": {
+        "typescript": "hl_portfolioState",
+        "rust": "hl_portfolio_state",
+        "python": "hl_portfolio_state",
+        "go": "HlPortfolioState",
+        "ruby": "hl_portfolio_state"
+      },
+      "effect": "read",
+      "documentedParameters": false,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_blockNumber",
+      "publicNames": {
+        "typescript": "kaia_blockNumber",
+        "rust": "kaia_block_number",
+        "python": "kaia_block_number",
+        "go": "KaiaBlockNumber",
+        "ruby": "kaia_block_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_call",
+      "publicNames": {
+        "typescript": "kaia_call",
+        "rust": "kaia_call",
+        "python": "kaia_call",
+        "go": "KaiaCall",
+        "ruby": "kaia_call"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_chainId",
+      "publicNames": {
+        "typescript": "kaia_chainId",
+        "rust": "kaia_chain_id",
+        "python": "kaia_chain_id",
+        "go": "KaiaChainID",
+        "ruby": "kaia_chain_id"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_estimateGas",
+      "publicNames": {
+        "typescript": "kaia_estimateGas",
+        "rust": "kaia_estimate_gas",
+        "python": "kaia_estimate_gas",
+        "go": "KaiaEstimateGas",
+        "ruby": "kaia_estimate_gas"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_feeHistory",
+      "publicNames": {
+        "typescript": "kaia_feeHistory",
+        "rust": "kaia_fee_history",
+        "python": "kaia_fee_history",
+        "go": "KaiaFeeHistory",
+        "ruby": "kaia_fee_history"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "blockCount",
+        "lastBlock",
+        "rewardPercentiles"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x2a",
+        1024,
+        [
+          25,
+          75.5
+        ]
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_gasPrice",
+      "publicNames": {
+        "typescript": "kaia_gasPrice",
+        "rust": "kaia_gas_price",
+        "python": "kaia_gas_price",
+        "go": "KaiaGasPrice",
+        "ruby": "kaia_gas_price"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getBalance",
+      "publicNames": {
+        "typescript": "kaia_getBalance",
+        "rust": "kaia_get_balance",
+        "python": "kaia_get_balance",
+        "go": "KaiaGetBalance",
+        "ruby": "kaia_get_balance"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getBlockByHash",
+      "publicNames": {
+        "typescript": "kaia_getBlockByHash",
+        "rust": "kaia_get_block_by_hash",
+        "python": "kaia_get_block_by_hash",
+        "go": "KaiaGetBlockByHash",
+        "ruby": "kaia_get_block_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "includeTransactions"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        true
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getBlockByNumber",
+      "publicNames": {
+        "typescript": "kaia_getBlockByNumber",
+        "rust": "kaia_get_block_by_number",
+        "python": "kaia_get_block_by_number",
+        "go": "KaiaGetBlockByNumber",
+        "ruby": "kaia_get_block_by_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "includeTransactions"
+      ],
+      "requiredCount": 2,
+      "params": [
+        1024,
+        true
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getBlockTransactionCountByHash",
+      "publicNames": {
+        "typescript": "kaia_getBlockTransactionCountByHash",
+        "rust": "kaia_get_block_transaction_count_by_hash",
+        "python": "kaia_get_block_transaction_count_by_hash",
+        "go": "KaiaGetBlockTransactionCountByHash",
+        "ruby": "kaia_get_block_transaction_count_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getBlockTransactionCountByNumber",
+      "publicNames": {
+        "typescript": "kaia_getBlockTransactionCountByNumber",
+        "rust": "kaia_get_block_transaction_count_by_number",
+        "python": "kaia_get_block_transaction_count_by_number",
+        "go": "KaiaGetBlockTransactionCountByNumber",
+        "ruby": "kaia_get_block_transaction_count_by_number"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        1024
+      ],
+      "result": "nullable-hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getCode",
+      "publicNames": {
+        "typescript": "kaia_getCode",
+        "rust": "kaia_get_code",
+        "python": "kaia_get_code",
+        "go": "KaiaGetCode",
+        "ruby": "kaia_get_code"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getProof",
+      "publicNames": {
+        "typescript": "kaia_getProof",
+        "rust": "kaia_get_proof",
+        "python": "kaia_get_proof",
+        "go": "KaiaGetProof",
+        "ruby": "kaia_get_proof"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "storageKeys",
+        "block"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        [
+          "0x0",
+          "0x1"
+        ],
+        1024
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getStorageAt",
+      "publicNames": {
+        "typescript": "kaia_getStorageAt",
+        "rust": "kaia_get_storage_at",
+        "python": "kaia_get_storage_at",
+        "go": "KaiaGetStorageAt",
+        "ruby": "kaia_get_storage_at"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "position",
+        "block"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "0x2a",
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getTransactionByBlockHashAndIndex",
+      "publicNames": {
+        "typescript": "kaia_getTransactionByBlockHashAndIndex",
+        "rust": "kaia_get_transaction_by_block_hash_and_index",
+        "python": "kaia_get_transaction_by_block_hash_and_index",
+        "go": "KaiaGetTransactionByBlockHashAndIndex",
+        "ruby": "kaia_get_transaction_by_block_hash_and_index"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "blockHash",
+        "index"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        "0x2a"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getTransactionByBlockNumberAndIndex",
+      "publicNames": {
+        "typescript": "kaia_getTransactionByBlockNumberAndIndex",
+        "rust": "kaia_get_transaction_by_block_number_and_index",
+        "python": "kaia_get_transaction_by_block_number_and_index",
+        "go": "KaiaGetTransactionByBlockNumberAndIndex",
+        "ruby": "kaia_get_transaction_by_block_number_and_index"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "index"
+      ],
+      "requiredCount": 2,
+      "params": [
+        1024,
+        "0x2a"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getTransactionByHash",
+      "publicNames": {
+        "typescript": "kaia_getTransactionByHash",
+        "rust": "kaia_get_transaction_by_hash",
+        "python": "kaia_get_transaction_by_hash",
+        "go": "KaiaGetTransactionByHash",
+        "ruby": "kaia_get_transaction_by_hash"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_getTransactionCount",
+      "publicNames": {
+        "typescript": "kaia_getTransactionCount",
+        "rust": "kaia_get_transaction_count",
+        "python": "kaia_get_transaction_count",
+        "go": "KaiaGetTransactionCount",
+        "ruby": "kaia_get_transaction_count"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        1024
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_getTransactionReceipt",
+      "publicNames": {
+        "typescript": "kaia_getTransactionReceipt",
+        "rust": "kaia_get_transaction_receipt",
+        "python": "kaia_get_transaction_receipt",
+        "go": "KaiaGetTransactionReceipt",
+        "ruby": "kaia_get_transaction_receipt"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "kaia_maxPriorityFeePerGas",
+      "publicNames": {
+        "typescript": "kaia_maxPriorityFeePerGas",
+        "rust": "kaia_max_priority_fee_per_gas",
+        "python": "kaia_max_priority_fee_per_gas",
+        "go": "KaiaMaxPriorityFeePerGas",
+        "ruby": "kaia_max_priority_fee_per_gas"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_sendRawTransaction",
+      "publicNames": {
+        "typescript": "kaia_sendRawTransaction",
+        "rust": "kaia_send_raw_transaction",
+        "python": "kaia_send_raw_transaction",
+        "go": "KaiaSendRawTransaction",
+        "ruby": "kaia_send_raw_transaction"
+      },
+      "effect": "broadcast",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "kaia_syncing",
+      "publicNames": {
+        "typescript": "kaia_syncing",
+        "rust": "kaia_syncing",
+        "python": "kaia_syncing",
+        "go": "KaiaSyncing",
+        "ruby": "kaia_syncing"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "net_listening",
+      "publicNames": {
+        "typescript": "net_listening",
+        "rust": "net_listening",
+        "python": "net_listening",
+        "go": "NetListening",
+        "ruby": "net_listening"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "boolean",
+      "resultJson": "true"
+    },
+    {
+      "wireOperation": "net_peerCount",
+      "publicNames": {
+        "typescript": "net_peerCount",
+        "rust": "net_peer_count",
+        "python": "net_peer_count",
+        "go": "NetPeerCount",
+        "ruby": "net_peer_count"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    },
+    {
+      "wireOperation": "net_version",
+      "publicNames": {
+        "typescript": "net_version",
+        "rust": "net_version",
+        "python": "net_version",
+        "go": "NetVersion",
+        "ruby": "net_version"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "string",
+      "resultJson": "\"sample/v1\""
+    },
+    {
+      "wireOperation": "trace_block",
+      "publicNames": {
+        "typescript": "trace_block",
+        "rust": "trace_block",
+        "python": "trace_block",
+        "go": "TraceBlock",
+        "ruby": "trace_block"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_transaction",
+      "publicNames": {
+        "typescript": "trace_transaction",
+        "rust": "trace_transaction",
+        "python": "trace_transaction",
+        "go": "TraceTransaction",
+        "ruby": "trace_transaction"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "txpool_content",
+      "publicNames": {
+        "typescript": "txpool_content",
+        "rust": "txpool_content",
+        "python": "txpool_content",
+        "go": "TxpoolContent",
+        "ruby": "txpool_content"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "txpool_contentFrom",
+      "publicNames": {
+        "typescript": "txpool_contentFrom",
+        "rust": "txpool_content_from",
+        "python": "txpool_content_from",
+        "go": "TxpoolContentFrom",
+        "ruby": "txpool_content_from"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x00000000000000000000000000000000000000a1"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "txpool_inspect",
+      "publicNames": {
+        "typescript": "txpool_inspect",
+        "rust": "txpool_inspect",
+        "python": "txpool_inspect",
+        "go": "TxpoolInspect",
+        "ruby": "txpool_inspect"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "txpool_status",
+      "publicNames": {
+        "typescript": "txpool_status",
+        "rust": "txpool_status",
+        "python": "txpool_status",
+        "go": "TxpoolStatus",
+        "ruby": "txpool_status"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "web3_clientVersion",
+      "publicNames": {
+        "typescript": "web3_clientVersion",
+        "rust": "web3_client_version",
+        "python": "web3_client_version",
+        "go": "Web3ClientVersion",
+        "ruby": "web3_client_version"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "string",
+      "resultJson": "\"sample/v1\""
+    },
+    {
+      "wireOperation": "web3_sha3",
+      "publicNames": {
+        "typescript": "web3_sha3",
+        "rust": "web3_sha3",
+        "python": "web3_sha3",
+        "go": "Web3Sha3",
+        "ruby": "web3_sha3"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "data"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
+    }
+  ]
+}

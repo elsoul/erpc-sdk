@@ -1,130 +1,40 @@
 use std::sync::Arc;
 
-use serde::Serialize;
-use serde_json::Value;
-use url::Url;
-
 use crate::{
-    PendingRpcRequest, Result, RpcNamespace,
-    rpc::{BatchPolicy, HttpJsonRpcTransport},
+    documented::documented_rpc_client, ethereum::EthereumSubscriptions, rpc::HttpJsonRpcTransport,
+    subscriptions::WebSocketJsonRpcTransport,
 };
 
-/// Base read-only JSON-RPC methods represented by this release.
-pub const BASE_RPC_METHODS: &[&str] = &["eth_call", "eth_chainId", "eth_getBalance"];
+pub use crate::generated::documented_rpc_methods::BASE_RPC_METHODS;
 
-/// Base read-only service client.
+/// Base JSON-RPC and subscriptions.
 #[derive(Clone)]
 pub struct BaseClient {
-    /// Base read-only JSON-RPC namespace.
+    /// Base JSON-RPC namespace.
     pub rpc: BaseRpcClient,
 }
 
 impl BaseClient {
-    pub(crate) const fn new(transport: Arc<HttpJsonRpcTransport>) -> Self {
+    pub(crate) const fn new(
+        transport: Arc<HttpJsonRpcTransport>,
+        websocket: Arc<WebSocketJsonRpcTransport>,
+    ) -> Self {
         Self {
-            rpc: BaseRpcClient::new(transport),
+            rpc: BaseRpcClient::new(transport, EthereumSubscriptions::new(websocket)),
         }
+    }
+
+    /// Base WebSocket subscriptions, the same kind Ethereum has.
+    ///
+    /// A method, because a second public field would break code that names every
+    /// field of this struct.
+    #[must_use]
+    pub const fn subscriptions(&self) -> &EthereumSubscriptions {
+        &self.rpc.subscriptions
     }
 }
 
-/// Base read-only JSON-RPC namespace.
-///
-/// The intentionally narrow surface has compile-fail coverage for forbidden
-/// escape hatches and state-changing operations:
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.base.rpc;
-/// let _ = rpc.raw::<String>("eth_chainId", None);
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.base.rpc;
-/// let _ = rpc.request::<String>("eth_chainId", Vec::<serde_json::Value>::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.base.rpc;
-/// let _ = rpc.batch(Vec::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.base.rpc;
-/// let _ = rpc.subscribe("newHeads", Vec::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.base.rpc;
-/// let _ = rpc.eth_send_raw_transaction(["0xdeadbeef"]);
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Clone)]
-pub struct BaseRpcClient {
-    namespace: RpcNamespace,
-}
-
-impl BaseRpcClient {
-    pub(crate) const fn new(transport: Arc<HttpJsonRpcTransport>) -> Self {
-        Self {
-            namespace: RpcNamespace::new(transport, BatchPolicy::Unsupported),
-        }
-    }
-
-    /// Returns the credential-free Base origin and root.
-    #[must_use]
-    pub fn endpoint(&self) -> String {
-        let endpoint = self.namespace.endpoint();
-        if endpoint.is_empty() {
-            return endpoint;
-        }
-        let Ok(mut url) = Url::parse(&endpoint) else {
-            return String::new();
-        };
-        url.set_path("/");
-        url.set_query(None);
-        url.set_fragment(None);
-        let _ = url.set_username("");
-        let _ = url.set_password(None);
-        url.to_string()
-    }
-
-    /// Creates a pending `eth_chainId` read.
-    ///
-    /// # Panics
-    ///
-    /// The empty parameter array is infallible to serialize.
-    #[must_use]
-    pub fn eth_chain_id(&self) -> PendingRpcRequest<String> {
-        self.namespace
-            .request("eth_chainId", Vec::<Value>::new())
-            .expect("empty parameters serialize")
-    }
-
-    /// Creates a pending positional `eth_getBalance` read.
-    pub fn eth_get_balance<P: Serialize>(&self, params: P) -> Result<PendingRpcRequest<String>> {
-        self.namespace.request("eth_getBalance", params)
-    }
-
-    /// Creates a pending positional `eth_call` read simulation.
-    pub fn eth_call<P: Serialize>(&self, params: P) -> Result<PendingRpcRequest<String>> {
-        self.namespace.request("eth_call", params)
-    }
+documented_rpc_client! {
+    /// Base JSON-RPC namespace.
+    BaseRpcClient { subscriptions: EthereumSubscriptions }
 }

@@ -39,6 +39,17 @@ SubscriptionListener = Callable[[JsonValue], object]
 TId = TypeVar("TId", int, str)
 
 
+class _DirectConnect(connect):
+    """Connects to the given host only.
+
+    The base class follows a handshake redirect, which would hand the caller's
+    subscriptions and transactions to a host they never configured.
+    """
+
+    def process_redirect(self, exc: Exception) -> Exception | str:
+        return exc
+
+
 class WebSocketJsonRpcTransport:
     """Lazy persistent WebSocket transport; the credential URL is never exposed."""
 
@@ -80,7 +91,9 @@ class WebSocketJsonRpcTransport:
             connection_error: ErpcTransportError | ErpcTimeoutError | None = None
             try:
                 async with asyncio.timeout(self._timeout):
-                    connection = await connect(self._connection_url, open_timeout=self._timeout)
+                    connection = await _DirectConnect(
+                        self._connection_url, open_timeout=self._timeout
+                    )
             except TimeoutError:
                 connection_error = ErpcTimeoutError(self._timeout)
             except (OSError, WebSocketException):

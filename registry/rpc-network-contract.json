@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67",
+  "contentDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -765,6 +765,1165 @@
           }
         }
       ]
+    },
+    {
+      "methodSetId": "evm-core",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_blockNumber",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_call",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            },
+            {
+              "name": "stateOverride",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_chainId",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_estimateGas",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            },
+            {
+              "name": "stateOverride",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_feeHistory",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockCount",
+              "type": "hex"
+            },
+            {
+              "name": "newestBlock",
+              "type": "block"
+            },
+            {
+              "name": "rewardPercentiles",
+              "type": "number-list"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_gasPrice",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getBalance",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getBlockByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "includeTransactions",
+              "type": "boolean"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getBlockByNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "includeTransactions",
+              "type": "boolean"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getBlockReceipts",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getBlockTransactionCountByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-hex"
+        },
+        {
+          "wireOperation": "eth_getBlockTransactionCountByNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "nullable-hex"
+        },
+        {
+          "wireOperation": "eth_getCode",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getLogs",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "filter",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getProof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "storageKeys",
+              "type": "hex-list"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getStorageAt",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "position",
+              "type": "hex"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getTransactionByBlockHashAndIndex",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockHash",
+              "type": "hash"
+            },
+            {
+              "name": "index",
+              "type": "hex"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getTransactionByBlockNumberAndIndex",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "index",
+              "type": "hex"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getTransactionByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getTransactionCount",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getTransactionReceipt",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_maxPriorityFeePerGas",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_sendRawTransaction",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "hex"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_syncing",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "net_version",
+          "effect": "read",
+          "parameters": [],
+          "result": "string"
+        },
+        {
+          "wireOperation": "web3_clientVersion",
+          "effect": "read",
+          "parameters": [],
+          "result": "string"
+        },
+        {
+          "wireOperation": "web3_sha3",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "data",
+              "type": "hex"
+            }
+          ],
+          "result": "hex"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-block-trace",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "trace_block",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "trace_transaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-debug-trace",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "debug_traceBlockByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_traceBlockByNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_traceCall",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_traceTransaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-extended",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_accounts",
+          "effect": "read",
+          "parameters": [],
+          "result": "address-list"
+        },
+        {
+          "wireOperation": "eth_baseFee",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_blobBaseFee",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_callMany",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "calls",
+              "type": "object-list"
+            },
+            {
+              "name": "simulationContext",
+              "type": "object",
+              "optional": true
+            },
+            {
+              "name": "stateOverride",
+              "type": "object",
+              "optional": true
+            },
+            {
+              "name": "timeout",
+              "type": "number",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_capabilities",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_createAccessList",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getAccount",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getFilterChanges",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "filterId",
+              "type": "hex"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getFilterLogs",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "filterId",
+              "type": "hex"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getRawTransactionByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-hex"
+        },
+        {
+          "wireOperation": "eth_getTransactionBySenderAndNonce",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "sender",
+              "type": "address"
+            },
+            {
+              "name": "nonce",
+              "type": "hex"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "eth_getUncleCountByBlockHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_getUncleCountByBlockNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_newBlockFilter",
+          "effect": "node-state",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_newFilter",
+          "effect": "node-state",
+          "parameters": [
+            {
+              "name": "filter",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_newPendingTransactionFilter",
+          "effect": "node-state",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_signTransaction",
+          "effect": "node-signing",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_simulateV1",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "simulation",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_submitWork",
+          "effect": "node-state",
+          "parameters": [
+            {
+              "name": "nonce",
+              "type": "hex"
+            },
+            {
+              "name": "proofOfWorkHash",
+              "type": "hex"
+            },
+            {
+              "name": "digest",
+              "type": "hex"
+            }
+          ],
+          "result": "boolean"
+        },
+        {
+          "wireOperation": "eth_uninstallFilter",
+          "effect": "node-state",
+          "parameters": [
+            {
+              "name": "filterId",
+              "type": "hex"
+            }
+          ],
+          "result": "boolean"
+        },
+        {
+          "wireOperation": "txpool_contentFrom",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-hyperliquid",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "hl_getBlock",
+          "effect": "read",
+          "parameters": "undocumented",
+          "result": "json"
+        },
+        {
+          "wireOperation": "hl_getLatestBlockNumber",
+          "effect": "read",
+          "parameters": "undocumented",
+          "result": "json"
+        },
+        {
+          "wireOperation": "hl_portfolioState",
+          "effect": "read",
+          "parameters": "undocumented",
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-kaia",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "kaia_blockNumber",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_call",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_chainId",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_estimateGas",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_feeHistory",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockCount",
+              "type": "hex"
+            },
+            {
+              "name": "lastBlock",
+              "type": "block-or-number"
+            },
+            {
+              "name": "rewardPercentiles",
+              "type": "number-list"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "kaia_gasPrice",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_getBalance",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_getBlockByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "includeTransactions",
+              "type": "boolean"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_getBlockByNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block-or-number"
+            },
+            {
+              "name": "includeTransactions",
+              "type": "boolean"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_getBlockTransactionCountByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-hex"
+        },
+        {
+          "wireOperation": "kaia_getBlockTransactionCountByNumber",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "nullable-hex"
+        },
+        {
+          "wireOperation": "kaia_getCode",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_getProof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "storageKeys",
+              "type": "hex-list"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "kaia_getStorageAt",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "position",
+              "type": "hex"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_getTransactionByBlockHashAndIndex",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockHash",
+              "type": "hash"
+            },
+            {
+              "name": "index",
+              "type": "hex"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_getTransactionByBlockNumberAndIndex",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block-or-number"
+            },
+            {
+              "name": "index",
+              "type": "hex"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_getTransactionByHash",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_getTransactionCount",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block-or-number"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_getTransactionReceipt",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "kaia_maxPriorityFeePerGas",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_sendRawTransaction",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "hex"
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "kaia_syncing",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-peer",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "net_listening",
+          "effect": "read",
+          "parameters": [],
+          "result": "boolean"
+        },
+        {
+          "wireOperation": "net_peerCount",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "txpool_content",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "txpool_inspect",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "txpool_status",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "documented-arbitrum",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-arc",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-base",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-extended",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-bsc",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-hyperliquid",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-hyperliquid",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-kaia",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-kaia",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-monad",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-debug-trace",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-optimism",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-polygon",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace",
+        "evm-peer",
+        "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-robinhood",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-block-trace",
+        "evm-debug-trace"
+      ]
+    },
+    {
+      "methodSetId": "documented-soneium",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-debug-trace",
+        "evm-peer"
+      ]
     }
   ],
   "transportProfiles": [
@@ -935,9 +2094,14 @@
       "clientContractId": "client-base-rpc",
       "chainKey": "base",
       "namespace": "base.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-base",
+      "batchLimit": 256,
+      "subscriptionOperations": [
+        "eth_subscribe",
+        "eth_unsubscribe"
+      ],
       "endpointModes": [
         {
           "mode": "hosted",
@@ -969,16 +2133,9 @@
         "rpc-base-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
-        "websocket",
-        "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1084,9 +2241,10 @@
       "clientContractId": "client-polygon-rpc",
       "chainKey": "polygon-pos",
       "namespace": "polygon.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-polygon",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1118,16 +2276,11 @@
         "rpc-polygon-pos-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1140,9 +2293,10 @@
       "clientContractId": "client-kaia-rpc",
       "chainKey": "kaia",
       "namespace": "kaia.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-kaia",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1174,16 +2328,11 @@
         "rpc-kaia-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1196,9 +2345,10 @@
       "clientContractId": "client-bsc-rpc",
       "chainKey": "bsc",
       "namespace": "bsc.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-bsc",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1230,16 +2380,11 @@
         "rpc-bsc-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1252,9 +2397,10 @@
       "clientContractId": "client-arbitrum-rpc",
       "chainKey": "arbitrum",
       "namespace": "arbitrum.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-arbitrum",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1286,16 +2432,11 @@
         "rpc-arbitrum-one-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1364,9 +2505,10 @@
       "clientContractId": "client-hyperliquid-rpc",
       "chainKey": "hyperliquid-hyperevm",
       "namespace": "hyperliquid.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-hyperliquid",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1398,16 +2540,11 @@
         "rpc-hyperliquid-hyperevm-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1420,9 +2557,10 @@
       "clientContractId": "client-monad-rpc",
       "chainKey": "monad",
       "namespace": "monad.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-monad",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1454,16 +2592,11 @@
         "rpc-monad-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1476,9 +2609,10 @@
       "clientContractId": "client-robinhood-rpc",
       "chainKey": "robinhood-chain",
       "namespace": "robinhood.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-robinhood",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1510,16 +2644,11 @@
         "rpc-robinhood-chain-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1532,9 +2661,10 @@
       "clientContractId": "client-soneium-rpc",
       "chainKey": "soneium",
       "namespace": "soneium.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-soneium",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1566,16 +2696,11 @@
         "rpc-soneium-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1588,9 +2713,10 @@
       "clientContractId": "client-arc-rpc",
       "chainKey": "arc",
       "namespace": "arc.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-arc",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1622,16 +2748,11 @@
         "rpc-arc-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1644,9 +2765,10 @@
       "clientContractId": "client-optimism-rpc",
       "chainKey": "optimism",
       "namespace": "optimism.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "evm-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-optimism",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -1678,16 +2800,11 @@
         "rpc-optimism-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -1840,7 +2957,7 @@
       },
       "cohort": 0,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "644377",
@@ -1877,7 +2994,7 @@
       },
       "cohort": 0,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "656385",
@@ -1913,7 +3030,7 @@
       },
       "cohort": 0,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674924",
@@ -1949,7 +3066,7 @@
       },
       "cohort": 0,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674923",
@@ -1986,7 +3103,7 @@
       },
       "cohort": 1,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "663613",
@@ -2023,7 +3140,7 @@
       },
       "cohort": 0,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "655221",
@@ -2064,7 +3181,7 @@
       },
       "cohort": 1,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674926",
@@ -2101,7 +3218,7 @@
       },
       "cohort": 2,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674928",
@@ -2138,7 +3255,7 @@
       },
       "cohort": 3,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674929",
@@ -2175,7 +3292,7 @@
       },
       "cohort": 2,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "674930",
@@ -2212,7 +3329,7 @@
       },
       "cohort": 1,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677317",
@@ -2249,7 +3366,7 @@
       },
       "cohort": 5,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677323",
@@ -2288,7 +3405,7 @@
       },
       "cohort": 4,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677319",
@@ -2325,7 +3442,7 @@
       },
       "cohort": 3,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677321",
@@ -2362,7 +3479,7 @@
       },
       "cohort": 4,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677327",
@@ -2399,7 +3516,7 @@
       },
       "cohort": 3,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677328",
@@ -2436,7 +3553,7 @@
       },
       "cohort": 4,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677326",
@@ -2473,7 +3590,7 @@
       },
       "cohort": 2,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677318",
@@ -2513,7 +3630,7 @@
       },
       "cohort": 5,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677324",
@@ -2548,7 +3665,7 @@
       },
       "cohort": 5,
       "inventoryEvidence": {
-        "sourceId": "quicknode-manifest-2026-10-21",
+        "sourceId": "network-inventory-2026-10-21",
         "sourceSha256": "7e93e849ea605391df9f9879c815fc0972b2ed035cef7cfb2c700adc10c2f9cb",
         "observedAt": "2026-10-21T08:24:00.837289+00:00",
         "endpointId": "677325",
@@ -2754,11 +3871,7 @@
       "language": "go",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -2766,11 +3879,7 @@
       "language": "go",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -2778,11 +3887,7 @@
       "language": "go",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -2811,11 +3916,7 @@
       "language": "go",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -2823,11 +3924,7 @@
       "language": "go",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -2835,11 +3932,7 @@
       "language": "go",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -2847,11 +3940,7 @@
       "language": "go",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -2871,11 +3960,7 @@
       "language": "go",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -2883,11 +3968,7 @@
       "language": "go",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -2895,11 +3976,7 @@
       "language": "go",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -2907,11 +3984,7 @@
       "language": "go",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -2943,11 +4016,7 @@
       "language": "python",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -2955,11 +4024,7 @@
       "language": "python",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -2967,11 +4032,7 @@
       "language": "python",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -3000,11 +4061,7 @@
       "language": "python",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -3012,11 +4069,7 @@
       "language": "python",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -3024,11 +4077,7 @@
       "language": "python",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -3036,11 +4085,7 @@
       "language": "python",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -3060,11 +4105,7 @@
       "language": "python",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -3072,11 +4113,7 @@
       "language": "python",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -3084,11 +4121,7 @@
       "language": "python",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -3096,11 +4129,7 @@
       "language": "python",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -3132,11 +4161,7 @@
       "language": "ruby",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": [
         "ruby-arbitrum-synchronous-request-v1"
       ]
@@ -3146,11 +4171,7 @@
       "language": "ruby",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": [
         "ruby-arc-synchronous-request-v1"
       ]
@@ -3160,11 +4181,7 @@
       "language": "ruby",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": [
         "ruby-base-synchronous-request-v1"
       ]
@@ -3197,11 +4214,7 @@
       "language": "ruby",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": [
         "ruby-bsc-synchronous-request-v1"
       ]
@@ -3211,11 +4224,7 @@
       "language": "ruby",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": [
         "ruby-hyperliquid-synchronous-request-v1"
       ]
@@ -3225,11 +4234,7 @@
       "language": "ruby",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": [
         "ruby-kaia-synchronous-request-v1"
       ]
@@ -3239,11 +4244,7 @@
       "language": "ruby",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": [
         "ruby-monad-synchronous-request-v1"
       ]
@@ -3267,11 +4268,7 @@
       "language": "ruby",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": [
         "ruby-optimism-synchronous-request-v1"
       ]
@@ -3281,11 +4278,7 @@
       "language": "ruby",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": [
         "ruby-polygon-synchronous-request-v1"
       ]
@@ -3295,11 +4288,7 @@
       "language": "ruby",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": [
         "ruby-robinhood-synchronous-request-v1"
       ]
@@ -3309,11 +4298,7 @@
       "language": "ruby",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": [
         "ruby-soneium-synchronous-request-v1"
       ]
@@ -3351,11 +4336,7 @@
       "language": "rust",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -3363,11 +4344,7 @@
       "language": "rust",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -3375,11 +4352,7 @@
       "language": "rust",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": []
     },
     {
@@ -3412,11 +4385,7 @@
       "language": "rust",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -3424,11 +4393,7 @@
       "language": "rust",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -3436,11 +4401,7 @@
       "language": "rust",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -3448,11 +4409,7 @@
       "language": "rust",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -3472,11 +4429,7 @@
       "language": "rust",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -3484,11 +4437,7 @@
       "language": "rust",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -3496,11 +4445,7 @@
       "language": "rust",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -3508,11 +4453,7 @@
       "language": "rust",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {
@@ -3544,11 +4485,7 @@
       "language": "typescript",
       "clientContractId": "client-arbitrum-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arbitrum",
       "exceptionIds": []
     },
     {
@@ -3556,11 +4493,7 @@
       "language": "typescript",
       "clientContractId": "client-arc-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-arc",
       "exceptionIds": []
     },
     {
@@ -3568,11 +4501,7 @@
       "language": "typescript",
       "clientContractId": "client-base-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-base",
       "exceptionIds": [
         "typescript-base-unconfigured-placeholder-v1"
       ]
@@ -3603,11 +4532,7 @@
       "language": "typescript",
       "clientContractId": "client-bsc-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-bsc",
       "exceptionIds": []
     },
     {
@@ -3615,11 +4540,7 @@
       "language": "typescript",
       "clientContractId": "client-hyperliquid-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-hyperliquid",
       "exceptionIds": []
     },
     {
@@ -3627,11 +4548,7 @@
       "language": "typescript",
       "clientContractId": "client-kaia-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-kaia",
       "exceptionIds": []
     },
     {
@@ -3639,11 +4556,7 @@
       "language": "typescript",
       "clientContractId": "client-monad-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-monad",
       "exceptionIds": []
     },
     {
@@ -3663,11 +4576,7 @@
       "language": "typescript",
       "clientContractId": "client-optimism-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-optimism",
       "exceptionIds": []
     },
     {
@@ -3675,11 +4584,7 @@
       "language": "typescript",
       "clientContractId": "client-polygon-rpc",
       "status": "approved-c2",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-polygon",
       "exceptionIds": []
     },
     {
@@ -3687,11 +4592,7 @@
       "language": "typescript",
       "clientContractId": "client-robinhood-rpc",
       "status": "approved-c4",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-robinhood",
       "exceptionIds": []
     },
     {
@@ -3699,11 +4600,7 @@
       "language": "typescript",
       "clientContractId": "client-soneium-rpc",
       "status": "approved-c3",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-soneium",
       "exceptionIds": []
     },
     {

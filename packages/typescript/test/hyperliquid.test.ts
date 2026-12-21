@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createHyperliquidClient, HYPERLIQUID_RPC_METHODS } from '../src/rpc/hyperliquid'
+import { createHyperliquidClient } from '../src/rpc/hyperliquid'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
-describe('Hyperliquid HyperEVM sealed read facade', () => {
+describe('Hyperliquid HyperEVM reads', () => {
   it('uses HyperEVM root-compatible reads without network relabeling', async () => {
     const calls: Array<{ method: string; params?: unknown }> = []
     const transport: JsonRpcTransport = {
@@ -15,7 +15,6 @@ describe('Hyperliquid HyperEVM sealed read facade', () => {
       batch: async <TResult extends readonly unknown[]>() => [] as unknown as TResult,
     }
     const rpc = createHyperliquidClient(transport).rpc
-    expect(HYPERLIQUID_RPC_METHODS).toEqual(['eth_call', 'eth_chainId', 'eth_getBalance'])
     await expect(rpc.eth_chainId().send()).resolves.toBe('0x3e7')
     await expect(rpc.eth_getBalance('0xabc', 'latest').send()).resolves.toBe('0x1')
     expect(calls).toEqual([

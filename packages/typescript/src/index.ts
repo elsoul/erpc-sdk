@@ -53,6 +53,7 @@ export {
 export {
   ARBITRUM_RPC_METHODS,
   type ArbitrumReadRpcClient,
+  type ArbitrumRpcClient,
   type ArbitrumRpcEndpointConfig,
   type ErpcArbitrumClient,
 } from './rpc/arbitrum'
@@ -65,18 +66,23 @@ export {
   type ErpcBitcoinClient,
 } from './rpc/bitcoin'
 export {
+  BASE_RPC_METHODS,
   type BaseReadRpcClient,
+  type BaseRpcClient,
   type ErpcBaseClient,
+  type ErpcBaseNamespace,
 } from './rpc/base'
 export {
   BSC_RPC_METHODS,
   type BscReadRpcClient,
+  type BscRpcClient,
   type BscRpcEndpointConfig,
   type ErpcBscClient,
 } from './rpc/bsc'
 export {
   ARC_RPC_METHODS,
   type ArcReadRpcClient,
+  type ArcRpcClient,
   type ArcRpcEndpointConfig,
   type ErpcArcClient,
 } from './rpc/arc'
@@ -84,6 +90,7 @@ export {
   HYPERLIQUID_RPC_METHODS,
   type ErpcHyperliquidClient,
   type HyperliquidReadRpcClient,
+  type HyperliquidRpcClient,
   type HyperliquidRpcEndpointConfig,
 } from './rpc/hyperliquid'
 export {
@@ -107,36 +114,42 @@ export {
   KAIA_RPC_METHODS,
   type ErpcKaiaClient,
   type KaiaReadRpcClient,
+  type KaiaRpcClient,
   type KaiaRpcEndpointConfig,
 } from './rpc/kaia'
 export {
   MONAD_RPC_METHODS,
   type ErpcMonadClient,
   type MonadReadRpcClient,
+  type MonadRpcClient,
   type MonadRpcEndpointConfig,
 } from './rpc/monad'
 export {
   OPTIMISM_RPC_METHODS,
   type ErpcOptimismClient,
   type OptimismReadRpcClient,
+  type OptimismRpcClient,
   type OptimismRpcEndpointConfig,
 } from './rpc/optimism'
 export {
   POLYGON_RPC_METHODS,
   type ErpcPolygonClient,
   type PolygonReadRpcClient,
+  type PolygonRpcClient,
   type PolygonRpcEndpointConfig,
 } from './rpc/polygon'
 export {
   SONEIUM_RPC_METHODS,
   type ErpcSoneiumClient,
   type SoneiumReadRpcClient,
+  type SoneiumRpcClient,
   type SoneiumRpcEndpointConfig,
 } from './rpc/soneium'
 export {
   ROBINHOOD_RPC_METHODS,
   type ErpcRobinhoodClient,
   type RobinhoodReadRpcClient,
+  type RobinhoodRpcClient,
   type RobinhoodRpcEndpointConfig,
 } from './rpc/robinhood'
 export {

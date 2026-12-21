@@ -1,25 +1,17 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import httpx
 import pytest
 
 from erpc_sdk.arbitrum import ArbitrumClient, ArbitrumRpcClient, create_arbitrum_client
-from erpc_sdk.base import _SealedEvmHttpTransport, sealed_evm_transport_facts
+from erpc_sdk.base import _EvmHttpTransport
 from erpc_sdk.config import RpcEndpointConfig
-
-_ROOT = Path(__file__).resolve().parents[3]
-_CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
-
-
-def _facts():
-    return sealed_evm_transport_facts(json.loads(_CONTRACT.read_text()), "client-arbitrum-rpc")
 
 
 @pytest.mark.asyncio
-async def test_arbitrum_direct_facade_uses_exact_three_read_methods() -> None:
+async def test_arbitrum_direct_facade_uses_exact_target_and_params() -> None:
     received: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -31,9 +23,8 @@ async def test_arbitrum_direct_facade_uses_exact_three_read_methods() -> None:
         )
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    transport = _SealedEvmHttpTransport(
-        facts=_facts(),
-        direct_endpoint=RpcEndpointConfig(
+    transport = _EvmHttpTransport(
+        endpoint=RpcEndpointConfig(
             "https://customer.example/arbitrum/path?token=a%2Fb",
             headers={"x-chain-scope": "arbitrum-only"},
         ),
@@ -64,5 +55,4 @@ async def test_arbitrum_direct_facade_uses_exact_three_read_methods() -> None:
         )
         assert transport.endpoint == "https://customer.example/"
     finally:
-        await transport.close()
         await http.aclose()

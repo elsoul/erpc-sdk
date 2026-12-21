@@ -1,23 +1,15 @@
-"""Explicit sealed Arbitrum JSON-RPC read facade for bootstrap source tests."""
+"""Arbitrum JSON-RPC client."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
-from .base import BaseRpcClient, _SealedEvmHttpTransport, sealed_evm_transport_facts
+from ._documented_rpc_methods import ARBITRUM_RPC_METHODS, ArbitrumRpcClient, BaseRpcClient
+from .base import _EvmHttpTransport
 
-_GENERATED_ARBITRUM_FACTS = sealed_evm_transport_facts(
-    _RPC_NETWORK_CONTRACT,
-    "client-arbitrum-rpc",
-)
-ARBITRUM_RPC_METHODS = _GENERATED_ARBITRUM_FACTS.method_names
-
-
-class ArbitrumRpcClient(BaseRpcClient):
-    """Arbitrum's sealed three-read method surface."""
-
-    __slots__ = ()
+# Earlier releases derived this client from Base's, so an ``isinstance`` check
+# passed. It still does, without the Base methods Arbitrum does not document.
+BaseRpcClient.register(ArbitrumRpcClient)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,7 +17,7 @@ class ArbitrumClient:
     rpc: ArbitrumRpcClient
 
 
-def create_arbitrum_client(transport: _SealedEvmHttpTransport) -> ArbitrumClient:
+def create_arbitrum_client(transport: _EvmHttpTransport) -> ArbitrumClient:
     return ArbitrumClient(rpc=ArbitrumRpcClient(transport))
 
 

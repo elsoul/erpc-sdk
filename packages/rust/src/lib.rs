@@ -13,6 +13,7 @@ mod bsc;
 mod cloud;
 mod config;
 pub mod dex_catalog;
+mod documented;
 mod error;
 mod ethereum;
 mod generated;
@@ -164,6 +165,11 @@ pub use usage::{
 use std::sync::Arc;
 
 use config::{ResolvedErpcClientConfig, ResolvedRpcEndpoint, endpoint_with_path, websocket_url};
+use generated::documented_rpc_methods::{
+    ARBITRUM_BATCH_LIMIT, ARC_BATCH_LIMIT, BASE_BATCH_LIMIT, BSC_BATCH_LIMIT,
+    HYPERLIQUID_BATCH_LIMIT, KAIA_BATCH_LIMIT, MONAD_BATCH_LIMIT, OPTIMISM_BATCH_LIMIT,
+    POLYGON_BATCH_LIMIT, ROBINHOOD_BATCH_LIMIT, SONEIUM_BATCH_LIMIT,
+};
 use rest::RestTransport;
 use subscriptions::WebSocketJsonRpcTransport;
 
@@ -239,160 +245,39 @@ fn bitcoin_rpc_transport(
     )))
 }
 
-fn base_rpc_transport(
+/// Transport of a documented EVM chain: its own batch limit, and no redirects.
+fn documented_rpc_transport(
     resolved: &ResolvedErpcClientConfig,
+    direct: Option<&ResolvedRpcEndpoint>,
+    hosted_endpoint: &url::Url,
     client: &reqwest::Client,
-    direct_client: &reqwest::Client,
+    namespace: &str,
+    max_batch_size: usize,
 ) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.base_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "base.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.base_endpoint.clone(), client, "base.rpc")
-}
-
-fn arbitrum_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.arbitrum_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "arbitrum.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.arbitrum_endpoint.clone(),
-        client,
-        "arbitrum.rpc",
-    )
-}
-
-fn polygon_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.polygon_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "polygon.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.polygon_endpoint.clone(),
-        client,
-        "polygon.rpc",
-    )
-}
-
-fn bsc_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.bsc_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "bsc.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.bsc_endpoint.clone(), client, "bsc.rpc")
-}
-
-fn optimism_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.optimism_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "optimism.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.optimism_endpoint.clone(),
-        client,
-        "optimism.rpc",
-    )
-}
-
-fn kaia_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.kaia_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "kaia.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.kaia_endpoint.clone(), client, "kaia.rpc")
-}
-
-fn soneium_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.soneium_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "soneium.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.soneium_endpoint.clone(),
-        client,
-        "soneium.rpc",
-    )
-}
-
-fn monad_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.monad_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "monad.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.monad_endpoint.clone(),
-        client,
-        "monad.rpc",
-    )
-}
-
-fn hyperliquid_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.hyperliquid_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "hyperliquid.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.hyperliquid_endpoint.clone(),
-        client,
-        "hyperliquid.rpc",
-    )
-}
-
-fn arc_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.arc_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "arc.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(resolved, resolved.arc_endpoint.clone(), client, "arc.rpc")
-}
-
-fn robinhood_rpc_transport(
-    resolved: &ResolvedErpcClientConfig,
-    client: &reqwest::Client,
-    direct_client: &reqwest::Client,
-) -> Arc<HttpJsonRpcTransport> {
-    if let Some(endpoint) = &resolved.robinhood_rpc {
-        return direct_rpc_transport(endpoint, direct_client, "robinhood.rpc", resolved.timeout);
-    }
-    legacy_rpc_transport(
-        resolved,
-        resolved.robinhood_endpoint.clone(),
-        client,
-        "robinhood.rpc",
-    )
+    let timeout = resolved.timeout;
+    let client = client.clone();
+    Arc::new(if let Some(endpoint) = direct {
+        HttpJsonRpcTransport::new_direct(
+            endpoint.http_url.clone(),
+            endpoint.headers.clone(),
+            endpoint.redaction_secrets.clone(),
+            max_batch_size,
+            timeout,
+            client,
+            namespace,
+        )
+    } else if let Some(api_key) = &resolved.api_key {
+        HttpJsonRpcTransport::new(HttpTransportConfig {
+            api_key: api_key.clone(),
+            endpoint: hosted_endpoint.clone(),
+            headers: resolved.headers.clone(),
+            max_batch_size,
+            timeout,
+            client,
+        })
+    } else {
+        HttpJsonRpcTransport::unavailable(namespace, timeout, client)
+    })
 }
 
 fn near_rpc_transport(
@@ -451,32 +336,29 @@ fn websocket_transport(
     legacy_endpoint: &url::Url,
     legacy_path: &str,
     namespace: &str,
-) -> Result<Arc<WebSocketJsonRpcTransport>> {
+) -> Result<WebSocketJsonRpcTransport> {
     if let Some(endpoint) = direct {
         return Ok(if let Some(websocket_url) = &endpoint.websocket_url {
-            Arc::new(WebSocketJsonRpcTransport::new_direct(
+            WebSocketJsonRpcTransport::new_direct(
                 websocket_url.clone(),
                 endpoint.redaction_secrets.clone(),
                 resolved.timeout,
                 namespace,
-            ))
+            )
         } else {
-            Arc::new(WebSocketJsonRpcTransport::unavailable(
-                namespace,
-                resolved.timeout,
-            ))
+            WebSocketJsonRpcTransport::unavailable(namespace, resolved.timeout)
         });
     }
     if let Some(api_key) = &resolved.api_key {
-        return Ok(Arc::new(WebSocketJsonRpcTransport::new(
+        return Ok(WebSocketJsonRpcTransport::new(
             websocket_url(legacy_endpoint, api_key, legacy_path)?,
             resolved.timeout,
-        )));
+        ));
     }
-    Ok(Arc::new(WebSocketJsonRpcTransport::unavailable(
+    Ok(WebSocketJsonRpcTransport::unavailable(
         namespace,
         resolved.timeout,
-    )))
+    ))
 }
 
 fn avalanche_index_transports(
@@ -504,35 +386,35 @@ fn avalanche_index_transports(
 pub struct ErpcClient {
     /// Account and token balance API.
     pub account: AccountClient,
-    /// Arbitrum One read-only HTTP JSON-RPC.
+    /// Arbitrum One HTTP JSON-RPC.
     pub arbitrum: ArbitrumClient,
     /// Avalanche C-Chain, native-chain, Index API, and subscriptions.
     pub avalanche: AvalancheClient,
-    /// BNB Smart Chain mainnet read-only HTTP JSON-RPC.
+    /// BNB Smart Chain mainnet HTTP JSON-RPC.
     pub bsc: BscClient,
-    /// Arc mainnet read-only HTTP JSON-RPC.
+    /// Arc mainnet HTTP JSON-RPC.
     pub arc: ArcClient,
-    /// Base read-only HTTP JSON-RPC.
+    /// Base JSON-RPC and subscriptions.
     pub base: BaseClient,
     /// Bitcoin Core HTTP JSON-RPC.
     pub bitcoin: BitcoinClient,
     /// Standard Ethereum JSON-RPC and subscriptions.
     pub ethereum: EthereumClient,
-    /// Kaia mainnet read-only HTTP JSON-RPC.
+    /// Kaia mainnet HTTP JSON-RPC.
     pub kaia: KaiaClient,
-    /// Hyperliquid `HyperEVM` mainnet read-only HTTP JSON-RPC.
+    /// Hyperliquid `HyperEVM` mainnet HTTP JSON-RPC.
     pub hyperliquid: HyperliquidClient,
-    /// Monad mainnet read-only HTTP JSON-RPC.
+    /// Monad mainnet HTTP JSON-RPC.
     pub monad: MonadClient,
-    /// OP Mainnet read-only HTTP JSON-RPC.
+    /// OP Mainnet HTTP JSON-RPC.
     pub optimism: OptimismClient,
-    /// Robinhood Chain Public Mainnet read-only HTTP JSON-RPC.
+    /// Robinhood Chain Public Mainnet HTTP JSON-RPC.
     pub robinhood: RobinhoodClient,
     /// Standard and extended Solana JSON-RPC and subscriptions.
     pub solana: SolanaClient,
-    /// Polygon `PoS` mainnet read-only HTTP JSON-RPC.
+    /// Polygon `PoS` mainnet HTTP JSON-RPC.
     pub polygon: PolygonClient,
-    /// Soneium mainnet read-only HTTP JSON-RPC.
+    /// Soneium mainnet HTTP JSON-RPC.
     pub soneium: SoneiumClient,
     /// RPC-backed exact-input DEX quote client.
     pub swap: SwapClient,
@@ -553,17 +435,82 @@ impl ErpcClient {
         let resolved = ResolvedErpcClientConfig::try_from(config)?;
         let http = ResolvedErpcClientConfig::http_client()?;
         let direct_http = ResolvedErpcClientConfig::direct_http_client()?;
-        let base_transport = base_rpc_transport(&resolved, &http, &direct_http);
-        let arbitrum_transport = arbitrum_rpc_transport(&resolved, &http, &direct_http);
-        let polygon_transport = polygon_rpc_transport(&resolved, &http, &direct_http);
-        let bsc_transport = bsc_rpc_transport(&resolved, &http, &direct_http);
-        let optimism_transport = optimism_rpc_transport(&resolved, &http, &direct_http);
-        let kaia_transport = kaia_rpc_transport(&resolved, &http, &direct_http);
-        let soneium_transport = soneium_rpc_transport(&resolved, &http, &direct_http);
-        let monad_transport = monad_rpc_transport(&resolved, &http, &direct_http);
-        let hyperliquid_transport = hyperliquid_rpc_transport(&resolved, &http, &direct_http);
-        let arc_transport = arc_rpc_transport(&resolved, &http, &direct_http);
-        let robinhood_transport = robinhood_rpc_transport(&resolved, &http, &direct_http);
+        let documented = |direct: &Option<ResolvedRpcEndpoint>, hosted, namespace, limit| {
+            documented_rpc_transport(
+                &resolved,
+                direct.as_ref(),
+                hosted,
+                &direct_http,
+                namespace,
+                limit,
+            )
+        };
+        let base_transport = documented(
+            &resolved.base_rpc,
+            &resolved.base_endpoint,
+            "base.rpc",
+            BASE_BATCH_LIMIT,
+        );
+        let arbitrum_transport = documented(
+            &resolved.arbitrum_rpc,
+            &resolved.arbitrum_endpoint,
+            "arbitrum.rpc",
+            ARBITRUM_BATCH_LIMIT,
+        );
+        let polygon_transport = documented(
+            &resolved.polygon_rpc,
+            &resolved.polygon_endpoint,
+            "polygon.rpc",
+            POLYGON_BATCH_LIMIT,
+        );
+        let bsc_transport = documented(
+            &resolved.bsc_rpc,
+            &resolved.bsc_endpoint,
+            "bsc.rpc",
+            BSC_BATCH_LIMIT,
+        );
+        let optimism_transport = documented(
+            &resolved.optimism_rpc,
+            &resolved.optimism_endpoint,
+            "optimism.rpc",
+            OPTIMISM_BATCH_LIMIT,
+        );
+        let kaia_transport = documented(
+            &resolved.kaia_rpc,
+            &resolved.kaia_endpoint,
+            "kaia.rpc",
+            KAIA_BATCH_LIMIT,
+        );
+        let soneium_transport = documented(
+            &resolved.soneium_rpc,
+            &resolved.soneium_endpoint,
+            "soneium.rpc",
+            SONEIUM_BATCH_LIMIT,
+        );
+        let monad_transport = documented(
+            &resolved.monad_rpc,
+            &resolved.monad_endpoint,
+            "monad.rpc",
+            MONAD_BATCH_LIMIT,
+        );
+        let hyperliquid_transport = documented(
+            &resolved.hyperliquid_rpc,
+            &resolved.hyperliquid_endpoint,
+            "hyperliquid.rpc",
+            HYPERLIQUID_BATCH_LIMIT,
+        );
+        let arc_transport = documented(
+            &resolved.arc_rpc,
+            &resolved.arc_endpoint,
+            "arc.rpc",
+            ARC_BATCH_LIMIT,
+        );
+        let robinhood_transport = documented(
+            &resolved.robinhood_rpc,
+            &resolved.robinhood_endpoint,
+            "robinhood.rpc",
+            ROBINHOOD_BATCH_LIMIT,
+        );
         let near_transport = near_rpc_transport(&resolved, &http, &direct_http);
         let tron_transport = tron_rpc_transport(&resolved, &http, &direct_http);
         let sui_transport = sui_grpc_web_transport(&resolved, &http, &direct_http)?;
@@ -605,27 +552,37 @@ impl ErpcClient {
             "avalanche.native",
         );
         let avalanche_index = avalanche_index_transports(&resolved, &http);
-        let solana_ws = websocket_transport(
+        let solana_ws = Arc::new(websocket_transport(
             &resolved,
             resolved.solana_rpc.as_ref(),
             &resolved.endpoint,
             "",
             "solana.subscriptions",
-        )?;
-        let ethereum_ws = websocket_transport(
+        )?);
+        let ethereum_ws = Arc::new(websocket_transport(
             &resolved,
             resolved.ethereum_rpc.as_ref(),
             &resolved.endpoint,
             "/eth",
             "ethereum.subscriptions",
-        )?;
-        let avalanche_ws = websocket_transport(
+        )?);
+        let avalanche_ws = Arc::new(websocket_transport(
             &resolved,
             resolved.avalanche_c_rpc.as_ref(),
             &resolved.avalanche_endpoint,
             "/ava-ws",
             "avalanche.subscriptions",
-        )?;
+        )?);
+        let base_ws = Arc::new(
+            websocket_transport(
+                &resolved,
+                resolved.base_rpc.as_ref(),
+                &resolved.base_endpoint,
+                "",
+                "base.subscriptions",
+            )?
+            .with_origin_endpoint(),
+        );
         let (account_rest, user_rest) = if let Some(api_key) = &resolved.api_key {
             (
                 RestTransport::new(
@@ -665,7 +622,7 @@ impl ErpcClient {
             ),
             bsc: BscClient::new(bsc_transport),
             arc: ArcClient::new(arc_transport),
-            base: BaseClient::new(base_transport),
+            base: BaseClient::new(base_transport, base_ws),
             bitcoin: BitcoinClient::new(bitcoin_transport),
             ethereum: EthereumClient::new(ethereum_transport, ethereum_ws),
             kaia: KaiaClient::new(kaia_transport),
@@ -699,6 +656,7 @@ impl ErpcClient {
     pub async fn close(&self) {
         self.solana.subscriptions.close().await;
         self.ethereum.subscriptions.close().await;
+        self.base.subscriptions().close().await;
         self.avalanche.subscriptions.close().await;
     }
 }

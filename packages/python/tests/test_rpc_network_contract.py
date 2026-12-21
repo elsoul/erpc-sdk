@@ -42,8 +42,11 @@ from erpc_sdk.types import RequestOptions
 _ROOT = Path(__file__).resolve().parents[3]
 _FIXTURE = _ROOT / "registry" / "fixtures" / "rpc-chain-contract-cases.json"
 _CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
-_FINAL_CONTRACT_DIGEST = "1cbe2b4a07c1d91b4bd40ea9501aa3c1f609489adde60baf1fea4dc89f506e67"
-_FINAL_FIXTURE_DIGEST = "80c9465eac93e1536125d0af98d24b0215226cb9857f5d026ac4998923bd26d3"
+_VECTORS = json.loads(
+    (_ROOT / "registry" / "fixtures" / "documented-rpc-vectors.json").read_text()
+)
+_FINAL_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
+_FINAL_FIXTURE_DIGEST = "572a91b11424a532fee06b962c7ac0e8b620a6cc1dbfff5fa7e26243c15797fb"
 _CAPTURE_FIXTURE: dict[str, Any] = {}
 
 
@@ -1219,8 +1222,8 @@ def _surface_policy(
     operation = entry["operation"].get("publicOperations", {}).get("python", entry["operation"]["publicOperation"])
     forbidden = sorted(client["forbiddenCapabilities"])
     if entry["operation"]["publicOperation"] == "surface":
-        if case_id == "c1-sealed-evm-three-method-payloads-and-no-escape-hatches":
-            return {"allowed": ["eth_chainId", "eth_getBalance", "eth_call"], "forbidden": ["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]}
+        if case_id == "c1-base-documented-surface-and-forbidden-capabilities":
+            return {"allowed": list(_documented_names("client-base-rpc")), "forbidden": ["transport", "sign", "approve", "swap", "bridge"]}
         if case_id == "c4-hyperevm-arc-robinhood-product-scope":
             return {"allowed": ["eth_chainId", "eth_getBalance", "eth_call"], "forbidden": ["hypercore", "info", "nanoreth", "brokerage", "swap", "bridge"]}
         if case_id == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription":
@@ -1261,13 +1264,22 @@ def _surface_policy(
             return {"allowed": ["credential-safe-errors"], "forbidden": ["credential-leak"]}
         return {"allowed": ["getNetworkInfo"], "forbidden": []}
     if case_id == "c3-mainnet-only-monad-soneium-kaia": return {"allowed": ["mainnet-identity"], "forbidden": ["testnet-relabel", "swap", "bridge"]}
-    if case_id == "c1-hosted-base-root-query-auth": return {"allowed": ["eth_chainId", "eth_getBalance", "eth_call"], "forbidden": ["raw", "request", "batch", "websocket", "subscription", "send", "swap", "bridge"]}
+    if case_id == "c1-hosted-base-root-query-auth": return {"allowed": ["eth_chainId", "eth_getBalance", "eth_call"], "forbidden": ["transport", "sign", "approve", "swap", "bridge"]}
     return {"allowed": [entry["operation"]["wireOperation"]], "forbidden": []}
+
+
+def _documented_names(client_id: str) -> dict[str, str]:
+    """Each wire method of a documented client with its Python name, in vector order."""
+    names = {item["wireOperation"]: item["publicNames"]["python"] for item in _VECTORS["methods"]}
+    client = next(item for item in _VECTORS["clients"] if item["clientContractId"] == client_id)
+    return {wire: names[wire] for wire in client["wireOperations"]}
 
 
 def _actual_capability_names(contract: dict[str, Any], client_id: str) -> dict[str, str]:
     client = next(item for item in contract["clientContracts"] if item["clientContractId"] == client_id)
     method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
+    if method_set["kind"] == "composite":
+        return _documented_names(client_id)
     return {
         capability["publicOperation"]: capability.get("publicNames", {}).get(
             "python", capability["publicOperation"]
@@ -1322,14 +1334,16 @@ def _validate_surface_inventory(
         item for item in contract["clientContracts"] if item["clientContractId"] == entry["clientContractId"]
     )
     method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
-    if method_set.get("kind") == "expanded":
+    if method_set["kind"] != "legacy-reference":
         expected_methods = set(names.values())
+        if method_set["kind"] == "composite":
+            expected_methods |= {"raw", "request", "batch"}
         assert actual == expected_methods, (
             f"{entry['caseId']} observed surface {sorted(actual)!r} != "
             f"contract methods {sorted(expected_methods)!r}"
         )
     required: set[str] = set()
-    if method_set.get("kind") == "expanded":
+    if method_set["kind"] != "legacy-reference":
         for label in policy["allowed"]:
             if label == "named-read-methods":
                 required.update(names.values())
@@ -1358,8 +1372,8 @@ def _success_label(entry: dict[str, Any], value: Any) -> Any:
     case_id = entry["caseId"]
     if entry["operation"]["publicOperation"] == "surface":
         return (
-            "sealed-read3"
-            if case_id == "c1-sealed-evm-three-method-payloads-and-no-escape-hatches"
+            "documented-surface"
+            if case_id == "c1-base-documented-surface-and-forbidden-capabilities"
             else "HyperEVM-only"
             if case_id == "c4-hyperevm-arc-robinhood-product-scope"
             else "named-only"
@@ -1723,7 +1737,9 @@ def _build_surface(
         method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
         allowed = (
             [capability["publicNames"].get("python", capability["publicOperation"]) for capability in method_set["capabilities"]]
-            if method_set.get("kind") == "expanded"
+            if method_set["kind"] == "expanded"
+            else list(_documented_names(client_id).values())
+            if method_set["kind"] == "composite"
             else ["legacy-reference"]
         )
         rows.append({"clientContractId": client_id, "allowed": allowed, "forbidden": sorted(client["forbiddenCapabilities"])})
@@ -1982,7 +1998,7 @@ def test_private_projection_binds_public_python_facts() -> None:
     )
     assert (
         hashlib.sha256(generated_path.read_bytes()).hexdigest()
-        == "fcaba9df6a1f4972d6f52647d0f4f0ee769b07b74def4bdab5fd3adb2b35ff08"
+        == "fc40d0d0927a07f165dd4b57c606e95ccac1026004f85b1795a8d1d724c12b4a"
     )
 
 

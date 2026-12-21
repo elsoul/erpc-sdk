@@ -27,7 +27,7 @@ import {
   validateSingleSnapshot,
   normalizeJsonRequestBytes,
 } from "./verify-rpc-network-parity.mjs";
-import { CONTRACT, expectedScope, stableJson } from "./rpc-network-contract.mjs";
+import { CONTRACT, expectedScope, resolveMethodSet, stableJson } from "./rpc-network-contract.mjs";
 
 const clone = (value) => structuredClone(value);
 const snapshots = (throughCohort = 5) => PARITY_LANGUAGES.map((language) => buildExpectedSnapshot({ language, throughCohort }));
@@ -43,7 +43,7 @@ function nativeShapedTestSnapshots(throughCohort) {
       return { networkId, clientContractId: client.clientContractId, namespace: client.namespace, methodSetDigest: createHash("sha256").update(stableJson(methodSet)).digest("hex"), routePolicyIds: client.endpointModes.map((mode) => mode.transportProfileId).sort(), portableCasesExecuted: true };
     });
     const behavior = Object.fromEntries(fixture.cases.filter((entry) => scope.networkIds.includes(entry.networkId) && entry.applicability.includes(language)).sort((left, right) => left.caseId.localeCompare(right.caseId)).map((entry) => {
-      const client = clients.get(entry.clientContractId); const methodSet = methods.get(client.methodSetId); const capability = methodSet.capabilities?.find((candidate) => candidate.wireOperation === entry.operation.wireOperation);
+      const client = clients.get(entry.clientContractId); const capability = resolveMethodSet(CONTRACT, client.methodSetId)?.find((candidate) => candidate.wireOperation === entry.operation.wireOperation);
       const value = structuredClone(entry.expected);
       value.operation = { publicOperation: capability?.publicNames?.[language] ?? entry.operation.publicOperations?.[language] ?? capability?.publicOperation ?? entry.operation.publicOperation, wireOperation: entry.operation.wireOperation, params: structuredClone(entry.operation.params) };
       value.caseKind = entry.caseKind; value.exceptionIds = [...entry.exceptionIds].sort();
@@ -57,7 +57,7 @@ function nativeShapedTestSnapshots(throughCohort) {
       return [entry.caseId, value];
     }));
     const surface = [...new Set(scope.networkIds.map((networkId) => networks.get(networkId).clientContractId))].sort().map((clientContractId) => {
-      const client = clients.get(clientContractId); const methodSet = methods.get(client.methodSetId); const allowed = methodSet.kind === "expanded" ? methodSet.capabilities.map((entry) => entry.publicNames?.[language] ?? entry.publicOperation) : ["legacy-reference"]; const forbidden = [...client.forbiddenCapabilities]; if (language === "rust" && clientContractId === "client-bitcoin-rpc") for (const name of ["raw", "request", "batch"]) { const index = forbidden.indexOf(name); if (index >= 0) forbidden.splice(index, 1); } return { clientContractId, allowed, forbidden: forbidden.sort() };
+      const client = clients.get(clientContractId); const allowed = resolveMethodSet(CONTRACT, client.methodSetId)?.map((entry) => entry.publicNames?.[language] ?? entry.publicOperation) ?? ["legacy-reference"]; const forbidden = [...client.forbiddenCapabilities]; if (language === "rust" && clientContractId === "client-bitcoin-rpc") for (const name of ["raw", "request", "batch"]) { const index = forbidden.indexOf(name); if (index >= 0) forbidden.splice(index, 1); } return { clientContractId, allowed, forbidden: forbidden.sort() };
     });
     return { snapshotVersion: 1, snapshotKind: "rpc-network-native-runtime", language, runtime: "independent-loopback-runtime", contractVersion: CONTRACT.contractVersion, contractDigest: CONTRACT.contentDigest, fixtureDigest: fixture.fixtureDigest, scope, coverage, behavior, surface };
   });
@@ -294,7 +294,7 @@ test("test-only semantic positive uses independently authored observations", () 
       trace: { method: "POST", target: "https://base.erpc.global/", headers: { "content-type": "application/json" }, bodySha256: "0c9aa844c076fa980a9e1cd9b81cda7dcc8fac60a40184dd914a64d6723dffbc", attempts: 1, ioKind: "performed" },
       endpointDiagnostic: "https://base.erpc.global/",
       ioCount: 1,
-      surface: { allowed: ["eth_chainId", "eth_getBalance", "eth_call"], forbidden: ["raw", "request", "batch", "websocket", "subscription", "send", "swap", "bridge"] },
+      surface: { allowed: ["eth_chainId", "eth_getBalance", "eth_call"], forbidden: ["transport", "sign", "approve", "swap", "bridge"] },
       numericTuples: [],
       binary: null,
     },

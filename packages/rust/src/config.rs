@@ -64,10 +64,10 @@ impl fmt::Debug for RpcEndpointConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("RpcEndpointConfig")
-            .field("http_url", &debug_endpoint(&self.http_url))
+            .field("http_url", &debug_origin(&self.http_url))
             .field(
                 "websocket_url",
-                &self.websocket_url.as_deref().map(debug_endpoint),
+                &self.websocket_url.as_deref().map(debug_origin),
             )
             .field(
                 "header_names",
@@ -1042,13 +1042,11 @@ fn resolve_bitcoin_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRp
 }
 
 fn resolve_base_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "base RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
     let mut endpoint = resolve_rpc_endpoint(config)?;
     collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
+    if let Some(websocket_url) = &endpoint.websocket_url {
+        collect_path_values(websocket_url, &mut endpoint.redaction_secrets);
+    }
     Ok(endpoint)
 }
 
@@ -1450,15 +1448,18 @@ fn debug_endpoint(value: &str) -> String {
 }
 
 fn debug_origin(value: &str) -> String {
-    let Ok(mut url) = Url::parse(value) else {
-        return "[REDACTED]".to_owned();
-    };
+    origin(value).unwrap_or_else(|| "[REDACTED]".to_owned())
+}
+
+/// Scheme, host and port of a URL, with `/` as its path.
+pub(crate) fn origin(value: &str) -> Option<String> {
+    let mut url = Url::parse(value).ok()?;
     url.set_path("/");
     url.set_query(None);
     url.set_fragment(None);
     let _ = url.set_username("");
     let _ = url.set_password(None);
-    url.to_string()
+    Some(url.to_string())
 }
 
 struct BaseRpcDebug<'a>(&'a RpcEndpointConfig);

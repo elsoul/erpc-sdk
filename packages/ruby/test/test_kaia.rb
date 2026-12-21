@@ -3,9 +3,9 @@
 require_relative "test_helper"
 
 class KaiaTest < Minitest::Test
-  include SealedChainTestSupport
+  include ChainReadsTestSupport
 
-  def test_sealed_kaia_reads
-    exercise_sealed_chain(contract_id: "client-kaia-rpc", client_class: ERPC::KaiaClient, rpc_client_name: "kaia")
+  def test_kaia_reads
+    exercise_chain_reads(client_class: ERPC::KaiaClient, rpc_client_name: "kaia")
   end
 end

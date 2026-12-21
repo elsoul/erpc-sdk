@@ -55,6 +55,10 @@ const contract = JSON.parse(await readFile(
   resolve(repositoryRoot, 'registry/rpc-network-contract.json'),
   'utf8',
 )) as AnyRecord
+const vectors = JSON.parse(await readFile(
+  resolve(repositoryRoot, 'registry/fixtures/documented-rpc-vectors.json'),
+  'utf8',
+)) as AnyRecord
 
 const sha256 = (value: Uint8Array): string => createHash('sha256').update(value).digest('hex')
 const stableJson = (value: unknown): string => {
@@ -629,8 +633,10 @@ const captureSurface = (scope: AnyRecord, inventories: ReadonlyMap<string, reado
     if (inventory === undefined) throw new Error(`no native surface inventory was captured for ${clientContractId}`)
     const allowed = methodSet.kind === 'expanded'
       ? methodSet.capabilities.map((item: AnyRecord) => item.publicNames?.typescript ?? item.publicOperation)
-      : ['legacy-reference']
-    if (methodSet.kind === 'expanded') {
+      : methodSet.kind === 'composite'
+        ? documentedMethods(clientContractId as string)
+        : ['legacy-reference']
+    if (methodSet.kind !== 'legacy-reference') {
       for (const name of allowed) if (!inventory.includes(name)) throw new Error(`${clientContractId} native surface is missing ${name}`)
     } else if (inventory.length === 0) {
       throw new Error(`${clientContractId} native legacy surface is empty`)
@@ -641,9 +647,12 @@ const captureSurface = (scope: AnyRecord, inventories: ReadonlyMap<string, reado
   })
 }
 
-const fullEvmSurface = (): AnyRecord => ({
-  allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'],
-  forbidden: ['raw', 'request', 'batch', 'transport', 'websocket', 'subscription', 'sign', 'send', 'approve', 'broadcast', 'swap', 'bridge'],
+const documentedMethods = (clientContractId: string): string[] =>
+  vectors.clients.find((item: AnyRecord) => item.clientContractId === clientContractId).wireOperations
+
+const baseSurface = (): AnyRecord => ({
+  allowed: documentedMethods('client-base-rpc'),
+  forbidden: ['transport', 'sign', 'approve', 'swap', 'bridge'],
 })
 
 const fullBitcoinSurface = (): AnyRecord => ({
@@ -656,10 +665,10 @@ const fullSuiForbidden = ['raw', 'request', 'bytes', 'protobuf', 'transport', 'b
 const surfacePolicy = (entry: FixtureCase): AnyRecord => {
   if (entry.caseId === 'c1-one-attempt-no-redirect-timeout-and-cancellation' || entry.scheduleId?.startsWith('life-')) return { allowed: ['timeout', 'aborted-or-context-cancelled'], forbidden: ['redirect-follow', 'retry'] }
   if (entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription') return { allowed: ['named-read-methods'], forbidden: ['raw', 'request', 'batch', 'subscription'] }
-  if (entry.caseId === 'c1-sealed-evm-three-method-payloads-and-no-escape-hatches') return fullEvmSurface()
+  if (entry.caseId === 'c1-base-documented-surface-and-forbidden-capabilities') return baseSurface()
   if (entry.caseId === 'c4-hyperevm-arc-robinhood-product-scope') return { allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'], forbidden: ['hypercore', 'info', 'nanoreth', 'brokerage', 'swap', 'bridge'] }
   if (entry.caseId === 'c1-typescript-base-unconfigured-placeholder-exception') return { allowed: ['https://unconfigured.invalid/base'], forbidden: [] }
-  if (entry.caseId === 'c1-hosted-base-root-query-auth') return { allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'], forbidden: ['raw', 'request', 'batch', 'websocket', 'subscription', 'send', 'swap', 'bridge'] }
+  if (entry.caseId === 'c1-hosted-base-root-query-auth') return { allowed: ['eth_chainId', 'eth_getBalance', 'eth_call'], forbidden: ['transport', 'sign', 'approve', 'swap', 'bridge'] }
   if (entry.caseId === 'c1-existing-ethereum-solana-avalanche-and-typescript-base-regression') return { allowed: ['legacy-solana-namespace', 'explicit-direct-only'], forbidden: ['hosted-devnet-preset', 'network-switch'] }
   if (entry.caseId === 'c3-mainnet-only-monad-soneium-kaia') return { allowed: ['mainnet-identity'], forbidden: ['testnet-relabel', 'swap', 'bridge'] }
   if (entry.caseId === 'c5-near-tron-sui-native-protocol-contracts' || entry.clientContractId === 'client-near-rpc') return { allowed: ['status', 'block', 'view_account'], forbidden: ['query', 'raw', 'request', 'batch'] }
@@ -742,7 +751,7 @@ const assertSuiResultShape = (entry: FixtureCase, result: AnyRecord): void => {
 const successPolicyLabel = (entry: FixtureCase): unknown => {
   if (entry.caseId === 'c1-bitcoin-twelve-named-methods-and-result-shapes') return undefined
   if (entry.caseId === 'c1-bitcoin-new-languages-have-no-raw-request-batch-subscription') return 'named-only'
-  if (entry.caseId === 'c1-sealed-evm-three-method-payloads-and-no-escape-hatches') return 'sealed-read3'
+  if (entry.caseId === 'c1-base-documented-surface-and-forbidden-capabilities') return 'documented-surface'
   if (entry.caseId === 'c4-hyperevm-arc-robinhood-product-scope') return 'HyperEVM-only'
   if (entry.caseId === 'c1-schedule-immediate-response') return 'schedule-control'
   if (entry.caseId.includes('method-coverage')) return 'method coverage'
@@ -1392,11 +1401,7 @@ describe('C1 generated TypeScript contract binding', () => {
       'getrawtransaction',
       'gettxout',
     ])
-    expect(ARBITRUM_RPC_METHODS).toEqual([
-      'eth_call',
-      'eth_chainId',
-      'eth_getBalance',
-    ])
+    expect(ARBITRUM_RPC_METHODS).toEqual(documentedMethods('client-arbitrum-rpc'))
     expect(DEFAULT_ARBITRUM_ENDPOINT).toBe('https://arbitrum.erpc.global')
     expect('RPC_NETWORK_CONTRACT' in globalThis).toBe(false)
   })
@@ -1433,12 +1438,12 @@ describe('C1 generated TypeScript contract binding', () => {
           eth_chainId: () => undefined,
           eth_getBalance: () => undefined,
           eth_call: () => undefined,
-          request: () => undefined,
+          transport: () => undefined,
         },
       },
     }
     expect(() => surfaceForCase(
-      fixture.cases.find((entry: FixtureCase) => entry.caseId === 'c1-sealed-evm-three-method-payloads-and-no-escape-hatches') as FixtureCase,
+      fixture.cases.find((entry: FixtureCase) => entry.caseId === 'c1-base-documented-surface-and-forbidden-capabilities') as FixtureCase,
       forbiddenSurface,
     )).toThrow(/forbidden surface/u)
     expect(() => errorCategory(new Error('unknown native throw'))).toThrow(/unknown native SDK error/u)

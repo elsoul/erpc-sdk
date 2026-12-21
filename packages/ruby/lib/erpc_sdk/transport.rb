@@ -172,7 +172,11 @@ module ERPC
       )
       raise HttpError, response.status unless response.status.between?(200, 299)
 
-      JSON.parse(response.body)
+      decode(response.body)
+    end
+
+    def decode(text)
+      JSON.parse(text)
     rescue JSON::ParserError
       raise InvalidResponseError, "ERPC returned malformed JSON", cause: nil
     end

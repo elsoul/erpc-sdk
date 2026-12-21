@@ -1,37 +1,35 @@
-"""Explicit sealed Base JSON-RPC read facade for bootstrap source tests."""
+"""Base JSON-RPC client, and the HTTP transport the EVM chain clients share."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
+from ._documented_rpc import string_result
+from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient
 from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS
-from .bitcoin_transport import (
-    _close_response,
-    _read_stream_text,
-    _run_with_deadline,
-    _validate_http_url,
-)
+from .bitcoin_transport import _close_response, _read_stream_text, _run_with_deadline
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .errors import (
     ErpcConfigError,
     ErpcHttpError,
     ErpcInvalidResponseError,
-    ErpcJsonRpcError,
     ErpcNotConfiguredError,
     ErpcTransportError,
-    redact_text,
-    redact_value,
 )
-from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
-
-T = TypeVar("T")
+from .rpc import PendingRpcRequest
+from .subscriptions import (
+    EthereumSubscriptions,
+    UnavailableWebSocketJsonRpcTransport,
+    WebSocketJsonRpcTransport,
+)
+from .transport import HttpJsonRpcTransport, _valid_id
+from .types import JsonRpcId, JsonValue, RequestOptions
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,10 +97,6 @@ def sealed_evm_transport_facts(
     return SealedEvmTransportFacts(target, methods, tuple(selected))
 
 
-_GENERATED_BASE_FACTS = sealed_evm_transport_facts(_RPC_NETWORK_CONTRACT, "client-base-rpc")
-BASE_RPC_METHODS = _GENERATED_BASE_FACTS.method_names
-
-
 def _origin_root(value: str) -> str:
     parsed = urlsplit(value)
     return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
@@ -119,166 +113,91 @@ def _set_api_key(value: str, api_key: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(pairs), ""))
 
 
-def _evm_headers(*, direct: bool, headers: Mapping[str, str]) -> httpx.Headers:
-    values = dict(headers)
+def _evm_headers(headers: Mapping[str, str]) -> httpx.Headers:
     try:
-        result = httpx.Headers(values)
+        result = httpx.Headers(dict(headers))
     except (TypeError, UnicodeError, ValueError):
         raise ErpcConfigError("HTTP headers must contain valid HTTP values") from None
     result["accept"] = "application/json"
     result["content-type"] = "application/json"
-    del direct
     return result
 
 
-def _evm_id(value: object) -> int | str:
-    if isinstance(value, bool):
-        raise ErpcInvalidResponseError()
-    if isinstance(value, (int, str)):
-        return value
-    raise ErpcInvalidResponseError()
+class _EvmHttpTransport(HttpJsonRpcTransport):
+    """One attempt per call, without redirects, client defaults, or unbounded bodies.
 
-
-def _unwrap_evm_response(
-    text: str,
-    expected_id: int,
-    redactions: tuple[str, ...],
-) -> str:
-    parse_error: ErpcInvalidResponseError | None = None
-    try:
-        response = json.loads(text)
-    except (TypeError, ValueError, RecursionError):
-        parse_error = ErpcInvalidResponseError()
-    if parse_error is not None:
-        raise parse_error
-    if not isinstance(response, dict) or _evm_id(response.get("id")) != expected_id:
-        raise ErpcInvalidResponseError()
-    if "error" in response and response["error"] is not None:
-        error = response["error"]
-        if not isinstance(error, dict):
-            raise ErpcInvalidResponseError()
-        code = error.get("code")
-        message = error.get("message")
-        if not isinstance(code, int) or isinstance(code, bool) or not isinstance(message, str):
-            raise ErpcInvalidResponseError()
-        data = error.get("data")
-        raise ErpcJsonRpcError(
-            code,
-            redact_text(message, redactions),
-            redact_value(data, redactions) if data is not None else None,
-        )
-    result = response.get("result")
-    if not isinstance(result, str):
-        raise ErpcInvalidResponseError()
-    return result
-
-
-class _SealedEvmHttpTransport:
-    """Private transport shared by Base and Arbitrum's explicit facades."""
-
-    __slots__ = (
-        "_facts",
-        "_api_key",
-        "_target",
-        "_headers",
-        "_request_headers",
-        "_timeout",
-        "_http_client",
-        "_owns_http_client",
-        "_direct",
-        "_redactions",
-        "_namespace",
-        "_available",
-        "_next_id",
-    )
+    A string endpoint is hosted and needs the API key; an ``RpcEndpointConfig`` is
+    caller-owned and never receives it.
+    """
 
     def __init__(
         self,
         *,
-        facts: SealedEvmTransportFacts,
+        endpoint: RpcEndpointConfig | str,
         api_key: str | None = None,
-        endpoint: str | None = None,
-        direct_endpoint: RpcEndpointConfig | str | None = None,
         headers: Mapping[str, str] | None = None,
         timeout: float = 30.0,
-        http_client: httpx.AsyncClient | None = None,
+        http_client: httpx.AsyncClient,
         namespace: str,
+        max_batch_size: int = 256,
     ) -> None:
-        self._facts = facts
-        self._api_key = api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
-        self._timeout = float(timeout)
-        if self._timeout <= 0:
-            raise ErpcConfigError("timeout must be positive")
-        self._namespace = namespace
-        self._http_client = http_client or httpx.AsyncClient(timeout=None, follow_redirects=False)
-        self._owns_http_client = http_client is None
-        self._next_id = 1
-        self._direct = direct_endpoint is not None
-        self._redactions: tuple[str, ...] = ()
-
-        if direct_endpoint is not None:
-            config = (
-                direct_endpoint
-                if isinstance(direct_endpoint, RpcEndpointConfig)
-                else RpcEndpointConfig(direct_endpoint, headers=headers or {})
-            )
-            if config.websocket_url is not None:
-                raise ErpcConfigError(f"{namespace} does not support WebSocket URLs")
-            self._target = _validate_http_url(config.http_url, direct=True)
-            self._headers = dict(config.headers)
-            self._redactions = direct_endpoint_redactions(config)
-            self._available = True
-        elif self._api_key is not None:
-            root = _validate_http_url(endpoint or facts.hosted_target, direct=False)
-            self._target = _set_api_key(root, self._api_key)
-            self._headers = dict(headers or {})
-            self._redactions = (self._api_key,)
-            self._available = True
+        if isinstance(endpoint, RpcEndpointConfig):
+            target = endpoint.http_url
+            scoped_headers = endpoint.headers
+            redactions = direct_endpoint_redactions(endpoint)
         else:
-            self._target = ""
-            self._headers = {}
-            self._available = False
-        self._request_headers = (
-            _evm_headers(direct=self._direct, headers=self._headers)
-            if self._available
-            else httpx.Headers()
+            target = _set_api_key(endpoint, api_key) if api_key else ""
+            scoped_headers = headers or {}
+            redactions = (api_key,) if api_key else ()
+        super().__init__(
+            api_key=api_key,
+            endpoint=target,
+            headers=scoped_headers,
+            timeout=timeout,
+            client=http_client,
+            max_batch_size=max_batch_size,
+            direct=isinstance(endpoint, RpcEndpointConfig),
+            redactions=redactions,
         )
+        self._namespace = namespace
+        self._request_headers = _evm_headers(scoped_headers) if target else httpx.Headers()
 
     @property
     def endpoint(self) -> str:
-        return _origin_root(self._target) if self._available else ""
+        return _origin_root(self._endpoint) if self._endpoint else ""
 
-    @property
-    def method_names(self) -> tuple[str, ...]:
-        return self._facts.method_names
-
-    def wire_method(self, public_name: str) -> str:
-        return self._facts.wire_method(public_name)
-
-    async def request(
-        self,
-        method: str,
-        params: list[Any],
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> str:
-        if method not in self._facts.method_names:
-            raise ErpcConfigError("sealed EVM method is not in the accepted named-read contract")
-        if not self._available:
+    async def _post(self, body: object, options: RequestOptions) -> object:
+        if not self._endpoint:
             raise ErpcNotConfiguredError(self._namespace)
-        request_id = self._next_id
-        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
-        body = {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "method": method,
-            "params": list(params),
-        }
         try:
             raw_body = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         except (TypeError, ValueError):
             raise ErpcInvalidResponseError() from None
         text = await _run_with_deadline(self._send_and_read(raw_body), self._timeout, options)
-        return _unwrap_evm_response(text, request_id, self._redactions)
+        parse_error: ErpcInvalidResponseError | None = None
+        try:
+            response: object = json.loads(text)
+        except (TypeError, ValueError, RecursionError):
+            parse_error = ErpcInvalidResponseError()
+        if parse_error is not None:
+            raise parse_error
+        return response
+
+    def _unwrap(self, response: object, expected_id: JsonRpcId) -> JsonValue:
+        if (
+            not isinstance(response, dict)
+            or not _valid_id(response.get("id"))
+            or response["id"] != expected_id
+        ):
+            raise ErpcInvalidResponseError()
+        error = response.get("error")
+        if error is not None:
+            if not isinstance(error, dict):
+                raise ErpcInvalidResponseError()
+            self._raise_rpc(error)
+        if "result" not in response:
+            raise ErpcInvalidResponseError()
+        return cast(JsonValue, response["result"])
 
     async def _send_and_read(self, raw_body: bytes) -> str:
         response: httpx.Response | None = None
@@ -287,11 +206,11 @@ class _SealedEvmHttpTransport:
         try:
             request = httpx.Request(
                 "POST",
-                self._target,
+                self._endpoint,
                 headers=self._request_headers,
                 content=raw_body,
             )
-            response = await self._http_client.send(
+            response = await self._client.send(
                 request,
                 auth=None,
                 follow_redirects=False,
@@ -319,94 +238,78 @@ class _SealedEvmHttpTransport:
             raise ErpcTransportError()
         return response_text
 
-    async def close(self) -> None:
-        if self._owns_http_client:
-            await self._http_client.aclose()
-
-
-class _SealedEvmPendingRequest(Generic[T]):
-    __slots__ = ("_callback",)
-
-    def __init__(self, callback: Callable[[RequestOptions], Awaitable[T]]) -> None:
-        self._callback = callback
-
-    async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
-        return await self._callback(options)
-
-
-def _method(transport: _SealedEvmHttpTransport, name: str) -> str:
-    return transport.wire_method(name)
-
-
-def _pending(
-    transport: _SealedEvmHttpTransport,
-    method: str,
-    params: list[Any],
-) -> _SealedEvmPendingRequest[str]:
-    async def execute(options: RequestOptions) -> str:
-        return await transport.request(method, params, options)
-
-    return _SealedEvmPendingRequest(execute)
-
 
 class SealedEvmRpcClient:
-    """Private implementation of the common sealed three-read surface."""
+    """Three string reads and no generic call; TRON offers only these."""
 
     __slots__ = ("_transport",)
 
-    def __init__(self, transport: _SealedEvmHttpTransport) -> None:
+    def __init__(self, transport: _EvmHttpTransport) -> None:
         self._transport = transport
 
     @property
     def endpoint(self) -> str:
         return self._transport.endpoint
 
-    def eth_chain_id(self) -> _SealedEvmPendingRequest[str]:
-        return _pending(self._transport, _method(self._transport, "eth_chain_id"), [])
+    def eth_chain_id(self) -> PendingRpcRequest[str]:
+        return PendingRpcRequest(self._transport, "eth_chainId", [], string_result)
 
     def eth_get_balance(
         self,
         address: str,
         block: str | None = None,
-    ) -> _SealedEvmPendingRequest[str]:
-        params: list[Any] = [address]
+    ) -> PendingRpcRequest[str]:
+        params: list[JsonValue] = [address]
         if block is not None:
             params.append(block)
-        return _pending(self._transport, _method(self._transport, "eth_get_balance"), params)
+        return PendingRpcRequest(self._transport, "eth_getBalance", params, string_result)
 
     def eth_call(
         self,
         transaction: Mapping[str, Any],
         block: str | None = None,
         state_override: Mapping[str, Any] | None = None,
-    ) -> _SealedEvmPendingRequest[str]:
-        params: list[Any] = [dict(transaction)]
+    ) -> PendingRpcRequest[str]:
+        params: list[JsonValue] = [dict(transaction)]
         if block is not None:
             params.append(block)
         if state_override is not None:
             params.append(dict(state_override))
-        return _pending(self._transport, _method(self._transport, "eth_call"), params)
+        return PendingRpcRequest(self._transport, "eth_call", params, string_result)
 
 
-class BaseRpcClient(SealedEvmRpcClient):
-    """Base's sealed three-read method surface."""
+class BaseSubscriptions(EthereumSubscriptions):
+    """Base subscriptions; ``endpoint`` hides the path, which may hold a credential."""
 
-    __slots__ = ()
+    @property
+    def endpoint(self) -> str:
+        url = self._transport.endpoint
+        return _origin_root(url) if url else ""
+
+
+def _unavailable_subscriptions() -> BaseSubscriptions:
+    return BaseSubscriptions(UnavailableWebSocketJsonRpcTransport("base.subscriptions"))
 
 
 @dataclass(frozen=True, slots=True)
 class BaseClient:
     rpc: BaseRpcClient
+    subscriptions: BaseSubscriptions = field(default_factory=_unavailable_subscriptions)
 
 
-def create_base_client(transport: _SealedEvmHttpTransport) -> BaseClient:
-    return BaseClient(rpc=BaseRpcClient(transport))
+def create_base_client(
+    transport: _EvmHttpTransport,
+    websocket: WebSocketJsonRpcTransport | None = None,
+) -> BaseClient:
+    rpc = BaseRpcClient(transport)
+    return BaseClient(rpc) if websocket is None else BaseClient(rpc, BaseSubscriptions(websocket))
 
 
 __all__ = [
     "BASE_RPC_METHODS",
     "BaseClient",
     "BaseRpcClient",
+    "BaseSubscriptions",
     "SealedEvmTransportFacts",
     "create_base_client",
     "sealed_evm_transport_facts",
