@@ -16,7 +16,7 @@ module ERPC
       if direct_endpoint
         target = direct_endpoint.http_url
         headers = direct_endpoint.headers
-        redactions = Redaction.send(:direct_variants_with_path, http_url: target, headers: headers)
+        redactions = Redaction.direct_variants(http_url: target, headers: headers)
       elsif api_key
         target = hosted_target(endpoint, api_key)
         redactions = [api_key]

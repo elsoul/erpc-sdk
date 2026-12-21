@@ -119,7 +119,7 @@ pub enum NearChunkReference {
     },
 }
 
-/// One NEAR epoch, by its own hash or by a block inside it.
+/// One NEAR epoch, by its own hash or by its last block.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum NearEpochReference {
@@ -128,7 +128,7 @@ pub enum NearEpochReference {
         /// The epoch hash.
         epoch_id: String,
     },
-    /// Select by a block inside the epoch.
+    /// Select by the last block of the epoch.
     BlockId {
         /// The explicit block identifier.
         block_id: NearBlockId,

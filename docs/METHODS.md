@@ -408,7 +408,8 @@ verifytxoutproof
 Bitcoin results keep every digit of a number. `getConnectionCount` and
 `getBlockCount` return integers.
 
-NEAR (`erpc.near.rpc`, 19 wire methods):
+NEAR (`erpc.near.rpc`, 19 wire methods: these 17, `query` and
+`EXPERIMENTAL_changes`):
 
 ```text
 EXPERIMENTAL_changes_in_block

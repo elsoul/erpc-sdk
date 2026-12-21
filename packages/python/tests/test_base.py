@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from erpc_sdk import ErpcClient, ErpcClientConfig, base
 from erpc_sdk.arbitrum import create_arbitrum_client
 from erpc_sdk.base import BaseClient, BaseRpcClient, _EvmHttpTransport, create_base_client
 from erpc_sdk.config import RpcEndpointConfig
@@ -165,3 +166,32 @@ async def test_base_rpc_error_redacts_direct_credentials() -> None:
         assert "node-secret" not in repr(captured.value.data)
     finally:
         await http.aclose()
+
+
+def test_names_of_the_released_module_stay_importable() -> None:
+    contract = {
+        "clientContracts": [
+            {
+                "clientContractId": "client",
+                "endpointModes": [{"mode": "hosted", "defaultTarget": "https://base.example/"}],
+                "methodSetId": "reads",
+            }
+        ],
+        "methodSets": [
+            {
+                "methodSetId": "reads",
+                "capabilities": [
+                    {
+                        "wireOperation": "eth_chainId",
+                        "publicNames": {"python": "eth_chain_id"},
+                    }
+                ],
+            }
+        ],
+    }
+    facts = base.sealed_evm_transport_facts(contract, "client")
+    assert isinstance(facts, base.SealedEvmTransportFacts)
+    assert facts.wire_method("eth_chain_id") == "eth_chainId"
+    client = ErpcClient(ErpcClientConfig("key"))
+    assert isinstance(client.base.rpc, base.SealedEvmRpcClient)
+    assert isinstance(client.tron.rpc, base.SealedEvmRpcClient)

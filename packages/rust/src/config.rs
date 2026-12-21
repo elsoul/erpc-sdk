@@ -858,7 +858,7 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
         let base_rpc = config
             .base_rpc
             .as_ref()
-            .map(resolve_base_rpc_endpoint)
+            .map(resolve_rpc_endpoint)
             .transpose()?;
         let arbitrum_rpc = config
             .arbitrum_rpc
@@ -1041,9 +1041,9 @@ fn resolve_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoin
         .transpose()?;
     let headers = parse_headers(&config.headers)?;
     let mut redaction_secrets = redaction_secrets_for_raw_headers(&config.headers);
-    collect_query_values(&http_url, &mut redaction_secrets);
-    if let Some(websocket_url) = &websocket_url {
-        collect_query_values(websocket_url, &mut redaction_secrets);
+    for url in std::iter::once(&http_url).chain(&websocket_url) {
+        collect_path_values(url, &mut redaction_secrets);
+        collect_query_values(url, &mut redaction_secrets);
     }
     Ok(ResolvedRpcEndpoint {
         http_url,
@@ -1062,24 +1062,13 @@ fn resolve_bitcoin_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRp
     resolve_rpc_endpoint(config)
 }
 
-fn resolve_base_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    if let Some(websocket_url) = &endpoint.websocket_url {
-        collect_path_values(websocket_url, &mut endpoint.redaction_secrets);
-    }
-    Ok(endpoint)
-}
-
 fn resolve_arbitrum_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
     if config.websocket_url.is_some() {
         return Err(ErpcError::Config(
             "Arbitrum RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_polygon_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1088,9 +1077,7 @@ fn resolve_polygon_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRp
             "Polygon RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_bsc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1099,9 +1086,7 @@ fn resolve_bsc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEnd
             "BSC RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_optimism_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1110,9 +1095,7 @@ fn resolve_optimism_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedR
             "Optimism RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_kaia_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1121,9 +1104,7 @@ fn resolve_kaia_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEn
             "Kaia RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_soneium_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1132,9 +1113,7 @@ fn resolve_soneium_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRp
             "Soneium RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_monad_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1143,9 +1122,7 @@ fn resolve_monad_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcE
             "Monad RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_hyperliquid_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1154,9 +1131,7 @@ fn resolve_hyperliquid_rpc_endpoint(config: &RpcEndpointConfig) -> Result<Resolv
             "Hyperliquid RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_arc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1165,9 +1140,7 @@ fn resolve_arc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEnd
             "Arc RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_robinhood_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1176,9 +1149,7 @@ fn resolve_robinhood_rpc_endpoint(config: &RpcEndpointConfig) -> Result<Resolved
             "Robinhood RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_near_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1187,9 +1158,7 @@ fn resolve_near_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEn
             "NEAR RPC is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_tron_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
@@ -1198,9 +1167,7 @@ fn resolve_tron_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEn
             "TRON is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
-    let mut endpoint = resolve_rpc_endpoint(config)?;
-    collect_path_values(&endpoint.http_url, &mut endpoint.redaction_secrets);
-    Ok(endpoint)
+    resolve_rpc_endpoint(config)
 }
 
 fn resolve_sui_grpc_web_endpoint(
@@ -1297,20 +1264,17 @@ fn has_normalized_userinfo(value: &str, url: &Url) -> bool {
 }
 
 fn collect_query_values(url: &Url, secrets: &mut Vec<String>) {
-    if let Some(query) = url.query() {
-        for component in query.split('&') {
-            let raw_value = component
-                .split_once('=')
-                .map_or(component, |(_, value)| value);
-            if !raw_value.is_empty() && !secrets.contains(&raw_value.to_owned()) {
-                secrets.push(raw_value.to_owned());
+    for component in url.query().unwrap_or_default().split('&') {
+        let raw_value = component
+            .split_once('=')
+            .map_or(component, |(_, value)| value);
+        let decoded = percent_decode_str(&raw_value.replace('+', " "))
+            .decode_utf8_lossy()
+            .into_owned();
+        for value in [raw_value.to_owned(), decoded] {
+            if !value.is_empty() && !secrets.contains(&value) {
+                secrets.push(value);
             }
-        }
-    }
-    for (_, value) in url.query_pairs() {
-        let value = value.into_owned();
-        if !value.is_empty() && !secrets.contains(&value) {
-            secrets.push(value);
         }
     }
 }
@@ -1367,7 +1331,10 @@ fn add_header_redaction_secrets(secrets: &mut Vec<String>, name: &str, value: &s
     }
     let mut parts = value.splitn(2, char::is_whitespace);
     let scheme = parts.next().unwrap_or_default();
-    if !matches!(scheme.to_ascii_lowercase().as_str(), "bearer" | "basic") {
+    let authorization = ["authorization", "proxy-authorization"]
+        .iter()
+        .any(|header| name.eq_ignore_ascii_case(header));
+    if !authorization && !matches!(scheme.to_ascii_lowercase().as_str(), "bearer" | "basic") {
         return;
     }
     let Some(component) = parts

@@ -635,8 +635,8 @@ export const resolveConfig = (
 
 export const endpointWithPath = (endpoint: URL, path: string): URL => {
   const url = new URL(endpoint)
-  const base = endpoint.pathname === '/' ? '' : endpoint.pathname
-  url.pathname = `${base}/${path.replace(/^\/+/, '')}`.replace(/\/{2,}/g, '/')
+  const base = endpoint.pathname.replace(/\/+$/, '')
+  url.pathname = `${base}/${path.replace(/^\/+/, '')}`
   return url
 }
 

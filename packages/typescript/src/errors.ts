@@ -55,7 +55,7 @@ const directEndpointVariants = (endpoint: URL): readonly string[] => {
     : endpoint.search
   for (const part of rawQuery.split('&')) {
     const separator = part.indexOf('=')
-    const rawValue = separator === -1 ? '' : part.slice(separator + 1)
+    const rawValue = separator === -1 ? part : part.slice(separator + 1)
     add(rawValue)
     if (rawValue) {
       try {

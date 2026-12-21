@@ -96,7 +96,7 @@ module ERPC
         config = direct_endpoint.is_a?(SuiGrpcWebEndpointConfig) ? direct_endpoint : SuiGrpcWebEndpointConfig.new(base_url: direct_endpoint.http_url, headers: direct_endpoint.headers)
         @target_prefix = config.base_url
         @headers = config.headers.dup
-        @redactions = Redaction.send(:direct_variants_with_path, http_url: config.base_url, headers: config.headers)
+        @redactions = Redaction.direct_variants(http_url: config.base_url, headers: config.headers)
         @available = true
       elsif @api_key
         @target_prefix = endpoint || facts.hosted_target

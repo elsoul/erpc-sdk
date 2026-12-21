@@ -90,7 +90,7 @@ module ERPC
           )
         end
       end
-      # origin_only leaves the path out of the endpoint and of errors, because it may hold a key.
+      # origin_only leaves the path out of the endpoint, because it may hold a key.
       direct_websocket = lambda do |override, namespace, origin_only: false|
         if override.websocket_url.nil?
           unavailable_websocket.call(namespace)
@@ -102,8 +102,7 @@ module ERPC
             connection_factory: websocket_factory,
             direct: true,
             origin_only: origin_only,
-            redactions: Redaction.send(
-              origin_only ? :direct_variants_with_path : :direct_variants,
+            redactions: Redaction.direct_variants(
               http_url: override.http_url,
               websocket_url: override.websocket_url,
               headers: override.headers

@@ -1,6 +1,13 @@
 #![allow(missing_docs)]
 
-use std::{collections::HashMap, ops::Deref};
+use std::{
+    collections::HashMap,
+    ops::Deref,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use erpc_sdk::{
     ARBITRUM_RPC_METHODS, ARC_RPC_METHODS, BASE_RPC_METHODS, BSC_RPC_METHODS, ErpcClient,
@@ -335,47 +342,76 @@ async fn hosted_chains_do_not_follow_redirects() {
 }
 
 #[tokio::test]
-async fn raw_and_batch_keep_endpoint_secrets_out_of_errors_and_the_endpoint() {
+async fn errors_carry_no_spelling_of_a_direct_endpoint_credential() {
+    let whole_batch = Arc::new(AtomicBool::new(false));
+    let answer_whole_batch = Arc::clone(&whole_batch);
     let server = MockServer::start().await;
     Mock::given(wiremock::matchers::any())
-        .respond_with(|request: &Request| {
-            let reply = |call: &Value| {
-                json!({"jsonrpc": "2.0", "id": call["id"], "error": {
-                    "code": -32000,
-                    "message": "path-secret query-secret header-secret",
-                    "data": ["path-secret", "query-secret", "header-secret"]
+        .respond_with(move |request: &Request| {
+            let echoes = [
+                "alpha+one%2Ftwo",
+                "alpha+one/two",
+                "alpha%2Bone%2ftwo",
+                "bravo%2Fthree",
+                "bravo/three",
+                "charlie%2Ffour",
+                "charlie/four",
+                "delta-five",
+            ];
+            let reply = |id: &Value| {
+                json!({"jsonrpc": "2.0", "id": id, "error": {
+                    "code": -32000, "message": echoes.join(" "), "data": echoes
                 }})
             };
             let body: Value = request.body_json().unwrap();
             ResponseTemplate::new(200).set_body_json(match body.as_array() {
-                Some(calls) => calls.iter().map(reply).collect(),
-                None => reply(&body),
+                Some(_) if answer_whole_batch.load(Ordering::Relaxed) => reply(&Value::Null),
+                Some(calls) => calls.iter().map(|call| reply(&call["id"])).collect(),
+                None => reply(&body["id"]),
             })
         })
         .mount(&server)
         .await;
+    let endpoint = RpcEndpointConfig::new(format!(
+        "{}/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+        server.uri()
+    ))
+    .with_header("authorization", "Token delta-five");
     let client = ErpcClient::new(
-        ErpcClientConfig::for_rpc().with_polygon_rpc(
-            RpcEndpointConfig::new(format!("{}/path-secret?key=query-secret", server.uri()))
-                .with_header("authorization", "Bearer header-secret"),
-        ),
+        ErpcClientConfig::for_rpc()
+            .with_avalanche_c_rpc(endpoint.clone())
+            .with_bitcoin_rpc(endpoint.clone())
+            .with_ethereum_rpc(endpoint.clone())
+            .with_near_rpc(endpoint.clone())
+            .with_polygon_rpc(endpoint.clone())
+            .with_solana_rpc(endpoint.clone())
+            .with_tron_rpc(endpoint),
     )
     .unwrap();
-    let namespace: &RpcNamespace = &client.polygon.rpc;
-    assert_eq!(namespace.endpoint(), format!("{}/", server.uri()));
-    let calls = vec![RpcBatchCall::new("eth_chainId", [(); 0]).unwrap()];
-    let errors = [
-        namespace
-            .raw::<Value>("eth_chainId", None)
-            .send()
-            .await
-            .unwrap_err(),
-        namespace.batch(calls).unwrap().send().await.unwrap_err(),
+    assert_eq!(client.polygon.rpc.endpoint(), format!("{}/", server.uri()));
+    let namespaces: [&RpcNamespace; 7] = [
+        &client.avalanche.rpc,
+        &client.bitcoin.rpc,
+        &client.ethereum.rpc,
+        &client.near.rpc,
+        &client.polygon.rpc,
+        &client.solana.rpc,
+        &client.tron.rpc,
     ];
-    for error in errors {
-        assert_eq!(error.code(), ErpcErrorCode::Rpc);
-        let rendered = format!("{error} {error:?}");
-        assert!(!rendered.contains("-secret"), "leaked: {rendered}");
+    for whole in [false, true] {
+        whole_batch.store(whole, Ordering::Relaxed);
+        for (index, namespace) in namespaces.into_iter().enumerate() {
+            let calls = vec![RpcBatchCall::without_params("a")];
+            for error in [
+                namespace.raw::<Value>("a", None).send().await.unwrap_err(),
+                namespace.batch(calls).unwrap().send().await.unwrap_err(),
+            ] {
+                let rendered = format!("{error} {error:?}");
+                for secret in ["alpha", "bravo", "charlie", "delta"] {
+                    assert!(!rendered.contains(secret), "{index} leaked: {rendered}");
+                }
+            }
+        }
     }
 }
 

@@ -192,6 +192,43 @@ class ServiceRpcTest < Minitest::Test
     end
   end
 
+  def test_errors_carry_no_spelling_of_a_direct_endpoint_credential
+    endpoint = ERPC::RpcEndpointConfig.new(
+      http_url: "https://node.example/%FF/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+      headers: { "Authorization" => "Token delta-five" }
+    )
+    echoes = %w[
+      alpha+one%2Ftwo alpha+one/two alpha%2Bone%2ftwo bravo%2Fthree bravo/three charlie%2Ffour charlie/four delta-five
+    ]
+    failure = { "jsonrpc" => "2.0", "error" => { "code" => -32_000, "message" => echoes.join(" "), "data" => echoes } }
+    whole_batch = false
+    adapter = Adapter.new do |request|
+      call = JSON.parse(request.fetch(:body))
+      answer = if call.is_a?(Array) && !whole_batch
+                 call.map { |item| failure.merge("id" => item["id"]) }
+               else
+                 failure.merge("id" => call.is_a?(Hash) ? call["id"] : nil)
+               end
+      ERPC::HttpResponse.new(status: 200, body: JSON.generate(answer))
+    end
+    chains = %i[avalanche bitcoin ethereum near polygon solana tron]
+    config = ERPC::ClientConfig.new(
+      **chains.to_h { |chain| [chain == :avalanche ? :avalanche_c_rpc : :"#{chain}_rpc", endpoint] }
+    )
+    @clients << (erpc = ERPC::Client.new(config, http_adapter: adapter))
+    [false, true].each do |whole|
+      whole_batch = whole
+      chains.each do |chain|
+        rpc = erpc.public_send(chain).rpc
+        [rpc.raw("a"), rpc.batch([{ method: "a" }])].each do |pending|
+          error = assert_raises(ERPC::Error) { pending.send }
+          data = error.data if error.respond_to?(:data)
+          refute_match(/alpha|bravo|charlie|delta/, "#{error.full_message} #{data}", chain)
+        end
+      end
+    end
+  end
+
   def test_every_form_of_a_near_reference_has_its_wire_form
     erpc = client { |call| envelope(call, "{}") }
     rpc = erpc.near.rpc

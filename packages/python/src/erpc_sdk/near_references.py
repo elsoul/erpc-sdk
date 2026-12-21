@@ -137,7 +137,7 @@ class NearChunkReference:
 
 @dataclass(frozen=True, slots=True)
 class NearEpochReference:
-    """One epoch, by its own hash or by a block inside it."""
+    """One epoch, by its own hash or by its last block."""
 
     epoch_id: str | None = None
     block_id: NearBlockId | None = None

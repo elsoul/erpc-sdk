@@ -24,7 +24,10 @@ export type ServiceCalls<TMethods> = {
 
 /** Turns one argument, or its absence, into the named parameters it stands for. */
 export type ServiceSelectors = Readonly<
-  Record<string, (value: never) => Readonly<Record<string, unknown>>>
+  Record<
+    string,
+    (value: never, wireName: string) => Readonly<Record<string, unknown>>
+  >
 >
 
 const callParams = (
@@ -38,7 +41,7 @@ const callParams = (
     const value = args[index]
     return select === undefined
       ? { [wireName]: value }
-      : select(value as never)
+      : select(value as never, wireName)
   })
   if (call.named !== true) {
     return positionalParams(parts.flatMap((part) => Object.values(part)))

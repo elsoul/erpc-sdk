@@ -69,7 +69,7 @@ module ERPC
 
         @target = validate_http_url(direct_endpoint.http_url)
         @headers = direct_endpoint.headers.dup
-        @redactions = Redaction.send(:direct_variants_with_path,
+        @redactions = Redaction.direct_variants(
           http_url: direct_endpoint.http_url,
           websocket_url: direct_endpoint.websocket_url,
           headers: direct_endpoint.headers

@@ -484,3 +484,74 @@ func TestZeroServiceClientsReturnAnErrorInsteadOfPanicking(t *testing.T) {
 		t.Fatalf("endpoint = %q", endpoint)
 	}
 }
+
+func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
+	echoes := []string{
+		"alpha+one%2Ftwo", "alpha+one/two", "alpha%2Bone%2ftwo", "bravo%2Fthree",
+		"bravo/three", "charlie%2Ffour", "charlie/four", "delta-five",
+	}
+	data, err := json.Marshal(echoes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := fmt.Sprintf(`"error":{"code":-32000,"message":%q,"data":%s}`, strings.Join(echoes, " "), data)
+	wholeBatch := false
+	endpoint := &RPCEndpointConfig{
+		HTTPURL: "https://node.example/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+		Headers: http.Header{"Authorization": {"Token delta-five"}},
+	}
+	client, err := NewClient(Config{
+		AvalancheCRPC: endpoint, BitcoinRPC: endpoint, EthereumRPC: endpoint, NearRPC: endpoint,
+		PolygonRPC: endpoint, SolanaRPC: endpoint, TronRPC: endpoint,
+		HTTPClient: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			var calls []struct {
+				ID uint64 `json:"id"`
+			}
+			body, err := io.ReadAll(request.Body)
+			if err != nil {
+				return nil, err
+			}
+			answer := `{"jsonrpc":"2.0","id":null,` + failure + `}`
+			if isBatch := body[0] == '['; !isBatch || !wholeBatch {
+				if !isBatch {
+					body = append(append([]byte("["), body...), ']')
+				}
+				if err := json.Unmarshal(body, &calls); err != nil {
+					return nil, err
+				}
+				answer = fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,%s}`, calls[0].ID, failure)
+				if isBatch {
+					answer = "[" + answer + "]"
+				}
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(answer))}, nil
+		})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for chain, rpc := range map[string]*RPCNamespace{
+		"avalanche": client.Avalanche.RPC.RPCNamespace, "bitcoin": client.Bitcoin.RPC.RPCNamespace,
+		"ethereum": client.Ethereum.RPC.RPCNamespace, "near": client.Near.RPC.RPCNamespace,
+		"polygon": client.Polygon.RPC.RPCNamespace, "solana": client.Solana.RPC.RPCNamespace,
+		"tron": client.Tron.RPC.RPCNamespace,
+	} {
+		var raw json.RawMessage
+		wholeBatch = false
+		errs := []error{rpc.Raw(context.Background(), "a", nil, &raw)}
+		_, itemErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
+		wholeBatch = true
+		_, batchErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
+		for _, err := range append(errs, itemErr, batchErr) {
+			if err == nil {
+				t.Fatalf("%s returned no error", chain)
+			}
+			rendered := fmt.Sprintf("%v %+v %s", err, err, err.(*Error).Data)
+			for _, secret := range []string{"alpha", "bravo", "charlie", "delta"} {
+				if strings.Contains(rendered, secret) {
+					t.Errorf("%s error leaked a credential: %s", chain, rendered)
+				}
+			}
+		}
+	}
+}

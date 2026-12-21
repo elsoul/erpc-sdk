@@ -16,6 +16,7 @@ from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
     ErpcConfigError,
+    ErpcError,
     ErpcHttpError,
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
@@ -325,6 +326,42 @@ async def test_tron_http_keeps_every_digit_of_an_integer_in_both_directions() ->
         assert sent[0].content == b'{"call_value":9223372036854775807}'
         with pytest.raises(ErpcConfigError):
             client.tron.wallet.estimate_energy([])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("whole_batch", [False, True])
+@pytest.mark.parametrize(
+    "chain", ["avalanche", "bitcoin", "ethereum", "near", "polygon", "solana", "tron"]
+)
+async def test_errors_carry_no_spelling_of_a_direct_endpoint_credential(
+    chain: str, whole_batch: bool
+) -> None:
+    echoes = [
+        *("alpha+one%2Ftwo", "alpha+one/two", "alpha%2Bone%2ftwo", "bravo%2Fthree"),
+        *("bravo/three", "charlie%2Ffour", "charlie/four", "delta-five"),
+    ]
+    error = {"code": -32000, "message": " ".join(echoes), "data": echoes}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if isinstance(body, list) and not whole_batch:
+            answers = [{"jsonrpc": "2.0", "id": call["id"], "error": error} for call in body]
+            return httpx.Response(200, json=answers)
+        identifier = None if isinstance(body, list) else body["id"]
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": identifier, "error": error})
+
+    endpoint = RpcEndpointConfig(
+        "https://node.example/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour",
+        headers={"Authorization": "Token delta-five"},
+    )
+    field = "avalanche_c_rpc" if chain == "avalanche" else f"{chain}_rpc"
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    async with http, ErpcClient(ErpcClientConfig(**{field: endpoint}), http_client=http) as client:
+        rpc = getattr(client, chain).rpc
+        for pending in (rpc.raw("a"), rpc.batch([{"method": "a"}])):
+            with pytest.raises(ErpcError) as captured:
+                await pending.send()
+            shown = f"{captured.value!r} {captured.value} {getattr(captured.value, 'data', None)!r}"
+            assert not re.search("alpha|bravo|charlie|delta", shown)
 
 
 async def test_tron_http_uses_a_direct_url_with_its_own_query_and_headers_only() -> None:

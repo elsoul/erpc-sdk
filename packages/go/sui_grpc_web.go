@@ -74,7 +74,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.requestPrefix = cloneURL(direct.baseURL)
 		transport.publicEndpoint = c1OriginRoot(transport.requestPrefix)
 		transport.headers = direct.headers.Clone()
-		transport.redactions = c1DirectRedactionVariants(direct.baseURL, nil, direct.headers)
+		transport.redactions = directRedactionVariants(direct.baseURL, nil, direct.headers)
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	} else if strings.TrimSpace(config.apiKey) != "" && hostedEndpoint != nil {
 		transport.requestPrefix = cloneURL(hostedEndpoint)

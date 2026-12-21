@@ -150,6 +150,51 @@ describe('Bitcoin and NEAR generic calls', () => {
   })
 })
 
+describe('caller-owned endpoints', () => {
+  const endpoint = {
+    httpUrl: 'https://node.example/alpha+one%2Ftwo?bravo%2Fthree&key=charlie%2Ffour',
+    headers: { authorization: 'Token delta-five' },
+  }
+  const echoes = [
+    'alpha+one%2Ftwo', 'alpha+one/two', 'alpha%2Bone%2ftwo', 'bravo%2Fthree', 'bravo/three', 'charlie%2Ffour', 'charlie/four', 'delta-five',
+  ]
+  const failure = (id: unknown) => ({
+    jsonrpc: '2.0',
+    id,
+    error: { code: -32000, message: echoes.join(' '), data: echoes },
+  })
+
+  it.each([false, true])('keep every spelling of their credentials out of errors (whole batch: %s)', async (wholeBatch) => {
+    const client = createErpcClient({
+      fetch: async (_input, init) => {
+        const call = JSON.parse(String(init?.body)) as { id: number }[] | { id: number }
+        const body = !Array.isArray(call)
+          ? failure(call.id)
+          : wholeBatch ? failure(null) : call.map(({ id }) => failure(id))
+        return new Response(JSON.stringify(body))
+      },
+      ethereumRpc: endpoint,
+      solanaRpc: endpoint,
+      avalancheCRpc: endpoint,
+      polygonRpc: endpoint,
+      bitcoinRpc: endpoint,
+      nearRpc: endpoint,
+      tronRpc: endpoint,
+    })
+    const { avalanche, bitcoin, ethereum, near, polygon, solana, tron } = client
+    const namespaces = [avalanche, bitcoin, ethereum, near, polygon, solana, tron]
+      .map(({ rpc }) => rpc as unknown as Record<'raw' | 'batch', Method>)
+    for (const rpc of namespaces) {
+      for (const pending of [rpc.raw('a'), rpc.batch([{ method: 'a' }])]) {
+        const error = await pending.send().then(() => undefined, (value: unknown) => value)
+        expect(error).toBeInstanceOf(Error)
+        expect(`${String(error)} ${JSON.stringify(error)}`).not.toMatch(/alpha|bravo|charlie|delta/u)
+      }
+    }
+    client.close()
+  })
+})
+
 describe('NEAR references', () => {
   const forms = Object.entries(vectors.nearSelectors)
     .flatMap(([type, entries]) => entries.map((entry) => ({ type, ...entry })))
@@ -181,6 +226,8 @@ describe('NEAR references', () => {
       () => rpc.tx({ hash: 'a' } as never),
       () => rpc.sendTx('c2lnbmVk', 'SOON' as never),
       () => rpc.gasPrice(-1n),
+      () => rpc.chunk({ blockId: 'b', shardId: -1 }),
+      () => rpc.viewState('alice.near', '', { finality: 'final' }, 2n ** 64n),
     ]) expect(call).toThrow(ErpcConfigError)
     expect(sent).toHaveLength(0)
     client.close()
@@ -199,11 +246,11 @@ describe('TRON HTTP API', () => {
   it('adds the path to a direct URL and sends that endpoint\'s query and headers only', async () => {
     const { client, sent } = answer(() => '{}', {
       apiKey: 'service-key',
-      tronHttp: { httpUrl: 'https://node.example/v1/path-secret?token=a%2Fb' },
+      tronHttp: { httpUrl: 'https://node.example/v1//path-secret?token=a%2Fb' },
     })
     await client.tron.walletSolidity.getNowBlock().send()
     expect(sent).toEqual([{
-      url: 'https://node.example/v1/path-secret/walletsolidity/getnowblock?token=a%2Fb',
+      url: 'https://node.example/v1//path-secret/walletsolidity/getnowblock?token=a%2Fb',
       body: '{}',
       redirect: 'manual',
     }])

@@ -207,7 +207,7 @@ func newC1Transport(
 		transport.requestEndpoint = cloneURL(directEndpoint.httpURL)
 		transport.headers = directEndpoint.headers.Clone()
 		transport.publicEndpoint = c1OriginRoot(transport.requestEndpoint)
-		transport.redactionVariants = c1DirectRedactionVariants(
+		transport.redactionVariants = directRedactionVariants(
 			directEndpoint.httpURL,
 			directEndpoint.webSocketURL,
 			directEndpoint.headers,
@@ -297,61 +297,6 @@ func deleteHeaderFold(headers http.Header, name string) {
 			delete(headers, candidate)
 		}
 	}
-}
-
-func c1DirectRedactionVariants(httpURL, webSocketURL *url.URL, headers http.Header) []string {
-	values := make(map[string]struct{})
-	add := func(value string) {
-		if value != "" {
-			values[value] = struct{}{}
-		}
-	}
-	for _, endpoint := range []*url.URL{httpURL, webSocketURL} {
-		if endpoint == nil {
-			continue
-		}
-		for _, component := range strings.Split(endpoint.RawQuery, "&") {
-			if component == "" {
-				continue
-			}
-			rawValue := component
-			if separator := strings.IndexByte(component, '='); separator >= 0 {
-				rawValue = component[separator+1:]
-			}
-			add(rawValue)
-			if decoded, err := url.QueryUnescape(rawValue); err == nil {
-				add(decoded)
-			}
-		}
-		pathValues := []string{endpoint.EscapedPath(), endpoint.Path, endpoint.RawPath}
-		for _, pathValue := range pathValues {
-			for _, segment := range strings.Split(pathValue, "/") {
-				add(segment)
-				if decoded, err := url.PathUnescape(segment); err == nil {
-					add(decoded)
-					add(url.PathEscape(decoded))
-				}
-			}
-		}
-	}
-	for name, valuesForName := range headers {
-		for _, value := range valuesForName {
-			add(value)
-			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-				continue
-			}
-			parts := strings.Fields(value)
-			if len(parts) < 2 || (strings.ToLower(parts[0]) != "bearer" && strings.ToLower(parts[0]) != "basic") {
-				continue
-			}
-			credential := strings.Join(parts[1:], " ")
-			add(credential)
-		}
-	}
-	for _, value := range directRedactionVariants(httpURL, webSocketURL, headers) {
-		add(value)
-	}
-	return sortedVariants(values)
 }
 
 func c1ValidHeaderToken(value string) bool {

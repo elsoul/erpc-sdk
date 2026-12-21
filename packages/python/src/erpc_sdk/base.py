@@ -9,10 +9,10 @@ from typing import cast
 
 import httpx
 
-from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient
+from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient, EvmCoreMethods
 from .bitcoin_transport import _origin_root, _post_once
 from .config import RpcEndpointConfig, direct_endpoint_redactions
-from .errors import ErpcInvalidResponseError, ErpcNotConfiguredError
+from .errors import ErpcConfigError, ErpcInvalidResponseError, ErpcNotConfiguredError
 from .near_transport import _request_headers, _set_api_key
 from .subscriptions import (
     EthereumSubscriptions,
@@ -21,6 +21,75 @@ from .subscriptions import (
 )
 from .transport import HttpJsonRpcTransport, _valid_id
 from .types import JsonRpcId, JsonValue, RequestOptions
+
+# This name, SealedEvmTransportFacts and sealed_evm_transport_facts stay for
+# code written against 0.14. The SDK itself no longer uses them.
+SealedEvmRpcClient = EvmCoreMethods
+
+
+@dataclass(frozen=True, slots=True)
+class SealedEvmTransportFacts:
+    """Immutable selected client/method facts from the accepted A contract."""
+
+    hosted_target: str
+    method_names: tuple[str, ...]
+    public_methods: tuple[tuple[str, str], ...]
+
+    def wire_method(self, public_name: str) -> str:
+        for candidate, wire_name in self.public_methods:
+            if candidate == public_name:
+                return wire_name
+        raise ErpcConfigError("sealed EVM public method is absent from the accepted contract")
+
+
+def sealed_evm_transport_facts(
+    contract: Mapping[str, object],
+    client_contract_id: str,
+) -> SealedEvmTransportFacts:
+    """Select one sealed-EVM client from accepted A data for source-unit tests."""
+
+    try:
+        clients = contract["clientContracts"]
+        method_sets = contract["methodSets"]
+        if not isinstance(clients, list) or not isinstance(method_sets, list):
+            raise ErpcConfigError("sealed EVM contract facts are unavailable")
+        client = next(
+            item
+            for item in clients
+            if isinstance(item, dict) and item.get("clientContractId") == client_contract_id
+        )
+        modes = client["endpointModes"]
+        method_set_id = client["methodSetId"]
+        if not isinstance(modes, list) or not isinstance(method_set_id, str):
+            raise ErpcConfigError("sealed EVM contract facts are unavailable")
+        hosted = next(
+            item for item in modes if isinstance(item, dict) and item.get("mode") == "hosted"
+        )
+        target = hosted.get("defaultTarget")
+        method_set = next(
+            item
+            for item in method_sets
+            if isinstance(item, dict) and item.get("methodSetId") == method_set_id
+        )
+        capabilities = method_set["capabilities"]
+        if not isinstance(target, str) or not isinstance(capabilities, list):
+            raise ErpcConfigError("sealed EVM contract facts are unavailable")
+        selected: list[tuple[str, str]] = []
+        for capability in capabilities:
+            if not isinstance(capability, dict):
+                raise ErpcConfigError("sealed EVM contract facts are unavailable")
+            wire_name = capability.get("wireOperation")
+            public_names = capability.get("publicNames")
+            public_name = public_names.get("python") if isinstance(public_names, dict) else None
+            if not isinstance(wire_name, str) or not isinstance(public_name, str):
+                raise ErpcConfigError("sealed EVM contract facts are unavailable")
+            selected.append((public_name, wire_name))
+        methods = tuple(wire_name for _, wire_name in selected)
+    except (KeyError, StopIteration, TypeError):
+        raise ErpcConfigError("sealed EVM contract facts are unavailable") from None
+    if len(methods) != len(capabilities) or not methods:
+        raise ErpcConfigError("sealed EVM contract facts are unavailable")
+    return SealedEvmTransportFacts(target, methods, tuple(selected))
 
 
 class _EvmHttpTransport(HttpJsonRpcTransport):
@@ -136,5 +205,7 @@ __all__ = [
     "BaseClient",
     "BaseRpcClient",
     "BaseSubscriptions",
+    "SealedEvmTransportFacts",
     "create_base_client",
+    "sealed_evm_transport_facts",
 ]

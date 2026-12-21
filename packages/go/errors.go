@@ -123,6 +123,8 @@ func credentialVariants(credential string) []string {
 	return sortedVariants(values)
 }
 
+// directRedactionVariants lists every spelling of the path, query and header
+// values of a caller-owned endpoint, any of which may be a credential.
 func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string][]string) []string {
 	values := make(map[string]struct{})
 	add := func(value string) {
@@ -131,9 +133,15 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 		}
 		values[value] = struct{}{}
 	}
-	collectQueryValues := func(endpoint *url.URL) {
+	collectURLValues := func(endpoint *url.URL) {
 		if endpoint == nil {
 			return
+		}
+		for _, segment := range strings.Split(endpoint.EscapedPath(), "/") {
+			add(segment)
+			if decoded, err := url.PathUnescape(segment); err == nil {
+				add(decoded)
+			}
 		}
 		for _, component := range strings.Split(endpoint.RawQuery, "&") {
 			if component == "" {
@@ -149,8 +157,8 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 			}
 		}
 	}
-	collectQueryValues(httpURL)
-	collectQueryValues(webSocketURL)
+	collectURLValues(httpURL)
+	collectURLValues(webSocketURL)
 	for name, valuesForName := range headers {
 		for _, value := range valuesForName {
 			add(value)
@@ -158,7 +166,7 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 				continue
 			}
 			parts := strings.Fields(value)
-			if len(parts) < 2 || (strings.ToLower(parts[0]) != "bearer" && strings.ToLower(parts[0]) != "basic") {
+			if len(parts) < 2 {
 				continue
 			}
 			credential := strings.Join(parts[1:], " ")

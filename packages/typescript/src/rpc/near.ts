@@ -56,7 +56,7 @@ export type NearChunkReference =
   | { readonly chunkId: string }
   | { readonly blockId: NearBlockId; readonly shardId: number | bigint }
 
-/** One epoch, by its own hash or by a block inside it. */
+/** One epoch, by its own hash or by its last block. */
 export type NearEpochReference =
   | { readonly epochId: string }
   | { readonly blockId: NearBlockId }
@@ -355,6 +355,12 @@ const textParameter = (value: unknown, label: string): string => {
   return value
 }
 
+const u64Parameter = (value: unknown, label: string): number | bigint => {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value
+  if (typeof value === 'bigint' && value >= 0n && value <= U64_MAX) return value
+  throw new ErpcConfigError(`NEAR ${label} is invalid`)
+}
+
 /** Reads a reference that must hold exactly the members of one of its forms. */
 const members = (
   reference: unknown,
@@ -375,6 +381,8 @@ const WAIT_UNTIL: readonly string[] = [
 ] satisfies readonly NearWaitUntil[]
 
 const SELECTORS: ServiceSelectors = {
+  integer: (value: number | bigint | undefined, wireName: string) =>
+    value === undefined ? {} : { [wireName]: u64Parameter(value, wireName) },
   'near-access-keys': (keys: readonly NearAccessKeyReference[]) => ({
     keys: keys.map((key) => {
       const { accountId, publicKey } = members(key, 'access key', [['accountId', 'publicKey']])
@@ -393,7 +401,7 @@ const SELECTORS: ServiceSelectors = {
     const chunk = members(reference, 'chunk', [['chunkId'], ['blockId', 'shardId']])
     return 'chunkId' in chunk
       ? { chunk_id: textParameter(chunk.chunkId, 'chunk ID') }
-      : { block_id: blockIdParameter(chunk.blockId), shard_id: chunk.shardId }
+      : { block_id: blockIdParameter(chunk.blockId), shard_id: u64Parameter(chunk.shardId, 'shard ID') }
   },
   'near-epoch': (reference: NearEpochReference | undefined) => {
     if (reference === undefined) return { latest: null }

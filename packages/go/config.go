@@ -355,7 +355,7 @@ func resolveSuiGRPCWebEndpoint(config *SuiGRPCWebEndpointConfig, namespace strin
 	return &resolvedSuiGRPCWebEndpoint{
 		baseURL:    baseURL,
 		headers:    headers,
-		redactions: c1DirectRedactionVariants(baseURL, nil, headers),
+		redactions: directRedactionVariants(baseURL, nil, headers),
 	}, nil
 }
 

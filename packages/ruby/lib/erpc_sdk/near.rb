@@ -149,7 +149,7 @@ module ERPC
     end
   end
 
-  # An epoch: its ID, or a block.
+  # An epoch: its ID, or its last block.
   class NearEpochReference < NearReference
     FORMS = [{ epoch_id: ["epoch_id", :text] }, { block_id: ["block_id", :block_id] }].freeze
 

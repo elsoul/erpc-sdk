@@ -30,6 +30,8 @@
 - Python: a WebSocket connection no longer follows a redirect during the
   handshake, on any chain. A redirected connection could have delivered a
   subscription request or a transaction to a host you had not configured.
+- Errors of calls to a direct endpoint leave out the values of its URL path, its
+  query and its headers the same way in all five packages, on every chain.
 - Python, Go, Ruby and Rust: printing a direct endpoint configuration shows the
   origin of its URLs only. The path was shown before, and many providers put
   the key there.

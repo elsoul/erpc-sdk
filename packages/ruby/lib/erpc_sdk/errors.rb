@@ -85,7 +85,7 @@ module ERPC
       encoded = values.flat_map do |value|
         next [] if value.nil? || value.to_s.empty?
 
-        text = value.to_s
+        text = value.to_s.dup.force_encoding(Encoding::UTF_8)
         percent_encoded = text.b.each_byte.map do |byte|
           character = byte.chr
           character.match?(/[A-Za-z0-9_.~-]/) ? character : format("%%%02X", byte)
@@ -96,7 +96,8 @@ module ERPC
           percent_encoded
         ]
       end
-      encoded.uniq.sort_by { |value| [-value.length, value] }
+      # Bytes that are not UTF-8 cannot appear in a JSON text as they are.
+      encoded.select(&:valid_encoding?).uniq.sort_by { |value| [-value.length, value] }
     end
     private_class_method :variants
 
@@ -114,40 +115,20 @@ module ERPC
     end
     private_class_method :percent_character_class
 
+    # Every spelling of the path, query and header values of a caller-owned
+    # endpoint, any of which may be a credential.
     def direct_variants(http_url:, websocket_url: nil, headers: {})
       variants(direct_values(http_url: http_url, websocket_url: websocket_url, headers: headers))
     end
 
-    def direct_variants_with_path(http_url:, websocket_url: nil, headers: {})
-      values = direct_values(http_url: http_url, websocket_url: websocket_url, headers: headers)
-      [http_url, websocket_url].compact.each do |endpoint|
-        path = URI.parse(endpoint).path.to_s
-        next if path.empty? || path == "/"
-
-        values << path
-        begin
-          values << URI.decode_www_form_component(path)
-        rescue ArgumentError
-          values << path
-        end
-        path.split("/").reject(&:empty?).each do |component|
-          values << component
-          begin
-            values << URI.decode_www_form_component(component)
-          rescue ArgumentError
-            values << component
-          end
-        end
-      end
-      variants(values)
-    end
-    private_class_method :direct_variants_with_path
-
     def direct_values(http_url:, websocket_url:, headers:)
       values = []
       [http_url, websocket_url].compact.each do |endpoint|
-        query = URI.parse(endpoint).query.to_s
-        query.split("&").each do |component|
+        uri = URI.parse(endpoint)
+        uri.path.to_s.split("/").reject(&:empty?).each do |component|
+          values << component << component.gsub(PERCENT_ESCAPE) { |escape| escape.delete("%").hex.chr }
+        end
+        uri.query.to_s.split("&").each do |component|
           next if component.empty?
 
           raw_value = component.include?("=") ? component.split("=", 2).last : component
@@ -170,7 +151,7 @@ module ERPC
         next unless %w[authorization proxy-authorization].include?(name.to_s.downcase)
 
         parts = value.strip.split(/\s+/, 2)
-        next unless parts.length == 2 && %w[bearer basic].include?(parts.first.downcase)
+        next unless parts.length == 2
 
         credential = parts.last
         values << credential

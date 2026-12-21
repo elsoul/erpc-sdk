@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from .errors import ErpcConfigError
@@ -115,7 +115,7 @@ def _origin_url(value: str) -> str:
 
 
 def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
-    """Collect direct query and scoped-header values for SDK error redaction."""
+    """Collect direct path, query and scoped-header values for SDK error redaction."""
     values: list[str] = []
     for url in (endpoint.http_url, endpoint.websocket_url):
         if url is None:
@@ -131,20 +131,15 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
         # Keep both raw query components (for already encoded values) and
         # decoded values (for native JSON-RPC error data).
         for component in parsed.query.split("&"):
-            if not component:
-                continue
             raw_value = component.split("=", 1)[1] if "=" in component else component
             if raw_value:
-                values.append(raw_value)
-        for _, value in parse_qsl(parsed.query, keep_blank_values=True):
-            if value:
-                values.append(value)
+                values.extend((raw_value, unquote_plus(raw_value)))
     for name, value in endpoint.headers.items():
         if value:
             values.append(value)
             if name.lower() in {"authorization", "proxy-authorization"}:
                 parts = value.strip().split(None, 1)
-                if len(parts) == 2 and parts[0].lower() in {"bearer", "basic"}:
+                if len(parts) == 2:
                     values.append(parts[1])
                     if parts[0].lower() == "basic":
                         try:
