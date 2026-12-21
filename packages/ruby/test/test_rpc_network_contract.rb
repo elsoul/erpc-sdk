@@ -13,8 +13,8 @@ require "timeout"
 require "uri"
 
 class RpcNetworkContractTest < Minitest::Test
-  FINAL_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
-  FINAL_FIXTURE_DIGEST = "26268448d1849956f686ff232f3a38c591b7be024562aadee609879cc7166075"
+  FINAL_CONTRACT_DIGEST = "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db"
+  FINAL_FIXTURE_DIGEST = "554cc87c4f0e7f28313a6df8b255d695d81964268014f3e17ba1535de5d8771b"
 
   class NativeCaptureServer
     attr_reader :port, :requests
@@ -757,15 +757,10 @@ class RpcNetworkContractTest < Minitest::Test
   end
 
   def actual_capability_names(client_id)
-    method_set = method_set_for(client_id)
-    if method_set.fetch("kind") == "composite"
-      surface = vectors.fetch("surfaces").find { |item| item.fetch("clientContractId") == client_id }
-      return surface.fetch("methods").to_h { |method| [method.fetch("operation"), method.dig("publicNames", "ruby")] }
-    end
+    return {} unless method_set_for(client_id).fetch("kind") == "composite"
 
-    method_set.fetch("capabilities", []).each_with_object({}) do |capability, names|
-      names[capability.fetch("publicOperation")] = capability.dig("publicNames", "ruby") || capability.fetch("publicOperation")
-    end
+    surface = vectors.fetch("surfaces").find { |item| item.fetch("clientContractId") == client_id }
+    surface.fetch("methods").to_h { |method| [method.fetch("operation"), method.dig("publicNames", "ruby")] }
   end
 
   def surface_name_to_actual(name, names)
@@ -855,7 +850,7 @@ class RpcNetworkContractTest < Minitest::Test
     actual = inventory.to_set
     if kind != "legacy-reference"
       expected_methods = names.values.to_set
-      expected_methods.merge(%w[raw request batch]) if kind == "composite"
+      expected_methods.merge(%w[raw request batch] - client_contract(entry.fetch("clientContractId")).fetch("forbiddenCapabilities"))
       assert_equal expected_methods, actual, "#{entry['caseId']} observed SDK surface"
     end
     required = Set.new
@@ -1437,8 +1432,8 @@ class RpcNetworkContractTest < Minitest::Test
     assert_equal 20, generated.fetch("networks").length
     assert_equal 18, generated.fetch("clientContracts").length
     generated_path = File.expand_path("../lib/erpc_sdk/generated/rpc_network_contract.rb", __dir__)
-    assert_equal 90_684, File.binread(generated_path).bytesize
-    assert_equal "647522db80d1945e1abfb4e5dd55bba1c385e7b52bcfad6e8d76274639fe87e7", Digest::SHA256.file(generated_path).hexdigest
+    assert_equal 91_451, File.binread(generated_path).bytesize
+    assert_equal "1027cad84648ab9b58143cbb65e69d55b1d4f3be9caf84963472f8c7c4fe8875", Digest::SHA256.file(generated_path).hexdigest
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT, false)
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT_DIGEST, false)
     assert_raises(NameError) { ERPC::RPC_NETWORK_CONTRACT }

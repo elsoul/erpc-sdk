@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -83,7 +84,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.headers = config.headers.Clone()
 		deleteHeaderFold(transport.headers, "Authorization")
 		transport.headers.Set("Authorization", "Bearer "+transport.apiKey)
-		transport.redactions = credentialVariants(transport.apiKey)
+		transport.redactions = directRedactionVariants(nil, nil, transport.headers)
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	} else {
 		transport.unavailableNamespace = "sui.grpc"
@@ -119,6 +120,8 @@ func suiJoinPath(prefix *url.URL, methodPath string) *url.URL {
 	return &result
 }
 
+// request calls one of the three methods with a projected result. A gRPC status
+// other than 0 is an invalid response there.
 func (transport *suiGRPCWebTransport) request(ctx context.Context, publicName string, frame []byte) ([]byte, error) {
 	if err := transport.ensureConfigured(); err != nil {
 		return nil, err
@@ -127,8 +130,17 @@ func (transport *suiGRPCWebTransport) request(ctx context.Context, publicName st
 	if !ok {
 		return nil, sdkError(ErrorConfig, "Sui method is not in the accepted named-read contract")
 	}
+	return transport.post(ctx, methodPath, frame, false)
+}
+
+// post sends one request frame and returns the response message. With
+// raisesStatus, a gRPC status other than 0 is the server's error.
+func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath string, frame []byte, raisesStatus bool) ([]byte, error) {
+	if err := transport.ensureConfigured(); err != nil {
+		return nil, err
+	}
 	if len(frame) > suiMaxRequestBytes {
-		return nil, sdkError(ErrorConfig, "Sui request exceeds the supported size")
+		return nil, suiRequestTooLarge()
 	}
 	endpoint := suiJoinPath(transport.requestPrefix, methodPath)
 	requestContext, cancel := context.WithTimeout(ctx, transport.timeout)
@@ -178,11 +190,37 @@ func (transport *suiGRPCWebTransport) request(ctx context.Context, publicName st
 		}
 		return nil, bitcoinInvalidResponse()
 	}
-	payload, err := suiDecodeFrames(body)
+	// A server that fails before the first frame may send the status as HTTP headers.
+	if code := response.Header.Values("Grpc-Status"); raisesStatus && len(body) == 0 && len(code) > 0 {
+		return nil, transport.statusError(suiStatus{code: strings.Join(code, ", "), message: response.Header.Get("Grpc-Message")})
+	}
+	payload, status, err := suiDecodeFrames(body)
 	if err != nil {
 		return nil, err
 	}
+	if raisesStatus && status.code != "0" {
+		return nil, transport.statusError(status)
+	}
+	if payload == nil || status.code != "0" {
+		return nil, bitcoinInvalidResponse()
+	}
 	return payload, nil
+}
+
+type suiStatus struct{ code, message string }
+
+// statusError returns the server's error, or an invalid response when the
+// status is no error number.
+func (transport *suiGRPCWebTransport) statusError(status suiStatus) error {
+	code, err := strconv.ParseUint(status.code, 10, 31)
+	if err != nil || status.code[0] == '0' {
+		return bitcoinInvalidResponse()
+	}
+	message := status.message
+	if decoded, err := url.PathUnescape(message); err == nil && utf8.ValidString(decoded) {
+		message = decoded
+	}
+	return &Error{Kind: ErrorRPC, Code: int(code), Message: redactString(message, transport.redactions)}
 }
 
 type suiReadResult struct {
@@ -221,65 +259,66 @@ func suiReadBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte
 	}
 }
 
-func suiDecodeFrames(body []byte) ([]byte, error) {
-	if len(body) < 5 || body[0] != 0 {
-		return nil, bitcoinInvalidResponse()
+// suiDecodeFrames returns the response message, which is nil when the server
+// sent only a status, and the status.
+func suiDecodeFrames(body []byte) ([]byte, suiStatus, error) {
+	var message []byte
+	trailer := body
+	if len(body) > 0 && body[0] == 0 {
+		var err error
+		if message, trailer, err = suiCutFrame(body); err != nil {
+			return nil, suiStatus{}, err
+		}
 	}
-	dataLength := int(binary.BigEndian.Uint32(body[1:5]))
-	dataEnd := 5 + dataLength
-	if dataLength > len(body)-5 || dataEnd+5 > len(body) {
-		return nil, bitcoinInvalidResponse()
+	if len(trailer) == 0 || trailer[0] != 0x80 {
+		return nil, suiStatus{}, bitcoinInvalidResponse()
 	}
-	if body[dataEnd] != 0x80 {
-		return nil, bitcoinInvalidResponse()
+	trailer, rest, err := suiCutFrame(trailer)
+	if err != nil || len(rest) != 0 || len(trailer) > suiMaxTrailerBytes {
+		return nil, suiStatus{}, bitcoinInvalidResponse()
 	}
-	trailerLength := int(binary.BigEndian.Uint32(body[dataEnd+1 : dataEnd+5]))
-	trailerStart := dataEnd + 5
-	trailerEnd := trailerStart + trailerLength
-	if trailerLength > len(body)-trailerStart || trailerEnd != len(body) || trailerLength > suiMaxTrailerBytes {
-		return nil, bitcoinInvalidResponse()
-	}
-	if err := suiValidateTrailer(body[trailerStart:trailerEnd]); err != nil {
-		return nil, err
-	}
-	return body[5:dataEnd], nil
+	status, err := suiReadTrailer(trailer)
+	return message, status, err
 }
 
-func suiValidateTrailer(data []byte) error {
-	if len(data) == 0 || !utf8.Valid(data) || len(data) < 2 || !bytes.HasSuffix(data, []byte("\r\n")) {
-		return bitcoinInvalidResponse()
+// suiCutFrame returns the content of the first frame and the bytes after it.
+func suiCutFrame(body []byte) (content, rest []byte, err error) {
+	if len(body) < 5 {
+		return nil, nil, bitcoinInvalidResponse()
 	}
+	length := uint64(binary.BigEndian.Uint32(body[1:5]))
+	body = body[5:]
+	if length > uint64(len(body)) {
+		return nil, nil, bitcoinInvalidResponse()
+	}
+	return body[:length], body[length:], nil
+}
+
+func suiReadTrailer(data []byte) (suiStatus, error) {
+	text, terminated := strings.CutSuffix(string(data), "\r\n")
+	if !terminated || !utf8.ValidString(text) {
+		return suiStatus{}, bitcoinInvalidResponse()
+	}
+	var status suiStatus
 	statusCount := 0
-	lines := strings.Split(string(data), "\r\n")
-	for index, line := range lines {
-		if index == len(lines)-1 {
-			if line != "" {
-				return bitcoinInvalidResponse()
-			}
-			continue
+	for _, line := range strings.Split(text, "\r\n") {
+		name, value, found := strings.Cut(line, ":")
+		if !found || !suiValidTrailerName(name) || !suiValidTrailerValue(value) {
+			return suiStatus{}, bitcoinInvalidResponse()
 		}
-		if line == "" {
-			return bitcoinInvalidResponse()
-		}
-		separator := strings.IndexByte(line, ':')
-		if separator <= 0 {
-			return bitcoinInvalidResponse()
-		}
-		name, value := line[:separator], line[separator+1:]
-		if !suiValidTrailerName(name) || !suiValidTrailerValue(value) {
-			return bitcoinInvalidResponse()
-		}
-		if name == "grpc-status" {
+		value = strings.Trim(value, " \t")
+		switch name {
+		case "grpc-status":
 			statusCount++
-			if strings.Trim(value, " \t") != "0" {
-				return bitcoinInvalidResponse()
-			}
+			status.code = value
+		case "grpc-message":
+			status.message = value
 		}
 	}
 	if statusCount != 1 {
-		return bitcoinInvalidResponse()
+		return suiStatus{}, bitcoinInvalidResponse()
 	}
-	return nil
+	return status, nil
 }
 
 func suiValidTrailerName(value string) bool {

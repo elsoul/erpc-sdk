@@ -613,11 +613,12 @@ object, u64 fields are `bigint`, monetary and nanosecond strings remain wire
 strings, and unknown numeric fields retain the immutable SDK-owned
 `NearJsonNumber` representation.
 
-Sui is exposed as `erpc.sui.grpc` with exactly `getServiceInfo`, `getObject`,
-and `getBalance`. These calls use the bounded binary gRPC-Web protocol and a
-dependency-free private codec. Sui u64/i64 values are `bigint`; the endpoint
-configuration is `suiGrpcWeb: { baseUrl, headers }` and appends only the three
-approved service paths.
+Sui is exposed as `erpc.sui.grpc`, over binary gRPC-Web and without a further
+dependency. `getServiceInfo`, `getObject`, and `getBalance` take plain
+arguments. The other [Sui methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui)
+take and return the messages in the `SuiRpcV2` namespace. Sui u64/i64 values are
+`bigint`. The endpoint configuration is `suiGrpcWeb: { baseUrl, headers }`; the
+SDK appends the service path.
 
 ## License
 

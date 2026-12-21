@@ -102,7 +102,7 @@ export const EXCEPTION_KEYS = Object.freeze([
   "evidence",
   "reviewCondition",
 ]);
-export const LANGUAGE_BINDING_KEYS = Object.freeze(["bindingId", "language", "clientContractId", "status", "capabilityIds", "methodSetId", "exceptionIds"]);
+export const LANGUAGE_BINDING_KEYS = Object.freeze(["bindingId", "language", "clientContractId", "status", "methodSetId", "exceptionIds"]);
 
 export const OUTPUTS = Object.freeze({
   typescript: "packages/typescript/src/generated/rpc_network_contract.ts",
@@ -273,7 +273,7 @@ const EXPECTED_CLIENT_TUPLES = Object.freeze({
   "client-soneium-rpc": ["soneium", "soneium.rpc", "documented-rpc", "evm-jsonrpc", "documented-soneium"],
   "client-arc-rpc": ["arc", "arc.rpc", "documented-rpc", "evm-jsonrpc", "documented-arc"],
   "client-optimism-rpc": ["optimism", "optimism.rpc", "documented-rpc", "evm-jsonrpc", "documented-optimism"],
-  "client-sui-grpc": ["sui", "sui.grpc", "bounded-binary-read", "sui-grpc-web", "sui-unary3"],
+  "client-sui-grpc": ["sui", "sui.grpc", "documented-binary", "sui-grpc-web", "documented-sui"],
   "client-near-rpc": ["near", "near.rpc", "documented-rpc", "near-jsonrpc", "documented-near"],
 });
 
@@ -282,10 +282,11 @@ const EXPECTED_DIAGNOSTIC_POLICIES = Object.freeze({
   "client-base-rpc": "sealed-origin-root-v1", "client-bitcoin-rpc": "sealed-origin-root-v1", "client-polygon-rpc": "sealed-origin-root-v1", "client-kaia-rpc": "sealed-origin-root-v1", "client-bsc-rpc": "sealed-origin-root-v1", "client-arbitrum-rpc": "sealed-origin-root-v1", "client-tron-rpc": "sealed-origin-root-v1", "client-hyperliquid-rpc": "sealed-origin-root-v1", "client-monad-rpc": "sealed-origin-root-v1", "client-robinhood-rpc": "sealed-origin-root-v1", "client-soneium-rpc": "sealed-origin-root-v1", "client-arc-rpc": "sealed-origin-root-v1", "client-optimism-rpc": "sealed-origin-root-v1", "client-sui-grpc": "sealed-origin-root-v1", "client-near-rpc": "sealed-origin-root-v1",
 });
 
-const NEW_CLIENT_FORBIDDEN = Object.freeze(["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]);
 // A documented client offers raw, request, batch and the methods of its set. It
 // still never exposes its transport, signs locally or approves, swaps or bridges.
 const DOCUMENTED_CLIENT_FORBIDDEN = Object.freeze(["transport", "websocket", "subscription", "sign", "approve", "swap", "bridge"]);
+// Protobuf has no call by name: every message needs its type.
+const BINARY_CLIENT_FORBIDDEN = Object.freeze(["raw", "request", "batch", ...DOCUMENTED_CLIENT_FORBIDDEN]);
 const DOCUMENTED_BATCH_LIMIT = 100;
 const EXPECTED_BATCH_LIMITS = Object.freeze({ "client-base-rpc": 256 });
 // TRON also answers plain HTTP paths, which take one JSON object and no id.
@@ -723,7 +724,7 @@ function validateClients(value, methodSetIds, profileIds) {
     if (namespaces.has(client.namespace)) fail(`duplicate client namespace ${client.namespace}`);
     ids.add(client.clientContractId); chains.add(client.chainKey); namespaces.add(client.namespace);
     stringValue(client.namespace, `${client.clientContractId}.namespace`);
-    if (!["legacy-reference", "bounded-binary-read", "documented-rpc"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
+    if (!["legacy-reference", "documented-binary", "documented-rpc"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
     if (!["evm-jsonrpc", "solana-jsonrpc", "avalanche-jsonrpc", "bitcoin-jsonrpc", "near-jsonrpc", "tron-evm-compatible-jsonrpc", "sui-grpc-web"].includes(client.protocolFamily)) fail(`${client.clientContractId}.protocolFamily is unsupported`);
     if (!methodSetIds.has(client.methodSetId)) fail(`${client.clientContractId} references unknown method set`);
     const expectedClient = EXPECTED_CLIENT_TUPLES[client.clientContractId];
@@ -768,7 +769,7 @@ function validateClients(value, methodSetIds, profileIds) {
     if (JSON.stringify(client.httpPathMethodSetIds) !== JSON.stringify(EXPECTED_HTTP_PATH_SETS[client.clientContractId])) fail(`${client.clientContractId}.httpPathMethodSetIds differ from the approved set`);
     const subscriptions = EXPECTED_SUBSCRIPTIONS[client.clientContractId];
     if (JSON.stringify(client.subscriptionOperations) !== JSON.stringify(subscriptions)) fail(`${client.clientContractId}.subscriptionOperations differ from the approved set`);
-    const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : documented ? DOCUMENTED_CLIENT_FORBIDDEN.filter((capability) => subscriptions === undefined || !["websocket", "subscription"].includes(capability)) : NEW_CLIENT_FORBIDDEN;
+    const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : documented ? DOCUMENTED_CLIENT_FORBIDDEN.filter((capability) => subscriptions === undefined || !["websocket", "subscription"].includes(capability)) : BINARY_CLIENT_FORBIDDEN;
     if (JSON.stringify([...client.forbiddenCapabilities].sort()) !== JSON.stringify([...expectedForbidden].sort())) fail(`${client.clientContractId} forbidden capability set differs from the approved set`);
     if (client.responsePolicy !== undefined) validateResponsePolicy(client.responsePolicy, `${client.clientContractId}.responsePolicy`);
     if (client.nativeBindingStatus !== undefined && !/^approved-c[1-5]$/u.test(client.nativeBindingStatus) && client.nativeBindingStatus !== "pending-later-brief") fail(`${client.clientContractId}.nativeBindingStatus is invalid`);
@@ -905,12 +906,12 @@ function validateExceptions(value, clientById) {
   return ids;
 }
 
-function validateLanguageBindings(value, clientById, methodSetById, networkById) {
+function validateLanguageBindings(value, clientById, networkById) {
   const expectedClients = new Set([...clientById.values()].filter((client) => client.surfaceClass !== "legacy-reference").map((client) => client.clientContractId));
   if (!Array.isArray(value) || value.length !== expectedClients.size * LANGUAGES.length) fail(`languageBindings must contain exactly ${expectedClients.size * LANGUAGES.length} approved client-language bindings`);
   const seen = new Set();
   for (const binding of value) {
-    exactKeys(binding, LANGUAGE_BINDING_KEYS.filter((key) => !["capabilityIds", "methodSetId"].includes(key)), `languageBindings.${binding?.bindingId ?? "?"}`, ["capabilityIds", "methodSetId"]);
+    exactKeys(binding, LANGUAGE_BINDING_KEYS, `languageBindings.${binding?.bindingId ?? "?"}`);
     idValue(binding.bindingId, "bindingId");
     if (seen.has(binding.bindingId)) fail(`duplicate language binding ${binding.bindingId}`);
     seen.add(binding.bindingId);
@@ -920,16 +921,7 @@ function validateLanguageBindings(value, clientById, methodSetById, networkById)
     const network = networkById.get(client?.networkIds?.[0]);
     const expectedStatus = `approved-c${network?.cohort ?? 1}`;
     if (binding.status !== expectedStatus) fail(`${binding.bindingId}.status must be ${expectedStatus}`);
-    const methodSet = methodSetById.get(client.methodSetId);
-    if (methodSet.kind === "composite") {
-      if (binding.capabilityIds !== undefined || binding.methodSetId !== client.methodSetId) fail(`${binding.bindingId}.methodSetId must name the complete approved method set`);
-    } else {
-      if (methodSet.kind !== "expanded" || binding.methodSetId !== undefined) fail(`${binding.bindingId} requires an expanded method set`);
-      if (!Array.isArray(binding.capabilityIds) || binding.capabilityIds.length === 0 || new Set(binding.capabilityIds).size !== binding.capabilityIds.length) fail(`${binding.bindingId}.capabilityIds must be unique`);
-      const known = new Set(methodSet.capabilities.map((entry) => entry.capabilityId));
-      for (const capabilityId of binding.capabilityIds) if (!known.has(capabilityId)) fail(`${binding.bindingId} references unknown capability ${capabilityId}`);
-      if (JSON.stringify(binding.capabilityIds) !== JSON.stringify(methodSet.capabilities.map((entry) => entry.capabilityId))) fail(`${binding.bindingId}.capabilityIds must equal the complete approved method set`);
-    }
+    if (binding.methodSetId !== client.methodSetId) fail(`${binding.bindingId}.methodSetId must name the complete approved method set`);
     if (!Array.isArray(binding.exceptionIds) || binding.exceptionIds.some((exceptionId) => typeof exceptionId !== "string")) fail(`${binding.bindingId}.exceptionIds must be a string list`);
     const expectedExceptions = [...clientById.get(binding.clientContractId).compatibilityExceptionIds].filter((exceptionId) => exceptionId.startsWith(`${binding.language === "typescript" ? "typescript" : binding.language}-`) || (binding.language === "rust" && exceptionId.startsWith("rust-")) || (binding.language === "ruby" && exceptionId.startsWith("ruby-"))).sort();
     if (JSON.stringify([...binding.exceptionIds].sort()) !== JSON.stringify(expectedExceptions)) fail(`${binding.bindingId}.exceptionIds differ from the client/language binding`);
@@ -950,10 +942,9 @@ export function validateContract(value = contract, { skipDigest = false } = {}) 
   const profileIds = validateTransportProfiles(value.transportProfiles);
   const { ids: clientIds } = validateClients(value.clientContracts, methodSetIds, profileIds);
   const clientById = new Map(value.clientContracts.map((client) => [client.clientContractId, client]));
-  const methodSetById = new Map(value.methodSets.map((methodSet) => [methodSet.methodSetId, methodSet]));
   validateNetworks(value.networks, clientIds, clientById);
   const exceptionIds = validateExceptions(value.compatibilityExceptions, clientById);
-  validateLanguageBindings(value.languageBindings, clientById, methodSetById, new Map(value.networks.map((network) => [network.networkId, network])));
+  validateLanguageBindings(value.languageBindings, clientById, new Map(value.networks.map((network) => [network.networkId, network])));
   for (const client of value.clientContracts) {
     for (const exceptionId of client.compatibilityExceptionIds) if (!exceptionIds.has(exceptionId)) fail(`${client.clientContractId} references unknown exception ${exceptionId}`);
   }

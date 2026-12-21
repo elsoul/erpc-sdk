@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
+  "contentDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -2484,6 +2484,233 @@
       ]
     },
     {
+      "methodSetId": "sui-rpc-v2",
+      "kind": "catalog",
+      "methods": [
+        {
+          "publicOperation": "getCheckpoint",
+          "wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getEpoch",
+          "wireOperation": "/sui.rpc.v2.LedgerService/GetEpoch",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getObjectWithReadMask",
+          "wireOperation": "/sui.rpc.v2.LedgerService/GetObject",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getTransaction",
+          "wireOperation": "/sui.rpc.v2.LedgerService/GetTransaction",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getDatatype",
+          "wireOperation": "/sui.rpc.v2.MovePackageService/GetDatatype",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getFunction",
+          "wireOperation": "/sui.rpc.v2.MovePackageService/GetFunction",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getPackage",
+          "wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "listPackageVersions",
+          "wireOperation": "/sui.rpc.v2.MovePackageService/ListPackageVersions",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "lookupName",
+          "wireOperation": "/sui.rpc.v2.NameService/LookupName",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "reverseLookupName",
+          "wireOperation": "/sui.rpc.v2.NameService/ReverseLookupName",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "verifySignature",
+          "wireOperation": "/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "getCoinInfo",
+          "wireOperation": "/sui.rpc.v2.StateService/GetCoinInfo",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "listBalances",
+          "wireOperation": "/sui.rpc.v2.StateService/ListBalances",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "listDynamicFields",
+          "wireOperation": "/sui.rpc.v2.StateService/ListDynamicFields",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "listOwnedObjects",
+          "wireOperation": "/sui.rpc.v2.StateService/ListOwnedObjects",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "executeTransaction",
+          "wireOperation": "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+          "encoding": "grpc-web",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        },
+        {
+          "publicOperation": "simulateTransaction",
+          "wireOperation": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+          "encoding": "grpc-web",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "request",
+              "type": "message"
+            }
+          ],
+          "result": "message"
+        }
+      ]
+    },
+    {
       "methodSetId": "tron-wallet",
       "kind": "catalog",
       "methods": [
@@ -2831,6 +3058,14 @@
         "evm-account",
         "evm-debug-trace",
         "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-sui",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "sui-unary3",
+        "sui-rpc-v2"
       ]
     },
     {
@@ -3728,9 +3963,9 @@
       "clientContractId": "client-sui-grpc",
       "chainKey": "sui",
       "namespace": "sui.grpc",
-      "surfaceClass": "bounded-binary-read",
+      "surfaceClass": "documented-binary",
       "protocolFamily": "sui-grpc-web",
-      "methodSetId": "sui-unary3",
+      "methodSetId": "documented-sui",
       "endpointModes": [
         {
           "mode": "hosted",
@@ -3769,9 +4004,7 @@
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -4872,11 +5105,7 @@
       "language": "go",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -4996,11 +5225,7 @@
       "language": "python",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -5146,11 +5371,7 @@
       "language": "ruby",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": [
         "ruby-sui-synchronous-request-v1"
       ]
@@ -5277,11 +5498,7 @@
       "language": "rust",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -5403,11 +5620,7 @@
       "language": "typescript",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {

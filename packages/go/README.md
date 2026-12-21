@@ -194,7 +194,7 @@ _, err = heads.Unsubscribe(ctx)
 | `client.Robinhood.RPC` | Sealed Robinhood Chain read methods |
 | `client.Near.RPC` | Sealed NEAR status, block, and account reads |
 | `client.Tron.RPC` | Sealed TRON EVM-compatible read methods |
-| `client.Sui.GRPC` | Sealed Sui gRPC-Web service, object, and balance reads |
+| `client.Sui.GRPC` | Sui gRPC-Web methods, with the messages of the package `suirpcv2` |
 | `client.Solana.RPC` | Standard Solana JSON-RPC |
 | `client.Solana.DAS` | Indexed assets and tokens |
 | `client.Solana.History` | Address transactions and transfers |

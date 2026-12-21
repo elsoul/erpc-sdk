@@ -12,8 +12,9 @@ subscriptions, account usage, and scoped Cloud reads. To send signed Solana
 transactions over QUIC, go to
 [SWQoS Premium over QUIC](#swqos-premium-over-quic).
 
-The added EVM families, NEAR, and TRON are sealed read-only namespaces. Sui is
-limited to three unary binary gRPC-Web reads. The 18-family count does not
+The added EVM families, NEAR, and TRON are sealed read-only namespaces. Sui has
+the [methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) of
+its public RPC v2 API over gRPC-Web. The 18-family count does not
 promise transactions, subscriptions, swaps, bridges, or identical methods on
 every chain. Avalanche C/P/X are capabilities within Avalanche, not separate
 chain entries. Solana direct-RPC devnet/testnet use remains a caller-selected
@@ -491,7 +492,7 @@ For Solana transaction-version options and response handling, see the
 | `erpc.robinhood.rpc` | Robinhood Chain Public Mainnet HTTP read-only JSON-RPC |
 | `erpc.near.rpc` | NEAR mainnet HTTP read-only JSON-RPC |
 | `erpc.tron.rpc` | TRON mainnet HTTP read-only JSON-RPC |
-| `erpc.sui.grpc` | Sui mainnet limited unary binary gRPC-Web reads |
+| `erpc.sui.grpc` | Sui mainnet binary gRPC-Web |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
@@ -499,8 +500,8 @@ Most JSON-RPC namespaces expose `request`, `raw`, and `batch` for typed results
 and forward-compatible methods. Base, Arbitrum, Polygon, BSC, Optimism, Kaia,
 Soneium, Monad, Hyperliquid, Arc, Robinhood, NEAR, and TRON are deliberate
 sealed read-only exceptions: each exposes only its approved typed reads and no
-raw/request/batch escape hatch. Sui is a separate sealed gRPC-Web namespace
-with three limited unary reads and no JSON-RPC or generic protobuf escape
+raw/request/batch escape hatch. Sui is a separate gRPC-Web namespace with typed
+unary calls and no JSON-RPC or generic protobuf escape
 hatch.
 Avalanche uses the Ethereum-compatible
 typed catalog and defaults to `https://ava-rpc.erpc.global`; the SDK uses its
@@ -825,14 +826,14 @@ WebSocket/subscription, sign, send, broadcast, swap, or bridge surface. Verify
 the expected chain ID before trusting a custom endpoint. Native balances remain
 raw quantities: HyperEVM HYPE, Arc native USDC, and Robinhood native ETH.
 
-## NEAR, TRON, and Sui reads
+## NEAR, TRON, and Sui
 
 These three namespaces are documented here. NEAR and
-TRON are sealed read-only JSON-RPC surfaces; Sui is limited to unary binary
-gRPC-Web reads. They make no billing, price, quota, support, or availability
+TRON are sealed read-only JSON-RPC surfaces; Sui has unary binary gRPC-Web
+calls. They make no billing, price, quota, support, or availability
 promise.
 
-Every new namespace is read-only and exposes origin-only endpoint metadata:
+Every new namespace exposes origin-only endpoint metadata:
 `https://near.erpc.global/`, `https://tron.erpc.global/`, or
 `https://sui.erpc.global/` for the dedicated hosted defaults. The reviewed edge
 overrides are `https://edge.erpc.global/near`,
@@ -936,16 +937,11 @@ signing, or broadcast operation.
 
 ### Sui binary gRPC-Web
 
-`erpc.sui.grpc` is a separate limited binary gRPC-Web namespace. Its hosted
+`erpc.sui.grpc` is a separate binary gRPC-Web namespace. Its hosted
 default is `https://sui.erpc.global`; the edge prefix is
-`https://edge.erpc.global/sui`. It supports exactly these case-sensitive unary
-paths, with `content-type: application/grpc-web+proto`:
-
-```text
-/sui.rpc.v2.LedgerService/GetServiceInfo
-/sui.rpc.v2.LedgerService/GetObject
-/sui.rpc.v2.StateService/GetBalance
-```
+`https://edge.erpc.global/sui`. `SUI_GRPC_WEB_METHODS` and the [method
+reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) list its 19
+unary paths. Requests have `content-type: application/grpc-web+proto`.
 
 `GetServiceInfo` is the identity check. Sui mainnet uses the full Base58
 genesis digest `4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S`; the short
@@ -978,13 +974,30 @@ let _ = direct.sui.grpc.get_service_info().send().await?;
 # }
 ```
 
-Balances remain exact `u64` base units. `GetObject` returns only object ID,
-version, and digest; `GetBalance` returns the coin type plus total, address,
+Balances remain exact `u64` base units. `get_object` returns only object ID,
+version, and digest; `get_balance` returns the coin type plus total, address,
 and coin balances, with their checked sum validated. Inputs are opaque strings
-with only non-empty and no-ASCII-control checks. Requests are unary and
-read-only: there is no generic protobuf decoder, raw bytes/path escape, field
-mask, batch, stream, subscription, transaction, execution, signing, or
-broadcast surface.
+with only non-empty and no-ASCII-control checks.
+
+Every other method takes one message of the module `sui_rpc_v2` and returns the
+whole response message. `get_object_with_read_mask` does so for `GetObject`:
+
+```rust,no_run
+# use erpc_sdk::{ErpcClient, sui_rpc_v2::{FieldMask, GetTransactionRequest}};
+# async fn example(erpc: ErpcClient) -> erpc_sdk::Result<()> {
+let request = GetTransactionRequest {
+    digest: Some("transaction digest".to_owned()),
+    read_mask: Some(FieldMask { paths: vec!["effects".to_owned()] }),
+};
+let response = erpc.sui.grpc.get_transaction(&request)?.send().await?;
+let effects = response.transaction.and_then(|transaction| transaction.effects);
+# let _ = effects;
+# Ok(())
+# }
+```
+
+There is no batch, stream, subscription, or signing. `execute_transaction` takes
+a transaction you have already signed and sends it once.
 
 The adapted Sui schema projection retains its upstream Apache-2.0 provenance;
 original SDK source remains MIT. See

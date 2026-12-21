@@ -1,12 +1,12 @@
-//! Read-only Sui gRPC-Web client with a bounded public surface.
+//! Sui gRPC-Web client with a bounded public surface.
 
 use std::{marker::PhantomData, sync::Arc};
 
-use crate::{ErpcError, Result, rpc::RequestOptions, sui_grpc_web};
+use crate::{ErpcError, Result, generated::sui_rpc_v2, rpc::RequestOptions, sui_grpc_web};
 use prost::Message;
 
 /// Exact case-sensitive Sui unary method paths supported by this SDK.
-pub const SUI_GRPC_WEB_METHODS: &[&str] = sui_grpc_web::SUI_GRPC_WEB_METHODS;
+pub const SUI_GRPC_WEB_METHODS: &[&str] = sui_rpc_v2::SUI_GRPC_WEB_METHODS;
 
 /// Binary gRPC-Web content type required by the Sui endpoint.
 pub const SUI_GRPC_WEB_CONTENT_TYPE: &str = sui_grpc_web::SUI_GRPC_WEB_CONTENT_TYPE;
@@ -61,7 +61,7 @@ pub struct SuiBalance {
 /// Public Sui namespace containing only the binary gRPC-Web client.
 #[derive(Clone)]
 pub struct SuiClient {
-    /// Sui gRPC-Web read client.
+    /// Sui gRPC-Web client.
     pub grpc: SuiGrpcWebClient,
 }
 
@@ -74,7 +74,31 @@ impl SuiClient {
     }
 }
 
-/// Read-only Sui gRPC-Web client.
+/// Sui gRPC-Web client.
+///
+/// `get_service_info`, `get_object` and `get_balance` return a short summary.
+/// Every other method takes one request message of
+/// [`sui_rpc_v2`](crate::sui_rpc_v2) and returns the whole response message.
+/// When the server refuses such a call, the error is [`ErpcError::JsonRpc`]
+/// with the gRPC status number as its code.
+///
+/// ```no_run
+/// use erpc_sdk::sui_rpc_v2::{FieldMask, GetTransactionRequest};
+/// # async fn example(erpc: erpc_sdk::ErpcClient) -> erpc_sdk::Result<()> {
+/// let response = erpc
+///     .sui
+///     .grpc
+///     .get_transaction(&GetTransactionRequest {
+///         digest: Some("transaction digest".to_owned()),
+///         read_mask: Some(FieldMask {
+///             paths: vec!["effects".to_owned()],
+///         }),
+///     })?
+///     .send()
+///     .await?;
+/// # Ok(())
+/// # }
+/// ```
 ///
 /// The namespace intentionally has no arbitrary request or transport escape
 /// hatch. Each boundary below is checked independently by rustdoc.
@@ -124,24 +148,6 @@ impl SuiClient {
 /// ~~~compile_fail
 /// use erpc_sdk::SuiGrpcWebClient;
 /// let client: SuiGrpcWebClient = todo!();
-/// let _ = client.verify_signature(Vec::<u8>::new());
-/// ~~~
-///
-/// ~~~compile_fail
-/// use erpc_sdk::SuiGrpcWebClient;
-/// let client: SuiGrpcWebClient = todo!();
-/// let _ = client.simulate_transaction(Vec::<u8>::new());
-/// ~~~
-///
-/// ~~~compile_fail
-/// use erpc_sdk::SuiGrpcWebClient;
-/// let client: SuiGrpcWebClient = todo!();
-/// let _ = client.execute_transaction(Vec::<u8>::new());
-/// ~~~
-///
-/// ~~~compile_fail
-/// use erpc_sdk::SuiGrpcWebClient;
-/// let client: SuiGrpcWebClient = todo!();
 /// let _ = client.transport();
 /// ~~~
 #[derive(Clone)]
@@ -150,6 +156,21 @@ pub struct SuiGrpcWebClient {
 }
 
 impl SuiGrpcWebClient {
+    pub(crate) fn message_request<T: Message + Default>(
+        &self,
+        method: &'static str,
+        request: &impl Message,
+    ) -> Result<PendingSuiGrpcWebRequest<T>> {
+        Ok(PendingSuiGrpcWebRequest {
+            transport: Arc::clone(&self.transport),
+            method,
+            body: sui_grpc_web::frame_request(request)?,
+            decoder: decode_message,
+            returns_status: true,
+            marker: PhantomData,
+        })
+    }
+
     /// Returns the credential-safe configured origin, or an empty string.
     #[must_use]
     pub fn endpoint(&self) -> String {
@@ -164,6 +185,7 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[0],
             body: vec![0, 0, 0, 0, 0],
             decoder: decode_service_info,
+            returns_status: false,
             marker: PhantomData,
         }
     }
@@ -185,6 +207,7 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[1],
             body,
             decoder: decode_object,
+            returns_status: false,
             marker: PhantomData,
         })
     }
@@ -208,10 +231,30 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[2],
             body,
             decoder: decode_balance,
+            returns_status: false,
             marker: PhantomData,
         })
     }
 }
+
+/// Adds the methods that exchange whole messages of the generated schema.
+macro_rules! sui_message_methods {
+    ($($(#[$doc:meta])* $name:ident $path:literal $request:ident $response:ident;)*) => {
+        impl $crate::SuiGrpcWebClient {
+            $(
+                $(#[$doc])*
+                pub fn $name(
+                    &self,
+                    request: &$request,
+                ) -> $crate::Result<$crate::PendingSuiGrpcWebRequest<$response>> {
+                    self.message_request($path, request)
+                }
+            )*
+        }
+    };
+}
+
+pub(crate) use sui_message_methods;
 
 /// An inert, typed Sui gRPC-Web request.
 pub struct PendingSuiGrpcWebRequest<T> {
@@ -219,6 +262,7 @@ pub struct PendingSuiGrpcWebRequest<T> {
     method: &'static str,
     body: Vec<u8>,
     decoder: fn(&[u8]) -> Result<T>,
+    returns_status: bool,
     marker: PhantomData<fn() -> T>,
 }
 
@@ -232,7 +276,7 @@ impl<T> PendingSuiGrpcWebRequest<T> {
     pub async fn send_with(self, options: RequestOptions) -> Result<T> {
         let bytes = self
             .transport
-            .execute(self.method, &self.body, &options)
+            .execute(self.method, &self.body, &options, self.returns_status)
             .await?;
         (self.decoder)(&bytes)
     }
@@ -247,9 +291,12 @@ fn validate_input(value: &str) -> Result<()> {
     Ok(())
 }
 
+fn decode_message<T: Message + Default>(bytes: &[u8]) -> Result<T> {
+    T::decode(bytes).map_err(|_| invalid_response())
+}
+
 fn decode_service_info(bytes: &[u8]) -> Result<SuiServiceInfo> {
-    let response =
-        crate::sui_proto::GetServiceInfoResponse::decode(bytes).map_err(|_| invalid_response())?;
+    let response: crate::sui_proto::GetServiceInfoResponse = decode_message(bytes)?;
     let timestamp = response.timestamp.ok_or_else(invalid_response)?;
     let timestamp_nanos = timestamp.nanos;
     if !(0..1_000_000_000).contains(&timestamp_nanos) {
@@ -271,8 +318,7 @@ fn decode_service_info(bytes: &[u8]) -> Result<SuiServiceInfo> {
 }
 
 fn decode_object(bytes: &[u8]) -> Result<SuiObjectSummary> {
-    let response =
-        crate::sui_proto::GetObjectResponse::decode(bytes).map_err(|_| invalid_response())?;
+    let response: crate::sui_proto::GetObjectResponse = decode_message(bytes)?;
     let object = response.object.ok_or_else(invalid_response)?;
     Ok(SuiObjectSummary {
         object_id: required(object.id)?,
@@ -282,8 +328,7 @@ fn decode_object(bytes: &[u8]) -> Result<SuiObjectSummary> {
 }
 
 fn decode_balance(bytes: &[u8]) -> Result<SuiBalance> {
-    let response =
-        crate::sui_proto::GetBalanceResponse::decode(bytes).map_err(|_| invalid_response())?;
+    let response: crate::sui_proto::GetBalanceResponse = decode_message(bytes)?;
     let balance = response.balance.ok_or_else(invalid_response)?;
     let result = SuiBalance {
         coin_type: required(balance.coin_type)?,

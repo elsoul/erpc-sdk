@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	approvedRPCNetworkContractDigest = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
-	approvedGoProjectionBytes        = 116455
-	approvedGoProjectionSHA256       = "de136b5b1525c6a240477c9aaa6d42a241cfba32fe360c8df1aa9d937e46fe17"
+	approvedRPCNetworkContractDigest = "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db"
+	approvedGoProjectionBytes        = 118766
+	approvedGoProjectionSHA256       = "2fbe040039124f6b0f4637d7e668b29441930a66116bde966067fc190246fe3e"
 )
 
 func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {
@@ -815,16 +815,7 @@ func goSurfaceSnapshot(contract map[string]any, client *Client, seen map[string]
 		seen[clientID] = append([]string{}, inventory...)
 		methodSet := goClientMethodSet(contract, clientID)
 		allowed := []string{}
-		if goString(methodSet["kind"]) == "expanded" {
-			for _, capability := range goMapSlice(methodSet["capabilities"]) {
-				names := goMap(capability["publicNames"])
-				name := goString(names["go"])
-				if name == "" {
-					name = goString(capability["publicOperation"])
-				}
-				allowed = append(allowed, name)
-			}
-		} else if goString(methodSet["kind"]) == "composite" {
+		if goString(methodSet["kind"]) == "composite" {
 			allowed = documentedVectors.publicNames(clientID)
 		} else {
 			allowed = []string{"legacy-reference"}

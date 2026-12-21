@@ -1,0 +1,1740 @@
+{
+  "generatedBy": "registry/generate-sui-rpc-v2.mjs",
+  "methods": [
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint",
+      "publicOperation": "getCheckpoint",
+      "effect": "read",
+      "request": "GetCheckpointRequest",
+      "response": "GetCheckpointResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetEpoch",
+      "publicOperation": "getEpoch",
+      "effect": "read",
+      "request": "GetEpochRequest",
+      "response": "GetEpochResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetObject",
+      "publicOperation": "getObjectWithReadMask",
+      "effect": "read",
+      "request": "GetObjectRequest",
+      "response": "GetObjectResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetTransaction",
+      "publicOperation": "getTransaction",
+      "effect": "read",
+      "request": "GetTransactionRequest",
+      "response": "GetTransactionResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetDatatype",
+      "publicOperation": "getDatatype",
+      "effect": "read",
+      "request": "GetDatatypeRequest",
+      "response": "GetDatatypeResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetFunction",
+      "publicOperation": "getFunction",
+      "effect": "read",
+      "request": "GetFunctionRequest",
+      "response": "GetFunctionResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage",
+      "publicOperation": "getPackage",
+      "effect": "read",
+      "request": "GetPackageRequest",
+      "response": "GetPackageResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/ListPackageVersions",
+      "publicOperation": "listPackageVersions",
+      "effect": "read",
+      "request": "ListPackageVersionsRequest",
+      "response": "ListPackageVersionsResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/LookupName",
+      "publicOperation": "lookupName",
+      "effect": "read",
+      "request": "LookupNameRequest",
+      "response": "LookupNameResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/ReverseLookupName",
+      "publicOperation": "reverseLookupName",
+      "effect": "read",
+      "request": "ReverseLookupNameRequest",
+      "response": "ReverseLookupNameResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+      "publicOperation": "verifySignature",
+      "effect": "read",
+      "request": "VerifySignatureRequest",
+      "response": "VerifySignatureResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/GetCoinInfo",
+      "publicOperation": "getCoinInfo",
+      "effect": "read",
+      "request": "GetCoinInfoRequest",
+      "response": "GetCoinInfoResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListBalances",
+      "publicOperation": "listBalances",
+      "effect": "read",
+      "request": "ListBalancesRequest",
+      "response": "ListBalancesResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListDynamicFields",
+      "publicOperation": "listDynamicFields",
+      "effect": "read",
+      "request": "ListDynamicFieldsRequest",
+      "response": "ListDynamicFieldsResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListOwnedObjects",
+      "publicOperation": "listOwnedObjects",
+      "effect": "read",
+      "request": "ListOwnedObjectsRequest",
+      "response": "ListOwnedObjectsResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+      "publicOperation": "executeTransaction",
+      "effect": "broadcast",
+      "request": "ExecuteTransactionRequest",
+      "response": "ExecuteTransactionResponse"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+      "publicOperation": "simulateTransaction",
+      "effect": "read",
+      "request": "SimulateTransactionRequest",
+      "response": "SimulateTransactionResponse"
+    }
+  ],
+  "cases": [
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint",
+      "side": "request",
+      "message": "GetCheckpointRequest",
+      "value": {
+        "sequence_number": "9007199254740994",
+        "read_mask": {
+          "paths": [
+            "paths-2",
+            "paths-3"
+          ]
+        }
+      },
+      "hex": "0882808080808080101a120a0770617468732d320a0770617468732d33"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint",
+      "side": "request",
+      "message": "GetCheckpointRequest",
+      "value": {
+        "digest": "digest-4"
+      },
+      "hex": "12086469676573742d34"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint",
+      "side": "response",
+      "message": "GetCheckpointResponse",
+      "value": {
+        "checkpoint": {
+          "sequence_number": "18446744073709551615",
+          "digest": "digest-6",
+          "summary": {
+            "bcs": {
+              "name": "name-7",
+              "value": "AP8I"
+            },
+            "digest": "digest-9",
+            "epoch": "18446744073709551615",
+            "sequence_number": "9007199254741004",
+            "total_network_transactions": "9007199254741005",
+            "content_digest": "content_digest-13",
+            "previous_digest": "previous_digest-14",
+            "epoch_rolling_gas_cost_summary": {
+              "computation_cost": "18446744073709551615",
+              "storage_cost": "9007199254741009",
+              "storage_rebate": "9007199254741010",
+              "non_refundable_storage_fee": "9007199254741011"
+            },
+            "timestamp": {
+              "seconds": "-9007199254741012",
+              "nanos": -20
+            },
+            "commitments": [
+              {
+                "kind": "CHECKPOINT_ARTIFACTS",
+                "digest": "digest-22"
+              }
+            ],
+            "end_of_epoch_data": {
+              "next_epoch_committee": [
+                {
+                  "public_key": "AP8X",
+                  "weight": "9007199254741017"
+                }
+              ],
+              "next_epoch_protocol_version": "18446744073709551615",
+              "epoch_commitments": [
+                {
+                  "kind": "ECMH_LIVE_OBJECT_SET"
+                }
+              ]
+            },
+            "version_specific_data": "AP8b"
+          },
+          "signature": {
+            "epoch": "9007199254741021",
+            "signature": "AP8d",
+            "bitmap": "AP8e"
+          },
+          "contents": {
+            "bcs": {
+              "name": "name-31"
+            },
+            "digest": "digest-32",
+            "version": 33,
+            "transactions": [
+              {
+                "transaction": "transaction-34",
+                "effects": "effects-35",
+                "signatures": [
+                  {
+                    "bcs": {
+                      "name": "name-36"
+                    },
+                    "scheme": "MULTISIG",
+                    "simple": {
+                      "scheme": "BLS12381",
+                      "signature": "AP8n",
+                      "public_key": "AP8o"
+                    }
+                  },
+                  {
+                    "multisig": {
+                      "signatures": [
+                        {
+                          "scheme": "MLDSA65",
+                          "signature": "AP8q",
+                          "zklogin": {
+                            "inputs": {
+                              "proof_points": {
+                                "a": {
+                                  "e0": "e0-43",
+                                  "e1": "e1-44",
+                                  "e2": "e2-45"
+                                },
+                                "b": {
+                                  "e00": "e00-46",
+                                  "e01": "e01-47",
+                                  "e10": "e10-48",
+                                  "e11": "e11-49",
+                                  "e20": "e20-50",
+                                  "e21": "e21-51"
+                                },
+                                "c": {
+                                  "e0": "e0-52"
+                                }
+                              },
+                              "iss_base64_details": {
+                                "value": "value-53",
+                                "index_mod_4": 54
+                              },
+                              "header_base64": "header_base64-55",
+                              "address_seed": "address_seed-56"
+                            },
+                            "max_epoch": "9007199254741050",
+                            "signature": {
+                              "scheme": "MULTISIG"
+                            },
+                            "public_identifier": {
+                              "iss": "iss-59",
+                              "address_seed": "address_seed-60"
+                            },
+                            "jwk_id": {
+                              "iss": "iss-61",
+                              "kid": "kid-62"
+                            }
+                          },
+                          "passkey": {
+                            "authenticator_data": "AP8/",
+                            "client_data_json": "client_data_json-64",
+                            "signature": {
+                              "scheme": "MULTISIG"
+                            }
+                          }
+                        }
+                      ],
+                      "bitmap": 66,
+                      "legacy_bitmap": "AP9D",
+                      "committee": {
+                        "members": [
+                          {
+                            "public_key": {
+                              "scheme": "PASSKEY",
+                              "public_key": "AP9F",
+                              "zklogin": {
+                                "iss": "iss-70"
+                              }
+                            },
+                            "weight": 71
+                          }
+                        ],
+                        "threshold": 72
+                      }
+                    }
+                  },
+                  {
+                    "zklogin": {
+                      "max_epoch": "9007199254741066"
+                    }
+                  },
+                  {
+                    "passkey": {
+                      "authenticator_data": "AP9K"
+                    }
+                  }
+                ],
+                "address_aliases_versions": [
+                  {
+                    "version": "18446744073709551615"
+                  }
+                ]
+              }
+            ]
+          },
+          "transactions": [
+            {
+              "digest": "digest-76",
+              "transaction": {
+                "bcs": {
+                  "name": "name-77"
+                },
+                "digest": "digest-78",
+                "version": 79,
+                "kind": {
+                  "kind": "CONSENSUS_COMMIT_PROLOGUE_V1",
+                  "programmable_transaction": {
+                    "inputs": [
+                      {
+                        "kind": "IMMUTABLE_OR_OWNED",
+                        "pure": "AP9S",
+                        "object_id": "object_id-83",
+                        "version": "9007199254741077",
+                        "digest": "digest-85",
+                        "mutable": true,
+                        "mutability": "IMMUTABLE",
+                        "funds_withdrawal": {
+                          "amount": "9007199254741081",
+                          "coin_type": "coin_type-89",
+                          "source": "SENDER",
+                          "funder": "funder-91",
+                          "allowance": "allowance-92"
+                        },
+                        "literal": {
+                          "null_value": "NULL_VALUE"
+                        }
+                      },
+                      {
+                        "literal": {
+                          "number_value": 0.25
+                        }
+                      },
+                      {
+                        "literal": {
+                          "string_value": "string_value-95"
+                        }
+                      },
+                      {
+                        "literal": {
+                          "bool_value": true
+                        }
+                      },
+                      {
+                        "literal": {
+                          "struct_value": {
+                            "fields": {
+                              "first": {
+                                "list_value": {
+                                  "values": [
+                                    {
+                                      "null_value": "NULL_VALUE"
+                                    }
+                                  ]
+                                }
+                              },
+                              "second": {
+                                "null_value": "NULL_VALUE"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "commands": [
+                      {
+                        "move_call": {
+                          "package": "package-99",
+                          "module": "module-100",
+                          "function": "function-101",
+                          "type_arguments": [
+                            "type_arguments-102",
+                            "type_arguments-103"
+                          ],
+                          "arguments": [
+                            {
+                              "kind": "RESULT",
+                              "input": 4294967295,
+                              "result": 106,
+                              "subresult": 107
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "transfer_objects": {
+                          "objects": [
+                            {
+                              "kind": "GAS"
+                            }
+                          ],
+                          "address": {
+                            "kind": "INPUT"
+                          }
+                        }
+                      },
+                      {
+                        "split_coins": {
+                          "coin": {
+                            "kind": "RESULT"
+                          },
+                          "amounts": [
+                            {
+                              "kind": "GAS"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "merge_coins": {
+                          "coin": {
+                            "kind": "INPUT"
+                          },
+                          "coins_to_merge": [
+                            {
+                              "kind": "RESULT"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "publish": {
+                          "modules": [
+                            "AP9y",
+                            "AP9z"
+                          ],
+                          "dependencies": [
+                            "dependencies-116",
+                            "dependencies-117"
+                          ]
+                        }
+                      },
+                      {
+                        "make_move_vector": {
+                          "element_type": "element_type-118",
+                          "elements": [
+                            {
+                              "kind": "RESULT"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "upgrade": {
+                          "modules": [
+                            "AP94",
+                            "AP95"
+                          ],
+                          "dependencies": [
+                            "dependencies-122",
+                            "dependencies-123"
+                          ],
+                          "package": "package-124",
+                          "ticket": {
+                            "kind": "RESULT"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "sender": "sender-126",
+                "gas_payment": {
+                  "objects": [
+                    {
+                      "object_id": "object_id-127",
+                      "version": "9007199254741121",
+                      "digest": "digest-129"
+                    }
+                  ],
+                  "owner": "owner-130",
+                  "price": "9007199254741124",
+                  "budget": "9007199254741125"
+                },
+                "expiration": {
+                  "kind": "EPOCH",
+                  "epoch": "9007199254741127",
+                  "min_epoch": "18446744073709551615",
+                  "min_timestamp": {
+                    "seconds": "-9007199254741129",
+                    "nanos": 137
+                  },
+                  "max_timestamp": {
+                    "seconds": "-9007199254741131",
+                    "nanos": 139
+                  },
+                  "chain": "chain-140",
+                  "nonce": 141,
+                  "allowed_proposers": {
+                    "epoch": "9007199254741135",
+                    "proposers": [
+                      143,
+                      144
+                    ]
+                  }
+                }
+              },
+              "signatures": [
+                {
+                  "scheme": "PASSKEY"
+                }
+              ],
+              "effects": {
+                "bcs": {
+                  "name": "name-146"
+                },
+                "digest": "digest-147",
+                "version": -148,
+                "status": {
+                  "success": true,
+                  "error": {
+                    "description": "description-150",
+                    "command": "9007199254741144",
+                    "kind": "PUBLISH_UPGRADE_DEPENDENCY_DOWNGRADE",
+                    "abort": {
+                      "abort_code": "9007199254741146",
+                      "location": {
+                        "package": "package-154",
+                        "module": "module-155",
+                        "function": 156,
+                        "instruction": 157,
+                        "function_name": "function_name-158"
+                      },
+                      "clever_error": {
+                        "error_code": "9007199254741152",
+                        "line_number": "18446744073709551615",
+                        "constant_name": "constant_name-161",
+                        "constant_type": "constant_type-162",
+                        "rendered": "rendered-163"
+                      }
+                    }
+                  }
+                },
+                "epoch": "9007199254741157",
+                "gas_used": {
+                  "computation_cost": "18446744073709551615"
+                },
+                "transaction_digest": "transaction_digest-166",
+                "gas_object": {
+                  "object_id": "object_id-167",
+                  "input_state": "INPUT_OBJECT_STATE_DOES_NOT_EXIST",
+                  "input_version": "9007199254741162",
+                  "input_digest": "input_digest-170",
+                  "input_owner": {
+                    "kind": "OBJECT",
+                    "address": "address-172",
+                    "version": "9007199254741166"
+                  },
+                  "output_state": "OUTPUT_OBJECT_STATE_PACKAGE_WRITE",
+                  "output_version": "18446744073709551615",
+                  "output_digest": "output_digest-176",
+                  "output_owner": {
+                    "kind": "SHARED"
+                  },
+                  "id_operation": "CREATED",
+                  "object_type": "object_type-179",
+                  "accumulator_write": {
+                    "address": "address-180",
+                    "accumulator_type": "accumulator_type-181",
+                    "operation": "MERGE",
+                    "value_kind": "INTEGER",
+                    "integer_value": "9007199254741177",
+                    "integer_tuple": [
+                      "18446744073709551615",
+                      "9007199254741179"
+                    ],
+                    "event_digest_value": [
+                      {
+                        "event_index": "9007199254741180",
+                        "digest": "digest-188"
+                      }
+                    ]
+                  }
+                },
+                "events_digest": "events_digest-189",
+                "dependencies": [
+                  "dependencies-190",
+                  "dependencies-191"
+                ],
+                "lamport_version": "9007199254741185",
+                "changed_objects": [
+                  {
+                    "object_id": "object_id-193"
+                  }
+                ],
+                "unchanged_consensus_objects": [
+                  {
+                    "kind": "PER_EPOCH_CONFIG",
+                    "object_id": "object_id-195",
+                    "version": "9007199254741189",
+                    "digest": "digest-197",
+                    "object_type": "object_type-198"
+                  }
+                ],
+                "auxiliary_data_digest": "auxiliary_data_digest-199",
+                "unchanged_loaded_runtime_objects": [
+                  {
+                    "object_id": "object_id-200"
+                  }
+                ]
+              },
+              "events": {
+                "bcs": {
+                  "name": "name-201"
+                },
+                "digest": "digest-202",
+                "events": [
+                  {
+                    "package_id": "package_id-203",
+                    "module": "module-204",
+                    "sender": "sender-205",
+                    "event_type": "event_type-206",
+                    "contents": {
+                      "name": "name-207"
+                    },
+                    "json": {
+                      "null_value": "NULL_VALUE"
+                    },
+                    "checkpoint": "9007199254741202",
+                    "transaction_digest": "transaction_digest-210",
+                    "transaction_index": "9007199254741204",
+                    "event_index": 212
+                  }
+                ]
+              },
+              "checkpoint": "9007199254741206",
+              "timestamp": {
+                "seconds": "-9007199254741207",
+                "nanos": 215
+              },
+              "balance_changes": [
+                {
+                  "address": "address-216",
+                  "coin_type": "coin_type-217",
+                  "amount": "amount-218"
+                }
+              ],
+              "objects": {
+                "objects": [
+                  {
+                    "bcs": {
+                      "name": "name-219"
+                    },
+                    "object_id": "object_id-220",
+                    "version": "9007199254741214",
+                    "digest": "digest-222",
+                    "owner": {
+                      "kind": "IMMUTABLE"
+                    },
+                    "object_type": "object_type-224",
+                    "has_public_transfer": true,
+                    "contents": {
+                      "name": "name-226"
+                    },
+                    "package": {
+                      "storage_id": "storage_id-227",
+                      "original_id": "original_id-228",
+                      "version": "9007199254741222",
+                      "modules": [
+                        {
+                          "name": "name-230",
+                          "contents": "AP/n",
+                          "datatypes": [
+                            {
+                              "type_name": "type_name-232",
+                              "defining_id": "defining_id-233",
+                              "module": "module-234",
+                              "name": "name-235",
+                              "abilities": [
+                                "COPY",
+                                "DROP"
+                              ],
+                              "type_parameters": [
+                                {
+                                  "constraints": [
+                                    "STORE",
+                                    "KEY"
+                                  ],
+                                  "is_phantom": true
+                                }
+                              ],
+                              "kind": "ENUM",
+                              "fields": [
+                                {
+                                  "name": "name-242",
+                                  "position": 243,
+                                  "type": {
+                                    "type": "U8",
+                                    "type_name": "type_name-245",
+                                    "type_parameter_instantiation": [
+                                      {
+                                        "type_parameter": 246
+                                      }
+                                    ]
+                                  }
+                                }
+                              ],
+                              "variants": [
+                                {
+                                  "name": "name-247",
+                                  "position": 248,
+                                  "fields": [
+                                    {
+                                      "name": "name-249"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ],
+                          "functions": [
+                            {
+                              "name": "name-250",
+                              "visibility": "FRIEND",
+                              "is_entry": true,
+                              "type_parameters": [
+                                {
+                                  "constraints": [
+                                    "DROP"
+                                  ]
+                                }
+                              ],
+                              "parameters": [
+                                {
+                                  "reference": "IMMUTABLE",
+                                  "body": {
+                                    "type": "U8"
+                                  }
+                                }
+                              ],
+                              "returns": [
+                                {
+                                  "reference": "IMMUTABLE"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ],
+                      "type_origins": [
+                        {
+                          "module_name": "module_name-257",
+                          "datatype_name": "datatype_name-258",
+                          "package_id": "package_id-259"
+                        }
+                      ],
+                      "linkage": [
+                        {
+                          "original_id": "original_id-260",
+                          "upgraded_id": "upgraded_id-261",
+                          "upgraded_version": "9007199254741255"
+                        }
+                      ]
+                    },
+                    "previous_transaction": "previous_transaction-263",
+                    "storage_rebate": "9007199254741257",
+                    "json": {
+                      "null_value": "NULL_VALUE"
+                    },
+                    "balance": "9007199254741259",
+                    "display": {
+                      "output": {
+                        "null_value": "NULL_VALUE"
+                      },
+                      "errors": {
+                        "null_value": "NULL_VALUE"
+                      }
+                    }
+                  }
+                ]
+              },
+              "transaction_index": "9007199254741262"
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "change_epoch": {
+                    "epoch": "18446744073709551615",
+                    "protocol_version": "9007199254741264",
+                    "storage_charge": "9007199254741265",
+                    "computation_charge": "9007199254741266",
+                    "storage_rebate": "9007199254741267",
+                    "non_refundable_storage_fee": "18446744073709551615",
+                    "epoch_start_timestamp": {
+                      "seconds": "-9007199254741269",
+                      "nanos": 277
+                    },
+                    "system_packages": [
+                      {
+                        "version": "9007199254741271",
+                        "modules": [
+                          "AP8X",
+                          "AP8Y"
+                        ],
+                        "dependencies": [
+                          "dependencies-281",
+                          "dependencies-282"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "size_error": {
+                      "size": "9007199254741276",
+                      "max_size": "9007199254741277"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "genesis": {
+                    "objects": [
+                      {
+                        "object_id": "object_id-285"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "command_argument_error": {
+                      "argument": 286,
+                      "kind": "INVALID_GAS_COIN_USAGE",
+                      "index_error": {
+                        "index": 288,
+                        "subresult": 289
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "consensus_commit_prologue": {
+                    "epoch": "18446744073709551615",
+                    "round": "9007199254741284",
+                    "commit_timestamp": {
+                      "seconds": "-9007199254741285",
+                      "nanos": 293
+                    },
+                    "consensus_commit_digest": "consensus_commit_digest-294",
+                    "sub_dag_index": "18446744073709551615",
+                    "consensus_determined_version_assignments": {
+                      "version": -296,
+                      "canceled_transactions": [
+                        {
+                          "digest": "digest-297",
+                          "version_assignments": [
+                            {
+                              "object_id": "object_id-298",
+                              "start_version": "9007199254741292",
+                              "version": "18446744073709551615"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "additional_state_digest": "additional_state_digest-301"
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "type_argument_error": {
+                      "type_argument": 302,
+                      "kind": "CONSTRAINT_NOT_SATISFIED"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "authenticator_state_update": {
+                    "epoch": "9007199254741297",
+                    "round": "18446744073709551615",
+                    "new_active_jwks": [
+                      {
+                        "id": {
+                          "iss": "iss-306"
+                        },
+                        "jwk": {
+                          "kty": "kty-307",
+                          "e": "e-308",
+                          "n": "n-309",
+                          "alg": "alg-310"
+                        },
+                        "epoch": "9007199254741304"
+                      }
+                    ],
+                    "authenticator_object_initial_shared_version": "9007199254741305"
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "package_upgrade_error": {
+                      "kind": "NOT_A_PACKAGE",
+                      "package_id": "package_id-314",
+                      "digest": "digest-315",
+                      "policy": 316,
+                      "ticket_id": "ticket_id-317"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "end_of_epoch": {
+                    "transactions": [
+                      {
+                        "kind": "DISPLAY_REGISTRY_CREATE",
+                        "change_epoch": {
+                          "epoch": "9007199254741312"
+                        }
+                      },
+                      {
+                        "authenticator_state_expire": {
+                          "min_epoch": "18446744073709551615",
+                          "authenticator_object_initial_shared_version": "9007199254741314"
+                        }
+                      },
+                      {
+                        "execution_time_observations": {
+                          "version": -322,
+                          "observations": [
+                            {
+                              "kind": "TRANSFER_OBJECTS",
+                              "move_entry_point": {
+                                "package": "package-324"
+                              },
+                              "validator_observations": [
+                                {
+                                  "validator": "AP9F",
+                                  "duration": {
+                                    "seconds": "-9007199254741319",
+                                    "nanos": 327
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "bridge_chain_id": "bridge_chain_id-328"
+                      },
+                      {
+                        "bridge_object_version": "9007199254741322"
+                      },
+                      {
+                        "storage_cost": "18446744073709551615"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "index_error": {
+                      "index": 331
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "transaction": {
+                "kind": {
+                  "randomness_state_update": {
+                    "epoch": "9007199254741325",
+                    "randomness_round": "9007199254741326",
+                    "random_bytes": "AP9O",
+                    "randomness_object_initial_shared_version": "18446744073709551615"
+                  }
+                }
+              },
+              "effects": {
+                "status": {
+                  "error": {
+                    "object_id": "object_id-336"
+                  }
+                }
+              }
+            },
+            {
+              "effects": {
+                "status": {
+                  "error": {
+                    "coin_deny_list_error": {
+                      "address": "address-337",
+                      "coin_type": "coin_type-338"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "effects": {
+                "status": {
+                  "error": {
+                    "congested_objects": {
+                      "objects": [
+                        "objects-339",
+                        "objects-340"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "effects": {
+                "status": {
+                  "error": {
+                    "abort": {
+                      "clever_error": {
+                        "raw": "AP9V"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "objects": {
+            "objects": [
+              {
+                "object_id": "object_id-342"
+              }
+            ]
+          }
+        }
+      },
+      "hex": "0a901c08ffffffffffffffffff0112086469676573742d361ad2010a0d0a066e616d652d37120300ff0812086469676573742d3918ffffffffffffffffff01208c80808080808010288d808080808080103211636f6e74656e745f6469676573742d31333a1270726576696f75735f6469676573742d3134422608ffffffffffffffffff011091808080808080101892808080808080102093808080808080104a1608ecffffffffffffefff0110ecffffffffffffffff01520d080212096469676573742d32325a1f0a0e0a0300ff1710998080808080801010ffffffffffffffffff011a020801620300ff1b2213089d80808080808010120300ff1d1a0300ff1e2a8e030a090a076e616d652d333112096469676573742d3332182122f3020a0e7472616e73616374696f6e2d3334120a656666656374732d33351a1b0a090a076e616d652d333610031a0c0804120300ff271a0300ff281a94022291020aec010807120300ff2a1ac2010a85010a520a150a0565302d3433120565312d34341a0565322d343512300a066530302d343612066530312d34371a066531302d343822066531312d34392a066532302d353032066532312d35311a070a0565302d3532120c0a0876616c75652d353310361a106865616465725f6261736536342d3535220f616464726573735f736565642d353610ba808080808080101a02080322190a066973732d3539120f616464726573735f736565642d36302a100a066973732d363112066b69642d3632221e0a0300ff3f1213636c69656e745f646174615f6a736f6e2d36341a02080310421a0300ff4322190a150a110806120300ff451a080a066973732d3730104710481a0b2a0910ca808080808080101a0732050a0300ff4a220b08ffffffffffffffffff0132fb0f0a096469676573742d37361294050a090a076e616d652d373712096469676573742d3738184f22d103080412cc030a660802120300ff521a0c6f626a6563745f69642d383320d5808080808080102a096469676573742d383530013801423208d980808080808010120c636f696e5f747970652d38391801220966756e6465722d39312a0c616c6c6f77616e63652d3932c23e0208000a0cc23e0911000000000000d03f0a14c23e111a0f737472696e675f76616c75652d39350a05c23e0220010a24c23e212a1f0a0f0a056669727374120632040a0208000a0c0a067365636f6e6412020800125e0a5c0a0a7061636b6167652d3939120a6d6f64756c652d3130301a0c66756e6374696f6e2d3130312212747970655f617267756d656e74732d3130322212747970655f617267756d656e74732d3130332a0c080310ffffffff0f186a206b120a12080a02080112020802120a1a080a02080312020801120a22080a0208021202080312302a2e0a0300ff720a0300ff731210646570656e64656e636965732d3131361210646570656e64656e636965732d313137121832160a10656c656d656e745f747970652d3131381202080312413a3f0a0300ff780a0300ff791210646570656e64656e636965732d3132321210646570656e64656e636965732d3132331a0b7061636b6167652d313234220208032a0a73656e6465722d31323632430a240a0d6f626a6563745f69642d3132371081818080808080101a0a6469676573742d31323912096f776e65722d3133301884818080808080102085818080808080103a55080210878180808080801018ffffffffffffffffff01220e08f7feffffffffffefff011089012a0e08f5feffffffffffefff01108b013209636861696e2d313430388d01420f088f8180808080801012048f0190011a0210062292050a0a0a086e616d652d313436120a6469676573742d31343718ecfeffffffffffffff0122ab01080112a6010a0f6465736372697074696f6e2d313530109881808080808010181b228701089a8180808080801012320a0b7061636b6167652d313534120a6d6f64756c652d313535189c01209d012a1166756e6374696f6e5f6e616d652d3135381a4808a08180808080801010ffffffffffffffffff011a11636f6e7374616e745f6e616d652d3136312211636f6e7374616e745f747970652d3136322a0c72656e64657265642d31363328a581808080808010320b08ffffffffffffffffff013a167472616e73616374696f6e5f6469676573742d31363642da010a0d6f626a6563745f69642d313637100118aa818080808080102210696e7075745f6469676573742d3137302a180802120b616464726573732d31373218ae81808080808010300338ffffffffffffffffff0142116f75747075745f6469676573742d3137364a02080350025a0f6f626a6563745f747970652d313739625b0a0b616464726573732d3138301214616363756d756c61746f725f747970652d3138311801200128b9818080808080103212ffffffffffffffffff01bb818080808080103a1508bc81808080808010120a6469676573742d3138384a116576656e74735f6469676573742d3138395210646570656e64656e636965732d3139305210646570656e64656e636965732d31393158c181808080808010620f0a0d6f626a6563745f69642d3139336a370805120d6f626a6563745f69642d31393518c581808080808010220a6469676573742d3139372a0f6f626a6563745f747970652d3139387219617578696c696172795f646174615f6469676573742d3139397a0f0a0d6f626a6563745f69642d3230302a8f010a0a0a086e616d652d323031120a6469676573742d3230321a750a0e7061636b6167655f69642d323033120a6d6f64756c652d3230341a0a73656e6465722d323035220e6576656e745f747970652d3230362a0a0a086e616d652d3230373202080038d28180808080801042167472616e73616374696f6e5f6469676573742d32313048d48180808080801050d40130d6818080808080103a0e08a9feffffffffffefff0110d70142280a0b616464726573732d323136120d636f696e5f747970652d3231371a0a616d6f756e742d3231384adf030adc030a0a0a086e616d652d323139120d6f626a6563745f69642d32323018de81808080808010220a6469676573742d3232322a020804320f6f626a6563745f747970652d3232343801420a0a086e616d652d3232364ac9020a0e73746f726167655f69642d323237120f6f726967696e616c5f69642d32323818e68180808080801022b9010a086e616d652d323330120300ffe71a86010a0d747970655f6e616d652d323332120f646566696e696e675f69642d3233331a0a6d6f64756c652d32333422086e616d652d3233352a02010232060a0203041001380242250a086e616d652d32343210f3011a160803120d747970655f6e616d652d3234351a0320f6014a190a086e616d652d32343710f8011a0a0a086e616d652d323439221f0a086e616d652d323530280330013a030a010242060801120208034a0208012a340a0f6d6f64756c655f6e616d652d323537121164617461747970655f6e616d652d3235381a0e7061636b6167655f69642d323539322b0a0f6f726967696e616c5f69642d323630120f75706772616465645f69642d323631188782808080808010521870726576696f75735f7472616e73616374696f6e2d323633588982808080808010a206020800a8068b82808080808010b206080a02080012020800508e8280808080801032a6011289012286011a830108ffffffffffffffffff0110908280808080801018918280808080801020928280808080801028938280808080801030ffffffffffffffffff013a0e08ebfdffffffffffefff011095024237089782808080808010120300ff17120300ff181a10646570656e64656e636965732d3238311a10646570656e64656e636965732d3238322218221612142a12089c82808080808010109d82808080808010322c1215221322110a0f120d6f626a6563745f69642d32383522132211120f320d089e0210081a0608a00210a10232bf0112af0122ac012aa90108ffffffffffffffffff0110a4828080808080101a0e08dbfdffffffffffefff0110a502221b636f6e73656e7375735f636f6d6d69745f6469676573742d32393428ffffffffffffffffff01323e08d8fdffffffffffffff011a310a0a6469676573742d32393712230a0d6f626a6563745f69642d32393810ac8280808080801018ffffffffffffffffff013a1b6164646974696f6e616c5f73746174655f6469676573742d333031220b220912073a0508ae02100232930112592257325508b18280808080801010ffffffffffffffffff011a360a090a076973732d33303612200a076b74792d3330371205652d3330381a056e2d3330392207616c672d33313018b88280808080801020b98280808080801022362234123242300802120e7061636b6167655f69642d3331341a0a6469676573742d33313520bc022a0d7469636b65745f69642d33313732a3011295012292013a8f010a0d080b120908c0828080808080100a161a1408ffffffffffffffffff0110c2828080808080100a37223508befdffffffffffffff0112280802120d0a0b7061636b6167652d3332341a150a0300ff45120e08b9fdffffffffffefff0110c7020a152a136272696467655f636861696e5f69642d3332380a0930ca828080808080100a0b38ffffffffffffffffff012209220712054a0308cb02323d12262224422208cd8280808080801010ce828080808080101a0300ff4e20ffffffffffffffffff0122132211120f520d6f626a6563745f69642d333336322422222220121e5a1c0a0b616464726573732d333337120d636f696e5f747970652d33333832222220221e121c621a0a0b6f626a656374732d3333390a0b6f626a656374732d333430320f220d220b120922071a05320300ff553a110a0f120d6f626a6563745f69642d333432"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetEpoch",
+      "side": "request",
+      "message": "GetEpochRequest",
+      "value": {
+        "epoch": "9007199254741336",
+        "read_mask": {
+          "paths": [
+            "paths-344"
+          ]
+        }
+      },
+      "hex": "08d882808080808010120b0a0970617468732d333434"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetEpoch",
+      "side": "response",
+      "message": "GetEpochResponse",
+      "value": {
+        "epoch": {
+          "epoch": "18446744073709551615",
+          "committee": {
+            "epoch": "9007199254741339",
+            "members": [
+              {
+                "public_key": "AP9b"
+              }
+            ]
+          },
+          "system_state": {
+            "version": "9007199254741341",
+            "epoch": "9007199254741342",
+            "protocol_version": "18446744073709551615",
+            "validators": {
+              "total_stake": "9007199254741344",
+              "active_validators": [
+                {
+                  "name": "name-352",
+                  "address": "address-353",
+                  "description": "description-354",
+                  "image_url": "image_url-355",
+                  "project_url": "project_url-356",
+                  "protocol_public_key": "AP9l",
+                  "proof_of_possession": "AP9m",
+                  "network_public_key": "AP9n",
+                  "worker_public_key": "AP9o",
+                  "network_address": "network_address-361",
+                  "p2p_address": "p2p_address-362",
+                  "primary_address": "primary_address-363",
+                  "worker_address": "worker_address-364",
+                  "next_epoch_protocol_public_key": "AP9t",
+                  "next_epoch_proof_of_possession": "AP9u",
+                  "next_epoch_network_public_key": "AP9v",
+                  "next_epoch_worker_public_key": "AP9w",
+                  "next_epoch_network_address": "next_epoch_network_address-369",
+                  "next_epoch_p2p_address": "next_epoch_p2p_address-370",
+                  "next_epoch_primary_address": "next_epoch_primary_address-371",
+                  "next_epoch_worker_address": "next_epoch_worker_address-372",
+                  "metadata_extra_fields": {
+                    "id": "id-373",
+                    "size": "9007199254741367"
+                  },
+                  "voting_power": "18446744073709551615",
+                  "operation_cap_id": "operation_cap_id-376",
+                  "gas_price": "9007199254741370",
+                  "staking_pool": {
+                    "id": "id-378",
+                    "activation_epoch": "9007199254741372",
+                    "deactivation_epoch": "18446744073709551615",
+                    "sui_balance": "9007199254741374",
+                    "rewards_pool": "9007199254741375",
+                    "pool_token_balance": "9007199254741376",
+                    "exchange_rates": {
+                      "id": "id-384"
+                    },
+                    "pending_stake": "18446744073709551615",
+                    "pending_total_sui_withdraw": "9007199254741379",
+                    "pending_pool_token_withdraw": "9007199254741380",
+                    "extra_fields": {
+                      "id": "id-388"
+                    }
+                  },
+                  "commission_rate": "9007199254741382",
+                  "next_epoch_stake": "18446744073709551615",
+                  "next_epoch_gas_price": "9007199254741384",
+                  "next_epoch_commission_rate": "9007199254741385",
+                  "extra_fields": {
+                    "id": "id-393"
+                  }
+                }
+              ],
+              "pending_active_validators": {
+                "id": "id-394"
+              },
+              "pending_removals": [
+                "18446744073709551615",
+                "9007199254741389"
+              ],
+              "staking_pool_mappings": {
+                "id": "id-397"
+              },
+              "inactive_validators": {
+                "id": "id-398"
+              },
+              "validator_candidates": {
+                "id": "id-399"
+              },
+              "at_risk_validators": {
+                "first": "18446744073709551615",
+                "second": "9007199254741394"
+              },
+              "extra_fields": {
+                "id": "id-402"
+              }
+            },
+            "storage_fund": {
+              "total_object_storage_rebates": "9007199254741396",
+              "non_refundable_balance": "9007199254741397"
+            },
+            "parameters": {
+              "epoch_duration_ms": "18446744073709551615",
+              "stake_subsidy_start_epoch": "9007199254741399",
+              "min_validator_count": "9007199254741400",
+              "max_validator_count": "9007199254741401",
+              "min_validator_joining_stake": "9007199254741402",
+              "validator_low_stake_threshold": "18446744073709551615",
+              "validator_very_low_stake_threshold": "9007199254741404",
+              "validator_low_stake_grace_period": "9007199254741405",
+              "extra_fields": {
+                "id": "id-413"
+              }
+            },
+            "reference_gas_price": "9007199254741407",
+            "validator_report_records": [
+              {
+                "reported": "reported-415",
+                "reporters": [
+                  "reporters-416",
+                  "reporters-417"
+                ]
+              }
+            ],
+            "stake_subsidy": {
+              "balance": "9007199254741411",
+              "distribution_counter": "9007199254741412",
+              "current_distribution_amount": "18446744073709551615",
+              "stake_subsidy_period_length": "9007199254741414",
+              "stake_subsidy_decrease_rate": 422,
+              "extra_fields": {
+                "id": "id-423"
+              }
+            },
+            "safe_mode": true,
+            "safe_mode_storage_rewards": "18446744073709551615",
+            "safe_mode_computation_rewards": "9007199254741419",
+            "safe_mode_storage_rebates": "9007199254741420",
+            "safe_mode_non_refundable_storage_fee": "9007199254741421",
+            "epoch_start_timestamp_ms": "9007199254741422",
+            "extra_fields": {
+              "id": "id-430"
+            }
+          },
+          "first_checkpoint": "9007199254741424",
+          "last_checkpoint": "9007199254741425",
+          "start": {
+            "seconds": "-9007199254741426",
+            "nanos": -434
+          },
+          "end": {
+            "seconds": "-9007199254741428",
+            "nanos": -436
+          },
+          "reference_gas_price": "9007199254741430",
+          "protocol_config": {
+            "protocol_version": "9007199254741431",
+            "feature_flags": {
+              "first": true,
+              "second": true
+            },
+            "attributes": {
+              "first": "attributes-441",
+              "second": "attributes-442"
+            },
+            "configs": {
+              "first": {
+                "null_value": "NULL_VALUE"
+              },
+              "second": {
+                "null_value": "NULL_VALUE"
+              }
+            }
+          }
+        }
+      },
+      "hex": "0aac0908ffffffffffffffffff01121008db8280808080801012050a0300ff5b1ad10708dd8280808080801010de8280808080801018ffffffffffffffffff01229d0508e08280808080801012a4040a086e616d652d333532120b616464726573732d3335331a0f6465736372697074696f6e2d333534220d696d6167655f75726c2d3335352a0f70726f6a6563745f75726c2d3335363a0300ff65420300ff66520300ff67620300ff686a136e6574776f726b5f616464726573732d333631720f7032705f616464726573732d3336327a137072696d6172795f616464726573732d333633820112776f726b65725f616464726573732d33363492010300ff6d9a010300ff6eaa010300ff6fba010300ff70c2011e6e6578745f65706f63685f6e6574776f726b5f616464726573732d333639ca011a6e6578745f65706f63685f7032705f616464726573732d333730d2011e6e6578745f65706f63685f7072696d6172795f616464726573732d333731da011d6e6578745f65706f63685f776f726b65725f616464726573732d333732e201110a0669642d33373310f782808080808010e801ffffffffffffffffff01f201146f7065726174696f6e5f6361705f69642d333736f801fa828080808080108202680a0669642d33373810fc8280808080801018ffffffffffffffffff0120fe8280808080801028ff828080808080103080838080808080103a080a0669642d33383440ffffffffffffffffff014883838080808080105084838080808080105a080a0669642d333838880286838080808080109002ffffffffffffffffff0198028883808080808010a0028983808080808010aa02080a0669642d3339331a080a0669642d3339342212ffffffffffffffffff018d838080808080102a080a0669642d33393732080a0669642d3339383a080a0669642d33393942120a05666972737410ffffffffffffffffff0142110a067365636f6e641092838080808080104a080a0669642d3430322a12089483808080808010109583808080808010325608ffffffffffffffffff01109783808080808010189883808080808010209983808080808010289a8380808080801030ffffffffffffffffff01389c83808080808010409d838080808080104a080a0669642d343133389f83808080808010422c0a0c7265706f727465642d343135120d7265706f72746572732d343136120d7265706f72746572732d3431374a3308a38380808080801010a48380808080801018ffffffffffffffffff0120a68380808080801028a60332080a0669642d343233500158ffffffffffffffffff0160ab8380808080801068ac8380808080801070ad8380808080801078ae838080808080108201080a0669642d34333020b08380808080801028b183808080808010321608cefcffffffffffefff0110cefcffffffffffffff013a1608ccfcffffffffffefff0110ccfcffffffffffffff0140b6838080808080104a6e08b78380808080801012090a0566697273741001120a0a067365636f6e6410011a170a056669727374120e617474726962757465732d3434311a180a067365636f6e64120e617474726962757465732d343432220b0a05666972737412020800220c0a067365636f6e6412020800"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetObject",
+      "side": "request",
+      "message": "GetObjectRequest",
+      "value": {
+        "object_id": "object_id-445",
+        "version": "9007199254741439",
+        "read_mask": {
+          "paths": [
+            "paths-447"
+          ]
+        }
+      },
+      "hex": "0a0d6f626a6563745f69642d34343510bf838080808080101a0b0a0970617468732d343437"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetObject",
+      "side": "response",
+      "message": "GetObjectResponse",
+      "value": {
+        "object": {
+          "object_id": "object_id-448"
+        }
+      },
+      "hex": "0a0f120d6f626a6563745f69642d343438"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetTransaction",
+      "side": "request",
+      "message": "GetTransactionRequest",
+      "value": {
+        "digest": "digest-449",
+        "read_mask": {
+          "paths": [
+            "paths-450"
+          ]
+        }
+      },
+      "hex": "0a0a6469676573742d343439120b0a0970617468732d343530"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.LedgerService/GetTransaction",
+      "side": "response",
+      "message": "GetTransactionResponse",
+      "value": {
+        "transaction": {
+          "digest": "digest-451"
+        }
+      },
+      "hex": "0a0c0a0a6469676573742d343531"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetDatatype",
+      "side": "request",
+      "message": "GetDatatypeRequest",
+      "value": {
+        "package_id": "package_id-452",
+        "module_name": "module_name-453",
+        "name": "name-454"
+      },
+      "hex": "0a0e7061636b6167655f69642d343532120f6d6f64756c655f6e616d652d3435331a086e616d652d343534"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetDatatype",
+      "side": "response",
+      "message": "GetDatatypeResponse",
+      "value": {
+        "datatype": {
+          "type_name": "type_name-455"
+        }
+      },
+      "hex": "0a0f0a0d747970655f6e616d652d343535"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetFunction",
+      "side": "request",
+      "message": "GetFunctionRequest",
+      "value": {
+        "package_id": "package_id-456",
+        "module_name": "module_name-457",
+        "name": "name-458"
+      },
+      "hex": "0a0e7061636b6167655f69642d343536120f6d6f64756c655f6e616d652d3435371a086e616d652d343538"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetFunction",
+      "side": "response",
+      "message": "GetFunctionResponse",
+      "value": {
+        "function": {
+          "name": "name-459"
+        }
+      },
+      "hex": "0a0a0a086e616d652d343539"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage",
+      "side": "request",
+      "message": "GetPackageRequest",
+      "value": {
+        "package_id": "package_id-460",
+        "version": "9007199254741454"
+      },
+      "hex": "0a0e7061636b6167655f69642d34363010ce83808080808010"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage",
+      "side": "request",
+      "message": "GetPackageRequest",
+      "value": {
+        "at_checkpoint": "9007199254741455"
+      },
+      "hex": "18cf83808080808010"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage",
+      "side": "response",
+      "message": "GetPackageResponse",
+      "value": {
+        "package": {
+          "storage_id": "storage_id-463"
+        }
+      },
+      "hex": "0a100a0e73746f726167655f69642d343633"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/ListPackageVersions",
+      "side": "request",
+      "message": "ListPackageVersionsRequest",
+      "value": {
+        "package_id": "package_id-464",
+        "page_size": 4294967295,
+        "page_token": "AP/S"
+      },
+      "hex": "0a0e7061636b6167655f69642d34363410ffffffff0f1a0300ffd2"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.MovePackageService/ListPackageVersions",
+      "side": "response",
+      "message": "ListPackageVersionsResponse",
+      "value": {
+        "versions": [
+          {
+            "package_id": "package_id-467",
+            "version": "9007199254741461"
+          }
+        ],
+        "next_page_token": "AP/V"
+      },
+      "hex": "0a190a0e7061636b6167655f69642d34363710d583808080808010120300ffd5"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/LookupName",
+      "side": "request",
+      "message": "LookupNameRequest",
+      "value": {
+        "name": "name-470"
+      },
+      "hex": "0a086e616d652d343730"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/LookupName",
+      "side": "response",
+      "message": "LookupNameResponse",
+      "value": {
+        "record": {
+          "id": "id-471",
+          "name": "name-472",
+          "registration_nft_id": "registration_nft_id-473",
+          "expiration_timestamp": {
+            "seconds": "-9007199254741467",
+            "nanos": 475
+          },
+          "target_address": "target_address-476",
+          "data": {
+            "first": "data-477",
+            "second": "data-478"
+          }
+        }
+      },
+      "hex": "0a760a0669642d34373112086e616d652d3437321a17726567697374726174696f6e5f6e66745f69642d343733220e08a5fcffffffffffefff0110db032a127461726765745f616464726573732d34373632110a0566697273741208646174612d34373732120a067365636f6e641208646174612d343738"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/ReverseLookupName",
+      "side": "request",
+      "message": "ReverseLookupNameRequest",
+      "value": {
+        "address": "address-479"
+      },
+      "hex": "0a0b616464726573732d343739"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.NameService/ReverseLookupName",
+      "side": "response",
+      "message": "ReverseLookupNameResponse",
+      "value": {
+        "record": {
+          "id": "id-480"
+        }
+      },
+      "hex": "0a080a0669642d343830"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+      "side": "request",
+      "message": "VerifySignatureRequest",
+      "value": {
+        "message": {
+          "name": "name-481"
+        },
+        "signature": {
+          "scheme": "MLDSA65"
+        },
+        "address": "address-483",
+        "jwks": [
+          {
+            "epoch": "9007199254741477"
+          }
+        ],
+        "check_address_aliases": true
+      },
+      "hex": "0a0a0a086e616d652d343831120210071a0b616464726573732d343833220918e5838080808080103001"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+      "side": "response",
+      "message": "VerifySignatureResponse",
+      "value": {
+        "is_valid": true,
+        "reason": "reason-487",
+        "address_aliases_checked": true
+      },
+      "hex": "0801120a726561736f6e2d3438371801"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/GetCoinInfo",
+      "side": "request",
+      "message": "GetCoinInfoRequest",
+      "value": {
+        "coin_type": "coin_type-489"
+      },
+      "hex": "0a0d636f696e5f747970652d343839"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/GetCoinInfo",
+      "side": "response",
+      "message": "GetCoinInfoResponse",
+      "value": {
+        "coin_type": "coin_type-490",
+        "metadata": {
+          "id": "id-491",
+          "decimals": 492,
+          "name": "name-493",
+          "symbol": "symbol-494",
+          "description": "description-495",
+          "icon_url": "icon_url-496",
+          "metadata_cap_id": "metadata_cap_id-497",
+          "metadata_cap_state": "CLAIMED"
+        },
+        "treasury": {
+          "id": "id-499",
+          "total_supply": "18446744073709551615",
+          "supply_state": "BURN_ONLY"
+        },
+        "regulated_metadata": {
+          "id": "id-502",
+          "coin_metadata_object": "coin_metadata_object-503",
+          "deny_cap_object": "deny_cap_object-504",
+          "allow_global_pause": true,
+          "variant": 506,
+          "coin_regulated_state": "UNREGULATED"
+        }
+      },
+      "hex": "0a0d636f696e5f747970652d34393012570a0669642d34393110ec031a086e616d652d343933220a73796d626f6c2d3439342a0f6465736372697074696f6e2d343935320c69636f6e5f75726c2d3439363a136d657461646174615f6361705f69642d34393740011a150a0669642d34393910ffffffffffffffffff011802223e0a0669642d3530321218636f696e5f6d657461646174615f6f626a6563742d3530331a1364656e795f6361705f6f626a6563742d353034200128fa033002"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListBalances",
+      "side": "request",
+      "message": "ListBalancesRequest",
+      "value": {
+        "owner": "owner-508",
+        "page_size": 509,
+        "page_token": "AP/+"
+      },
+      "hex": "0a096f776e65722d35303810fd031a0300fffe"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListBalances",
+      "side": "response",
+      "message": "ListBalancesResponse",
+      "value": {
+        "balances": [
+          {
+            "coin_type": "coin_type-511",
+            "balance": "9007199254741505",
+            "address_balance": "9007199254741506",
+            "coin_balance": "9007199254741507"
+          }
+        ],
+        "next_page_token": "AP8D"
+      },
+      "hex": "0a2a0a0d636f696e5f747970652d353131188184808080808010208284808080808010288384808080808010120300ff03"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListDynamicFields",
+      "side": "request",
+      "message": "ListDynamicFieldsRequest",
+      "value": {
+        "parent": "parent-516",
+        "page_size": 517,
+        "page_token": "AP8G",
+        "read_mask": {
+          "paths": [
+            "paths-519"
+          ]
+        }
+      },
+      "hex": "0a0a706172656e742d3531361085041a0300ff06220b0a0970617468732d353139"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListDynamicFields",
+      "side": "response",
+      "message": "ListDynamicFieldsResponse",
+      "value": {
+        "dynamic_fields": [
+          {
+            "kind": "FIELD",
+            "parent": "parent-521",
+            "field_id": "field_id-522",
+            "field_object": {
+              "object_id": "object_id-523"
+            },
+            "name": {
+              "name": "name-524"
+            },
+            "value": {
+              "name": "name-525"
+            },
+            "value_type": "value_type-526",
+            "child_id": "child_id-527",
+            "child_object": {
+              "object_id": "object_id-528"
+            }
+          }
+        ],
+        "next_page_token": "AP8R"
+      },
+      "hex": "0a740801120a706172656e742d3532311a0c6669656c645f69642d353232220f120d6f626a6563745f69642d3532332a0a0a086e616d652d353234320a0a086e616d652d3532353a0e76616c75655f747970652d353236420c6368696c645f69642d3532374a0f120d6f626a6563745f69642d353238120300ff11"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListOwnedObjects",
+      "side": "request",
+      "message": "ListOwnedObjectsRequest",
+      "value": {
+        "owner": "owner-530",
+        "page_size": 531,
+        "page_token": "AP8U",
+        "read_mask": {
+          "paths": [
+            "paths-533"
+          ]
+        },
+        "object_type": "object_type-534"
+      },
+      "hex": "0a096f776e65722d3533301093041a0300ff14220b0a0970617468732d3533332a0f6f626a6563745f747970652d353334"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.StateService/ListOwnedObjects",
+      "side": "response",
+      "message": "ListOwnedObjectsResponse",
+      "value": {
+        "objects": [
+          {
+            "object_id": "object_id-535"
+          }
+        ],
+        "next_page_token": "AP8Y"
+      },
+      "hex": "0a0f120d6f626a6563745f69642d353335120300ff18"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+      "side": "request",
+      "message": "ExecuteTransactionRequest",
+      "value": {
+        "transaction": {
+          "digest": "digest-537"
+        },
+        "signatures": [
+          {
+            "scheme": "MLDSA65"
+          }
+        ],
+        "read_mask": {
+          "paths": [
+            "paths-539"
+          ]
+        }
+      },
+      "hex": "0a0c120a6469676573742d353337120210071a0b0a0970617468732d353339"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+      "side": "response",
+      "message": "ExecuteTransactionResponse",
+      "value": {
+        "transaction": {
+          "digest": "digest-540"
+        }
+      },
+      "hex": "0a0c0a0a6469676573742d353430"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+      "side": "request",
+      "message": "SimulateTransactionRequest",
+      "value": {
+        "transaction": {
+          "digest": "digest-541"
+        },
+        "read_mask": {
+          "paths": [
+            "paths-542"
+          ]
+        },
+        "checks": "DISABLED",
+        "do_gas_selection": true
+      },
+      "hex": "0a0c120a6469676573742d353431120b0a0970617468732d35343218012001"
+    },
+    {
+      "wireOperation": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+      "side": "response",
+      "message": "SimulateTransactionResponse",
+      "value": {
+        "transaction": {
+          "digest": "digest-545"
+        },
+        "command_outputs": [
+          {
+            "return_values": [
+              {
+                "argument": {
+                  "kind": "GAS"
+                },
+                "value": {
+                  "name": "name-547"
+                },
+                "json": {
+                  "null_value": "NULL_VALUE"
+                }
+              }
+            ],
+            "mutated_by_ref": [
+              {
+                "argument": {
+                  "kind": "GAS"
+                }
+              }
+            ]
+          }
+        ],
+        "suggested_gas_price": "18446744073709551615"
+      },
+      "hex": "0a0c0a0a6469676573742d353435121c0a140a020801120a0a086e616d652d3534371a02080012040a02080118ffffffffffffffffff01"
+    }
+  ]
+}

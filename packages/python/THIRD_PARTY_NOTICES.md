@@ -1,8 +1,8 @@
 # Third party notices
 
 The original ERPC SDK source remains available under the package `LICENSE`
-(MIT). The package also contains a modified, bounded Sui schema projection
-under Apache-2.0 and a local Timestamp projection carrying Google's
+(MIT). The package also contains modified parts of the Sui RPC schema under
+Apache-2.0 and of the `google.protobuf` messages it uses, which carry Google's
 BSD-3-Clause terms. These component terms travel together as
 `MIT AND Apache-2.0 AND BSD-3-Clause`.
 
@@ -32,13 +32,32 @@ The pinned upstream components are:
 - [`object.proto`](https://github.com/MystenLabs/sui-apis/blob/aa9ba2c13b2a9348059b38110e64af39849a0377/proto/sui/rpc/v2/object.proto)
 - [`timestamp.proto`](https://github.com/MystenLabs/sui-apis/blob/aa9ba2c13b2a9348059b38110e64af39849a0377/proto/google/protobuf/timestamp.proto)
 
+## Sui RPC v2 messages
+
+[src/erpc_sdk/sui_rpc_v2.py](src/erpc_sdk/sui_rpc_v2.py) holds the message types
+and the field table of the 17 Sui methods that exchange whole messages. This
+project generates it from a table converted from the `.proto` files of the same
+repository at commit `79485a8328e2f58fa047e4ce1327704b412e958a`:
+
+- [`proto/sui/rpc/v2`](https://github.com/MystenLabs/sui-apis/tree/79485a8328e2f58fa047e4ce1327704b412e958a/proto/sui/rpc/v2)
+- [`proto/google/protobuf`](https://github.com/MystenLabs/sui-apis/tree/79485a8328e2f58fa047e4ce1327704b412e958a/proto/google/protobuf):
+  `Duration`, `FieldMask`, `ListValue`, `Struct`, `Timestamp` and `Value`
+
+Only the messages those methods reach are included. The file retains
+`Copyright (c) Mysten Labs, Inc.` and
+`Copyright 2008 Google Inc.  All rights reserved.` Apache-2.0 covers the Sui
+messages and BSD-3-Clause the `google.protobuf` ones. The file was not generated
+by upstream tooling.
+
+## Licences of the adapted parts
+
 The Mysten projection retains its Apache-2.0 source identity and the Google
 Timestamp projection retains Google's complete BSD-3-Clause header adjacent
 to the local implementation. The exact texts are distributed at
 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt) and
 [`LICENSES/BSD-3-Clause-Google-Protobuf.txt`](LICENSES/BSD-3-Clause-Google-Protobuf.txt).
 
-The pinned upstream tree contained no separate NOTICE path at this commit.
+The pinned upstream trees contained no separate NOTICE path at these commits.
 This project notice records provenance and does not modify the upstream grants.
 
 ## Agave client certificate layout

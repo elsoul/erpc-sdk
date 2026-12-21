@@ -134,7 +134,7 @@ describe('Sui bounded gRPC-Web facade', () => {
       },
     })
     const grpc = createSuiClient(transport).grpc
-    expect(SUI_GRPC_WEB_METHODS).toEqual([
+    expect(SUI_GRPC_WEB_METHODS.slice(0, 3)).toEqual([
       '/sui.rpc.v2.LedgerService/GetServiceInfo',
       '/sui.rpc.v2.LedgerService/GetObject',
       '/sui.rpc.v2.StateService/GetBalance',

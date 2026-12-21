@@ -171,6 +171,7 @@ export {
   type SuiObjectSummary,
   type SuiServiceInfo,
 } from './rpc/sui'
+export type * as SuiRpcV2 from './generated/sui_rpc_v2'
 export {
   TRON_RPC_METHODS,
   TronJsonNumber,

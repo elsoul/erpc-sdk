@@ -52,6 +52,7 @@ unary methods and Timestamp.  Codec mechanics are handwritten and private.
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeVar
@@ -196,6 +197,11 @@ class _Reader:
             if byte & 0x80 == 0:
                 return value
         raise _invalid()
+
+    def double(self) -> float:
+        start = self._offset
+        self.skip_bytes(8)
+        return float(struct.unpack_from("<d", self._bytes, start)[0])
 
     def length_delimited(self) -> bytes:
         length = self.varint()

@@ -6,8 +6,9 @@
 # Source provenance: MystenLabs/sui-apis commit
 # aa9ba2c13b2a9348059b38110e64af39849a0377; selected source paths are
 # proto/sui/rpc/v2/ledger_service.proto, state_service.proto, object.proto,
-# and proto/google/protobuf/timestamp.proto. This file implements only the
-# three read-only unary messages used by this SDK; unrelated schema fields and
+# and proto/google/protobuf/timestamp.proto. This file implements the
+# gRPC-Web framing, the wire helpers and the bounded messages of
+# get_service_info, get_object and get_balance; unrelated schema fields and
 # general protobuf reflection/runtime support are intentionally omitted.
 # SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 
@@ -90,7 +91,9 @@ module ERPC
       frame(payload)
     end
 
-    def decode_response(chunks)
+    # Returns the response message. A gRPC status other than 0 goes to the block,
+    # or is an invalid response without one.
+    def decode_response(chunks, headers = nil, &on_status)
       total = 0
       body = +"".b
       enum = if chunks.respond_to?(:each)
@@ -104,10 +107,12 @@ module ERPC
         body << bytes
         total += bytes.bytesize
       end
-      decode_frames(body)
-    rescue InvalidResponseError
-      raise
-    rescue TransportError, TimeoutError
+      # A server that fails before the first frame may send the status as HTTP headers.
+      if on_status && body.empty? && (status = header(headers, "grpc-status"))
+        check_status(status, header(headers, "grpc-message").to_s, &on_status)
+      end
+      decode_frames(body, &on_status)
+    rescue InvalidResponseError, JsonRpcError, TransportError, TimeoutError
       raise
     rescue IOError, EOFError, SocketError, SystemCallError
       raise TransportError, "Unable to reach ERPC", cause: nil
@@ -117,7 +122,12 @@ module ERPC
       raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil
     end
 
-    def decode_frames(body)
+    def header(headers, name)
+      _name, value = headers.to_h.find { |key, _value| key.to_s.casecmp?(name) }
+      value && Array(value).join(", ")
+    end
+
+    def decode_frames(body, &on_status)
       cursor = 0
       data = nil
       trailer = nil
@@ -134,22 +144,40 @@ module ERPC
           raise_invalid! unless data.nil? && trailer.nil?
           data = payload
         when 0x80
-          raise_invalid! unless !data.nil? && trailer.nil?
+          raise_invalid! unless trailer.nil?
           trailer = payload
         else
           raise_invalid!
         end
       end
-      raise_invalid! unless data && trailer
-      raise_invalid! if trailer.bytesize > MAX_TRAILER_BYTES
-      validate_trailer(trailer)
+      raise_invalid! if trailer.nil? || trailer.bytesize > MAX_TRAILER_BYTES
+      check_status(*read_trailer(trailer), &on_status)
+      raise_invalid! if data.nil?
       data
     end
 
-    def validate_trailer(payload)
+    def check_status(status, message)
+      return if status == "0"
+
+      raise_invalid! unless block_given? && status.match?(/\A[1-9]\d{0,8}\z/)
+      yield Integer(status), decode_status_message(message)
+    end
+
+    # The percent-decoded text, or the text as sent when it is not well-formed.
+    def decode_status_message(value)
+      sent = value.dup.force_encoding(Encoding::UTF_8).scrub
+      return sent if sent.match?(/%(?!\h\h)/)
+
+      text = sent.b.gsub(/%\h\h/) { |escape| [escape[1, 2]].pack("H*") }.force_encoding(Encoding::UTF_8)
+      text.valid_encoding? ? text : sent
+    end
+
+    # The gRPC status and message of a trailer frame.
+    def read_trailer(payload)
       text = payload.dup.force_encoding(Encoding::UTF_8)
       raise_invalid! unless text.valid_encoding? && text.end_with?("\r\n")
       statuses = []
+      message = ""
       lines = text.split("\r\n", -1)
       lines.pop
       lines.each do |line|
@@ -158,9 +186,10 @@ module ERPC
         raise_invalid! if value.match?(/[\x00-\x08\x0a\x0b\x0c\x0d\x0e-\x1f\x7f]/)
         trimmed = value.sub(/\A[ \t]*/, "").sub(/[ \t]*\z/, "")
         statuses << trimmed if name == "grpc-status"
+        message = trimmed if name == "grpc-message"
       end
-      raise_invalid! unless statuses.length == 1 && statuses.first == "0"
-      nil
+      raise_invalid! unless statuses.length == 1
+      [statuses.first, message]
     end
 
     def parse_service_info(payload)
@@ -239,19 +268,14 @@ module ERPC
       fields = {}
       index = 0
       while index < payload.bytesize
-        key, index = read_varint(payload, index)
-        field = key >> 3; wire = key & 0x07
-        raise_invalid! if field.zero? || field > 536_870_911
+        field, wire, index = read_key(payload, index)
         raise_invalid! if schema && schema.key?(field) && schema.fetch(field) != wire
         case wire
         when 0
           value, index = read_varint(payload, index); fields[field] = value
-        when 1
-          raise_invalid! if index + 8 > payload.bytesize
-          index += 8
         when 2
-          length, index = read_varint(payload, index); raise_invalid! if length > payload.bytesize - index
-          value = payload.byteslice(index, length); index += length
+          start, index = read_length(payload, index)
+          value = payload.byteslice(start, index - start)
           validate_utf8_fragment(value) if string_fields.include?(field)
           if repeated_fields.include?(field)
             fields[field] ||= []
@@ -259,15 +283,8 @@ module ERPC
           else
             fields[field] = value
           end
-        when 3
-          index = skip_group(payload, index, field, depth + 1)
-        when 4
-          raise_invalid!
-        when 5
-          raise_invalid! if index + 4 > payload.bytesize
-          index += 4
         else
-          raise_invalid!
+          index = skip_field(payload, index, field, wire, depth)
         end
       end
       fields
@@ -281,22 +298,43 @@ module ERPC
       end
     end
 
+    def skip_field(payload, index, field, wire, depth)
+      case wire
+      when 0 then _value, index = read_varint(payload, index)
+      when 1 then index += 8
+      when 2 then _start, index = read_length(payload, index)
+      when 3 then index = skip_group(payload, index, field, depth + 1)
+      when 5 then index += 4
+      else raise_invalid!
+      end
+      raise_invalid! if index > payload.bytesize
+      index
+    end
+
     def skip_group(payload, index, group_field, depth)
       raise_invalid! if depth > MAX_RECURSION
       while index < payload.bytesize
-        key, index = read_varint(payload, index); field = key >> 3; wire = key & 0x07
-        raise_invalid! if field.zero? || field > 536_870_911
+        field, wire, index = read_key(payload, index)
         return index if wire == 4 && field == group_field
-        case wire
-        when 0 then _value, index = read_varint(payload, index)
-        when 1 then raise_invalid! if index + 8 > payload.bytesize; index += 8
-        when 2 then length, index = read_varint(payload, index); raise_invalid! if length > payload.bytesize - index; index += length
-        when 3 then index = skip_group(payload, index, field, depth + 1)
-        when 5 then raise_invalid! if index + 4 > payload.bytesize; index += 4
-        else raise_invalid!
-        end
+
+        index = skip_field(payload, index, field, wire, depth)
       end
       raise_invalid!
+    end
+
+    # The field number, the wire type and the index after the key.
+    def read_key(payload, index)
+      key, index = read_varint(payload, index)
+      field = key >> 3
+      raise_invalid! if field.zero? || field > 536_870_911
+      [field, key & 0x07, index]
+    end
+
+    # Where the content of a length-delimited field starts and ends.
+    def read_length(payload, index)
+      length, index = read_varint(payload, index)
+      raise_invalid! if length > payload.bytesize - index
+      [index, index + length]
     end
 
     def read_varint(payload, index)
@@ -346,7 +384,6 @@ module ERPC
     def raise_invalid!
       raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil
     end
-    private_class_method :raise_invalid!
   end
 
   SUI_GRPC_WEB_CONTENT_TYPE = "application/grpc-web+proto".freeze

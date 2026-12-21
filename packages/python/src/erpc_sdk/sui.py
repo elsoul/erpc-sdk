@@ -1,10 +1,11 @@
-"""Public bounded Sui gRPC-Web read facade."""
+"""Public Sui gRPC-Web client."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from functools import partial
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from ._sui_grpc_web import (
     SUI_GRPC_WEB_CONTENT_TYPE,
@@ -15,6 +16,7 @@ from ._sui_proto import (
     SuiBalanceWire,
     SuiObjectSummaryWire,
     SuiServiceInfoWire,
+    _frame_request,
     decode_balance_response,
     decode_object_response,
     decode_service_info_response,
@@ -24,6 +26,9 @@ from ._sui_proto import (
 )
 from .errors import ErpcConfigError
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
+
+if TYPE_CHECKING:
+    from . import sui_rpc_v2
 
 T = TypeVar("T")
 
@@ -57,9 +62,9 @@ class SuiBalance:
 
 
 class PendingSuiGrpcWebRequest(Generic[T]):
-    """Inert Sui read that starts transport work only when ``send`` is awaited."""
+    """Inert Sui call that starts transport work only when ``send`` is awaited."""
 
-    __slots__ = ("_transport", "_method", "_body", "_decode")
+    __slots__ = ("_transport", "_method", "_body", "_decode", "_raises_status")
 
     def __init__(
         self,
@@ -67,14 +72,20 @@ class PendingSuiGrpcWebRequest(Generic[T]):
         method: str,
         body: bytes,
         decode: Callable[[bytes], T],
+        raises_status: bool = False,
     ) -> None:
         self._transport = transport
         self._method = method
         self._body = body
         self._decode = decode
+        self._raises_status = raises_status
 
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
-        return self._decode(await self._transport.execute(self._method, self._body, options))
+        return self._decode(
+            await self._transport.execute(
+                self._method, self._body, options, raises_status=self._raises_status
+            )
+        )
 
 
 class SuiGrpcWebClient:
@@ -120,6 +131,104 @@ class SuiGrpcWebClient:
             encode_get_balance_request(owner, coin_type),
             _decode_balance,
         )
+
+    def _call(self, method: str, request: object) -> PendingSuiGrpcWebRequest[Any]:
+        # Loaded with the first message: building its types would slow every import of the SDK.
+        from ._sui_codec import decode_message, encode_message
+
+        name = method.rpartition("/")[2]
+        return PendingSuiGrpcWebRequest(
+            self._transport,
+            f"/sui.rpc.v2.{method}",
+            _frame_request(encode_message(f"{name}Request", request)),
+            partial(decode_message, f"{name}Response"),
+            raises_status=True,
+        )
+
+    def get_checkpoint(
+        self, request: sui_rpc_v2.GetCheckpointRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetCheckpointResponse]:
+        return self._call("LedgerService/GetCheckpoint", request)
+
+    def get_epoch(
+        self, request: sui_rpc_v2.GetEpochRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetEpochResponse]:
+        return self._call("LedgerService/GetEpoch", request)
+
+    def get_object_with_read_mask(
+        self, request: sui_rpc_v2.GetObjectRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetObjectResponse]:
+        return self._call("LedgerService/GetObject", request)
+
+    def get_transaction(
+        self, request: sui_rpc_v2.GetTransactionRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetTransactionResponse]:
+        return self._call("LedgerService/GetTransaction", request)
+
+    def get_datatype(
+        self, request: sui_rpc_v2.GetDatatypeRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetDatatypeResponse]:
+        return self._call("MovePackageService/GetDatatype", request)
+
+    def get_function(
+        self, request: sui_rpc_v2.GetFunctionRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetFunctionResponse]:
+        return self._call("MovePackageService/GetFunction", request)
+
+    def get_package(
+        self, request: sui_rpc_v2.GetPackageRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetPackageResponse]:
+        return self._call("MovePackageService/GetPackage", request)
+
+    def list_package_versions(
+        self, request: sui_rpc_v2.ListPackageVersionsRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ListPackageVersionsResponse]:
+        return self._call("MovePackageService/ListPackageVersions", request)
+
+    def lookup_name(
+        self, request: sui_rpc_v2.LookupNameRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.LookupNameResponse]:
+        return self._call("NameService/LookupName", request)
+
+    def reverse_lookup_name(
+        self, request: sui_rpc_v2.ReverseLookupNameRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ReverseLookupNameResponse]:
+        return self._call("NameService/ReverseLookupName", request)
+
+    def verify_signature(
+        self, request: sui_rpc_v2.VerifySignatureRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.VerifySignatureResponse]:
+        return self._call("SignatureVerificationService/VerifySignature", request)
+
+    def get_coin_info(
+        self, request: sui_rpc_v2.GetCoinInfoRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.GetCoinInfoResponse]:
+        return self._call("StateService/GetCoinInfo", request)
+
+    def list_balances(
+        self, request: sui_rpc_v2.ListBalancesRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ListBalancesResponse]:
+        return self._call("StateService/ListBalances", request)
+
+    def list_dynamic_fields(
+        self, request: sui_rpc_v2.ListDynamicFieldsRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ListDynamicFieldsResponse]:
+        return self._call("StateService/ListDynamicFields", request)
+
+    def list_owned_objects(
+        self, request: sui_rpc_v2.ListOwnedObjectsRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ListOwnedObjectsResponse]:
+        return self._call("StateService/ListOwnedObjects", request)
+
+    def execute_transaction(
+        self, request: sui_rpc_v2.ExecuteTransactionRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.ExecuteTransactionResponse]:
+        return self._call("TransactionExecutionService/ExecuteTransaction", request)
+
+    def simulate_transaction(
+        self, request: sui_rpc_v2.SimulateTransactionRequest
+    ) -> PendingSuiGrpcWebRequest[sui_rpc_v2.SimulateTransactionResponse]:
+        return self._call("TransactionExecutionService/SimulateTransaction", request)
 
 
 @dataclass(frozen=True, slots=True)

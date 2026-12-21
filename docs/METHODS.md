@@ -514,6 +514,51 @@ and `batch`. A batch holds at most 100 calls. Methods that submit a transaction
 take one you have already signed and send it once. The SDK never asks for a
 wallet key.
 
+### Sui
+
+These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+Earlier releases offer `getServiceInfo`, `getObject` and `getBalance`.
+
+Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
+
+```text
+/sui.rpc.v2.LedgerService/GetCheckpoint
+/sui.rpc.v2.LedgerService/GetEpoch
+/sui.rpc.v2.LedgerService/GetObject
+/sui.rpc.v2.LedgerService/GetServiceInfo
+/sui.rpc.v2.LedgerService/GetTransaction
+/sui.rpc.v2.MovePackageService/GetDatatype
+/sui.rpc.v2.MovePackageService/GetFunction
+/sui.rpc.v2.MovePackageService/GetPackage
+/sui.rpc.v2.MovePackageService/ListPackageVersions
+/sui.rpc.v2.NameService/LookupName
+/sui.rpc.v2.NameService/ReverseLookupName
+/sui.rpc.v2.SignatureVerificationService/VerifySignature
+/sui.rpc.v2.StateService/GetBalance
+/sui.rpc.v2.StateService/GetCoinInfo
+/sui.rpc.v2.StateService/ListBalances
+/sui.rpc.v2.StateService/ListDynamicFields
+/sui.rpc.v2.StateService/ListOwnedObjects
+/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction
+/sui.rpc.v2.TransactionExecutionService/SimulateTransaction
+```
+
+- `getServiceInfo`, `getObject` and `getBalance` take plain arguments and return
+  a short summary. Every other method takes one request message and returns the
+  whole response message, for example
+  `erpc.sui.grpc.getTransaction({ digest, readMask: { paths: ['effects'] } })`.
+  `getObjectWithReadMask` is the same for `GetObject`.
+- The request and response types follow the public
+  [Sui RPC v2 schema](https://github.com/MystenLabs/sui-apis). Each package
+  exports them: `SuiRpcV2` in TypeScript, `sui_rpc_v2` in Rust and Python and the
+  package `suirpcv2` in Go. In Ruby a message is a Hash with string keys.
+- A field the server did not send is absent. Many methods return only a few
+  fields unless the request has a read mask.
+- When the server refuses a call, the 17 message methods raise the error that
+  JSON-RPC errors raise, with the gRPC status number as its code.
+- `executeTransaction` takes a transaction you have already signed and sends it
+  once.
+
 ### Avalanche JSON-RPC
 
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)

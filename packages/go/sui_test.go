@@ -41,7 +41,7 @@ func TestSuiGoldenRequestFramesAndResponses(t *testing.T) {
 	}
 
 	serviceBody := mustSuiHex(t, "00000000660a2c3462746975694d507645454e737474705a4337435a353344727543334d4167667a6e446241535a374452365312076d61696e6e657418ffffffffffffffffff01202a2a080895bae7b506107b3000380042087375692d746573749a060769676e6f7265648000000010677270632d7374617475733a20300d0a")
-	servicePayload, err := suiDecodeFrames(serviceBody)
+	servicePayload, _, err := suiDecodeFrames(serviceBody)
 	if err != nil {
 		t.Fatalf("service frames: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestSuiGoldenRequestFramesAndResponses(t *testing.T) {
 	}
 
 	objectBody := mustSuiHex(t, "00000000110a0f1203307832180722066469676573748000000010677270632d7374617475733a20300d0a")
-	objectPayload, err := suiDecodeFrames(objectBody)
+	objectPayload, _, err := suiDecodeFrames(objectBody)
 	if err != nil {
 		t.Fatalf("object frames: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestSuiGoldenRequestFramesAndResponses(t *testing.T) {
 	}
 
 	balanceBody := mustSuiHex(t, "00000000170a150a0d3078323a3a7375693a3a535549182a202828028000000010677270632d7374617475733a20300d0a")
-	balancePayload, err := suiDecodeFrames(balanceBody)
+	balancePayload, _, err := suiDecodeFrames(balanceBody)
 	if err != nil {
 		t.Fatalf("balance frames: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestSuiActualLoopbackTransportAndPrefixRouting(t *testing.T) {
 
 func TestSuiFrameAndTrailerFailuresAreSafe(t *testing.T) {
 	valid := mustSuiHex(t, "00000000008000000010677270632d7374617475733a20300d0a")
-	if _, err := suiDecodeFrames(valid); err != nil {
+	if _, _, err := suiDecodeFrames(valid); err != nil {
 		t.Fatalf("valid empty data = %v", err)
 	}
 	for _, body := range [][]byte{
@@ -124,7 +124,7 @@ func TestSuiFrameAndTrailerFailuresAreSafe(t *testing.T) {
 		{0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0},
 		{0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0, 0},
 	} {
-		if _, err := suiDecodeFrames(body); err == nil {
+		if _, _, err := suiDecodeFrames(body); err == nil {
 			t.Fatalf("invalid frame accepted: %x", body)
 		}
 	}

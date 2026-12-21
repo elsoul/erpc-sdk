@@ -45,8 +45,8 @@ _CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
 _VECTORS = json.loads(
     (_ROOT / "registry" / "fixtures" / "documented-rpc-vectors.json").read_text()
 )
-_FINAL_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
-_FINAL_FIXTURE_DIGEST = "26268448d1849956f686ff232f3a38c591b7be024562aadee609879cc7166075"
+_FINAL_CONTRACT_DIGEST = "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db"
+_FINAL_FIXTURE_DIGEST = "554cc87c4f0e7f28313a6df8b255d695d81964268014f3e17ba1535de5d8771b"
 _CAPTURE_FIXTURE: dict[str, Any] = {}
 
 
@@ -1274,14 +1274,7 @@ def _documented_names(client_id: str) -> dict[str, str]:
 def _actual_capability_names(contract: dict[str, Any], client_id: str) -> dict[str, str]:
     client = next(item for item in contract["clientContracts"] if item["clientContractId"] == client_id)
     method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
-    if method_set["kind"] == "composite":
-        return _documented_names(client_id)
-    return {
-        capability["publicOperation"]: capability.get("publicNames", {}).get(
-            "python", capability["publicOperation"]
-        )
-        for capability in method_set.get("capabilities", [])
-    }
+    return _documented_names(client_id) if method_set["kind"] == "composite" else {}
 
 
 def _surface_name_to_actual(name: str, names: dict[str, str]) -> str | None:
@@ -1332,7 +1325,7 @@ def _validate_surface_inventory(
     method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
     if method_set["kind"] != "legacy-reference":
         expected_methods = set(names.values())
-        if method_set["kind"] == "composite":
+        if client["surfaceClass"] == "documented-rpc":
             expected_methods |= {"raw", "request", "batch"}
         assert actual == expected_methods, (
             f"{entry['caseId']} observed surface {sorted(actual)!r} != "
@@ -1725,9 +1718,7 @@ def _build_surface(
         client = next(item for item in contract["clientContracts"] if item["clientContractId"] == client_id)
         method_set = next(item for item in contract["methodSets"] if item["methodSetId"] == client["methodSetId"])
         allowed = (
-            [capability["publicNames"].get("python", capability["publicOperation"]) for capability in method_set["capabilities"]]
-            if method_set["kind"] == "expanded"
-            else list(_documented_names(client_id).values())
+            list(_documented_names(client_id).values())
             if method_set["kind"] == "composite"
             else ["legacy-reference"]
         )
@@ -1987,7 +1978,7 @@ def test_private_projection_binds_public_python_facts() -> None:
     )
     assert (
         hashlib.sha256(generated_path.read_bytes()).hexdigest()
-        == "206e259f2b130ba5e4669e6d4f3dbcf94308309bef67f144af8b5709d0b28903"
+        == "81606b734a5923bb53b31ce5a7d9fdc0026f79aba029ecbbad136f6c6be17e2c"
     )
 
 

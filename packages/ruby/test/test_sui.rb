@@ -78,7 +78,9 @@ class SuiTest < Minitest::Test
     assert_equal "https://customer.example/sui/sui.rpc.v2.LedgerService/GetServiceInfo?token=a%2Fb&region=eu", requests.first.fetch(:url)
     assert_equal "application/grpc-web+proto", requests.first.fetch(:headers).fetch("content-type")
     assert_equal "Bearer direct-secret", requests.first.fetch(:headers).fetch("authorization")
-    assert_equal %w[endpoint get_balance get_object get_service_info inspect].sort, rpc.public_methods(false).map(&:to_s).sort
+    messages = ERPC.const_get(:SuiRpcV2, true)::Methods.instance_methods(false)
+    assert_equal 17, messages.length
+    assert_equal (%i[endpoint get_balance get_object get_service_info] + messages).sort, (rpc.public_methods - Object.new.public_methods).sort
     refute_includes rpc.inspect, "customer.example/sui"
     refute_includes rpc.inspect, "direct-secret"
     refute rpc.respond_to?(:raw)

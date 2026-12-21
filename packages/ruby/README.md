@@ -73,8 +73,8 @@ arbitrum_id = erpc.arbitrum.rpc.eth_chain_id.send
 URL and scoped headers, reject WebSocket overrides, and do not follow
 redirects. The gem pins the runtime `bigdecimal` dependency at 4.1.3.
 
-The Sui read-only `erpc.sui.grpc` surface is a dependency-free bounded
-gRPC-Web projection. Its source attribution and component license texts are
+`erpc.sui.grpc` is a dependency-free gRPC-Web client for the [Sui
+methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui). Its source attribution and component license texts are
 listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md),
 `LICENSES/Apache-2.0.txt`, and
 `LICENSES/BSD-3-Clause-Google-Protobuf.txt`. The original MIT license remains

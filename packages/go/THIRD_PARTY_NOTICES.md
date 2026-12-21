@@ -2,7 +2,7 @@
 
 Original ERPC SDK source remains under MIT. The bounded Sui gRPC-Web codec in `sui_proto.go` is a handwritten, modified projection of the pinned MystenLabs Sui API schema at commit `aa9ba2c13b2a9348059b38110e64af39849a0377`, with the Google Timestamp terms retained for the Timestamp projection.
 
-The Sui projection is dependency-free and implements only the three read-only unary methods in `sui.go`/`sui_grpc_web.go`; unrelated schema fields and runtime APIs are intentionally omitted. Copyright (c) Mysten Labs, Inc. The Google Timestamp projection retains: Copyright 2008 Google Inc. All rights reserved. The aggregate distribution expression is `MIT AND Apache-2.0 AND BSD-3-Clause`. See `LICENSES/Apache-2.0.txt` and `LICENSES/BSD-3-Clause-Google-Protobuf.txt`.
+The Sui projection is dependency-free and covers only the three read-only unary methods in `sui.go`; unrelated schema fields and runtime APIs are intentionally omitted. Copyright (c) Mysten Labs, Inc. The Google Timestamp projection retains: Copyright 2008 Google Inc. All rights reserved. The aggregate distribution expression is `MIT AND Apache-2.0 AND BSD-3-Clause`. See `LICENSES/Apache-2.0.txt` and `LICENSES/BSD-3-Clause-Google-Protobuf.txt`.
 
 Pinned upstream paths:
 
@@ -12,6 +12,22 @@ Pinned upstream paths:
 - [timestamp.proto](https://github.com/MystenLabs/sui-apis/blob/aa9ba2c13b2a9348059b38110e64af39849a0377/proto/google/protobuf/timestamp.proto)
 
 The upstream Sui source is Apache-2.0; the Timestamp file carries Google's BSD-3-Clause header. No protobuf or gRPC runtime dependency is added. No separate upstream NOTICE file was present at the pinned source revision. This project notice records provenance and does not modify the upstream grants.
+
+## Sui RPC v2 messages
+
+`suirpcv2/messages_generated.go` holds the message types of the 17 Sui methods
+that exchange whole messages. This project generates it from a table converted
+from the `.proto` files of the same repository at commit
+`79485a8328e2f58fa047e4ce1327704b412e958a`:
+
+- [`proto/sui/rpc/v2`](https://github.com/MystenLabs/sui-apis/tree/79485a8328e2f58fa047e4ce1327704b412e958a/proto/sui/rpc/v2)
+- [`proto/google/protobuf`](https://github.com/MystenLabs/sui-apis/tree/79485a8328e2f58fa047e4ce1327704b412e958a/proto/google/protobuf):
+  `Duration`, `FieldMask`, `ListValue`, `Struct`, `Timestamp` and `Value`
+
+Only the messages those methods reach are included, and names follow Go
+spelling. The copyright notices and licences above cover this file too:
+Apache-2.0 for the Sui messages and BSD-3-Clause for the `google.protobuf`
+ones.
 
 ## Agave client certificate layout
 

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "fixtureKind": "rpc-chain-contract-cases",
   "contractVersion": "1.0.0",
-  "contractDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
-  "fixtureDigest": "26268448d1849956f686ff232f3a38c591b7be024562aadee609879cc7166075",
+  "contractDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
+  "fixtureDigest": "554cc87c4f0e7f28313a6df8b255d695d81964268014f3e17ba1535de5d8771b",
   "cases": [
     {
       "caseId": "arbitrum-get-balance-method-coverage",

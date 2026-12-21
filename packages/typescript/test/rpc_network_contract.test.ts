@@ -595,9 +595,7 @@ const methodSetFor = (clientContractId: string): AnyRecord => {
 const tsPublicOperation = (entry: FixtureCase): string => {
   const { publicOperation } = entry.operation
   const surface = vectors.surfaces.find((item: AnyRecord) => item.clientContractId === entry.clientContractId)
-  const methods = surface?.methods ?? (methodSetFor(entry.clientContractId).capabilities ?? [])
-    .map((item: AnyRecord) => ({ operation: item.publicOperation, publicNames: item.publicNames }))
-  return methods.find((item: AnyRecord) => item.operation === publicOperation)?.publicNames?.typescript ?? publicOperation
+  return surface?.methods.find((item: AnyRecord) => item.operation === publicOperation)?.publicNames.typescript ?? publicOperation
 }
 
 const expectedScope = (throughCohort: number): AnyRecord => ({
@@ -633,11 +631,7 @@ const captureSurface = (scope: AnyRecord, inventories: ReadonlyMap<string, reado
     const methodSet = methodSetFor(clientContractId as string)
     const inventory = inventories.get(clientContractId as string)
     if (inventory === undefined) throw new Error(`no native surface inventory was captured for ${clientContractId}`)
-    const allowed = methodSet.kind === 'expanded'
-      ? methodSet.capabilities.map((item: AnyRecord) => item.publicNames?.typescript ?? item.publicOperation)
-      : methodSet.kind === 'composite'
-        ? documentedMethods(clientContractId as string)
-        : ['legacy-reference']
+    const allowed = methodSet.kind === 'composite' ? documentedMethods(clientContractId as string) : ['legacy-reference']
     if (methodSet.kind !== 'legacy-reference') {
       for (const name of allowed) if (!inventory.includes(name)) throw new Error(`${clientContractId} native surface is missing ${name}`)
     } else if (inventory.length === 0) {
@@ -709,11 +703,6 @@ const surfaceForCase = (entry: FixtureCase, client: AnyRecord): AnyRecord => {
   const surface = rpcSurface(client, entry.clientContractId)
   const keys = Object.keys(surface)
   if (entry.operation.publicOperation === 'surface') {
-    const methodSet = methodSetFor(entry.clientContractId)
-    if (methodSet.kind === 'expanded') {
-      const actualAllowed = methodSet.capabilities.map((item: AnyRecord) => item.publicNames?.typescript ?? item.publicOperation)
-      for (const name of actualAllowed) expect(keys).toContain(name)
-    }
     if (entry.clientContractId === 'client-base-rpc') expect(keys).toEqual(expect.arrayContaining(['endpoint', 'eth_chainId', 'eth_getBalance', 'eth_call']))
     const policy = surfacePolicy(entry)
     for (const forbidden of policy.forbidden as string[]) if (forbidden in surface) throw new Error(`${entry.caseId} exposed forbidden surface ${forbidden}`)

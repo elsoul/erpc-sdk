@@ -2,11 +2,15 @@ import {
   ErpcAbortedError,
   ErpcHttpError,
   ErpcInvalidResponseError,
+  ErpcJsonRpcError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
   ErpcTransportError,
+  directRedactionVariants,
+  redactJsonRpcError,
 } from '../errors'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
+import { SUI_RPC_V2_METHODS } from '../generated/sui_rpc_v2'
 import {
   SUI_RESPONSE_LIMIT,
   SUI_TRAILER_LIMIT,
@@ -34,10 +38,14 @@ const generatedMethod = (publicOperation: string): string => {
   if (method === undefined) throw new Error(`Missing generated Sui method: ${publicOperation}`)
   return method
 }
-export const SUI_GRPC_WEB_METHODS = Object.freeze([
+const releasedMethods = [
   generatedMethod('getServiceInfo'),
   generatedMethod('getObject'),
   generatedMethod('getBalance'),
+] as const
+export const SUI_GRPC_WEB_METHODS = Object.freeze([
+  ...releasedMethods,
+  ...SUI_RPC_V2_METHODS.map(([, path]) => path).filter((path) => !releasedMethods.includes(path)),
 ] as const)
 
 export interface SuiGrpcWebTransportConfig {
@@ -111,12 +119,15 @@ const validHeaderName = (value: string): boolean =>
 const trimHorizontalWhitespace = (value: string): string =>
   value.replace(/^[ \t]+|[ \t]+$/gu, '')
 
-const validateTrailer = (payload: Uint8Array): void => {
+interface GrpcStatus { readonly status: string; readonly message: string }
+
+const readTrailer = (payload: Uint8Array): GrpcStatus => {
   if (payload.byteLength > SUI_TRAILER_LIMIT) throw new ErpcInvalidResponseError('Sui response trailer is too large')
   let text: string
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(payload) } catch { throw new ErpcInvalidResponseError('Sui response trailer is invalid') }
   if (!text.endsWith('\r\n')) throw new ErpcInvalidResponseError('Sui response trailer is invalid')
-  let statusCount = 0
+  let status: string | undefined
+  let message = ''
   for (const line of text.split('\r\n').slice(0, -1)) {
     const separator = line.indexOf(':')
     if (separator <= 0) throw new ErpcInvalidResponseError('Sui response trailer is invalid')
@@ -127,22 +138,29 @@ const validateTrailer = (payload: Uint8Array): void => {
       return (code < 0x20 && code !== 0x09) || code === 0x7f
     })) throw new ErpcInvalidResponseError('Sui response trailer is invalid')
     if (name === 'grpc-status') {
-      statusCount += 1
-      if (statusCount !== 1 || trimHorizontalWhitespace(value) !== '0') throw new ErpcInvalidResponseError('Sui response status is invalid')
-    }
+      if (status !== undefined) throw new ErpcInvalidResponseError('Sui response status is invalid')
+      status = trimHorizontalWhitespace(value)
+    } else if (name === 'grpc-message') message = trimHorizontalWhitespace(value)
   }
-  if (statusCount !== 1) throw new ErpcInvalidResponseError('Sui response status is missing')
+  if (status === undefined) throw new ErpcInvalidResponseError('Sui response status is missing')
+  return { status, message }
 }
 
-const extractDataFrame = (body: Uint8Array): Uint8Array => {
-  if (body.byteLength < 10 || body[0] !== 0) throw new ErpcInvalidResponseError('Sui response framing is invalid')
-  const dataLength = frameLength(body, 0)
-  const trailerOffset = 5 + dataLength
-  if (trailerOffset >= body.byteLength || body[trailerOffset] !== 0x80) throw new ErpcInvalidResponseError('Sui response framing is invalid')
-  const trailerLength = frameLength(body, trailerOffset)
-  if (trailerOffset + 5 + trailerLength !== body.byteLength) throw new ErpcInvalidResponseError('Sui response framing is invalid')
-  validateTrailer(body.slice(trailerOffset + 5))
-  return body.slice(5, trailerOffset)
+const splitFrames = (body: Uint8Array): { readonly data: Uint8Array | undefined; readonly trailer: Uint8Array } => {
+  let data: Uint8Array | undefined
+  let offset = 0
+  if (body[0] === 0) {
+    offset = 5 + frameLength(body, 0)
+    data = body.slice(5, offset)
+  }
+  if (body[offset] !== 0x80) throw new ErpcInvalidResponseError('Sui response framing is invalid')
+  const length = frameLength(body, offset)
+  if (offset + 5 + length !== body.byteLength) throw new ErpcInvalidResponseError('Sui response framing is invalid')
+  return { data, trailer: body.slice(offset + 5) }
+}
+
+const decodeStatusMessage = (value: string): string => {
+  try { return decodeURIComponent(value) } catch { return value }
 }
 
 const readBody = async (response: Response, signal: AbortSignal): Promise<Uint8Array> => {
@@ -204,6 +222,7 @@ export class SuiGrpcWebTransport {
   readonly #baseUrl: URL
   readonly #fetch: typeof globalThis.fetch
   readonly #headers: Readonly<Record<string, string>>
+  readonly #redactionVariants: readonly string[]
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
 
@@ -219,10 +238,23 @@ export class SuiGrpcWebTransport {
     diagnostic.pathname = '/'
     diagnostic.search = ''
     diagnostic.hash = ''
+    this.#redactionVariants = directRedactionVariants(
+      this.#direct ? this.#baseUrl : diagnostic,
+      config.headers,
+    )
     this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
   }
 
-  async execute(method: string, body: Uint8Array, options: RpcSendOptions = {}): Promise<Uint8Array> {
+  /**
+   * Posts one request and returns the response message. A gRPC status other than
+   * 0 is an invalid response, or the server's error when `throwsStatus` is set.
+   */
+  async execute(
+    method: string,
+    body: Uint8Array,
+    options: RpcSendOptions = {},
+    throwsStatus = false,
+  ): Promise<Uint8Array> {
     this.#ensureConfigured()
     if (options.signal?.aborted) throw new ErpcAbortedError()
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
@@ -244,13 +276,39 @@ export class SuiGrpcWebTransport {
         try { await response.body?.cancel() } catch { /* preserve invalid-response category */ }
         throw new ErpcInvalidResponseError('Sui response content type is invalid')
       }
-      return extractDataFrame(await readBody(response, controlled.signal))
+      const answer = await readBody(response, controlled.signal)
+      const headerStatus = response.headers.get('grpc-status')
+      // A server that fails before the first frame may send the status as HTTP headers.
+      if (throwsStatus && answer.byteLength === 0 && headerStatus !== null) {
+        this.#checkStatus({ status: headerStatus, message: response.headers.get('grpc-message') ?? '' }, true)
+      }
+      const { data, trailer } = splitFrames(answer)
+      if (data === undefined && !throwsStatus) throw new ErpcInvalidResponseError('Sui response framing is invalid')
+      this.#checkStatus(readTrailer(trailer), throwsStatus)
+      if (data === undefined) throw new ErpcInvalidResponseError('Sui response framing is invalid')
+      return data
     } catch (error) {
-      if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError) throw error
+      if (
+        error instanceof ErpcHttpError
+        || error instanceof ErpcInvalidResponseError
+        || error instanceof ErpcJsonRpcError
+      ) throw error
       if (controlled.timedOut()) throw new ErpcTimeoutError(this.#timeoutMs)
       if (options.signal?.aborted) throw new ErpcAbortedError()
       throw new ErpcTransportError('Unable to reach Sui gRPC-Web endpoint')
     } finally { controlled.cleanup() }
+  }
+
+  #checkStatus({ status, message }: GrpcStatus, throwsStatus: boolean): void {
+    if (status === '0') return
+    if (!throwsStatus || !/^[1-9]\d{0,8}$/u.test(status)) {
+      throw new ErpcInvalidResponseError('Sui response status is invalid')
+    }
+    throw new ErpcJsonRpcError(redactJsonRpcError(
+      { code: Number(status), message: decodeStatusMessage(message) },
+      this.#apiKey,
+      this.#redactionVariants,
+    ))
   }
 
   #ensureConfigured(): void {

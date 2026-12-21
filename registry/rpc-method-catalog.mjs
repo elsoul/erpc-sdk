@@ -10,9 +10,10 @@ export const CATALOG_METHOD_OPTIONAL_KEYS = Object.freeze(["publicOperation", "e
 export const CATALOG_PARAMETER_KEYS = Object.freeze(["name", "type", "optional", "wireName"]);
 
 // "positional" sends a JSON-RPC parameter array and is the default, "named"
-// sends a JSON-RPC parameter object, and "http-path" posts a JSON object to the
-// path the wire name gives.
-export const PARAMETER_ENCODINGS = Object.freeze(["positional", "named", "http-path"]);
+// sends a JSON-RPC parameter object, "http-path" posts a JSON object to the path
+// the wire name gives, and "grpc-web" posts the protobuf message of that path.
+export const PARAMETER_ENCODINGS = Object.freeze(["positional", "named", "http-path", "grpc-web"]);
+const PATH_ENCODINGS = Object.freeze(["http-path", "grpc-web"]);
 
 // "broadcast" hands an already signed transaction to the network, "node-state"
 // changes state kept by the node (filters, submitted work) and "node-signing"
@@ -25,9 +26,11 @@ export const PARAMETER_TYPES = Object.freeze([
   // A "body" is the whole parameter object. A "near-*" selector adds the one
   // or two named parameters of the alternative the caller picked.
   "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until",
+  // The request message `sui-rpc-v2.json` names for the path.
+  "message",
 ]);
 
-export const RESULT_TYPES = Object.freeze(["hex", "nullable-hex", "string", "boolean", "integer", "address-list", "json", "nullable-json"]);
+export const RESULT_TYPES = Object.freeze(["hex", "nullable-hex", "string", "boolean", "integer", "address-list", "json", "nullable-json", "message"]);
 
 // The chain publishes no parameter list for these methods, so the catalog does
 // not invent one.
@@ -83,6 +86,25 @@ export const APPROVED_CATALOGS = Object.freeze({
     "gasPrice=gas_price", "networkInfo=network_info", "sendTx=send_tx", "tx", "validators", "viewAccessKey=query",
     "viewAccessKeyList=query", "viewCode=query", "viewState=query",
   ],
+  "sui-rpc-v2": [
+    "getCheckpoint=/sui.rpc.v2.LedgerService/GetCheckpoint",
+    "getEpoch=/sui.rpc.v2.LedgerService/GetEpoch",
+    "getObjectWithReadMask=/sui.rpc.v2.LedgerService/GetObject",
+    "getTransaction=/sui.rpc.v2.LedgerService/GetTransaction",
+    "getDatatype=/sui.rpc.v2.MovePackageService/GetDatatype",
+    "getFunction=/sui.rpc.v2.MovePackageService/GetFunction",
+    "getPackage=/sui.rpc.v2.MovePackageService/GetPackage",
+    "listPackageVersions=/sui.rpc.v2.MovePackageService/ListPackageVersions",
+    "lookupName=/sui.rpc.v2.NameService/LookupName",
+    "reverseLookupName=/sui.rpc.v2.NameService/ReverseLookupName",
+    "verifySignature=/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+    "getCoinInfo=/sui.rpc.v2.StateService/GetCoinInfo",
+    "listBalances=/sui.rpc.v2.StateService/ListBalances",
+    "listDynamicFields=/sui.rpc.v2.StateService/ListDynamicFields",
+    "listOwnedObjects=/sui.rpc.v2.StateService/ListOwnedObjects",
+    "executeTransaction=/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+    "simulateTransaction=/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
+  ],
   "tron-wallet": [
     "broadcastHex=/wallet/broadcasthex", "broadcastTransaction=/wallet/broadcasttransaction",
     "estimateEnergy=/wallet/estimateenergy", "getAccount=/wallet/getaccount", "getBlockByNum=/wallet/getblockbynum",
@@ -110,6 +132,7 @@ export const APPROVED_COMPOSITES = Object.freeze({
   "documented-polygon": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
   "documented-robinhood": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace"],
   "documented-soneium": ["evm-core", "evm-account", "evm-debug-trace", "evm-peer"],
+  "documented-sui": ["sui-unary3", "sui-rpc-v2"],
   "documented-tron": ["evm-core", "evm-peer"],
 });
 
@@ -146,10 +169,11 @@ export function validateCatalogSet(entry, { fail, exactKeys }) {
     exactKeys(method, CATALOG_METHOD_KEYS, name, CATALOG_METHOD_OPTIONAL_KEYS);
     const encoding = method.encoding ?? "positional";
     if (!PARAMETER_ENCODINGS.includes(encoding)) fail(`${name}.encoding is unsupported`);
-    if ((encoding === "http-path") !== method.wireOperation.startsWith("/")) fail(`${name} must post to a path exactly when its wire name is one`);
+    if (PATH_ENCODINGS.includes(encoding) !== method.wireOperation.startsWith("/")) fail(`${name} must post to a path exactly when its wire name is one`);
     if (method.fixedParameters !== undefined && (encoding !== "named" || Object.values(method.fixedParameters).some((value) => typeof value !== "string"))) fail(`${name}.fixedParameters must be strings of a named call`);
     if (!METHOD_EFFECTS.includes(method.effect)) fail(`${name}.effect is unsupported`);
     if (!RESULT_TYPES.includes(method.result)) fail(`${name}.result is unsupported`);
+    if ((encoding === "grpc-web") !== (method.result === "message")) fail(`${name} must return a message exactly when it posts one`);
     if (method.parameters === UNDOCUMENTED_PARAMETERS) continue;
     if (!Array.isArray(method.parameters)) fail(`${name}.parameters must be a list or "${UNDOCUMENTED_PARAMETERS}"`);
     let optionalSeen = false;
@@ -177,7 +201,8 @@ export function validateCompositeSet(entry, { fail, exactKeys }) {
 
 // Every method one client offers, in one shape and in wire-name order. Legacy
 // references live outside the contract and resolve to null.
-const PARAMETER_SHAPES = Object.freeze({ positional: "positional", named: "fixed-named", "http-path": "fixed-named" });
+const PARAMETER_SHAPES = Object.freeze({ positional: "positional", named: "fixed-named", "http-path": "fixed-named", "grpc-web": "fixed-named" });
+const REQUEST_ENCODINGS = Object.freeze({ "http-path": "http-json-post", "grpc-web": "grpc-web-unary" });
 
 function resolveCatalogMethod(member, method) {
   const publicOperation = method.publicOperation ?? method.wireOperation;
@@ -188,7 +213,7 @@ function resolveCatalogMethod(member, method) {
     methodSetId: member.methodSetId,
     publicOperation,
     encoding,
-    requestEncoding: encoding === "http-path" ? "http-json-post" : "json-rpc",
+    requestEncoding: REQUEST_ENCODINGS[encoding] ?? "json-rpc",
     parameterShape: empty ? "none" : PARAMETER_SHAPES[encoding],
     publicNames: publicNames(publicOperation),
   };
