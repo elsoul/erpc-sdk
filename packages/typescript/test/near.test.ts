@@ -20,7 +20,7 @@ const statusResult = {
   version: { version: '1', build: 'build', unknown: new NearJsonNumber('7') },
 }
 
-describe('NEAR sealed read facade', () => {
+describe('NEAR JSON-RPC', () => {
   it('uses one named selector object and preserves exact numeric data', async () => {
     const calls: Array<{ method: string; params?: unknown }> = []
     const transport: JsonRpcTransport = {
@@ -64,9 +64,6 @@ describe('NEAR sealed read facade', () => {
         },
       },
     ])
-    expect('raw' in rpc).toBe(false)
-    expect('request' in rpc).toBe(false)
-    expect('batch' in rpc).toBe(false)
   })
 
   it('serializes a bigint block height as a raw JSON integer before fetch', async () => {

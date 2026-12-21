@@ -75,7 +75,10 @@ type Config struct {
 	RobinhoodRPC        *RPCEndpointConfig
 	NearRPC             *RPCEndpointConfig
 	TronRPC             *RPCEndpointConfig
-	SuiGRPCWeb          *SuiGRPCWebEndpointConfig
+	// TronHTTP is the base URL of a TRON node's HTTP API, for Tron.Wallet and
+	// Tron.WalletSolidity. The SDK appends the wallet path to its path.
+	TronHTTP   *RPCEndpointConfig
+	SuiGRPCWeb *SuiGRPCWebEndpointConfig
 }
 
 type resolvedRPCEndpointConfig struct {
@@ -125,6 +128,7 @@ type resolvedConfig struct {
 	robinhoodRPC        *resolvedRPCEndpointConfig
 	nearRPC             *resolvedRPCEndpointConfig
 	tronRPC             *resolvedRPCEndpointConfig
+	tronHTTP            *resolvedRPCEndpointConfig
 	suiGRPCWeb          *resolvedSuiGRPCWebEndpoint
 }
 
@@ -198,11 +202,15 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 	if err != nil {
 		return resolvedConfig{}, err
 	}
+	tronHTTP, err := resolveSealedRPCEndpoint(config.TronHTTP, "TronHTTP")
+	if err != nil {
+		return resolvedConfig{}, err
+	}
 	suiGRPCWeb, err := resolveSuiGRPCWebEndpoint(config.SuiGRPCWeb, "SuiGRPCWeb")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	if key == "" && solanaRPC == nil && ethereumRPC == nil && avalancheCRPC == nil && bitcoinRPC == nil && baseRPC == nil && arbitrumRPC == nil && polygonRPC == nil && bscRPC == nil && optimismRPC == nil && kaiaRPC == nil && soneiumRPC == nil && monadRPC == nil && hyperliquidRPC == nil && arcRPC == nil && robinhoodRPC == nil && nearRPC == nil && tronRPC == nil && suiGRPCWeb == nil {
+	if key == "" && solanaRPC == nil && ethereumRPC == nil && avalancheCRPC == nil && bitcoinRPC == nil && baseRPC == nil && arbitrumRPC == nil && polygonRPC == nil && bscRPC == nil && optimismRPC == nil && kaiaRPC == nil && soneiumRPC == nil && monadRPC == nil && hyperliquidRPC == nil && arcRPC == nil && robinhoodRPC == nil && nearRPC == nil && tronRPC == nil && tronHTTP == nil && suiGRPCWeb == nil {
 		return resolvedConfig{}, sdkError(ErrorConfig, "api_key must not be empty")
 	}
 	timeout := config.Timeout
@@ -306,7 +314,7 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 		polygonRPC: polygonRPC, bscRPC: bscRPC, optimismRPC: optimismRPC,
 		kaiaRPC: kaiaRPC, soneiumRPC: soneiumRPC, monadRPC: monadRPC,
 		hyperliquidRPC: hyperliquidRPC, arcRPC: arcRPC, robinhoodRPC: robinhoodRPC,
-		nearRPC: nearRPC, tronRPC: tronRPC, suiGRPCWeb: suiGRPCWeb,
+		nearRPC: nearRPC, tronRPC: tronRPC, tronHTTP: tronHTTP, suiGRPCWeb: suiGRPCWeb,
 	}, nil
 }
 
@@ -515,7 +523,7 @@ func (config Config) String() string {
 	if arbitrumEndpoint == "" {
 		arbitrumEndpoint = DefaultArbitrumEndpoint
 	}
-	return fmt.Sprintf("Config{APIKey:%q, Endpoint:%q, AvalancheEndpoint:%q, BaseEndpoint:%q, ArbitrumEndpoint:%q, PolygonEndpoint:%q, BscEndpoint:%q, OptimismEndpoint:%q, KaiaEndpoint:%q, SoneiumEndpoint:%q, MonadEndpoint:%q, HyperliquidEndpoint:%q, ArcEndpoint:%q, RobinhoodEndpoint:%q, NearEndpoint:%q, TronEndpoint:%q, SuiEndpoint:%q, AccountEndpoint:%q, UserEndpoint:%q, HeaderNames:%q, Timeout:%s, SolanaRPC:%v, EthereumRPC:%v, AvalancheCRPC:%v, BitcoinRPC:%s, BaseRPC:%s, ArbitrumRPC:%s, PolygonRPC:%s, BscRPC:%s, OptimismRPC:%s, KaiaRPC:%s, SoneiumRPC:%s, MonadRPC:%s, HyperliquidRPC:%s, ArcRPC:%s, RobinhoodRPC:%s, NearRPC:%s, TronRPC:%s, SuiGRPCWeb:%s}",
+	return fmt.Sprintf("Config{APIKey:%q, Endpoint:%q, AvalancheEndpoint:%q, BaseEndpoint:%q, ArbitrumEndpoint:%q, PolygonEndpoint:%q, BscEndpoint:%q, OptimismEndpoint:%q, KaiaEndpoint:%q, SoneiumEndpoint:%q, MonadEndpoint:%q, HyperliquidEndpoint:%q, ArcEndpoint:%q, RobinhoodEndpoint:%q, NearEndpoint:%q, TronEndpoint:%q, SuiEndpoint:%q, AccountEndpoint:%q, UserEndpoint:%q, HeaderNames:%q, Timeout:%s, SolanaRPC:%v, EthereumRPC:%v, AvalancheCRPC:%v, BitcoinRPC:%s, BaseRPC:%s, ArbitrumRPC:%s, PolygonRPC:%s, BscRPC:%s, OptimismRPC:%s, KaiaRPC:%s, SoneiumRPC:%s, MonadRPC:%s, HyperliquidRPC:%s, ArcRPC:%s, RobinhoodRPC:%s, NearRPC:%s, TronRPC:%s, TronHTTP:%s, SuiGRPCWeb:%s}",
 		apiKey, publicDirectEndpoint(config.Endpoint), publicDirectEndpoint(config.AvalancheEndpoint),
 		publicOriginEndpoint(baseEndpoint), publicOriginEndpoint(arbitrumEndpoint),
 		c1ConfigOrigin(config.PolygonEndpoint, "client-polygon-rpc"), c1ConfigOrigin(config.BscEndpoint, "client-bsc-rpc"),
@@ -530,7 +538,7 @@ func (config Config) String() string {
 		c1RPCEndpointString(config.PolygonRPC), c1RPCEndpointString(config.BscRPC), c1RPCEndpointString(config.OptimismRPC),
 		c1RPCEndpointString(config.KaiaRPC), c1RPCEndpointString(config.SoneiumRPC), c1RPCEndpointString(config.MonadRPC),
 		c1RPCEndpointString(config.HyperliquidRPC), c1RPCEndpointString(config.ArcRPC), c1RPCEndpointString(config.RobinhoodRPC),
-		c1RPCEndpointString(config.NearRPC), c1RPCEndpointString(config.TronRPC), suiGRPCWebString(config.SuiGRPCWeb))
+		c1RPCEndpointString(config.NearRPC), c1RPCEndpointString(config.TronRPC), c1RPCEndpointString(config.TronHTTP), suiGRPCWebString(config.SuiGRPCWeb))
 }
 
 func (config Config) GoString() string { return config.String() }

@@ -5,6 +5,20 @@ import type {
   EthereumObject,
   Hex,
 } from '../rpc/ethereum'
+import type { BitcoinJsonValue } from '../rpc/bitcoin_codec'
+import type { PendingRpcRequest } from '../rpc/client'
+import type {
+  NearAccessKeyReference,
+  NearBlockId,
+  NearBlockReference,
+  NearChunkReference,
+  NearEpochReference,
+  NearJsonValue,
+  NearTransactionReference,
+  NearWaitUntil,
+} from '../rpc/near'
+import type { ServiceCalls } from '../rpc/service'
+import type { TronJsonValue, TronRequestBody } from '../rpc/tron'
 import type { JsonValue, RpcMethodSpec } from '../rpc/types'
 
 /** Every method the documented EVM chains offer, with its parameters and result. */
@@ -924,3 +938,728 @@ export const SONEIUM_DOCUMENTED_METHODS = [
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 export const SONEIUM_BATCH_LIMIT = 100
+
+export const TRON_DOCUMENTED_METHODS = [
+  'eth_blockNumber',
+  'eth_call',
+  'eth_chainId',
+  'eth_estimateGas',
+  'eth_gasPrice',
+  'eth_getBalance',
+  'eth_getBlockByHash',
+  'eth_getBlockByNumber',
+  'eth_getBlockReceipts',
+  'eth_getBlockTransactionCountByHash',
+  'eth_getBlockTransactionCountByNumber',
+  'eth_getCode',
+  'eth_getLogs',
+  'eth_getStorageAt',
+  'eth_getTransactionByBlockHashAndIndex',
+  'eth_getTransactionByBlockNumberAndIndex',
+  'eth_getTransactionByHash',
+  'eth_getTransactionReceipt',
+  'eth_syncing',
+  'net_listening',
+  'net_peerCount',
+  'net_version',
+  'web3_clientVersion',
+  'web3_sha3',
+] as const satisfies readonly (keyof DocumentedRpcSchema)[]
+export const TRON_BATCH_LIMIT = 100
+
+export interface BitcoinExtendedMethods {
+  /** Calls decoderawtransaction. */
+  decodeRawTransaction(
+    hex: string,
+    isWitness?: boolean,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls decodescript. */
+  decodeScript(
+    hex: string,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getblockfilter. */
+  getBlockFilter(
+    blockHash: string,
+    filterType?: string,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getblockstats. */
+  getBlockStats(
+    hashOrHeight: string | number,
+    stats?: readonly string[],
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getchaintips. */
+  getChainTips(
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getchaintxstats. */
+  getChainTxStats(
+    blockCount?: number,
+    blockHash?: string,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getconnectioncount. */
+  getConnectionCount(
+  ): PendingRpcRequest<bigint>
+  /** Calls getdifficulty. */
+  getDifficulty(
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getmempoolancestors. */
+  getMempoolAncestors(
+    transactionId: string,
+    verbose?: boolean,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getmempooldescendants. */
+  getMempoolDescendants(
+    transactionId: string,
+    verbose?: boolean,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls getmininginfo. */
+  getMiningInfo(
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls gettransaction. */
+  getTransaction(
+    transactionId: string,
+    includeWatchOnly?: boolean,
+    verbose?: boolean,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls gettxoutproof. */
+  getTxOutProof(
+    transactionIds: readonly string[],
+    blockHash?: string,
+  ): PendingRpcRequest<string>
+  /** Calls gettxoutsetinfo. */
+  getTxOutSetInfo(
+    hashType?: string,
+    hashOrHeight?: string | number,
+    useIndex?: boolean,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls sendrawtransaction. The transaction is already signed and is sent exactly once. */
+  sendRawTransaction(
+    hex: string,
+    maxFeeRate?: string | number,
+    maxBurnAmount?: string | number,
+  ): PendingRpcRequest<string>
+  /** Calls testmempoolaccept. */
+  testMempoolAccept(
+    transactions: readonly string[],
+    maxFeeRate?: string | number,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls validateaddress. */
+  validateAddress(
+    address: string,
+  ): PendingRpcRequest<BitcoinJsonValue>
+  /** Calls verifychain. */
+  verifyChain(
+    checkLevel?: number,
+    blockCount?: number,
+  ): PendingRpcRequest<boolean>
+  /** Calls verifymessage. */
+  verifyMessage(
+    address: string,
+    signature: string,
+    message: string,
+  ): PendingRpcRequest<boolean>
+  /** Calls verifytxoutproof. */
+  verifyTxOutProof(
+    proof: string,
+  ): PendingRpcRequest<readonly string[]>
+}
+
+export const BITCOIN_EXTENDED_CALLS = {
+  decodeRawTransaction: {
+    wire: 'decoderawtransaction',
+    parameters: [['hex', 'string'], ['is_witness', 'boolean']],
+    result: 'json',
+  },
+  decodeScript: {
+    wire: 'decodescript',
+    parameters: [['hex', 'string']],
+    result: 'json',
+  },
+  getBlockFilter: {
+    wire: 'getblockfilter',
+    parameters: [['block_hash', 'string'], ['filter_type', 'string']],
+    result: 'json',
+  },
+  getBlockStats: {
+    wire: 'getblockstats',
+    parameters: [['hash_or_height', 'string-or-integer'], ['stats', 'string-list']],
+    result: 'json',
+  },
+  getChainTips: {
+    wire: 'getchaintips',
+    parameters: [],
+    result: 'json',
+  },
+  getChainTxStats: {
+    wire: 'getchaintxstats',
+    parameters: [['block_count', 'integer'], ['block_hash', 'string']],
+    result: 'json',
+  },
+  getConnectionCount: {
+    wire: 'getconnectioncount',
+    parameters: [],
+    result: 'integer',
+  },
+  getDifficulty: {
+    wire: 'getdifficulty',
+    parameters: [],
+    result: 'json',
+  },
+  getMempoolAncestors: {
+    wire: 'getmempoolancestors',
+    parameters: [['transaction_id', 'string'], ['verbose', 'boolean']],
+    result: 'json',
+  },
+  getMempoolDescendants: {
+    wire: 'getmempooldescendants',
+    parameters: [['transaction_id', 'string'], ['verbose', 'boolean']],
+    result: 'json',
+  },
+  getMiningInfo: {
+    wire: 'getmininginfo',
+    parameters: [],
+    result: 'json',
+  },
+  getTransaction: {
+    wire: 'gettransaction',
+    parameters: [['transaction_id', 'string'], ['include_watch_only', 'boolean'], ['verbose', 'boolean']],
+    result: 'json',
+  },
+  getTxOutProof: {
+    wire: 'gettxoutproof',
+    parameters: [['transaction_ids', 'string-list'], ['block_hash', 'string']],
+    result: 'string',
+  },
+  getTxOutSetInfo: {
+    wire: 'gettxoutsetinfo',
+    parameters: [['hash_type', 'string'], ['hash_or_height', 'string-or-integer'], ['use_index', 'boolean']],
+    result: 'json',
+  },
+  sendRawTransaction: {
+    wire: 'sendrawtransaction',
+    parameters: [['hex', 'string'], ['max_fee_rate', 'string-or-number'], ['max_burn_amount', 'string-or-number']],
+    result: 'string',
+  },
+  testMempoolAccept: {
+    wire: 'testmempoolaccept',
+    parameters: [['transactions', 'string-list'], ['max_fee_rate', 'string-or-number']],
+    result: 'json',
+  },
+  validateAddress: {
+    wire: 'validateaddress',
+    parameters: [['address', 'string']],
+    result: 'json',
+  },
+  verifyChain: {
+    wire: 'verifychain',
+    parameters: [['check_level', 'integer'], ['block_count', 'integer']],
+    result: 'boolean',
+  },
+  verifyMessage: {
+    wire: 'verifymessage',
+    parameters: [['address', 'string'], ['signature', 'string'], ['message', 'string']],
+    result: 'boolean',
+  },
+  verifyTxOutProof: {
+    wire: 'verifytxoutproof',
+    parameters: [['proof', 'string']],
+    result: 'address-list',
+  },
+} as const satisfies ServiceCalls<BitcoinExtendedMethods>
+
+export const BITCOIN_DOCUMENTED_METHODS = [
+  'decoderawtransaction',
+  'decodescript',
+  'estimatesmartfee',
+  'getbestblockhash',
+  'getblock',
+  'getblockchaininfo',
+  'getblockcount',
+  'getblockfilter',
+  'getblockhash',
+  'getblockheader',
+  'getblockstats',
+  'getchaintips',
+  'getchaintxstats',
+  'getconnectioncount',
+  'getdifficulty',
+  'getmempoolancestors',
+  'getmempooldescendants',
+  'getmempoolinfo',
+  'getmininginfo',
+  'getnetworkinfo',
+  'getrawmempool',
+  'getrawtransaction',
+  'gettransaction',
+  'gettxout',
+  'gettxoutproof',
+  'gettxoutsetinfo',
+  'sendrawtransaction',
+  'testmempoolaccept',
+  'validateaddress',
+  'verifychain',
+  'verifymessage',
+  'verifytxoutproof',
+] as const
+export const BITCOIN_BATCH_LIMIT = 100
+
+export interface NearExtendedMethods {
+  /** Calls EXPERIMENTAL_changes. */
+  experimentalAccountChanges(
+    accountIds: readonly string[],
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_changes. */
+  experimentalAllAccessKeyChanges(
+    accountIds: readonly string[],
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_changes. */
+  experimentalContractCodeChanges(
+    accountIds: readonly string[],
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_changes. */
+  experimentalDataChanges(
+    accountIds: readonly string[],
+    keyPrefixBase64: string,
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_changes. */
+  experimentalSingleAccessKeyChanges(
+    keys: readonly NearAccessKeyReference[],
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_changes_in_block. */
+  experimentalChangesInBlock(
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_genesis_config. */
+  experimentalGenesisConfig(
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_protocol_config. */
+  experimentalProtocolConfig(
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_receipt. */
+  experimentalReceipt(
+    receiptId: string,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_receipt_to_tx. */
+  experimentalReceiptToTx(
+    receiptId: string,
+    blockHeight?: number | bigint,
+    shardId?: number | bigint,
+    window?: number | bigint,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_tx_status. */
+  experimentalTxStatus(
+    transaction: NearTransactionReference,
+    waitUntil?: NearWaitUntil,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls EXPERIMENTAL_validators_ordered. */
+  experimentalValidatorsOrdered(
+    blockId?: NearBlockId,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls broadcast_tx_async. The transaction is already signed and is sent exactly once. */
+  broadcastTxAsync(
+    signedTxBase64: string,
+  ): PendingRpcRequest<string>
+  /** Calls broadcast_tx_commit. The transaction is already signed and is sent exactly once. */
+  broadcastTxCommit(
+    signedTxBase64: string,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls chunk. */
+  chunk(
+    chunk: NearChunkReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls gas_price. */
+  gasPrice(
+    blockId?: NearBlockId,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls network_info. */
+  networkInfo(
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls query. */
+  callFunction(
+    accountId: string,
+    methodName: string,
+    argsBase64: string,
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls query. */
+  viewAccessKey(
+    accountId: string,
+    publicKey: string,
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls query. */
+  viewAccessKeyList(
+    accountId: string,
+    block: NearBlockReference,
+    limit?: number | bigint,
+    afterKey?: string,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls query. */
+  viewCode(
+    accountId: string,
+    block: NearBlockReference,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls query. */
+  viewState(
+    accountId: string,
+    prefixBase64: string,
+    block: NearBlockReference,
+    limit?: number | bigint,
+    afterKeyBase64?: string,
+    includeProof?: boolean,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls send_tx. The transaction is already signed and is sent exactly once. */
+  sendTx(
+    signedTxBase64: string,
+    waitUntil?: NearWaitUntil,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls tx. */
+  tx(
+    transaction: NearTransactionReference,
+    waitUntil?: NearWaitUntil,
+  ): PendingRpcRequest<NearJsonValue>
+  /** Calls validators. */
+  validators(
+    epoch?: NearEpochReference,
+  ): PendingRpcRequest<NearJsonValue>
+}
+
+export const NEAR_EXTENDED_CALLS = {
+  experimentalAccountChanges: {
+    wire: 'EXPERIMENTAL_changes',
+    named: true,
+    fixed: { changes_type: 'account_changes' },
+    parameters: [['account_ids', 'string-list'], ['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalAllAccessKeyChanges: {
+    wire: 'EXPERIMENTAL_changes',
+    named: true,
+    fixed: { changes_type: 'all_access_key_changes' },
+    parameters: [['account_ids', 'string-list'], ['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalContractCodeChanges: {
+    wire: 'EXPERIMENTAL_changes',
+    named: true,
+    fixed: { changes_type: 'contract_code_changes' },
+    parameters: [['account_ids', 'string-list'], ['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalDataChanges: {
+    wire: 'EXPERIMENTAL_changes',
+    named: true,
+    fixed: { changes_type: 'data_changes' },
+    parameters: [['account_ids', 'string-list'], ['key_prefix_base64', 'string'], ['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalSingleAccessKeyChanges: {
+    wire: 'EXPERIMENTAL_changes',
+    named: true,
+    fixed: { changes_type: 'single_access_key_changes' },
+    parameters: [['keys', 'near-access-keys'], ['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalChangesInBlock: {
+    wire: 'EXPERIMENTAL_changes_in_block',
+    named: true,
+    parameters: [['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalGenesisConfig: {
+    wire: 'EXPERIMENTAL_genesis_config',
+    parameters: [],
+    result: 'json',
+  },
+  experimentalProtocolConfig: {
+    wire: 'EXPERIMENTAL_protocol_config',
+    named: true,
+    parameters: [['block', 'near-block']],
+    result: 'json',
+  },
+  experimentalReceipt: {
+    wire: 'EXPERIMENTAL_receipt',
+    named: true,
+    parameters: [['receipt_id', 'string']],
+    result: 'json',
+  },
+  experimentalReceiptToTx: {
+    wire: 'EXPERIMENTAL_receipt_to_tx',
+    named: true,
+    parameters: [['receipt_id', 'string'], ['block_height', 'integer'], ['shard_id', 'integer'], ['window', 'integer']],
+    result: 'json',
+  },
+  experimentalTxStatus: {
+    wire: 'EXPERIMENTAL_tx_status',
+    named: true,
+    parameters: [['transaction', 'near-transaction'], ['wait_until', 'near-wait-until']],
+    result: 'json',
+  },
+  experimentalValidatorsOrdered: {
+    wire: 'EXPERIMENTAL_validators_ordered',
+    named: true,
+    parameters: [['block_id', 'near-block-id']],
+    result: 'json',
+  },
+  broadcastTxAsync: {
+    wire: 'broadcast_tx_async',
+    parameters: [['signed_tx_base64', 'string']],
+    result: 'string',
+  },
+  broadcastTxCommit: {
+    wire: 'broadcast_tx_commit',
+    parameters: [['signed_tx_base64', 'string']],
+    result: 'json',
+  },
+  chunk: {
+    wire: 'chunk',
+    named: true,
+    parameters: [['chunk', 'near-chunk']],
+    result: 'json',
+  },
+  gasPrice: {
+    wire: 'gas_price',
+    parameters: [['block_id', 'near-block-id']],
+    result: 'json',
+  },
+  networkInfo: {
+    wire: 'network_info',
+    parameters: [],
+    result: 'json',
+  },
+  callFunction: {
+    wire: 'query',
+    named: true,
+    fixed: { request_type: 'call_function' },
+    parameters: [['account_id', 'string'], ['method_name', 'string'], ['args_base64', 'string'], ['block', 'near-block']],
+    result: 'json',
+  },
+  viewAccessKey: {
+    wire: 'query',
+    named: true,
+    fixed: { request_type: 'view_access_key' },
+    parameters: [['account_id', 'string'], ['public_key', 'string'], ['block', 'near-block']],
+    result: 'json',
+  },
+  viewAccessKeyList: {
+    wire: 'query',
+    named: true,
+    fixed: { request_type: 'view_access_key_list' },
+    parameters: [['account_id', 'string'], ['block', 'near-block'], ['limit', 'integer'], ['after_key', 'string']],
+    result: 'json',
+  },
+  viewCode: {
+    wire: 'query',
+    named: true,
+    fixed: { request_type: 'view_code' },
+    parameters: [['account_id', 'string'], ['block', 'near-block']],
+    result: 'json',
+  },
+  viewState: {
+    wire: 'query',
+    named: true,
+    fixed: { request_type: 'view_state' },
+    parameters: [['account_id', 'string'], ['prefix_base64', 'string'], ['block', 'near-block'], ['limit', 'integer'], ['after_key_base64', 'string'], ['include_proof', 'boolean']],
+    result: 'json',
+  },
+  sendTx: {
+    wire: 'send_tx',
+    named: true,
+    parameters: [['signed_tx_base64', 'string'], ['wait_until', 'near-wait-until']],
+    result: 'json',
+  },
+  tx: {
+    wire: 'tx',
+    named: true,
+    parameters: [['transaction', 'near-transaction'], ['wait_until', 'near-wait-until']],
+    result: 'json',
+  },
+  validators: {
+    wire: 'validators',
+    named: true,
+    parameters: [['epoch', 'near-epoch']],
+    result: 'json',
+  },
+} as const satisfies ServiceCalls<NearExtendedMethods>
+
+export const NEAR_DOCUMENTED_METHODS = [
+  'EXPERIMENTAL_changes',
+  'EXPERIMENTAL_changes_in_block',
+  'EXPERIMENTAL_genesis_config',
+  'EXPERIMENTAL_protocol_config',
+  'EXPERIMENTAL_receipt',
+  'EXPERIMENTAL_receipt_to_tx',
+  'EXPERIMENTAL_tx_status',
+  'EXPERIMENTAL_validators_ordered',
+  'block',
+  'broadcast_tx_async',
+  'broadcast_tx_commit',
+  'chunk',
+  'gas_price',
+  'network_info',
+  'query',
+  'send_tx',
+  'status',
+  'tx',
+  'validators',
+] as const
+export const NEAR_BATCH_LIMIT = 100
+
+export interface TronWalletMethods {
+  /** Calls /wallet/broadcasthex. The transaction is already signed and is sent exactly once. */
+  broadcastHex(
+    transaction: string,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/broadcasttransaction. The transaction is already signed and is sent exactly once. */
+  broadcastTransaction(
+    transaction: TronRequestBody,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/estimateenergy. */
+  estimateEnergy(
+    call: TronRequestBody,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/getaccount. */
+  getAccount(
+    address: string,
+    visible?: boolean,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/getblockbynum. */
+  getBlockByNum(
+    num: number | bigint,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/getnowblock. */
+  getNowBlock(
+    visible?: boolean,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/gettransactionbyid. */
+  getTransactionById(
+    transactionId: string,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/gettransactioninfobyid. */
+  getTransactionInfoById(
+    transactionId: string,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /wallet/triggerconstantcontract. */
+  triggerConstantContract(
+    call: TronRequestBody,
+  ): PendingRpcRequest<TronJsonValue>
+}
+
+export const TRON_WALLET_CALLS = {
+  broadcastHex: {
+    wire: '/wallet/broadcasthex',
+    named: true,
+    parameters: [['transaction', 'string']],
+    result: 'json',
+  },
+  broadcastTransaction: {
+    wire: '/wallet/broadcasttransaction',
+    named: true,
+    parameters: [['transaction', 'body']],
+    result: 'json',
+  },
+  estimateEnergy: {
+    wire: '/wallet/estimateenergy',
+    named: true,
+    parameters: [['call', 'body']],
+    result: 'json',
+  },
+  getAccount: {
+    wire: '/wallet/getaccount',
+    named: true,
+    parameters: [['address', 'string'], ['visible', 'boolean']],
+    result: 'json',
+  },
+  getBlockByNum: {
+    wire: '/wallet/getblockbynum',
+    named: true,
+    parameters: [['num', 'integer']],
+    result: 'json',
+  },
+  getNowBlock: {
+    wire: '/wallet/getnowblock',
+    named: true,
+    parameters: [['visible', 'boolean']],
+    result: 'json',
+  },
+  getTransactionById: {
+    wire: '/wallet/gettransactionbyid',
+    named: true,
+    parameters: [['value', 'string']],
+    result: 'json',
+  },
+  getTransactionInfoById: {
+    wire: '/wallet/gettransactioninfobyid',
+    named: true,
+    parameters: [['value', 'string']],
+    result: 'json',
+  },
+  triggerConstantContract: {
+    wire: '/wallet/triggerconstantcontract',
+    named: true,
+    parameters: [['call', 'body']],
+    result: 'json',
+  },
+} as const satisfies ServiceCalls<TronWalletMethods>
+
+export interface TronWalletSolidityMethods {
+  /** Calls /walletsolidity/getaccount. */
+  getAccount(
+    address: string,
+    visible?: boolean,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /walletsolidity/getblockbynum. */
+  getBlockByNum(
+    num: number | bigint,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /walletsolidity/getnowblock. */
+  getNowBlock(
+    visible?: boolean,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /walletsolidity/gettransactionbyid. */
+  getTransactionById(
+    transactionId: string,
+  ): PendingRpcRequest<TronJsonValue>
+  /** Calls /walletsolidity/gettransactioninfobyid. */
+  getTransactionInfoById(
+    transactionId: string,
+  ): PendingRpcRequest<TronJsonValue>
+}
+
+export const TRON_WALLET_SOLIDITY_CALLS = {
+  getAccount: {
+    wire: '/walletsolidity/getaccount',
+    named: true,
+    parameters: [['address', 'string'], ['visible', 'boolean']],
+    result: 'json',
+  },
+  getBlockByNum: {
+    wire: '/walletsolidity/getblockbynum',
+    named: true,
+    parameters: [['num', 'integer']],
+    result: 'json',
+  },
+  getNowBlock: {
+    wire: '/walletsolidity/getnowblock',
+    named: true,
+    parameters: [['visible', 'boolean']],
+    result: 'json',
+  },
+  getTransactionById: {
+    wire: '/walletsolidity/gettransactionbyid',
+    named: true,
+    parameters: [['value', 'string']],
+    result: 'json',
+  },
+  getTransactionInfoById: {
+    wire: '/walletsolidity/gettransactioninfobyid',
+    named: true,
+    parameters: [['value', 'string']],
+    result: 'json',
+  },
+} as const satisfies ServiceCalls<TronWalletSolidityMethods>

@@ -8,21 +8,7 @@ use crate::{
     rpc::{BatchPolicy, HttpJsonRpcTransport},
 };
 
-/// Bitcoin Core JSON-RPC methods represented by this release.
-pub const BITCOIN_RPC_METHODS: &[&str] = &[
-    "estimatesmartfee",
-    "getbestblockhash",
-    "getblock",
-    "getblockchaininfo",
-    "getblockcount",
-    "getblockhash",
-    "getblockheader",
-    "getmempoolinfo",
-    "getnetworkinfo",
-    "getrawmempool",
-    "getrawtransaction",
-    "gettxout",
-];
+pub use crate::generated::documented_rpc_methods::BITCOIN_RPC_METHODS;
 
 /// Bitcoin service client.
 #[derive(Clone)]

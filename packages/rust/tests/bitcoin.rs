@@ -5,8 +5,8 @@ mod support;
 use std::{collections::HashMap, time::Duration};
 
 use erpc_sdk::{
-    BITCOIN_RPC_METHODS, CancellationToken, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode,
-    RpcBatchCall, RpcEndpointConfig,
+    CancellationToken, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcBatchCall,
+    RpcEndpointConfig,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -182,24 +182,7 @@ impl Respond for HelperResponder {
 
 #[allow(clippy::too_many_lines)]
 #[tokio::test]
-async fn helper_catalog_and_raw_escape_hatch_match_wire_contract() {
-    assert_eq!(
-        BITCOIN_RPC_METHODS,
-        &[
-            "estimatesmartfee",
-            "getbestblockhash",
-            "getblock",
-            "getblockchaininfo",
-            "getblockcount",
-            "getblockhash",
-            "getblockheader",
-            "getmempoolinfo",
-            "getnetworkinfo",
-            "getrawmempool",
-            "getrawtransaction",
-            "gettxout",
-        ]
-    );
+async fn first_twelve_helpers_and_raw_match_wire_contract() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(HelperResponder)

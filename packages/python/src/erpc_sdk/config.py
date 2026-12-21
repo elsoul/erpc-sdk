@@ -364,6 +364,8 @@ class ErpcClientConfig:
     tron_rpc: RpcEndpointConfig | None = None
     sui_endpoint: str = DEFAULT_SUI_ENDPOINT
     sui_grpc_web: SuiGrpcWebEndpointConfig | None = None
+    # The base URL of a TRON node's HTTP API, for ``tron.wallet`` and ``tron.wallet_solidity``.
+    tron_http: RpcEndpointConfig | None = None
 
     def __post_init__(self) -> None:
         if self.api_key is not None and not isinstance(self.api_key, str):
@@ -389,6 +391,7 @@ class ErpcClientConfig:
                 self.robinhood_rpc,
                 self.near_rpc,
                 self.tron_rpc,
+                self.tron_http,
                 self.sui_grpc_web,
             )
         )
@@ -450,6 +453,7 @@ class ErpcClientConfig:
             self.robinhood_rpc,
             self.near_rpc,
             self.tron_rpc,
+            self.tron_http,
         ):
             if endpoint is not None and not isinstance(endpoint, RpcEndpointConfig):
                 raise ErpcConfigError("direct RPC overrides must use RpcEndpointConfig")
@@ -471,6 +475,7 @@ class ErpcClientConfig:
             ("robinhood_rpc", self.robinhood_rpc),
             ("near_rpc", self.near_rpc),
             ("tron_rpc", self.tron_rpc),
+            ("tron_http", self.tron_http),
         ):
             if endpoint is not None and endpoint.websocket_url is not None:
                 raise ErpcConfigError(f"{name} does not support WebSocket URLs")
@@ -513,7 +518,8 @@ class ErpcClientConfig:
             f"tron_endpoint={_origin_url(self.tron_endpoint)!r}, "
             f"tron_rpc={self.tron_rpc!r}, "
             f"sui_endpoint={_origin_url(self.sui_endpoint)!r}, "
-            f"sui_grpc_web={self.sui_grpc_web!r})"
+            f"sui_grpc_web={self.sui_grpc_web!r}, "
+            f"tron_http={self.tron_http!r})"
         )
 
 

@@ -22,8 +22,9 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::{origin, redaction_secrets_for_headers},
+    config::{endpoint_with_path, origin, redaction_secrets_for_headers},
     error::{invalid_response, rpc_error_with_secrets, timeout},
+    generated::documented_rpc_methods::BITCOIN_BATCH_LIMIT,
 };
 
 /// JSON-RPC request or response identifier.
@@ -51,9 +52,7 @@ impl RpcBatchCall {
     pub fn new(method: impl Into<String>, params: impl Serialize) -> Result<Self> {
         Ok(Self {
             method: method.into(),
-            params: Some(serde_json::to_value(params).map_err(|_| {
-                ErpcError::Config("RPC parameters could not be serialized".to_owned())
-            })?),
+            params: Some(to_params(params)?),
         })
     }
 
@@ -65,6 +64,11 @@ impl RpcBatchCall {
             params: None,
         }
     }
+}
+
+pub(crate) fn to_params(params: impl Serialize) -> Result<Value> {
+    serde_json::to_value(params)
+        .map_err(|_| ErpcError::Config("RPC parameters could not be serialized".to_owned()))
 }
 
 /// Per-request cancellation options.
@@ -179,7 +183,7 @@ impl HttpJsonRpcTransport {
             endpoint,
             headers,
             redaction_secrets,
-            100,
+            BITCOIN_BATCH_LIMIT,
             timeout,
             client,
             namespace,
@@ -208,7 +212,7 @@ impl HttpJsonRpcTransport {
             endpoint,
             headers,
             redaction_secrets,
-            100,
+            BITCOIN_BATCH_LIMIT,
             timeout,
             client,
             "bitcoin.rpc",
@@ -379,8 +383,29 @@ impl HttpJsonRpcTransport {
         JsonRpcId::Number(id)
     }
 
+    /// Posts one body to a path below the endpoint and returns the answer, which
+    /// has no JSON-RPC envelope.
+    pub(crate) async fn post_path(
+        &self,
+        path: &str,
+        body: &Value,
+        options: &RequestOptions,
+    ) -> Result<Value> {
+        self.ensure_configured()?;
+        self.post_to(endpoint_with_path(&self.endpoint, path), body, options)
+            .await
+    }
+
     async fn post(&self, body: &impl Serialize, options: &RequestOptions) -> Result<Value> {
-        let mut url = self.endpoint.clone();
+        self.post_to(self.endpoint.clone(), body, options).await
+    }
+
+    async fn post_to(
+        &self,
+        mut url: Url,
+        body: &impl Serialize,
+        options: &RequestOptions,
+    ) -> Result<Value> {
         if self.api_key_query {
             if let Some(api_key) = &self.api_key {
                 url.query_pairs_mut().append_pair("api-key", api_key);
@@ -659,9 +684,7 @@ impl RpcNamespace {
         Ok(PendingRpcRequest {
             transport: Arc::clone(&self.transport),
             method: method.into(),
-            params: Some(serde_json::to_value(params).map_err(|_| {
-                ErpcError::Config("RPC parameters could not be serialized".to_owned())
-            })?),
+            params: Some(to_params(params)?),
             marker: PhantomData,
         })
     }

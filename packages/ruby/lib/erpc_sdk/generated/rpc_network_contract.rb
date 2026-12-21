@@ -2,13 +2,39 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
+  "contentDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
   "methodSets": [
+    {
+      "methodSetId": "bitcoin-extended",
+      "kind": "catalog",
+      "wireOperations": [
+        "decoderawtransaction",
+        "decodescript",
+        "getblockfilter",
+        "getblockstats",
+        "getchaintips",
+        "getchaintxstats",
+        "getconnectioncount",
+        "getdifficulty",
+        "getmempoolancestors",
+        "getmempooldescendants",
+        "getmininginfo",
+        "gettransaction",
+        "gettxoutproof",
+        "gettxoutsetinfo",
+        "sendrawtransaction",
+        "testmempoolaccept",
+        "validateaddress",
+        "verifychain",
+        "verifymessage",
+        "verifytxoutproof"
+      ]
+    },
     {
       "methodSetId": "bitcoin-read12",
       "kind": "expanded",
@@ -428,6 +454,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -438,6 +465,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -449,9 +477,18 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-extended",
         "evm-peer",
         "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-bitcoin",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "bitcoin-read12",
+        "bitcoin-extended"
       ]
     },
     {
@@ -459,6 +496,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -470,6 +508,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-hyperliquid",
@@ -481,6 +520,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-kaia",
@@ -493,8 +533,17 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-debug-trace",
         "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-near",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "near-read3",
+        "near-extended"
       ]
     },
     {
@@ -502,6 +551,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -512,6 +562,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -523,6 +574,7 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace"
       ]
@@ -532,8 +584,28 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-debug-trace",
         "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-tron",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "evm-account",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_feeHistory",
+        "eth_getProof",
+        "eth_getTransactionCount",
+        "eth_maxPriorityFeePerGas",
+        "eth_sendRawTransaction"
       ]
     },
     {
@@ -552,7 +624,6 @@ module ERPC
         "eth_call",
         "eth_chainId",
         "eth_estimateGas",
-        "eth_feeHistory",
         "eth_gasPrice",
         "eth_getBalance",
         "eth_getBlockByHash",
@@ -562,15 +633,11 @@ module ERPC
         "eth_getBlockTransactionCountByNumber",
         "eth_getCode",
         "eth_getLogs",
-        "eth_getProof",
         "eth_getStorageAt",
         "eth_getTransactionByBlockHashAndIndex",
         "eth_getTransactionByBlockNumberAndIndex",
         "eth_getTransactionByHash",
-        "eth_getTransactionCount",
         "eth_getTransactionReceipt",
-        "eth_maxPriorityFeePerGas",
-        "eth_sendRawTransaction",
         "eth_syncing",
         "net_version",
         "web3_clientVersion",
@@ -684,6 +751,37 @@ module ERPC
       "catalogRef": "scripts/verify-method-parity.mjs"
     },
     {
+      "methodSetId": "near-extended",
+      "kind": "catalog",
+      "wireOperations": [
+        "broadcast_tx_async",
+        "broadcast_tx_commit",
+        "query",
+        "chunk",
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_changes_in_block",
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_genesis_config",
+        "EXPERIMENTAL_protocol_config",
+        "EXPERIMENTAL_receipt",
+        "EXPERIMENTAL_receipt_to_tx",
+        "EXPERIMENTAL_changes",
+        "EXPERIMENTAL_tx_status",
+        "EXPERIMENTAL_validators_ordered",
+        "gas_price",
+        "network_info",
+        "send_tx",
+        "tx",
+        "validators",
+        "query",
+        "query",
+        "query",
+        "query"
+      ]
+    },
+    {
       "methodSetId": "near-read3",
       "kind": "expanded",
       "capabilities": [
@@ -787,114 +885,6 @@ module ERPC
             "python": "NearAccountView",
             "go": "NearAccountView",
             "ruby": "NearAccountView"
-          }
-        }
-      ]
-    },
-    {
-      "methodSetId": "sealed-evm-read3",
-      "kind": "expanded",
-      "capabilities": [
-        {
-          "capabilityId": "evm-eth-call",
-          "publicOperation": "eth_call",
-          "wireOperation": "eth_call",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "positional",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_call",
-            "rust": "eth_call",
-            "python": "eth_call",
-            "go": "EthCall",
-            "ruby": "eth_call"
-          },
-          "parameterPolicy": {
-            "kind": "positional",
-            "wireParams": "positional",
-            "nativeParameterTypes": {
-              "typescript": "positional",
-              "rust": "positional",
-              "python": "positional",
-              "go": "positional",
-              "ruby": "positional"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
-          }
-        },
-        {
-          "capabilityId": "evm-eth-chain-id",
-          "publicOperation": "eth_chainId",
-          "wireOperation": "eth_chainId",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "none",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_chainId",
-            "rust": "eth_chain_id",
-            "python": "eth_chain_id",
-            "go": "EthChainID",
-            "ruby": "eth_chain_id"
-          },
-          "parameterPolicy": {
-            "kind": "none",
-            "wireParams": [],
-            "nativeParameterTypes": {
-              "typescript": "[]",
-              "rust": "[]",
-              "python": "[]",
-              "go": "[]",
-              "ruby": "[]"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
-          }
-        },
-        {
-          "capabilityId": "evm-eth-get-balance",
-          "publicOperation": "eth_getBalance",
-          "wireOperation": "eth_getBalance",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "positional",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_getBalance",
-            "rust": "eth_get_balance",
-            "python": "eth_get_balance",
-            "go": "EthGetBalance",
-            "ruby": "eth_get_balance"
-          },
-          "parameterPolicy": {
-            "kind": "positional",
-            "wireParams": "positional",
-            "nativeParameterTypes": {
-              "typescript": "positional",
-              "rust": "positional",
-              "python": "positional",
-              "go": "positional",
-              "ruby": "positional"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
           }
         }
       ]
@@ -1005,6 +995,32 @@ module ERPC
             "ruby": "SuiServiceInfo"
           }
         }
+      ]
+    },
+    {
+      "methodSetId": "tron-wallet",
+      "kind": "catalog",
+      "wireOperations": [
+        "/wallet/broadcasthex",
+        "/wallet/broadcasttransaction",
+        "/wallet/estimateenergy",
+        "/wallet/getaccount",
+        "/wallet/getblockbynum",
+        "/wallet/getnowblock",
+        "/wallet/gettransactionbyid",
+        "/wallet/gettransactioninfobyid",
+        "/wallet/triggerconstantcontract"
+      ]
+    },
+    {
+      "methodSetId": "tron-wallet-solidity",
+      "kind": "catalog",
+      "wireOperations": [
+        "/walletsolidity/getaccount",
+        "/walletsolidity/getblockbynum",
+        "/walletsolidity/getnowblock",
+        "/walletsolidity/gettransactionbyid",
+        "/walletsolidity/gettransactioninfobyid"
       ]
     }
   ],
@@ -1283,9 +1299,10 @@ module ERPC
       "clientContractId": "client-bitcoin-rpc",
       "chainKey": "bitcoin",
       "namespace": "bitcoin.rpc",
-      "surfaceClass": "bounded-binary-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "bitcoin-jsonrpc",
-      "methodSetId": "bitcoin-read12",
+      "methodSetId": "documented-bitcoin",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1318,12 +1335,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1333,8 +1345,7 @@ module ERPC
       "compatibilityExceptionIds": [
         "ruby-bitcoin-synchronous-request-v1",
         "rust-bitcoin-decode-domain-v1",
-        "rust-bitcoin-direct-diagnostic-v1",
-        "rust-bitcoin-raw-batch-v1"
+        "rust-bitcoin-direct-diagnostic-v1"
       ],
       "responsePolicy": {
         "policyId": "bitcoin-exact-json-v1",
@@ -1608,9 +1619,10 @@ module ERPC
       "clientContractId": "client-near-rpc",
       "chainKey": "near",
       "namespace": "near.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "near-jsonrpc",
-      "methodSetId": "near-read3",
+      "methodSetId": "documented-near",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "direct",
@@ -1643,12 +1655,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -1955,9 +1962,14 @@ module ERPC
       "clientContractId": "client-tron-rpc",
       "chainKey": "tron",
       "namespace": "tron.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "tron-evm-compatible-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-tron",
+      "batchLimit": 100,
+      "httpPathMethodSetIds": [
+        "tron-wallet",
+        "tron-wallet-solidity"
+      ],
       "endpointModes": [
         {
           "mode": "direct",
@@ -1990,12 +2002,7 @@ module ERPC
       ],
       "forbiddenCapabilities": [
         "approve",
-        "batch",
         "bridge",
-        "broadcast",
-        "raw",
-        "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -2401,11 +2408,6 @@ module ERPC
       "clientContractId": "client-bitcoin-rpc"
     },
     {
-      "exceptionId": "rust-bitcoin-raw-batch-v1",
-      "language": "rust",
-      "clientContractId": "client-bitcoin-rpc"
-    },
-    {
       "exceptionId": "typescript-base-unconfigured-placeholder-v1",
       "language": "typescript",
       "clientContractId": "client-base-rpc"
@@ -2441,20 +2443,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -2494,11 +2483,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -2550,11 +2535,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -2586,20 +2567,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -2639,11 +2607,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -2695,11 +2659,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -2737,20 +2697,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": [
         "ruby-bitcoin-synchronous-request-v1"
       ]
@@ -2800,11 +2747,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": [
         "ruby-near-synchronous-request-v1"
       ]
@@ -2868,11 +2811,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": [
         "ruby-tron-synchronous-request-v1"
       ]
@@ -2906,22 +2845,8 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": [
-        "rust-bitcoin-raw-batch-v1",
         "rust-bitcoin-direct-diagnostic-v1",
         "rust-bitcoin-decode-domain-v1"
       ]
@@ -2963,11 +2888,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -3019,11 +2940,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -3057,20 +2974,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -3110,11 +3014,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -3166,11 +3066,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     }
   ]

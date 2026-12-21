@@ -14,7 +14,7 @@ from .types import JsonRpcParams, JsonValue, RpcBatchCall
 T = TypeVar("T")
 
 
-def string_result(value: JsonValue) -> str:
+def string_result(value: object) -> str:
     if not isinstance(value, str):
         raise ErpcInvalidResponseError()
     return value
@@ -24,13 +24,13 @@ def nullable_string_result(value: JsonValue) -> str | None:
     return None if value is None else string_result(value)
 
 
-def boolean_result(value: JsonValue) -> bool:
+def boolean_result(value: object) -> bool:
     if not isinstance(value, bool):
         raise ErpcInvalidResponseError()
     return value
 
 
-def string_list_result(value: JsonValue) -> list[str]:
+def string_list_result(value: object) -> list[str]:
     if not isinstance(value, list):
         raise ErpcInvalidResponseError()
     return [string_result(item) for item in value]
@@ -54,6 +54,7 @@ class DocumentedRpcClient(metaclass=ABCMeta):  # noqa: B024 - only for `register
 
     __slots__ = ("_namespace",)
     _wire_methods: ClassVar[tuple[str, ...]] = ()
+    _results: ClassVar[Mapping[str, Callable[[JsonValue], object]]] = {}
 
     def __init__(self, transport: HttpJsonRpcTransport) -> None:
         self._namespace = RpcNamespace(transport, self._wire_methods, parameter_mode="positional")
@@ -69,8 +70,17 @@ class DocumentedRpcClient(metaclass=ABCMeta):  # noqa: B024 - only for `register
         *,
         decoder: Callable[[JsonValue], T] | None = None,
     ) -> PendingRpcRequest[T]:
-        """Call a documented method by its wire name."""
-        return self._namespace.request(method, params, decoder=decoder)
+        """Call a documented method by its wire name and check its result as the typed call does.
+
+        A ``decoder`` then receives the checked result.
+        """
+        check = self._results.get(method, json_result)
+
+        def checked(value: JsonValue) -> T:
+            check(value)
+            return cast(T, value) if decoder is None else decoder(value)
+
+        return self._namespace.request(method, params, decoder=checked)
 
     def raw(
         self,

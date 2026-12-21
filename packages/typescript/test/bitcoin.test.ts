@@ -271,7 +271,7 @@ describe('Bitcoin streamed transport and named facade', () => {
     })
   })
 
-  it('exposes only the twelve named reads and preserves wire params', async () => {
+  it('preserves the wire params of the first twelve reads', async () => {
     const calls: Array<{ readonly method: string; readonly params: readonly unknown[] }> = []
     const transport: BitcoinRpcTransport = {
       endpoint: 'https://node.example/',
@@ -290,28 +290,9 @@ describe('Bitcoin streamed transport and named facade', () => {
                 : { method }
         return value as TResult
       },
+      batch: async () => [],
     }
     const rpc = createBitcoinClient(transport).rpc
-
-    expect(Object.keys(rpc).sort()).toEqual([
-      'endpoint',
-      'estimateSmartFee',
-      'getBestBlockHash',
-      'getBlock',
-      'getBlockCount',
-      'getBlockHash',
-      'getBlockHeader',
-      'getBlockchainInfo',
-      'getMempoolInfo',
-      'getNetworkInfo',
-      'getRawMempool',
-      'getRawTransaction',
-      'getTxOut',
-    ].sort())
-    expect('raw' in rpc).toBe(false)
-    expect('request' in rpc).toBe(false)
-    expect('batch' in rpc).toBe(false)
-    expect('subscribe' in rpc).toBe(false)
 
     await rpc.estimateSmartFee(6, 'ECONOMICAL').send()
     await rpc.getBestBlockHash().send()

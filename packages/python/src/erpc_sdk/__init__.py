@@ -148,12 +148,15 @@ from .kaia import KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient
 from .monad import MONAD_RPC_METHODS, MonadClient, MonadRpcClient
 from .near import (
     NEAR_RPC_METHODS,
+    NearAccessKeyReference,
     NearAccountView,
     NearBlockHeader,
     NearBlockId,
     NearBlockReference,
     NearBlockView,
+    NearChunkReference,
     NearClient,
+    NearEpochReference,
     NearFinality,
     NearJsonValue,
     NearNodeVersion,
@@ -161,6 +164,8 @@ from .near import (
     NearRpcClient,
     NearStatus,
     NearSyncInfo,
+    NearTransactionReference,
+    NearWaitUntil,
 )
 from .optimism import OPTIMISM_RPC_METHODS, OptimismClient, OptimismRpcClient
 from .polygon import POLYGON_RPC_METHODS, PolygonClient, PolygonRpcClient
@@ -278,7 +283,15 @@ from .token_rankings import (
     list_token_rankings,
 )
 from .transport import HttpJsonRpcTransport
-from .tron import TRON_RPC_METHODS, TronClient, TronRpcClient
+from .tron import (
+    TRON_RPC_METHODS,
+    TronClient,
+    TronJsonValue,
+    TronPendingRequest,
+    TronRpcClient,
+    TronWalletClient,
+    TronWalletSolidityClient,
+)
 from .types import *  # noqa: F403
 
 __version__ = "0.14.1"
@@ -387,12 +400,15 @@ __all__ = [
     "KaiaRpcClient",
     "MonadClient",
     "MonadRpcClient",
+    "NearAccessKeyReference",
     "NearAccountView",
     "NearBlockHeader",
     "NearBlockId",
     "NearBlockReference",
     "NearBlockView",
+    "NearChunkReference",
     "NearClient",
+    "NearEpochReference",
     "NearFinality",
     "NearJsonValue",
     "NearNodeVersion",
@@ -400,6 +416,8 @@ __all__ = [
     "NearRpcClient",
     "NearStatus",
     "NearSyncInfo",
+    "NearTransactionReference",
+    "NearWaitUntil",
     "OptimismClient",
     "OptimismRpcClient",
     "PolygonClient",
@@ -418,7 +436,11 @@ __all__ = [
     "SUI_GRPC_WEB_CONTENT_TYPE",
     "SUI_GRPC_WEB_METHODS",
     "TronClient",
+    "TronJsonValue",
+    "TronPendingRequest",
     "TronRpcClient",
+    "TronWalletClient",
+    "TronWalletSolidityClient",
     "SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE",
     "SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST",
     "SWAP_EXECUTION_CAPABILITIES_JSON",

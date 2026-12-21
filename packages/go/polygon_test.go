@@ -17,7 +17,7 @@ type sealedEVMTestClient interface {
 	EthCall(context.Context, ...any) (string, error)
 }
 
-func testLaterEVM(t *testing.T, name string, build func(*c1HTTPTransport, c1EVMFacts) sealedEVMTestClient) {
+func testLaterEVM(t *testing.T, name string, build func(*c1HTTPTransport) sealedEVMTestClient) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Authorization") != "Bearer direct-secret" {
@@ -38,9 +38,7 @@ func testLaterEVM(t *testing.T, name string, build func(*c1HTTPTransport, c1EVMF
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts := c1EVMFacts{methods: evmTestFacts().methods}
-	transport := newC1EVMTransport(resolved, nil, direct, c1MethodFacts{methods: facts.methods}, name+".rpc")
-	client := build(transport, facts)
+	client := build(newC1EVMTransport(resolved, nil, direct, c1MethodFacts{}, name+".rpc"))
 	if got, err := client.EthChainID(context.Background()); err != nil || got != "0x123" {
 		t.Fatalf("%s chain ID = %q, %v", name, got, err)
 	}
@@ -56,7 +54,7 @@ func testLaterEVM(t *testing.T, name string, build func(*c1HTTPTransport, c1EVMF
 }
 
 func TestPolygonSealedReads(t *testing.T) {
-	testLaterEVM(t, "polygon", func(transport *c1HTTPTransport, _ c1EVMFacts) sealedEVMTestClient {
+	testLaterEVM(t, "polygon", func(transport *c1HTTPTransport) sealedEVMTestClient {
 		return newPolygonClient(transport).RPC
 	})
 }

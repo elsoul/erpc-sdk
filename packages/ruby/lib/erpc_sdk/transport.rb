@@ -63,41 +63,9 @@ module ERPC
     end
   end
 
-  class HttpJsonRpcTransport
-    attr_reader :max_batch_size
-
-    def initialize(api_key: nil, endpoint:, headers: {}, timeout:, adapter:, max_batch_size: 256,
-                   direct: false, redactions: [], unavailable_namespace: nil)
-      @api_key = api_key
-      @endpoint = endpoint
-      @public_endpoint = URLs.public_endpoint(endpoint)
-      @headers = headers.to_h.dup.freeze
-      @timeout = timeout
-      @adapter = adapter
-      @max_batch_size = max_batch_size
-      @direct = direct
-      @redactions = redactions
-      @unavailable_namespace = unavailable_namespace
-      @next_id = 0
-      @id_mutex = Mutex.new
-    end
-
-    def endpoint
-      @public_endpoint
-    end
-
-    def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect} max_batch_size=#{max_batch_size.inspect}>"
-    end
-
-    def request(method, params = nil)
-      ensure_configured
-      request_id = next_id
-      body = { "jsonrpc" => "2.0", "id" => request_id, "method" => method }
-      body["params"] = params unless params.nil?
-      unwrap(post(body), request_id)
-    end
-
+  # JSON-RPC batches for a transport that has `max_batch_size` and the private
+  # methods `ensure_configured`, `rpc_call`, `post`, `unwrap` and `raise_rpc`.
+  module JsonRpcBatch
     def batch(calls)
       return [] if calls.empty?
       if calls.length > max_batch_size
@@ -107,11 +75,11 @@ module ERPC
 
       requests = calls.map do |call|
         method = call.fetch(:method) { call.fetch("method") }
-        item = { "jsonrpc" => "2.0", "id" => next_id, "method" => method }
         if call.key?(:params) || call.key?("params")
-          item["params"] = call.key?(:params) ? call[:params] : call["params"]
+          rpc_call(method, "params" => call.key?(:params) ? call[:params] : call["params"])
+        else
+          rpc_call(method)
         end
-        item
       rescue KeyError
         raise ConfigError, "batch calls require a method"
       end
@@ -145,6 +113,50 @@ module ERPC
 
     private
 
+    def valid_id?(value)
+      value.is_a?(Integer) || value.is_a?(String)
+    end
+  end
+  private_constant :JsonRpcBatch
+
+  class HttpJsonRpcTransport
+    include JsonRpcBatch
+
+    attr_reader :max_batch_size
+
+    def initialize(api_key: nil, endpoint:, headers: {}, timeout:, adapter:, max_batch_size: 256,
+                   direct: false, redactions: [], unavailable_namespace: nil)
+      @api_key = api_key
+      @endpoint = endpoint
+      @public_endpoint = URLs.public_endpoint(endpoint)
+      @headers = headers.to_h.dup.freeze
+      @timeout = timeout
+      @adapter = adapter
+      @max_batch_size = max_batch_size
+      @direct = direct
+      @redactions = redactions
+      @unavailable_namespace = unavailable_namespace
+      @next_id = 0
+      @id_mutex = Mutex.new
+    end
+
+    def endpoint
+      @public_endpoint
+    end
+
+    def inspect
+      "#<#{self.class} endpoint=#{endpoint.inspect} max_batch_size=#{max_batch_size.inspect}>"
+    end
+
+    # A block, if given, receives the text of the answer before it is decoded.
+    def request(method, params = nil, &inspect_text)
+      ensure_configured
+      body = params.nil? ? rpc_call(method) : rpc_call(method, "params" => params)
+      unwrap(post(body, &inspect_text), body.fetch("id"))
+    end
+
+    private
+
     def ensure_configured
       return if @unavailable_namespace.nil?
 
@@ -155,9 +167,15 @@ module ERPC
       @id_mutex.synchronize { @next_id += 1 }
     end
 
-    def post(body)
+    def rpc_call(method, params = {})
+      { "jsonrpc" => "2.0", "id" => next_id, "method" => method }.merge(params)
+    end
+
+    # `path` is added to the path of the endpoint.
+    def post(body, path = "")
       ensure_configured
       uri = URI.parse(@endpoint)
+      uri.path = "#{uri.path.sub(%r{/+\z}, "")}#{path}" unless path.empty?
       unless @direct
         query = URI.decode_www_form(uri.query.to_s)
         query << ["api-key", @api_key]
@@ -172,6 +190,7 @@ module ERPC
       )
       raise HttpError, response.status unless response.status.between?(200, 299)
 
+      yield response.body if block_given?
       decode(response.body)
     end
 
@@ -207,10 +226,6 @@ module ERPC
         headers.delete_if { |name, _| %w[accept content-type].include?(name.to_s.downcase) }
       end
       headers.merge("accept" => "application/json", "content-type" => "application/json")
-    end
-
-    def valid_id?(value)
-      value.is_a?(Integer) || value.is_a?(String)
     end
   end
 

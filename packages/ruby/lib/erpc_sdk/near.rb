@@ -3,6 +3,7 @@
 require "bigdecimal"
 
 require_relative "near_transport"
+require_relative "service"
 
 module ERPC
   module NearFinality
@@ -70,13 +71,118 @@ module ERPC
     end
   end
 
-  class NearPendingRequest
-    def initialize(&block)
-      @block = block
+  # How far a transaction must have come before the node answers.
+  module NearWaitUntil
+    NONE = "NONE"
+    INCLUDED = "INCLUDED"
+    EXECUTED_OPTIMISTIC = "EXECUTED_OPTIMISTIC"
+    INCLUDED_FINAL = "INCLUDED_FINAL"
+    EXECUTED = "EXECUTED"
+    FINAL = "FINAL"
+    VALUES = [NONE, INCLUDED, EXECUTED_OPTIMISTIC, INCLUDED_FINAL, EXECUTED, FINAL].freeze
+  end
+
+  # Checks an argument before anything is sent.
+  module NearArgument
+    module_function
+
+    def text(value)
+      raise ConfigError, "NEAR argument must be a non-empty string", cause: nil unless value.is_a?(String) && !value.empty?
+
+      value.dup.freeze
     end
 
-    def send
-      @block.call
+    def u64(value)
+      unless value.is_a?(Integer) && value.between?(0, NearTypedValue::U64_MAX)
+        raise ConfigError, "NEAR integer must be between 0 and 2^64 - 1", cause: nil
+      end
+
+      value
+    end
+
+    def block_id(value)
+      NearBlockReference.new(:block_id, value).value
+    end
+
+    def wait_until(value)
+      raise ConfigError, "NEAR wait status is unsupported", cause: nil unless NearWaitUntil::VALUES.include?(value)
+
+      value
+    end
+  end
+
+  # A reference that must hold exactly the members of one of its class's FORMS,
+  # which map each member to its wire name and check.
+  class NearReference
+    def self.selector(reference)
+      params = reference.instance_variable_get(:@params) if reference.instance_of?(self)
+      params || raise(ConfigError, "#{name} is required", cause: nil)
+    end
+
+    def initialize(**members)
+      given = members.compact
+      form = self.class::FORMS.find { |candidate| candidate.keys.sort == given.keys.sort }
+      raise ConfigError, "#{self.class.name} must name exactly one form", cause: nil unless form
+
+      @params = form.to_h { |member, (wire_name, check)| [wire_name, NearArgument.public_send(check, given[member])] }.freeze
+      freeze
+    end
+
+    def to_h
+      @params
+    end
+  end
+
+  # A chunk: its hash, or a block and a shard.
+  class NearChunkReference < NearReference
+    FORMS = [
+      { chunk_id: ["chunk_id", :text] },
+      { block_id: ["block_id", :block_id], shard_id: ["shard_id", :u64] }
+    ].freeze
+
+    def self.from_hash(chunk_id)
+      new(chunk_id: chunk_id)
+    end
+
+    def self.in_block(block_id, shard_id)
+      new(block_id: block_id, shard_id: shard_id)
+    end
+  end
+
+  # An epoch: its ID, or a block.
+  class NearEpochReference < NearReference
+    FORMS = [{ epoch_id: ["epoch_id", :text] }, { block_id: ["block_id", :block_id] }].freeze
+
+    def self.from_id(epoch_id)
+      new(epoch_id: epoch_id)
+    end
+
+    def self.at_block(block_id)
+      new(block_id: block_id)
+    end
+  end
+
+  # A transaction: its hash and sender, or the signed transaction in Base64.
+  class NearTransactionReference < NearReference
+    FORMS = [
+      { hash: ["tx_hash", :text], sender_account_id: ["sender_account_id", :text] },
+      { signed_tx_base64: ["signed_tx_base64", :text] }
+    ].freeze
+
+    def self.from_hash(hash, sender_account_id)
+      new(hash: hash, sender_account_id: sender_account_id)
+    end
+
+    def self.signed(signed_tx_base64)
+      new(signed_tx_base64: signed_tx_base64)
+    end
+  end
+
+  class NearAccessKeyReference < NearReference
+    FORMS = [{ account_id: ["account_id", :text], public_key: ["public_key", :text] }].freeze
+
+    def initialize(account_id:, public_key:)
+      super
     end
   end
 
@@ -222,39 +328,66 @@ module ERPC
     end
   end
 
-  class NearRpc
-    attr_reader :endpoint
+  class NearRpc < GenericRpc
+    include ServiceMethods
+    include DocumentedRpcMethods::NearExtended
+
+    REFERENCES = {
+      near_access_keys: lambda do |keys|
+        raise ConfigError, "NEAR access keys must be an Array", cause: nil unless keys.is_a?(Array)
+
+        { "keys" => keys.map { |key| NearAccessKeyReference.selector(key) } }
+      end,
+      near_block: ->(reference) { NearBlockReference.selector(reference) },
+      near_block_id: ->(block_id) { { "block_id" => NearArgument.block_id(block_id) } },
+      near_chunk: ->(reference) { NearChunkReference.selector(reference) },
+      near_epoch: ->(reference) { NearEpochReference.selector(reference) },
+      near_transaction: ->(reference) { NearTransactionReference.selector(reference) },
+      near_wait_until: ->(status) { { "wait_until" => NearArgument.wait_until(status) } }
+    }.freeze
+    private_constant :REFERENCES
 
     def initialize(transport)
-      @transport = transport; @endpoint = transport.endpoint
-    end
-
-    def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect}>"
+      super(transport, METHODS)
+      @transport = transport
     end
 
     def status
-      NearPendingRequest.new { NearStatus.from(@transport.request("status", [])) }
+      typed(NearStatus, "status", [])
     end
 
     def block(reference)
-      selector = validate_reference(reference)
-      NearPendingRequest.new { NearBlockView.from(@transport.request("block", selector)) }
+      typed(NearBlockView, "block", NearBlockReference.selector(reference))
     end
 
     def view_account(account_id, reference)
-      selector = validate_reference(reference)
+      selector = NearBlockReference.selector(reference)
       raise ConfigError, "NEAR account_id must be a non-empty string", cause: nil unless account_id.is_a?(String) && !account_id.empty?
-      params = { "request_type" => "view_account", "account_id" => account_id }.merge(selector)
-      NearPendingRequest.new { NearAccountView.from(@transport.request("query", params)) }
+      typed(NearAccountView, "query", { "request_type" => "view_account", "account_id" => account_id }.merge(selector))
     end
 
     private
 
-    def validate_reference(reference)
-      NearBlockReference.selector(reference)
+    def typed(view, method, params)
+      PendingCall.new do
+        view.from(
+          @transport.request(method, params) { |text| NearTokenScanner.known_integer_tokens!(text, method) }
+        )
+      end
+    end
+
+    def send_call(call, params)
+      @transport.request(call.fetch(:wire), params)
+    end
+
+    def argument_params(type, wire_name, value)
+      return { wire_name => NearArgument.u64(value) } if type == :integer
+
+      REFERENCES.key?(type) ? REFERENCES.fetch(type).call(value) : super
     end
   end
+
+  NEAR_RPC_METHODS = NearRpc::METHODS
 
   class NearClient
     attr_reader :rpc
@@ -272,5 +405,5 @@ module ERPC
     end
   end
 
-  private_constant :NearTypedValue, :NearPendingRequest
+  private_constant :NearTypedValue, :NearArgument, :NearReference
 end

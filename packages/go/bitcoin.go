@@ -14,20 +14,24 @@ func (facts c1BitcoinFacts) wire(publicName string) (string, error) {
 	return method, nil
 }
 
-// BitcoinClient exposes the sealed Bitcoin JSON-RPC read namespace.
+// BitcoinClient exposes the Bitcoin JSON-RPC namespace.
 type BitcoinClient struct {
 	RPC *BitcoinRPCClient
 }
 
-// BitcoinRPCClient exposes only the twelve approved Bitcoin read helpers.
-// The transport and generic RPC namespace remain private by design.
+// BitcoinRPCClient offers every documented Bitcoin JSON-RPC method, plus
+// Request, Raw and Batch. One batch holds at most 100 calls. Results of type any
+// keep every number as a json.Number.
 type BitcoinRPCClient struct {
+	*RPCNamespace
+	bitcoinExtendedRPC
 	transport *c1HTTPTransport
 	facts     c1BitcoinFacts
 }
 
 func newBitcoinClient(transport *c1HTTPTransport, facts c1BitcoinFacts) *BitcoinClient {
-	return &BitcoinClient{RPC: &BitcoinRPCClient{transport: transport, facts: facts}}
+	namespace := newDocumentedNamespace(transport, bitcoinBatchLimit)
+	return &BitcoinClient{RPC: &BitcoinRPCClient{namespace, bitcoinExtendedRPC{namespace}, transport, facts}}
 }
 
 // Endpoint returns the origin-only diagnostic for the configured endpoint.

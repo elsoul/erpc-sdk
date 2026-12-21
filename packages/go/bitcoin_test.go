@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -29,14 +28,6 @@ func bitcoinTestFacts() c1BitcoinFacts {
 		"GetRawMempool":     "getrawmempool",
 		"GetRawTransaction": "getrawtransaction",
 		"GetTxOut":          "gettxout",
-	}}
-}
-
-func evmTestFacts() c1EVMFacts {
-	return c1EVMFacts{methods: map[string]string{
-		"EthChainID":    "eth_chainId",
-		"EthGetBalance": "eth_getBalance",
-		"EthCall":       "eth_call",
 	}}
 }
 
@@ -87,9 +78,6 @@ func TestBitcoinHostedTransportAndFacadeUseOneScopedPost(t *testing.T) {
 	}
 	if client.RPC.Endpoint() != "http://127.0.0.1/" && !strings.HasSuffix(client.RPC.Endpoint(), "/") {
 		t.Fatalf("endpoint diagnostic = %q", client.RPC.Endpoint())
-	}
-	if got := reflect.TypeOf(client.RPC).NumMethod(); got != 13 {
-		t.Fatalf("BitcoinRPCClient exported method count = %d, want 13 named reads plus Endpoint", got)
 	}
 }
 

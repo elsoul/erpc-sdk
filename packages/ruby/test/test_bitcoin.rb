@@ -156,19 +156,13 @@ class BitcoinTest < Minitest::Test
     refute_includes error.message, "%66oo"
   end
 
-  def test_surface_is_explicit_and_optional_parameters_preserve_wire_params
+  def test_released_optional_parameters_preserve_wire_params
     adapter = StreamingAdapter.new { |request| response_for(request, result: "ok") }
     rpc = ERPC::BitcoinClient.new(
       transport_class.new(facts: facts, api_key: "key", adapter: adapter)
     ).rpc
-    public = rpc.public_methods(false).map(&:to_s).sort
-    assert_equal %w[endpoint estimate_smart_fee get_best_block_hash get_block get_block_count get_block_hash
-                    get_block_header get_blockchain_info get_mempool_info get_network_info get_raw_mempool
-                    get_raw_transaction get_tx_out inspect].sort, public
     refute_includes rpc.inspect, "customer.example"
     refute_includes rpc.inspect, "Bearer"
-    refute rpc.respond_to?(:raw)
-    refute rpc.respond_to?(:request)
     assert_raises(NameError) { ERPC::BitcoinHttpTransport }
 
     rpc.estimate_smart_fee(6, "ECONOMICAL").send
@@ -191,7 +185,6 @@ class BitcoinTest < Minitest::Test
     assert ERPC::BITCOIN_RPC_METHODS.frozen?
     assert ERPC::BITCOIN_RPC_METHODS.all?(&:frozen?)
     assert_raises(FrozenError) { ERPC::BITCOIN_RPC_METHODS.first.replace("unexpected_method") }
-    assert_equal "getblockcount", ERPC.const_get(:BitcoinTransportContract, true).facts_from_contract(JSON.parse(File.read(File.expand_path("../../../registry/rpc-network-contract.json", __dir__)))).wire_method("get_block_count")
   end
 
   def test_websocket_overrides_are_rejected_before_request

@@ -311,6 +311,9 @@ pub struct ErpcClientConfig {
     pub tron_endpoint: String,
     /// Optional caller-owned TRON JSON-RPC endpoint.
     pub tron_rpc: Option<RpcEndpointConfig>,
+    /// Optional caller-owned TRON HTTP API base URL, for `tron.wallet()` and
+    /// `tron.wallet_solidity()`.
+    pub tron_http: Option<RpcEndpointConfig>,
     /// Hosted Sui binary gRPC-Web endpoint override.
     pub sui_endpoint: String,
     /// Optional caller-owned Sui binary gRPC-Web endpoint.
@@ -383,6 +386,7 @@ impl fmt::Debug for ErpcClientConfig {
             .field("near_rpc", &self.near_rpc.as_ref().map(NearRpcDebug))
             .field("tron_endpoint", &debug_origin(&self.tron_endpoint))
             .field("tron_rpc", &self.tron_rpc.as_ref().map(TronRpcDebug))
+            .field("tron_http", &self.tron_http)
             .field("sui_endpoint", &debug_origin(&self.sui_endpoint))
             .field("sui_grpc_web", &self.sui_grpc_web)
             .field(
@@ -440,6 +444,7 @@ impl ErpcClientConfig {
             near_rpc: None,
             tron_endpoint: DEFAULT_TRON_ENDPOINT.to_owned(),
             tron_rpc: None,
+            tron_http: None,
             sui_endpoint: DEFAULT_SUI_ENDPOINT.to_owned(),
             sui_grpc_web: None,
         }
@@ -719,6 +724,14 @@ impl ErpcClientConfig {
         self
     }
 
+    /// Uses a caller-owned TRON HTTP API. `/wallet/...` and
+    /// `/walletsolidity/...` are added to the path of its URL.
+    #[must_use]
+    pub fn with_tron_http(mut self, endpoint: impl Into<RpcEndpointConfig>) -> Self {
+        self.tron_http = Some(endpoint.into());
+        self
+    }
+
     /// Overrides the hosted Sui binary gRPC-Web endpoint.
     #[must_use]
     pub fn with_sui_endpoint(mut self, endpoint: impl Into<String>) -> Self {
@@ -779,6 +792,7 @@ pub(crate) struct ResolvedErpcClientConfig {
     pub near_rpc: Option<ResolvedRpcEndpoint>,
     pub tron_endpoint: Url,
     pub tron_rpc: Option<ResolvedRpcEndpoint>,
+    pub tron_http: Option<ResolvedRpcEndpoint>,
     pub sui_endpoint: Url,
     pub sui_grpc_web: Option<ResolvedSuiGrpcWebEndpoint>,
 }
@@ -812,6 +826,7 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             && config.robinhood_rpc.is_none()
             && config.near_rpc.is_none()
             && config.tron_rpc.is_none()
+            && config.tron_http.is_none()
             && config.sui_grpc_web.is_none()
         {
             return Err(ErpcError::Config("api_key must not be empty".to_owned()));
@@ -905,6 +920,11 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             .as_ref()
             .map(resolve_tron_rpc_endpoint)
             .transpose()?;
+        let tron_http = config
+            .tron_http
+            .as_ref()
+            .map(resolve_tron_rpc_endpoint)
+            .transpose()?;
         let sui_grpc_web = config
             .sui_grpc_web
             .as_ref()
@@ -948,6 +968,7 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             near_rpc,
             tron_endpoint: endpoint(&config.tron_endpoint, false)?,
             tron_rpc,
+            tron_http,
             sui_endpoint: resolve_sui_hosted_endpoint(&config.sui_endpoint)?,
             sui_grpc_web,
         })
@@ -1174,7 +1195,7 @@ fn resolve_near_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEn
 fn resolve_tron_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
     if config.websocket_url.is_some() {
         return Err(ErpcError::Config(
-            "TRON RPC is HTTP-only; websocket_url is not supported".to_owned(),
+            "TRON is HTTP-only; websocket_url is not supported".to_owned(),
         ));
     }
     let mut endpoint = resolve_rpc_endpoint(config)?;

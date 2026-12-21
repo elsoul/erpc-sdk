@@ -115,8 +115,8 @@ module ERPC
         override.nil? ? legacy_websocket.call(endpoint, namespace) : direct_websocket.call(override, namespace)
       end
 
-      evm_transport = lambda do |namespace, endpoint, direct_endpoint, max_batch_size|
-        EvmHttpTransport.new(
+      evm_transport = lambda do |namespace, endpoint, direct_endpoint, max_batch_size, transport_class = EvmHttpTransport|
+        transport_class.new(
           namespace: namespace,
           endpoint: endpoint,
           api_key: config.api_key,
@@ -358,28 +358,21 @@ module ERPC
           evm_transport.call("robinhood.rpc", config.robinhood_endpoint, config.robinhood_rpc, RobinhoodRpc::BATCH_LIMIT)
         )
         @tron = TronClient.new(
-          SealedEvmHttpTransport.new(
-            facts: TRON_TRANSPORT_FACTS,
-            api_key: config.api_key,
+          evm_transport.call("tron.rpc", config.tron_endpoint, config.tron_rpc, TronRpc::BATCH_LIMIT),
+          TronHttpTransport.new(
+            namespace: "tron.wallet",
             endpoint: config.tron_endpoint,
-            direct_endpoint: config.tron_rpc,
+            # With only the JSON-RPC URL of a caller's node, the wallet calls stay unconfigured:
+            # sending them to the hosted endpoint would change the target.
+            api_key: config.tron_rpc ? nil : config.api_key,
+            direct_endpoint: config.tron_http,
             headers: config.headers,
             timeout: config.timeout,
-            adapter: adapter,
-            namespace: "tron.rpc"
+            adapter: adapter
           )
         )
         @near = NearClient.new(
-          NearHttpTransport.new(
-            facts: NEAR_TRANSPORT_FACTS,
-            api_key: config.api_key,
-            endpoint: config.near_endpoint,
-            direct_endpoint: config.near_rpc,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter,
-            namespace: "near.rpc"
-          )
+          evm_transport.call("near.rpc", config.near_endpoint, config.near_rpc, NearRpc::BATCH_LIMIT, NearHttpTransport)
         )
         @sui = SuiClient.new(
           SuiGrpcWebTransport.new(

@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291",
+  "contentDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -443,114 +443,6 @@
       ]
     },
     {
-      "methodSetId": "sealed-evm-read3",
-      "kind": "expanded",
-      "capabilities": [
-        {
-          "capabilityId": "evm-eth-call",
-          "publicOperation": "eth_call",
-          "wireOperation": "eth_call",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "positional",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_call",
-            "rust": "eth_call",
-            "python": "eth_call",
-            "go": "EthCall",
-            "ruby": "eth_call"
-          },
-          "parameterPolicy": {
-            "kind": "positional",
-            "wireParams": "positional",
-            "nativeParameterTypes": {
-              "typescript": "positional",
-              "rust": "positional",
-              "python": "positional",
-              "go": "positional",
-              "ruby": "positional"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
-          }
-        },
-        {
-          "capabilityId": "evm-eth-chain-id",
-          "publicOperation": "eth_chainId",
-          "wireOperation": "eth_chainId",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "none",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_chainId",
-            "rust": "eth_chain_id",
-            "python": "eth_chain_id",
-            "go": "EthChainID",
-            "ruby": "eth_chain_id"
-          },
-          "parameterPolicy": {
-            "kind": "none",
-            "wireParams": [],
-            "nativeParameterTypes": {
-              "typescript": "[]",
-              "rust": "[]",
-              "python": "[]",
-              "go": "[]",
-              "ruby": "[]"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
-          }
-        },
-        {
-          "capabilityId": "evm-eth-get-balance",
-          "publicOperation": "eth_getBalance",
-          "wireOperation": "eth_getBalance",
-          "requestEncoding": "json-rpc",
-          "parameterShape": "positional",
-          "responseShape": "raw-hex",
-          "effect": "read",
-          "publicNames": {
-            "typescript": "eth_getBalance",
-            "rust": "eth_get_balance",
-            "python": "eth_get_balance",
-            "go": "EthGetBalance",
-            "ruby": "eth_get_balance"
-          },
-          "parameterPolicy": {
-            "kind": "positional",
-            "wireParams": "positional",
-            "nativeParameterTypes": {
-              "typescript": "positional",
-              "rust": "positional",
-              "python": "positional",
-              "go": "positional",
-              "ruby": "positional"
-            }
-          },
-          "nativeResultTypes": {
-            "typescript": "string",
-            "rust": "String",
-            "python": "str",
-            "go": "string",
-            "ruby": "String"
-          }
-        }
-      ]
-    },
-    {
       "methodSetId": "near-read3",
       "kind": "expanded",
       "capabilities": [
@@ -767,6 +659,395 @@
       ]
     },
     {
+      "methodSetId": "bitcoin-extended",
+      "kind": "catalog",
+      "methods": [
+        {
+          "publicOperation": "decodeRawTransaction",
+          "wireOperation": "decoderawtransaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hex",
+              "type": "string"
+            },
+            {
+              "name": "isWitness",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "decodeScript",
+          "wireOperation": "decodescript",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hex",
+              "type": "string"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getBlockFilter",
+          "wireOperation": "getblockfilter",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockHash",
+              "type": "string"
+            },
+            {
+              "name": "filterType",
+              "type": "string",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getBlockStats",
+          "wireOperation": "getblockstats",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hashOrHeight",
+              "type": "string-or-integer"
+            },
+            {
+              "name": "stats",
+              "type": "string-list",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getChainTips",
+          "wireOperation": "getchaintips",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getChainTxStats",
+          "wireOperation": "getchaintxstats",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockCount",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "blockHash",
+              "type": "string",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getConnectionCount",
+          "wireOperation": "getconnectioncount",
+          "effect": "read",
+          "parameters": [],
+          "result": "integer"
+        },
+        {
+          "publicOperation": "getDifficulty",
+          "wireOperation": "getdifficulty",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getMempoolAncestors",
+          "wireOperation": "getmempoolancestors",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string"
+            },
+            {
+              "name": "verbose",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getMempoolDescendants",
+          "wireOperation": "getmempooldescendants",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string"
+            },
+            {
+              "name": "verbose",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getMiningInfo",
+          "wireOperation": "getmininginfo",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTransaction",
+          "wireOperation": "gettransaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string"
+            },
+            {
+              "name": "includeWatchOnly",
+              "type": "boolean",
+              "optional": true
+            },
+            {
+              "name": "verbose",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTxOutProof",
+          "wireOperation": "gettxoutproof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionIds",
+              "type": "string-list"
+            },
+            {
+              "name": "blockHash",
+              "type": "string",
+              "optional": true
+            }
+          ],
+          "result": "string"
+        },
+        {
+          "publicOperation": "getTxOutSetInfo",
+          "wireOperation": "gettxoutsetinfo",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hashType",
+              "type": "string",
+              "optional": true
+            },
+            {
+              "name": "hashOrHeight",
+              "type": "string-or-integer",
+              "optional": true
+            },
+            {
+              "name": "useIndex",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "sendRawTransaction",
+          "wireOperation": "sendrawtransaction",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "hex",
+              "type": "string"
+            },
+            {
+              "name": "maxFeeRate",
+              "type": "string-or-number",
+              "optional": true
+            },
+            {
+              "name": "maxBurnAmount",
+              "type": "string-or-number",
+              "optional": true
+            }
+          ],
+          "result": "string"
+        },
+        {
+          "publicOperation": "testMempoolAccept",
+          "wireOperation": "testmempoolaccept",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactions",
+              "type": "string-list"
+            },
+            {
+              "name": "maxFeeRate",
+              "type": "string-or-number",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "validateAddress",
+          "wireOperation": "validateaddress",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "string"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "verifyChain",
+          "wireOperation": "verifychain",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "checkLevel",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "blockCount",
+              "type": "integer",
+              "optional": true
+            }
+          ],
+          "result": "boolean"
+        },
+        {
+          "publicOperation": "verifyMessage",
+          "wireOperation": "verifymessage",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "string"
+            },
+            {
+              "name": "signature",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "result": "boolean"
+        },
+        {
+          "publicOperation": "verifyTxOutProof",
+          "wireOperation": "verifytxoutproof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "proof",
+              "type": "string"
+            }
+          ],
+          "result": "address-list"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-account",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_feeHistory",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockCount",
+              "type": "hex"
+            },
+            {
+              "name": "newestBlock",
+              "type": "block"
+            },
+            {
+              "name": "rewardPercentiles",
+              "type": "number-list"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getProof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "storageKeys",
+              "type": "hex-list"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "eth_getTransactionCount",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_maxPriorityFeePerGas",
+          "effect": "read",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_sendRawTransaction",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "hex"
+            }
+          ],
+          "result": "hex"
+        }
+      ]
+    },
+    {
       "methodSetId": "evm-core",
       "kind": "catalog",
       "methods": [
@@ -823,25 +1104,6 @@
             }
           ],
           "result": "hex"
-        },
-        {
-          "wireOperation": "eth_feeHistory",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "blockCount",
-              "type": "hex"
-            },
-            {
-              "name": "newestBlock",
-              "type": "block"
-            },
-            {
-              "name": "rewardPercentiles",
-              "type": "number-list"
-            }
-          ],
-          "result": "json"
         },
         {
           "wireOperation": "eth_gasPrice",
@@ -957,25 +1219,6 @@
           "result": "json"
         },
         {
-          "wireOperation": "eth_getProof",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            },
-            {
-              "name": "storageKeys",
-              "type": "hex-list"
-            },
-            {
-              "name": "block",
-              "type": "block"
-            }
-          ],
-          "result": "json"
-        },
-        {
           "wireOperation": "eth_getStorageAt",
           "effect": "read",
           "parameters": [
@@ -1037,22 +1280,6 @@
           "result": "nullable-json"
         },
         {
-          "wireOperation": "eth_getTransactionCount",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            },
-            {
-              "name": "block",
-              "type": "block",
-              "optional": true
-            }
-          ],
-          "result": "hex"
-        },
-        {
           "wireOperation": "eth_getTransactionReceipt",
           "effect": "read",
           "parameters": [
@@ -1062,23 +1289,6 @@
             }
           ],
           "result": "nullable-json"
-        },
-        {
-          "wireOperation": "eth_maxPriorityFeePerGas",
-          "effect": "read",
-          "parameters": [],
-          "result": "hex"
-        },
-        {
-          "wireOperation": "eth_sendRawTransaction",
-          "effect": "broadcast",
-          "parameters": [
-            {
-              "name": "transaction",
-              "type": "hex"
-            }
-          ],
-          "result": "hex"
         },
         {
           "wireOperation": "eth_syncing",
@@ -1813,10 +2023,682 @@
       ]
     },
     {
+      "methodSetId": "near-extended",
+      "kind": "catalog",
+      "methods": [
+        {
+          "publicOperation": "broadcastTxAsync",
+          "wireOperation": "broadcast_tx_async",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "signedTxBase64",
+              "type": "string"
+            }
+          ],
+          "result": "string"
+        },
+        {
+          "publicOperation": "broadcastTxCommit",
+          "wireOperation": "broadcast_tx_commit",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "signedTxBase64",
+              "type": "string"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "callFunction",
+          "wireOperation": "query",
+          "encoding": "named",
+          "fixedParameters": {
+            "request_type": "call_function"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "methodName",
+              "type": "string"
+            },
+            {
+              "name": "argsBase64",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "chunk",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "chunk",
+              "type": "near-chunk"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalAccountChanges",
+          "wireOperation": "EXPERIMENTAL_changes",
+          "encoding": "named",
+          "fixedParameters": {
+            "changes_type": "account_changes"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountIds",
+              "type": "string-list"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalAllAccessKeyChanges",
+          "wireOperation": "EXPERIMENTAL_changes",
+          "encoding": "named",
+          "fixedParameters": {
+            "changes_type": "all_access_key_changes"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountIds",
+              "type": "string-list"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalChangesInBlock",
+          "wireOperation": "EXPERIMENTAL_changes_in_block",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalContractCodeChanges",
+          "wireOperation": "EXPERIMENTAL_changes",
+          "encoding": "named",
+          "fixedParameters": {
+            "changes_type": "contract_code_changes"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountIds",
+              "type": "string-list"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalDataChanges",
+          "wireOperation": "EXPERIMENTAL_changes",
+          "encoding": "named",
+          "fixedParameters": {
+            "changes_type": "data_changes"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountIds",
+              "type": "string-list"
+            },
+            {
+              "name": "keyPrefixBase64",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalGenesisConfig",
+          "wireOperation": "EXPERIMENTAL_genesis_config",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalProtocolConfig",
+          "wireOperation": "EXPERIMENTAL_protocol_config",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalReceipt",
+          "wireOperation": "EXPERIMENTAL_receipt",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "receiptId",
+              "type": "string"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalReceiptToTx",
+          "wireOperation": "EXPERIMENTAL_receipt_to_tx",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "receiptId",
+              "type": "string"
+            },
+            {
+              "name": "blockHeight",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "shardId",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "window",
+              "type": "integer",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalSingleAccessKeyChanges",
+          "wireOperation": "EXPERIMENTAL_changes",
+          "encoding": "named",
+          "fixedParameters": {
+            "changes_type": "single_access_key_changes"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "keys",
+              "type": "near-access-keys"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalTxStatus",
+          "wireOperation": "EXPERIMENTAL_tx_status",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "near-transaction"
+            },
+            {
+              "name": "waitUntil",
+              "type": "near-wait-until",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "experimentalValidatorsOrdered",
+          "wireOperation": "EXPERIMENTAL_validators_ordered",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockId",
+              "type": "near-block-id",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "gasPrice",
+          "wireOperation": "gas_price",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockId",
+              "type": "near-block-id",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "networkInfo",
+          "wireOperation": "network_info",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "publicOperation": "sendTx",
+          "wireOperation": "send_tx",
+          "encoding": "named",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "signedTxBase64",
+              "type": "string"
+            },
+            {
+              "name": "waitUntil",
+              "type": "near-wait-until",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "tx",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "near-transaction"
+            },
+            {
+              "name": "waitUntil",
+              "type": "near-wait-until",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "validators",
+          "encoding": "named",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "epoch",
+              "type": "near-epoch",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "viewAccessKey",
+          "wireOperation": "query",
+          "encoding": "named",
+          "fixedParameters": {
+            "request_type": "view_access_key"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "publicKey",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "viewAccessKeyList",
+          "wireOperation": "query",
+          "encoding": "named",
+          "fixedParameters": {
+            "request_type": "view_access_key_list"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "afterKey",
+              "type": "string",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "viewCode",
+          "wireOperation": "query",
+          "encoding": "named",
+          "fixedParameters": {
+            "request_type": "view_code"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "viewState",
+          "wireOperation": "query",
+          "encoding": "named",
+          "fixedParameters": {
+            "request_type": "view_state"
+          },
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "prefixBase64",
+              "type": "string"
+            },
+            {
+              "name": "block",
+              "type": "near-block"
+            },
+            {
+              "name": "limit",
+              "type": "integer",
+              "optional": true
+            },
+            {
+              "name": "afterKeyBase64",
+              "type": "string",
+              "optional": true
+            },
+            {
+              "name": "includeProof",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "tron-wallet",
+      "kind": "catalog",
+      "methods": [
+        {
+          "publicOperation": "broadcastHex",
+          "wireOperation": "/wallet/broadcasthex",
+          "encoding": "http-path",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "string"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "broadcastTransaction",
+          "wireOperation": "/wallet/broadcasttransaction",
+          "encoding": "http-path",
+          "effect": "broadcast",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "body"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "estimateEnergy",
+          "wireOperation": "/wallet/estimateenergy",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "call",
+              "type": "body"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getAccount",
+          "wireOperation": "/wallet/getaccount",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "string"
+            },
+            {
+              "name": "visible",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getBlockByNum",
+          "wireOperation": "/wallet/getblockbynum",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "num",
+              "type": "integer"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getNowBlock",
+          "wireOperation": "/wallet/getnowblock",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "visible",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTransactionById",
+          "wireOperation": "/wallet/gettransactionbyid",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string",
+              "wireName": "value"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTransactionInfoById",
+          "wireOperation": "/wallet/gettransactioninfobyid",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string",
+              "wireName": "value"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "triggerConstantContract",
+          "wireOperation": "/wallet/triggerconstantcontract",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "call",
+              "type": "body"
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "tron-wallet-solidity",
+      "kind": "catalog",
+      "methods": [
+        {
+          "publicOperation": "getAccount",
+          "wireOperation": "/walletsolidity/getaccount",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "string"
+            },
+            {
+              "name": "visible",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getBlockByNum",
+          "wireOperation": "/walletsolidity/getblockbynum",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "num",
+              "type": "integer"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getNowBlock",
+          "wireOperation": "/walletsolidity/getnowblock",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "visible",
+              "type": "boolean",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTransactionById",
+          "wireOperation": "/walletsolidity/gettransactionbyid",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string",
+              "wireName": "value"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "publicOperation": "getTransactionInfoById",
+          "wireOperation": "/walletsolidity/gettransactioninfobyid",
+          "encoding": "http-path",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transactionId",
+              "type": "string",
+              "wireName": "value"
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
       "methodSetId": "documented-arbitrum",
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -1827,6 +2709,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -1838,9 +2721,18 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-extended",
         "evm-peer",
         "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-bitcoin",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "bitcoin-read12",
+        "bitcoin-extended"
       ]
     },
     {
@@ -1848,6 +2740,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -1859,6 +2752,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-hyperliquid",
@@ -1870,6 +2764,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-kaia",
@@ -1882,8 +2777,17 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-debug-trace",
         "evm-txpool"
+      ]
+    },
+    {
+      "methodSetId": "documented-near",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "near-read3",
+        "near-extended"
       ]
     },
     {
@@ -1891,6 +2795,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -1901,6 +2806,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
@@ -1912,6 +2818,7 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-block-trace",
         "evm-debug-trace"
       ]
@@ -1921,7 +2828,16 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-account",
         "evm-debug-trace",
+        "evm-peer"
+      ]
+    },
+    {
+      "methodSetId": "documented-tron",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "evm-core",
         "evm-peer"
       ]
     }
@@ -2149,9 +3065,10 @@
       "clientContractId": "client-bitcoin-rpc",
       "chainKey": "bitcoin",
       "namespace": "bitcoin.rpc",
-      "surfaceClass": "bounded-binary-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "bitcoin-jsonrpc",
-      "methodSetId": "bitcoin-read12",
+      "methodSetId": "documented-bitcoin",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -2183,21 +3100,15 @@
         "rpc-bitcoin-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
       "compatibilityExceptionIds": [
-        "rust-bitcoin-raw-batch-v1",
         "rust-bitcoin-direct-diagnostic-v1",
         "rust-bitcoin-decode-domain-v1",
         "ruby-bitcoin-synchronous-request-v1"
@@ -2449,9 +3360,14 @@
       "clientContractId": "client-tron-rpc",
       "chainKey": "tron",
       "namespace": "tron.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "tron-evm-compatible-jsonrpc",
-      "methodSetId": "sealed-evm-read3",
+      "methodSetId": "documented-tron",
+      "batchLimit": 100,
+      "httpPathMethodSetIds": [
+        "tron-wallet",
+        "tron-wallet-solidity"
+      ],
       "endpointModes": [
         {
           "mode": "hosted",
@@ -2483,16 +3399,11 @@
         "rpc-tron-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -2873,9 +3784,10 @@
       "clientContractId": "client-near-rpc",
       "chainKey": "near",
       "namespace": "near.rpc",
-      "surfaceClass": "sealed-read",
+      "surfaceClass": "documented-rpc",
       "protocolFamily": "near-jsonrpc",
-      "methodSetId": "near-read3",
+      "methodSetId": "documented-near",
+      "batchLimit": 100,
       "endpointModes": [
         {
           "mode": "hosted",
@@ -2907,16 +3819,11 @@
         "rpc-near-mainnet"
       ],
       "forbiddenCapabilities": [
-        "raw",
-        "request",
-        "batch",
         "transport",
         "websocket",
         "subscription",
         "sign",
-        "send",
         "approve",
-        "broadcast",
         "swap",
         "bridge"
       ],
@@ -3845,16 +4752,6 @@
       "reviewCondition": "Revisit only through a separately approved compatibility decision."
     },
     {
-      "exceptionId": "rust-bitcoin-raw-batch-v1",
-      "language": "rust",
-      "clientContractId": "client-bitcoin-rpc",
-      "allowedDifference": "Rust retains its published Bitcoin raw request and intact batch superset through its legacy namespace; the four new language facades remain named-read only.",
-      "evidence": [
-        "accepted Rust 0.10.0 Bitcoin source/API packet"
-      ],
-      "reviewCondition": "Revisit only through a separately approved compatibility decision."
-    },
-    {
       "exceptionId": "typescript-base-unconfigured-placeholder-v1",
       "language": "typescript",
       "clientContractId": "client-base-rpc",
@@ -3895,20 +4792,7 @@
       "language": "go",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -3948,11 +4832,7 @@
       "language": "go",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -4004,11 +4884,7 @@
       "language": "go",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -4040,20 +4916,7 @@
       "language": "python",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -4093,11 +4956,7 @@
       "language": "python",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -4149,11 +5008,7 @@
       "language": "python",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -4191,20 +5046,7 @@
       "language": "ruby",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": [
         "ruby-bitcoin-synchronous-request-v1"
       ]
@@ -4254,11 +5096,7 @@
       "language": "ruby",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": [
         "ruby-near-synchronous-request-v1"
       ]
@@ -4322,11 +5160,7 @@
       "language": "ruby",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": [
         "ruby-tron-synchronous-request-v1"
       ]
@@ -4360,22 +5194,8 @@
       "language": "rust",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": [
-        "rust-bitcoin-raw-batch-v1",
         "rust-bitcoin-direct-diagnostic-v1",
         "rust-bitcoin-decode-domain-v1"
       ]
@@ -4417,11 +5237,7 @@
       "language": "rust",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -4473,11 +5289,7 @@
       "language": "rust",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     },
     {
@@ -4511,20 +5323,7 @@
       "language": "typescript",
       "clientContractId": "client-bitcoin-rpc",
       "status": "approved-c1",
-      "capabilityIds": [
-        "bitcoin-estimatesmartfee",
-        "bitcoin-getbestblockhash",
-        "bitcoin-getblock",
-        "bitcoin-getblockchaininfo",
-        "bitcoin-getblockcount",
-        "bitcoin-getblockhash",
-        "bitcoin-getblockheader",
-        "bitcoin-getmempoolinfo",
-        "bitcoin-getnetworkinfo",
-        "bitcoin-getrawmempool",
-        "bitcoin-getrawtransaction",
-        "bitcoin-gettxout"
-      ],
+      "methodSetId": "documented-bitcoin",
       "exceptionIds": []
     },
     {
@@ -4564,11 +5363,7 @@
       "language": "typescript",
       "clientContractId": "client-near-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "near-status",
-        "near-block",
-        "near-view-account"
-      ],
+      "methodSetId": "documented-near",
       "exceptionIds": []
     },
     {
@@ -4620,11 +5415,7 @@
       "language": "typescript",
       "clientContractId": "client-tron-rpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "evm-eth-call",
-        "evm-eth-chain-id",
-        "evm-eth-get-balance"
-      ],
+      "methodSetId": "documented-tron",
       "exceptionIds": []
     }
   ]

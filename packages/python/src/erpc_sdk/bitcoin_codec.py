@@ -1,4 +1,4 @@
-"""Bounded, exact JSON decoding for the new Bitcoin read client.
+"""Bounded, exact JSON decoding for the Bitcoin client.
 
 The legacy SDK decoder remains in :mod:`erpc_sdk.transport`.  This module is
 deliberately private to the Bitcoin client so integer, Decimal, duplicate-key,
@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, TypeAlias, cast
 
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
+from ._service_rpc import documented_wire_operations
 from .errors import ErpcInvalidResponseError, ErpcJsonRpcError, redact_text, redact_value
 
 BITCOIN_POLICY_ID = "bitcoin-exact-json-v1"
@@ -36,37 +37,6 @@ class BitcoinResponseLimits:
     explicit_exponent_max: int = 10_000
     canonical_exponent_min: int = -10_000
     canonical_exponent_max: int = 10_000
-
-
-def _generated_bitcoin_method_names() -> tuple[str, ...]:
-    contract = cast(dict[str, object], _RPC_NETWORK_CONTRACT)
-    method_sets = contract.get("methodSets")
-    if not isinstance(method_sets, list):
-        raise RuntimeError("generated RPC contract has no method sets")
-    method_set = next(
-        (
-            candidate
-            for candidate in method_sets
-            if isinstance(candidate, dict) and candidate.get("methodSetId") == "bitcoin-read12"
-        ),
-        None,
-    )
-    if not isinstance(method_set, dict):
-        raise RuntimeError("missing generated Bitcoin method set")
-    capabilities = method_set.get("capabilities")
-    if not isinstance(capabilities, list):
-        raise RuntimeError("missing generated Bitcoin capabilities")
-    methods: list[str] = []
-    for capability in capabilities:
-        if not isinstance(capability, dict):
-            raise RuntimeError("invalid generated Bitcoin capability")
-        method = capability.get("wireOperation")
-        if not isinstance(method, str) or not method:
-            raise RuntimeError("invalid generated Bitcoin wire method")
-        methods.append(method)
-    if not methods:
-        raise RuntimeError("generated Bitcoin method set is empty")
-    return tuple(methods)
 
 
 def _generated_bitcoin_limits() -> BitcoinResponseLimits:
@@ -107,7 +77,7 @@ def _generated_bitcoin_limits() -> BitcoinResponseLimits:
     )
 
 
-BITCOIN_RPC_METHODS = _generated_bitcoin_method_names()
+BITCOIN_RPC_METHODS = documented_wire_operations("client-bitcoin-rpc")
 BITCOIN_RESPONSE_LIMITS = _generated_bitcoin_limits()
 
 
@@ -426,7 +396,7 @@ def _decimal_from_token(token: _BitcoinNumberToken) -> Decimal:
     return value
 
 
-def _convert(value: object) -> BitcoinJsonValue:
+def as_bitcoin_json(value: object) -> BitcoinJsonValue:
     if isinstance(value, _BitcoinNumberToken):
         if value.integer:
             try:
@@ -437,9 +407,9 @@ def _convert(value: object) -> BitcoinJsonValue:
     if value is None or isinstance(value, (bool, int, str, Decimal)):
         return cast(BitcoinJsonValue, value)
     if isinstance(value, list):
-        return [_convert(item) for item in value]
+        return [as_bitcoin_json(item) for item in value]
     if isinstance(value, dict):
-        return {key: _convert(item) for key, item in value.items()}
+        return {key: as_bitcoin_json(item) for key, item in value.items()}
     raise _invalid()
 
 
@@ -479,13 +449,60 @@ def as_bitcoin_block_count(value: object) -> int:
 def as_bitcoin_nullable_object(value: object) -> BitcoinJsonValue | None:
     if value is None:
         return None
-    converted = _convert(value)
+    converted = as_bitcoin_json(value)
     if not isinstance(converted, dict):
         raise _invalid()
     return converted
 
 
 BitcoinResultProjector = Callable[[object], Any]
+
+
+def parse_bitcoin_response(text: str) -> object:
+    """Parse one bounded response whose numbers are still their original tokens."""
+    preflight_bitcoin_json(text)
+    return _parse_document(text)
+
+
+def bitcoin_response_id_matches(response: object, expected_id: int | str) -> bool:
+    if not isinstance(response, dict):
+        raise _invalid()
+    return _response_id(response.get("id")) == expected_id
+
+
+def raise_bitcoin_rpc_error(response: object, redactions: Iterable[str] = ()) -> None:
+    """Raise the JSON-RPC error of a response that carries one."""
+    if not isinstance(response, dict) or response.get("error") is None:
+        return
+    error = as_bitcoin_json(response["error"])
+    if not isinstance(error, dict):
+        raise _invalid()
+    code = error.get("code")
+    message = error.get("message")
+    if not isinstance(code, int) or isinstance(code, bool) or not isinstance(message, str):
+        raise _invalid()
+    credentials = tuple(value for value in redactions if isinstance(value, str))
+    data = error.get("data")
+    raise ErpcJsonRpcError(
+        code,
+        redact_text(message, credentials),
+        redact_value(data, credentials) if data is not None else None,
+    )
+
+
+def unwrap_bitcoin_response(
+    response: object,
+    expected_id: int | str,
+    *,
+    redactions: Iterable[str] = (),
+    projector: BitcoinResultProjector | None = None,
+) -> Any:
+    if not isinstance(response, dict) or not bitcoin_response_id_matches(response, expected_id):
+        raise _invalid()
+    raise_bitcoin_rpc_error(response, redactions)
+    if "result" not in response:
+        raise _invalid()
+    return (projector or as_bitcoin_json)(response["result"])
 
 
 def unwrap_bitcoin_rpc_response(
@@ -497,36 +514,9 @@ def unwrap_bitcoin_rpc_response(
 ) -> Any:
     """Decode one bounded Bitcoin JSON-RPC envelope without native causes."""
 
-    preflight_bitcoin_json(text)
-    response = _parse_document(text)
-    if not isinstance(response, dict):
-        raise _invalid()
-    if _response_id(response.get("id")) != expected_id:
-        raise _invalid()
-
-    if "error" in response and response["error"] is not None:
-        raw_error = response["error"]
-        converted_error = _convert(raw_error)
-        if not isinstance(converted_error, dict):
-            raise _invalid()
-        code = converted_error.get("code")
-        message = converted_error.get("message")
-        if not isinstance(code, int) or isinstance(code, bool) or not isinstance(message, str):
-            raise _invalid()
-        credentials = tuple(value for value in redactions if isinstance(value, str))
-        data = converted_error.get("data")
-        raise ErpcJsonRpcError(
-            code,
-            redact_text(message, credentials),
-            redact_value(data, credentials) if data is not None else None,
-        )
-
-    if "result" not in response:
-        raise _invalid()
-    raw_result = response["result"]
-    if projector is not None:
-        return projector(raw_result)
-    return _convert(raw_result)
+    return unwrap_bitcoin_response(
+        parse_bitcoin_response(text), expected_id, redactions=redactions, projector=projector
+    )
 
 
 __all__ = [
@@ -538,9 +528,14 @@ __all__ = [
     "BitcoinPreflightResult",
     "BitcoinResponseLimits",
     "as_bitcoin_block_count",
+    "as_bitcoin_json",
     "as_bitcoin_nullable_object",
     "as_bitcoin_string",
+    "bitcoin_response_id_matches",
     "canonicalize_bitcoin_number",
+    "parse_bitcoin_response",
     "preflight_bitcoin_json",
+    "raise_bitcoin_rpc_error",
+    "unwrap_bitcoin_response",
     "unwrap_bitcoin_rpc_response",
 ]

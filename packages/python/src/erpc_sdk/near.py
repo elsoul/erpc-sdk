@@ -1,56 +1,37 @@
-"""Bounded typed NEAR status, block, and account reads."""
+"""NEAR JSON-RPC client."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
-from enum import StrEnum
 from types import MappingProxyType
-from typing import Any, TypeAlias, cast
+from typing import Any, cast
 
-from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
+from ._documented_rpc_methods import NearExtendedMethods
+from ._service_rpc import documented_wire_operations, require_method
 from .errors import ErpcConfigError, ErpcInvalidResponseError
-from .near_transport import NearHttpTransport, _NearIntegerToken, _ordinary_integer_token
-from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
+from .near_references import (
+    U64_MAX,
+    NearAccessKeyReference,
+    NearBlockId,
+    NearBlockReference,
+    NearChunkReference,
+    NearEpochReference,
+    NearFinality,
+    NearTransactionReference,
+    NearWaitUntil,
+    reference_params,
+)
+from .near_transport import (
+    NearJsonValue,
+    NearPendingRequest,
+    _NearIntegerToken,
+    _ordinary_integer_token,
+    as_near_json,
+)
+from .types import JsonRpcParams, RequestOptions, RpcBatchCall
 
-U64_MAX = 18_446_744_073_709_551_615
-
-
-def _generated_near_methods() -> tuple[str, ...]:
-    method_sets = _RPC_NETWORK_CONTRACT.get("methodSets")
-    if not isinstance(method_sets, list):
-        raise RuntimeError("generated RPC contract has no method sets")
-    method_set = next(
-        (
-            item
-            for item in method_sets
-            if isinstance(item, dict) and item.get("methodSetId") == "near-read3"
-        ),
-        None,
-    )
-    capabilities = method_set.get("capabilities") if isinstance(method_set, dict) else None
-    if not isinstance(capabilities, list):
-        raise RuntimeError("missing generated NEAR capabilities")
-    methods = tuple(
-        item["wireOperation"]
-        for item in capabilities
-        if isinstance(item, dict) and isinstance(item.get("wireOperation"), str)
-    )
-    if len(methods) != len(capabilities) or not methods:
-        raise RuntimeError("invalid generated NEAR capabilities")
-    return methods
-
-
-NEAR_RPC_METHODS = _generated_near_methods()
-
-NearJsonPrimitive: TypeAlias = None | bool | str | int | Decimal
-NearJsonValue: TypeAlias = NearJsonPrimitive | list["NearJsonValue"] | dict[str, "NearJsonValue"]
-NearBlockId: TypeAlias = str | int
-
-
-class NearFinality(StrEnum):
-    FINAL = "final"
-    OPTIMISTIC = "optimistic"
+NEAR_RPC_METHODS = documented_wire_operations("client-near-rpc")
 
 
 def _invalid() -> ErpcInvalidResponseError:
@@ -136,65 +117,6 @@ def _additional(value: dict[str, NearJsonValue], known: set[str]) -> dict[str, N
             }
         ),
     )
-
-
-@dataclass(frozen=True, slots=True)
-class NearBlockReference:
-    """Exactly one NEAR finality or block ID selector."""
-
-    finality: NearFinality | str | None = None
-    block_id: NearBlockId | None = None
-
-    def __post_init__(self) -> None:
-        if self.finality is not None and self.block_id is not None:
-            raise ErpcConfigError("NEAR block reference requires exactly one selector")
-        if self.finality is not None:
-            try:
-                finality = NearFinality(self.finality)
-            except (TypeError, ValueError):
-                raise ErpcConfigError("NEAR finality is invalid") from None
-            object.__setattr__(self, "finality", finality)
-
-    @classmethod
-    def final(cls) -> NearBlockReference:
-        return cls(finality=NearFinality.FINAL)
-
-    @classmethod
-    def optimistic(cls) -> NearBlockReference:
-        return cls(finality=NearFinality.OPTIMISTIC)
-
-    @classmethod
-    def height(cls, value: int) -> NearBlockReference:
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > U64_MAX:
-            raise ErpcConfigError("NEAR block height must be an unsigned integer")
-        return cls(block_id=value)
-
-    @classmethod
-    def hash(cls, value: str) -> NearBlockReference:
-        if (
-            not isinstance(value, str)
-            or not value
-            or any(ord(item) < 0x20 or ord(item) == 0x7F for item in value)
-        ):
-            raise ErpcConfigError("NEAR block hash must be a non-empty string")
-        return cls(block_id=value)
-
-    def to_params(self) -> dict[str, str | int]:
-        if self.finality is not None:
-            return {"finality": NearFinality(self.finality).value}
-        if isinstance(self.block_id, bool):
-            raise ErpcConfigError("NEAR block ID is invalid")
-        if isinstance(self.block_id, int):
-            if self.block_id < 0 or self.block_id > U64_MAX:
-                raise ErpcConfigError("NEAR block height must be an unsigned integer")
-            return {"block_id": self.block_id}
-        if (
-            isinstance(self.block_id, str)
-            and self.block_id
-            and not any(ord(item) < 0x20 or ord(item) == 0x7F for item in self.block_id)
-        ):
-            return {"block_id": self.block_id}
-        raise ErpcConfigError("NEAR block reference is invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,87 +310,70 @@ class NearAccountView:
         )
 
 
-class NearPendingRequest:
-    __slots__ = ("_callback",)
+class NearRpcClient(NearExtendedMethods):
+    """Every documented NEAR method, plus ``request``, ``raw``, and ``batch``."""
 
-    def __init__(self, callback: Any) -> None:
-        self._callback = callback
+    __slots__ = ()
 
-    async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> Any:
-        return await self._callback(options)
+    def request(
+        self, method: str, params: JsonRpcParams | None = None
+    ) -> NearPendingRequest[NearJsonValue]:
+        """Call a documented method by its wire name."""
+        require_method(method, NEAR_RPC_METHODS)
+        return self.raw(method, params)
 
+    def raw(
+        self, method: str, params: JsonRpcParams | None = None
+    ) -> NearPendingRequest[NearJsonValue]:
+        """Call any method and return the JSON result unchecked."""
+        require_method(method)
 
-class NearRpcClient:
-    __slots__ = ("_transport",)
-
-    def __init__(self, transport: NearHttpTransport) -> None:
-        self._transport = transport
-
-    @property
-    def endpoint(self) -> str:
-        return self._transport.endpoint
-
-    def status(self) -> NearPendingRequest:
-        async def execute(options: RequestOptions) -> NearStatus:
-            return NearStatus.from_value(
-                await self._transport.request(NEAR_RPC_METHODS[1], [], options)
-            )
+        async def execute(options: RequestOptions) -> NearJsonValue:
+            wire = [] if params is None else params
+            return as_near_json(await self._transport.request(method, wire, options))
 
         return NearPendingRequest(execute)
 
-    def block(self, reference: NearBlockReference) -> NearPendingRequest:
-        params = _selector(reference)
+    def batch(self, calls: Sequence[RpcBatchCall]) -> NearPendingRequest[list[NearJsonValue]]:
+        """Send up to 100 calls in one HTTP request; results keep the call order."""
+        batch = tuple(calls)
+
+        async def execute(options: RequestOptions) -> list[NearJsonValue]:
+            return [as_near_json(item) for item in await self._transport.batch(batch, options)]
+
+        return NearPendingRequest(execute)
+
+    def status(self) -> NearPendingRequest[Any]:
+        async def execute(options: RequestOptions) -> NearStatus:
+            return NearStatus.from_value(await self._transport.request("status", [], options))
+
+        return NearPendingRequest(execute)
+
+    def block(self, reference: NearBlockReference) -> NearPendingRequest[Any]:
+        params = reference_params(NearBlockReference, reference)
 
         async def execute(options: RequestOptions) -> NearBlockView:
-            return NearBlockView.from_value(
-                await self._transport.request(NEAR_RPC_METHODS[0], params, options)
-            )
+            return NearBlockView.from_value(await self._transport.request("block", params, options))
 
         return NearPendingRequest(execute)
 
-    def view_account(self, account_id: str, reference: NearBlockReference) -> NearPendingRequest:
+    def view_account(
+        self, account_id: str, reference: NearBlockReference
+    ) -> NearPendingRequest[Any]:
         if not isinstance(account_id, str) or not account_id:
             raise ErpcConfigError("NEAR account ID is invalid")
         params: dict[str, str | int] = {
             "request_type": "view_account",
             "account_id": account_id,
         }
-        params.update(_selector(reference))
+        params.update(reference_params(NearBlockReference, reference))
 
         async def execute(options: RequestOptions) -> NearAccountView:
             return NearAccountView.from_value(
-                await self._transport.request(NEAR_RPC_METHODS[2], params, options)
+                await self._transport.request("query", params, options)
             )
 
         return NearPendingRequest(execute)
-
-
-def _selector(reference: NearBlockReference) -> dict[str, str | int]:
-    if type(reference) is not NearBlockReference:
-        raise ErpcConfigError("NEAR block reference is invalid")
-    finality = reference.finality
-    block_id = reference.block_id
-    if finality is not None and block_id is not None:
-        raise ErpcConfigError("NEAR block reference requires exactly one selector")
-    if finality is not None:
-        if finality == NearFinality.FINAL:
-            return {"finality": NearFinality.FINAL.value}
-        if finality == NearFinality.OPTIMISTIC:
-            return {"finality": NearFinality.OPTIMISTIC.value}
-        raise ErpcConfigError("NEAR finality is invalid")
-    if isinstance(block_id, bool):
-        raise ErpcConfigError("NEAR block ID is invalid")
-    if isinstance(block_id, int):
-        if block_id < 0 or block_id > U64_MAX:
-            raise ErpcConfigError("NEAR block height must be an unsigned integer")
-        return {"block_id": block_id}
-    if isinstance(block_id, str) and block_id and not any(
-        ord(item) < 0x20 or ord(item) == 0x7F for item in block_id
-    ):
-        return {"block_id": block_id}
-    if block_id is None:
-        raise ErpcConfigError("NEAR block reference is required")
-    raise ErpcConfigError("NEAR block reference is invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -482,12 +387,15 @@ def create_near_client(transport: Any) -> NearClient:
 
 __all__ = [
     "NEAR_RPC_METHODS",
+    "NearAccessKeyReference",
     "NearAccountView",
     "NearBlockHeader",
     "NearBlockId",
     "NearBlockReference",
     "NearBlockView",
+    "NearChunkReference",
     "NearClient",
+    "NearEpochReference",
     "NearFinality",
     "NearJsonValue",
     "NearNodeVersion",
@@ -495,5 +403,7 @@ __all__ = [
     "NearRpcClient",
     "NearStatus",
     "NearSyncInfo",
+    "NearTransactionReference",
+    "NearWaitUntil",
     "create_near_client",
 ]

@@ -1,31 +1,25 @@
-//! Sealed, read-only NEAR JSON-RPC helpers.
+//! NEAR JSON-RPC client.
 //!
-//! This module intentionally reuses [`crate::HttpJsonRpcTransport`] without a
-//! NEAR-specific response policy.  Consequently it inherits the transport's
-//! compatibility behavior: response IDs are checked for the same numeric type
-//! and value as the request, a present `error` (including `null`) is decoded by
-//! the existing strict policy, and a valid non-null error takes precedence over
-//! a simultaneous result.  The transport does not independently validate the
+//! This module reuses [`crate::HttpJsonRpcTransport`] without a NEAR-specific
+//! response policy.  Consequently it inherits the transport's compatibility
+//! behavior: response IDs are checked for the same numeric type and value as
+//! the request, a present `error` (including `null`) is decoded by the existing
+//! strict policy, and a valid non-null error takes precedence over a
+//! simultaneous result.  The transport does not independently validate the
 //! response `jsonrpc` version.  These are compatibility details of the shared
 //! transport, rather than a promise of full JSON-RPC envelope validation.
-//!
-//! The namespace exposes only typed status, block, and fixed `view_account`
-//! reads.  It deliberately has no generic request/raw/batch/subscription or
-//! transaction surface.
 
 use std::{collections::HashMap, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as DeError};
 use serde_json::Value;
-use url::Url;
 
 use crate::{
-    PendingRpcRequest, Result, RpcNamespace,
-    rpc::{BatchPolicy, HttpJsonRpcTransport},
+    PendingRpcRequest, Result, documented::documented_rpc_client, rpc::HttpJsonRpcTransport,
+    service::ServiceParams,
 };
 
-/// NEAR JSON-RPC methods represented by this release.
-pub const NEAR_RPC_METHODS: &[&str] = &["block", "query", "status"];
+pub use crate::generated::documented_rpc_methods::NEAR_RPC_METHODS;
 
 /// A named NEAR block finality selector.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -105,6 +99,85 @@ impl<'de> Deserialize<'de> for NearBlockReference {
             )),
         }
     }
+}
+
+/// One NEAR chunk, by its own hash or by its block and shard.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum NearChunkReference {
+    /// Select by the chunk hash.
+    ChunkId {
+        /// The chunk hash.
+        chunk_id: String,
+    },
+    /// Select the chunk of one shard in one block.
+    BlockShard {
+        /// The block that holds the chunk.
+        block_id: NearBlockId,
+        /// The shard of the chunk.
+        shard_id: u64,
+    },
+}
+
+/// One NEAR epoch, by its own hash or by a block inside it.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum NearEpochReference {
+    /// Select by the epoch hash.
+    EpochId {
+        /// The epoch hash.
+        epoch_id: String,
+    },
+    /// Select by a block inside the epoch.
+    BlockId {
+        /// The explicit block identifier.
+        block_id: NearBlockId,
+    },
+}
+
+/// One NEAR transaction, by its hash and sender or as the signed bytes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum NearTransactionReference {
+    /// Select by hash and sender.
+    Hash {
+        /// The transaction hash.
+        tx_hash: String,
+        /// The account that sent the transaction.
+        sender_account_id: String,
+    },
+    /// Select by the signed transaction itself.
+    Signed {
+        /// The signed transaction in base64.
+        signed_tx_base64: String,
+    },
+}
+
+/// One access key of one NEAR account.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct NearAccessKeyReference {
+    /// The account that holds the key.
+    pub account_id: String,
+    /// The public key, such as `ed25519:...`.
+    pub public_key: String,
+}
+
+/// How far a NEAR transaction must have run before the node answers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum NearWaitUntil {
+    /// Do not wait.
+    None,
+    /// The transaction is in a block.
+    Included,
+    /// It has run, and its block may still change.
+    ExecutedOptimistic,
+    /// Its block is final.
+    IncludedFinal,
+    /// Its block is final and it has run.
+    Executed,
+    /// Its block and the blocks of all its receipts are final.
+    Final,
 }
 
 /// NEAR node status.
@@ -228,169 +301,44 @@ pub struct NearAccountView {
 /// NEAR service client.
 #[derive(Clone)]
 pub struct NearClient {
-    /// Sealed NEAR JSON-RPC namespace.
+    /// NEAR JSON-RPC namespace.
     pub rpc: NearRpcClient,
 }
 
 impl NearClient {
-    pub(crate) fn new(transport: Arc<HttpJsonRpcTransport>) -> Self {
+    pub(crate) const fn new(transport: Arc<HttpJsonRpcTransport>) -> Self {
         Self {
             rpc: NearRpcClient::new(transport),
         }
     }
 }
 
-/// Read-only NEAR JSON-RPC namespace.
-///
-/// Only the three typed reads below are available.  The private underlying
-/// [`RpcNamespace`] is intentionally not exposed and this type does not
-/// implement `Deref` or `AsRef`.
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.raw::<serde_json::Value>("query", None);
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.request::<serde_json::Value>("query", serde_json::Value::Null);
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.batch(Vec::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.subscribe("heads", Vec::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.call_function("account", "method", Vec::<u8>::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.send_tx(Vec::<u8>::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.broadcast_tx_async(Vec::<u8>::new());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # use erpc_sdk::{ErpcClient, ErpcClientConfig};
-/// # async fn forbidden() -> erpc_sdk::Result<()> {
-/// let rpc = ErpcClient::new(ErpcClientConfig::new("key"))?.near.rpc;
-/// let _ = rpc.broadcast_tx_commit(Vec::<u8>::new());
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Clone)]
-pub struct NearRpcClient {
-    namespace: RpcNamespace,
+documented_rpc_client! {
+    /// NEAR JSON-RPC namespace.
+    NearRpcClient
 }
 
 impl NearRpcClient {
-    pub(crate) fn new(transport: Arc<HttpJsonRpcTransport>) -> Self {
-        Self {
-            namespace: RpcNamespace::new(transport, BatchPolicy::Unsupported),
-        }
-    }
-
-    /// Returns only the configured origin and `/`, with credentials and route
-    /// prefixes removed.  Empty string denotes an unavailable namespace.
-    #[must_use]
-    pub fn endpoint(&self) -> String {
-        let endpoint = self.namespace.endpoint();
-        if endpoint.is_empty() {
-            return endpoint;
-        }
-        let Ok(mut url) = Url::parse(&endpoint) else {
-            return String::new();
-        };
-        url.set_path("/");
-        url.set_query(None);
-        url.set_fragment(None);
-        let _ = url.set_username("");
-        let _ = url.set_password(None);
-        url.to_string()
-    }
-
     /// Creates a pending `status` read with exactly `params: []`.
-    ///
-    /// # Panics
-    ///
-    /// This method panics only if serializing the built-in empty parameter
-    /// array fails; serialization of `Vec<Value>` is infallible for this
-    /// value.
     #[must_use]
     pub fn status(&self) -> PendingRpcRequest<NearStatus> {
-        self.namespace
-            .request("status", Vec::<Value>::new())
-            .expect("empty parameters serialize")
+        self.raw("status", Some(Value::Array(Vec::new())))
     }
 
     /// Creates a pending `block` read for exactly one selector.
     pub fn block(&self, reference: NearBlockReference) -> Result<PendingRpcRequest<NearBlockView>> {
-        self.namespace.request("block", reference)
+        self.request("block", reference)
     }
 
     /// Creates the fixed `view_account` query for an opaque account ID.
-    ///
-    /// # Panics
-    ///
-    /// This method panics only if the internal one-key block selector cannot
-    /// be serialized or does not serialize as an object.  The selector type's
-    /// implementation guarantees both properties for its two variants.
     pub fn view_account(
         &self,
         account_id: impl Into<String>,
         reference: NearBlockReference,
     ) -> Result<PendingRpcRequest<NearAccountView>> {
-        let selector = serde_json::to_value(reference)
-            .expect("NEAR block reference serialization is infallible");
-        let Some(selector) = selector.as_object() else {
-            unreachable!("NEAR block references serialize as one-key objects");
-        };
-        let mut params = serde_json::Map::with_capacity(3);
-        params.insert(
-            "request_type".to_owned(),
-            Value::String("view_account".to_owned()),
-        );
-        params.insert("account_id".to_owned(), Value::String(account_id.into()));
-        params.extend(selector.clone());
-        self.namespace.request("query", Value::Object(params))
+        let mut params = ServiceParams::with("request_type", "view_account");
+        params.set("account_id", account_id.into())?;
+        params.select(reference)?;
+        self.request("query", params)
     }
 }

@@ -13,8 +13,8 @@ require "timeout"
 require "uri"
 
 class RpcNetworkContractTest < Minitest::Test
-  FINAL_CONTRACT_DIGEST = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
-  FINAL_FIXTURE_DIGEST = "572a91b11424a532fee06b962c7ac0e8b620a6cc1dbfff5fa7e26243c15797fb"
+  FINAL_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
+  FINAL_FIXTURE_DIGEST = "26268448d1849956f686ff232f3a38c591b7be024562aadee609879cc7166075"
 
   class NativeCaptureServer
     attr_reader :port, :requests
@@ -759,8 +759,8 @@ class RpcNetworkContractTest < Minitest::Test
   def actual_capability_names(client_id)
     method_set = method_set_for(client_id)
     if method_set.fetch("kind") == "composite"
-      public_names = vectors.fetch("methods").to_h { |method| [method.fetch("wireOperation"), method.dig("publicNames", "ruby")] }
-      return documented_methods(client_id).to_h { |wire| [wire, public_names.fetch(wire)] }
+      surface = vectors.fetch("surfaces").find { |item| item.fetch("clientContractId") == client_id }
+      return surface.fetch("methods").to_h { |method| [method.fetch("operation"), method.dig("publicNames", "ruby")] }
     end
 
     method_set.fetch("capabilities", []).each_with_object({}) do |capability, names|
@@ -798,9 +798,6 @@ class RpcNetworkContractTest < Minitest::Test
     if operation == "cancellation"
       return { "allowed" => entry.fetch("exceptionIds", []).sort, "forbidden" => [] }
     end
-    if case_id == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription"
-      return { "allowed" => ["named-read-methods"], "forbidden" => %w[raw request batch subscription] }
-    end
     if case_id == "c1-base-documented-surface-and-forbidden-capabilities"
       return { "allowed" => documented_methods("client-base-rpc"), "forbidden" => %w[transport sign approve swap bridge] }
     end
@@ -820,7 +817,7 @@ class RpcNetworkContractTest < Minitest::Test
       return { "allowed" => ["credential-safe-errors"], "forbidden" => ["credential-leak"] }
     end
     if client_id == "client-near-rpc"
-      return { "allowed" => %w[status block view_account], "forbidden" => %w[query raw request batch] }
+      return { "allowed" => %w[status block view_account], "forbidden" => %w[query] }
     end
     if client_id == "client-sui-grpc"
       if case_id == "c5-sui-binary-limit-descriptor"
@@ -833,9 +830,9 @@ class RpcNetworkContractTest < Minitest::Test
       return { "allowed" => [suffix], "forbidden" => %w[raw request bytes protobuf transport batch stream subscription swap bridge] }
     end
     if client_id == "client-bitcoin-rpc"
-      return { "allowed" => %w[estimateSmartFee getBestBlockHash getBlock getBlockchainInfo getBlockCount getBlockHash getBlockHeader getMempoolInfo getNetworkInfo getRawMempool getRawTransaction getTxOut], "forbidden" => %w[raw request batch subscription] } if %w[c1-bitcoin-twelve-named-methods-and-result-shapes btc-gettxout-null-result].include?(case_id)
-      return { "allowed" => ["getBestBlockHash"], "forbidden" => %w[raw request batch subscription] } if case_id == "c1-direct-bitcoin-exact-target-scoped-header-keyless"
-      return { "allowed" => ["getBlockchainInfo"], "forbidden" => %w[raw request batch subscription] } if case_id == "c1-hosted-bitcoin-bearer-no-query-null-error"
+      return { "allowed" => %w[estimateSmartFee getBestBlockHash getBlock getBlockchainInfo getBlockCount getBlockHash getBlockHeader getMempoolInfo getNetworkInfo getRawMempool getRawTransaction getTxOut], "forbidden" => %w[subscription] } if %w[c1-bitcoin-twelve-named-methods-and-result-shapes btc-gettxout-null-result].include?(case_id)
+      return { "allowed" => ["getBestBlockHash"], "forbidden" => %w[subscription] } if case_id == "c1-direct-bitcoin-exact-target-scoped-header-keyless"
+      return { "allowed" => ["getBlockchainInfo"], "forbidden" => %w[subscription] } if case_id == "c1-hosted-bitcoin-bearer-no-query-null-error"
       return { "allowed" => %w[duplicate-last-wins escaped-equivalent-keys], "forbidden" => ["prototype-mutation"] } if case_id == "btc-duplicate-escaped-key-last-wins"
       return { "allowed" => ["bounded-preflight"], "forbidden" => %w[float-rounding unbounded-expansion] } if case_id == "btc-resource-exponent-boundary-and-overflow"
       return { "allowed" => ["integer-token-check"], "forbidden" => %w[rounding saturation] } if case_id == "btc-u64-overflow-and-integer-token-rejection"
@@ -864,12 +861,8 @@ class RpcNetworkContractTest < Minitest::Test
     required = Set.new
     if kind != "legacy-reference"
       policy.fetch("allowed").each do |label|
-        if label == "named-read-methods"
-          required.merge(names.values)
-        else
-          resolved = surface_name_to_actual(label, names)
-          required << resolved unless resolved.nil?
-        end
+        resolved = surface_name_to_actual(label, names)
+        required << resolved unless resolved.nil?
       end
     end
     assert_equal [], (required - actual).to_a.sort, "#{entry['caseId']} missing allowed public methods"
@@ -1026,7 +1019,6 @@ class RpcNetworkContractTest < Minitest::Test
     when "c1-schedule-immediate-response" then "schedule-control"
     when "c1-base-documented-surface-and-forbidden-capabilities" then "documented-surface"
     when "c4-hyperevm-arc-robinhood-product-scope" then "HyperEVM-only"
-    when "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" then "named-only"
     when "sui-request-bytes-inclusive-case", "sui-response-bytes-inclusive-case" then "response boundary"
     when "sui-trailer-bytes-inclusive-case" then "trailer boundary"
     when "sui-framing-sui-data-and-terminal-trailer" then "framing-control"
@@ -1299,11 +1291,9 @@ class RpcNetworkContractTest < Minitest::Test
   end
 
   def operation_binding(entry)
-    capability = method_set_for(entry.fetch("clientContractId")).fetch("capabilities", []).find do |item|
-      item.fetch("wireOperation") == entry.dig("operation", "wireOperation")
-    end
+    operation = entry.dig("operation", "publicOperation")
     {
-      "publicOperation" => capability&.dig("publicNames", "ruby") || entry.dig("operation", "publicOperations", "ruby") || capability&.fetch("publicOperation") || entry.dig("operation", "publicOperation"),
+      "publicOperation" => actual_capability_names(entry.fetch("clientContractId"))[operation] || entry.dig("operation", "publicOperations", "ruby") || operation,
       "wireOperation" => entry.dig("operation", "wireOperation"),
       "params" => entry.dig("operation", "params")
     }
@@ -1427,20 +1417,16 @@ class RpcNetworkContractTest < Minitest::Test
 
   def test_c1_factories_bind_only_the_accepted_contract_rows
     bitcoin = ERPC.const_get(:BitcoinTransportContract, true).facts_from_contract(contract)
-    tron = ERPC.const_get(:SealedEvmContract, true).facts_from_contract(contract, "client-tron-rpc")
 
     assert_equal "https://edge.erpc.global/bitcoin", bitcoin.hosted_target
-    assert_equal %w[
-      estimatesmartfee getbestblockhash getblock getblockchaininfo getblockcount getblockhash
-      getblockheader getmempoolinfo getnetworkinfo getrawmempool getrawtransaction gettxout
-    ], bitcoin.method_names
-    assert_equal "getblockcount", bitcoin.wire_method("get_block_count")
+    services = vectors.fetch("services").to_h { |service| service.fetch_values("methodSetId", "wireOperations") }
+    assert_equal services.fetch("bitcoin-extended"), ERPC::BITCOIN_RPC_METHODS
+    assert_equal services.fetch("near-extended"), ERPC::NEAR_RPC_METHODS
     assert_equal "https://base.erpc.global", ERPC::DEFAULT_BASE_ENDPOINT
     assert_equal "https://arbitrum.erpc.global", ERPC::DEFAULT_ARBITRUM_ENDPOINT
     assert_equal documented_methods("client-arbitrum-rpc"), ERPC::ARBITRUM_RPC_METHODS
-    assert_equal "https://tron.erpc.global/", tron.hosted_target
-    assert_equal %w[eth_call eth_chainId eth_getBalance], tron.method_names
-    assert_equal "eth_chainId", tron.wire_method("eth_chain_id")
+    assert_equal "https://tron.erpc.global", ERPC::DEFAULT_TRON_ENDPOINT
+    assert_equal documented_methods("client-tron-rpc"), ERPC::TRON_RPC_METHODS
   end
 
   def test_generated_projection_is_private_and_matches_the_accepted_digest
@@ -1451,8 +1437,8 @@ class RpcNetworkContractTest < Minitest::Test
     assert_equal 20, generated.fetch("networks").length
     assert_equal 18, generated.fetch("clientContracts").length
     generated_path = File.expand_path("../lib/erpc_sdk/generated/rpc_network_contract.rb", __dir__)
-    assert_equal 93_859, File.binread(generated_path).bytesize
-    assert_equal "74109ebe362b472e86743cde2584a1247a32754e09a42427bc900e6e10783f6b", Digest::SHA256.file(generated_path).hexdigest
+    assert_equal 90_684, File.binread(generated_path).bytesize
+    assert_equal "647522db80d1945e1abfb4e5dd55bba1c385e7b52bcfad6e8d76274639fe87e7", Digest::SHA256.file(generated_path).hexdigest
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT, false)
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT_DIGEST, false)
     assert_raises(NameError) { ERPC::RPC_NETWORK_CONTRACT }
@@ -1466,7 +1452,7 @@ class RpcNetworkContractTest < Minitest::Test
     assert_equal FINAL_FIXTURE_DIGEST, fixture.fetch("fixtureDigest")
 
     entries = fixture.fetch("cases").select { |entry| entry.fetch("applicability", []).include?("ruby") }.sort_by { |entry| entry.fetch("caseId") }
-    assert_equal 136, entries.length
+    assert_equal 135, entries.length
     network_ids = contract.fetch("networks").select { |network| network.fetch("cohort") <= 5 }.map { |network| network.fetch("networkId") }.sort
     assert_equal 20, network_ids.length
     server = NativeCaptureServer.new
@@ -1574,7 +1560,7 @@ class RpcNetworkContractTest < Minitest::Test
                            end
         outcome = if error
                     summarize_error(entry, error)
-                  elsif exception_only_cancellation?(entry) || operation == "cancellation" || entry["caseId"] == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription"
+                  elsif exception_only_cancellation?(entry) || operation == "cancellation"
                     { "kind" => "not-applicable", "value" => summarize_result(entry, actual_value.is_a?(String) ? actual_value : nil) }
                   else
                     { "kind" => "success", "value" => summarize_result(entry, actual_value) }

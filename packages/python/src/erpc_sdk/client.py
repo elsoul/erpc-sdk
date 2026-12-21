@@ -10,14 +10,17 @@ from ._documented_rpc_methods import (
     ARBITRUM_BATCH_LIMIT,
     ARC_BATCH_LIMIT,
     BASE_BATCH_LIMIT,
+    BITCOIN_BATCH_LIMIT,
     BSC_BATCH_LIMIT,
     HYPERLIQUID_BATCH_LIMIT,
     KAIA_BATCH_LIMIT,
     MONAD_BATCH_LIMIT,
+    NEAR_BATCH_LIMIT,
     OPTIMISM_BATCH_LIMIT,
     POLYGON_BATCH_LIMIT,
     ROBINHOOD_BATCH_LIMIT,
     SONEIUM_BATCH_LIMIT,
+    TRON_BATCH_LIMIT,
 )
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_grpc_web import SuiGrpcWebTransport
@@ -81,6 +84,7 @@ from .transport import (
     UnavailableRestTransport,
 )
 from .tron import TronClient, create_tron_client
+from .tron_transport import TronHttpTransport
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +163,7 @@ def _bitcoin_transport(
     if config.bitcoin_rpc is not None:
         return BitcoinHttpTransport(
             facts=_BITCOIN_TRANSPORT_FACTS,
+            max_batch_size=BITCOIN_BATCH_LIMIT,
             direct_endpoint=config.bitcoin_rpc,
             timeout=config.timeout,
             http_client=client,
@@ -166,11 +171,13 @@ def _bitcoin_transport(
     if config.api_key is None:
         return BitcoinHttpTransport(
             facts=_BITCOIN_TRANSPORT_FACTS,
+            max_batch_size=BITCOIN_BATCH_LIMIT,
             timeout=config.timeout,
             http_client=client,
         )
     return BitcoinHttpTransport(
         facts=_BITCOIN_TRANSPORT_FACTS,
+        max_batch_size=BITCOIN_BATCH_LIMIT,
         api_key=config.api_key,
         endpoint=config.endpoint,
         headers=config.headers,
@@ -185,19 +192,38 @@ def _near_transport(
 ) -> NearHttpTransport:
     if config.near_rpc is not None:
         return NearHttpTransport(
+            max_batch_size=NEAR_BATCH_LIMIT,
             direct_endpoint=config.near_rpc,
             timeout=config.timeout,
             http_client=client,
         )
     if config.api_key is None:
         return NearHttpTransport(
+            max_batch_size=NEAR_BATCH_LIMIT,
             timeout=config.timeout,
             http_client=client,
             namespace="near.rpc",
         )
     return NearHttpTransport(
+        max_batch_size=NEAR_BATCH_LIMIT,
         api_key=config.api_key,
         endpoint=config.near_endpoint,
+        headers=config.headers,
+        timeout=config.timeout,
+        http_client=client,
+    )
+
+
+def _tron_http_transport(
+    config: ErpcClientConfig,
+    client: httpx.AsyncClient,
+) -> TronHttpTransport:
+    # With only the JSON-RPC URL of a caller's node, the wallet calls stay
+    # unconfigured: sending them to the hosted endpoint would change the target.
+    hosted = config.tron_endpoint if config.tron_rpc is None else None
+    return TronHttpTransport(
+        endpoint=config.tron_http or hosted,
+        api_key=config.api_key,
         headers=config.headers,
         timeout=config.timeout,
         http_client=client,
@@ -580,7 +606,8 @@ class ErpcClient:
         )
         self.near = create_near_client(near_transport)
         self.tron = create_tron_client(
-            evm_transport("tron", config.tron_rpc or config.tron_endpoint)
+            evm_transport("tron", config.tron_rpc or config.tron_endpoint, TRON_BATCH_LIMIT),
+            _tron_http_transport(config, client),
         )
         self.sui = create_sui_client(sui_transport)
         self.swap = SwapClient(ethereum_transport, avalanche_transport)

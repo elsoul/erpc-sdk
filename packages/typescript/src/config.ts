@@ -13,7 +13,7 @@ import type { PolygonRpcEndpointConfig } from './rpc/polygon'
 import type { SoneiumRpcEndpointConfig } from './rpc/soneium'
 import type { RobinhoodRpcEndpointConfig } from './rpc/robinhood'
 import type { SuiGrpcWebEndpointConfig } from './rpc/sui'
-import type { TronRpcEndpointConfig } from './rpc/tron'
+import type { TronHttpEndpointConfig, TronRpcEndpointConfig } from './rpc/tron'
 import { wrapFetch } from './transport/fetch'
 
 interface GeneratedEndpointMode {
@@ -127,6 +127,8 @@ export interface ErpcClientConfig {
   readonly robinhoodRpc?: RobinhoodRpcEndpointConfig
   readonly tronEndpoint?: string
   readonly tronRpc?: TronRpcEndpointConfig
+  /** The base URL of a TRON node's HTTP API, for `tron.wallet` and `tron.walletSolidity`. */
+  readonly tronHttp?: TronHttpEndpointConfig
   readonly suiEndpoint?: string
   readonly suiGrpcWeb?: SuiGrpcWebEndpointConfig
   readonly soneiumEndpoint?: string
@@ -173,6 +175,7 @@ export interface ResolvedErpcClientConfig {
   readonly robinhoodRpc?: ResolvedRpcEndpointConfig
   readonly tronEndpoint: URL
   readonly tronRpc?: ResolvedRpcEndpointConfig
+  readonly tronHttp?: ResolvedRpcEndpointConfig
   readonly suiEndpoint: URL
   readonly suiGrpcWeb?: ResolvedSuiGrpcWebEndpointConfig
   readonly solanaRpc?: ResolvedRpcEndpointConfig
@@ -395,6 +398,9 @@ export const resolveConfig = (
   const tronRpc = config.tronRpc === undefined
     ? undefined
     : resolveSealedRpcEndpoint(config.tronRpc, 'tronRpc')
+  const tronHttp = config.tronHttp === undefined
+    ? undefined
+    : resolveSealedRpcEndpoint(config.tronHttp, 'tronHttp')
   const suiGrpcWeb = config.suiGrpcWeb === undefined
     ? undefined
     : resolveSuiGrpcWebEndpoint(config.suiGrpcWeb)
@@ -416,6 +422,7 @@ export const resolveConfig = (
     robinhoodRpc !== undefined ||
     nearRpc !== undefined ||
     tronRpc !== undefined ||
+    tronHttp !== undefined ||
     suiGrpcWeb !== undefined
   if (!configuredApiKey && !hasDirectRpc) {
     throw new ErpcConfigError('apiKey must not be empty')
@@ -617,6 +624,7 @@ export const resolveConfig = (
     ...(nearRpc === undefined ? {} : { nearRpc }),
     tronEndpoint,
     ...(tronRpc === undefined ? {} : { tronRpc }),
+    ...(tronHttp === undefined ? {} : { tronHttp }),
     suiEndpoint,
     ...(suiGrpcWeb === undefined ? {} : { suiGrpcWeb }),
     ...(config.webSocket === undefined

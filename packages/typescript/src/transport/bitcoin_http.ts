@@ -7,16 +7,20 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
 } from '../errors'
+import { BITCOIN_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
 import {
   BITCOIN_RESPONSE_LIMITS,
+  bitcoinResponseIdMatches,
   decodeBitcoinJson,
+  throwBitcoinRpcError,
   unwrapBitcoinRpcResponse,
   type BitcoinJsonValue,
   type BitcoinRedactionConfig,
 } from '../rpc/bitcoin_codec'
-import type { JsonRpcParams, RpcSendOptions } from '../rpc/types'
+import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
 import { endpointWithPath } from '../config'
+import { sendBatch } from './batch'
 import { wrapFetch } from './fetch'
 
 interface GeneratedEndpointMode {
@@ -229,8 +233,7 @@ export class BitcoinHttpTransport {
     options: RpcSendOptions = {},
   ): Promise<TResult> {
     this.#ensureConfigured()
-    const id = this.#nextId
-    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
+    const id = this.#id()
     const body: {
       readonly jsonrpc: '2.0'
       readonly id: number
@@ -243,10 +246,33 @@ export class BitcoinHttpTransport {
       ...(params === undefined ? {} : { params }),
     }
     const response = await this.#post(body, options)
-    const redaction: BitcoinRedactionConfig = this.#direct
+    return unwrapBitcoinRpcResponse<TResult>(response, id, this.#redaction())
+  }
+
+  async batch(
+    calls: readonly RpcBatchCall[],
+    options: RpcSendOptions = {},
+  ): Promise<readonly BitcoinJsonValue[]> {
+    this.#ensureConfigured()
+    const redaction = this.#redaction()
+    return sendBatch<BitcoinJsonValue>(calls, BITCOIN_BATCH_LIMIT, () => this.#id(), {
+      post: (requests) => this.#post(requests, options),
+      idMatches: bitcoinResponseIdMatches,
+      throwError: (response) => throwBitcoinRpcError(response, redaction),
+      unwrap: (response, id) => unwrapBitcoinRpcResponse(response, id, redaction),
+    })
+  }
+
+  #id(): number {
+    const id = this.#nextId
+    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
+    return id
+  }
+
+  #redaction(): BitcoinRedactionConfig {
+    return this.#direct
       ? { additionalCredentials: this.#redactionVariants }
       : { credential: this.#apiKey }
-    return unwrapBitcoinRpcResponse<TResult>(response, id, redaction)
   }
 
   #ensureConfigured(): void {

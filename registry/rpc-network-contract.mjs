@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import contract from "./rpc-network-contract.json" with { type: "json" };
-import { APPROVED_CATALOGS, APPROVED_COMPOSITES, resolveMethodSet, validateCatalogSet, validateCompositeSet } from "./rpc-method-catalog.mjs";
+import { APPROVED_CATALOGS, APPROVED_COMPOSITES, findMethod, resolveMethodSet, validateCatalogSet, validateCompositeSet } from "./rpc-method-catalog.mjs";
 
 export const LANGUAGES = Object.freeze(["typescript", "rust", "python", "go", "ruby"]);
 export const COHORTS = Object.freeze([0, 1, 2, 3, 4, 5]);
@@ -58,6 +58,7 @@ export const CLIENT_KEYS = Object.freeze([
   "protocolFamily",
   "methodSetId",
   "batchLimit",
+  "httpPathMethodSetIds",
   "subscriptionOperations",
   "endpointModes",
   "endpointDiagnosticPolicyId",
@@ -235,7 +236,6 @@ const EXPECTED_TRANSPORT_VALUES = Object.freeze({
 });
 
 const EXPECTED_EXCEPTION_BINDINGS = Object.freeze({
-  "rust-bitcoin-raw-batch-v1": ["rust", "client-bitcoin-rpc", "Rust retains"],
   "rust-bitcoin-direct-diagnostic-v1": ["rust", "client-bitcoin-rpc", "Rust retains"],
   "typescript-base-unconfigured-placeholder-v1": ["typescript", "client-base-rpc", "Released TypeScript Base retains"],
   "rust-bitcoin-decode-domain-v1": ["rust", "client-bitcoin-rpc", "Rust keeps"],
@@ -261,12 +261,12 @@ const EXPECTED_CLIENT_TUPLES = Object.freeze({
   "client-solana-rpc": ["solana", "solana.rpc", "legacy-reference", "solana-jsonrpc", "legacy-solana-current"],
   "client-avalanche-rpc": ["avalanche-c", "avalanche.rpc", "legacy-reference", "avalanche-jsonrpc", "legacy-avalanche-current"],
   "client-base-rpc": ["base", "base.rpc", "documented-rpc", "evm-jsonrpc", "documented-base"],
-  "client-bitcoin-rpc": ["bitcoin", "bitcoin.rpc", "bounded-binary-read", "bitcoin-jsonrpc", "bitcoin-read12"],
+  "client-bitcoin-rpc": ["bitcoin", "bitcoin.rpc", "documented-rpc", "bitcoin-jsonrpc", "documented-bitcoin"],
   "client-polygon-rpc": ["polygon-pos", "polygon.rpc", "documented-rpc", "evm-jsonrpc", "documented-polygon"],
   "client-kaia-rpc": ["kaia", "kaia.rpc", "documented-rpc", "evm-jsonrpc", "documented-kaia"],
   "client-bsc-rpc": ["bsc", "bsc.rpc", "documented-rpc", "evm-jsonrpc", "documented-bsc"],
   "client-arbitrum-rpc": ["arbitrum", "arbitrum.rpc", "documented-rpc", "evm-jsonrpc", "documented-arbitrum"],
-  "client-tron-rpc": ["tron", "tron.rpc", "sealed-read", "tron-evm-compatible-jsonrpc", "sealed-evm-read3"],
+  "client-tron-rpc": ["tron", "tron.rpc", "documented-rpc", "tron-evm-compatible-jsonrpc", "documented-tron"],
   "client-hyperliquid-rpc": ["hyperliquid-hyperevm", "hyperliquid.rpc", "documented-rpc", "evm-jsonrpc", "documented-hyperliquid"],
   "client-monad-rpc": ["monad", "monad.rpc", "documented-rpc", "evm-jsonrpc", "documented-monad"],
   "client-robinhood-rpc": ["robinhood-chain", "robinhood.rpc", "documented-rpc", "evm-jsonrpc", "documented-robinhood"],
@@ -274,7 +274,7 @@ const EXPECTED_CLIENT_TUPLES = Object.freeze({
   "client-arc-rpc": ["arc", "arc.rpc", "documented-rpc", "evm-jsonrpc", "documented-arc"],
   "client-optimism-rpc": ["optimism", "optimism.rpc", "documented-rpc", "evm-jsonrpc", "documented-optimism"],
   "client-sui-grpc": ["sui", "sui.grpc", "bounded-binary-read", "sui-grpc-web", "sui-unary3"],
-  "client-near-rpc": ["near", "near.rpc", "sealed-read", "near-jsonrpc", "near-read3"],
+  "client-near-rpc": ["near", "near.rpc", "documented-rpc", "near-jsonrpc", "documented-near"],
 });
 
 const EXPECTED_DIAGNOSTIC_POLICIES = Object.freeze({
@@ -288,16 +288,17 @@ const NEW_CLIENT_FORBIDDEN = Object.freeze(["raw", "request", "batch", "transpor
 const DOCUMENTED_CLIENT_FORBIDDEN = Object.freeze(["transport", "websocket", "subscription", "sign", "approve", "swap", "bridge"]);
 const DOCUMENTED_BATCH_LIMIT = 100;
 const EXPECTED_BATCH_LIMITS = Object.freeze({ "client-base-rpc": 256 });
+// TRON also answers plain HTTP paths, which take one JSON object and no id.
+const EXPECTED_HTTP_PATH_SETS = Object.freeze({ "client-tron-rpc": ["tron-wallet", "tron-wallet-solidity"] });
 const EXPECTED_SUBSCRIPTIONS = Object.freeze({ "client-base-rpc": ["eth_subscribe", "eth_unsubscribe"] });
 const EXPECTED_CLIENT_EXCEPTIONS = Object.freeze({
   "client-ethereum-rpc": [], "client-solana-rpc": [], "client-avalanche-rpc": [],
   "client-base-rpc": ["ruby-base-synchronous-request-v1", "typescript-base-unconfigured-placeholder-v1"].sort(),
-  "client-bitcoin-rpc": ["ruby-bitcoin-synchronous-request-v1", "rust-bitcoin-decode-domain-v1", "rust-bitcoin-direct-diagnostic-v1", "rust-bitcoin-raw-batch-v1"].sort(),
+  "client-bitcoin-rpc": ["ruby-bitcoin-synchronous-request-v1", "rust-bitcoin-decode-domain-v1", "rust-bitcoin-direct-diagnostic-v1"].sort(),
   "client-polygon-rpc": ["ruby-polygon-synchronous-request-v1"], "client-kaia-rpc": ["ruby-kaia-synchronous-request-v1"], "client-bsc-rpc": ["ruby-bsc-synchronous-request-v1"], "client-arbitrum-rpc": ["ruby-arbitrum-synchronous-request-v1"], "client-tron-rpc": ["ruby-tron-synchronous-request-v1"], "client-hyperliquid-rpc": ["ruby-hyperliquid-synchronous-request-v1"], "client-monad-rpc": ["ruby-monad-synchronous-request-v1"], "client-robinhood-rpc": ["ruby-robinhood-synchronous-request-v1"], "client-soneium-rpc": ["ruby-soneium-synchronous-request-v1"], "client-arc-rpc": ["ruby-arc-synchronous-request-v1"], "client-optimism-rpc": ["ruby-optimism-synchronous-request-v1"], "client-sui-grpc": ["ruby-sui-synchronous-request-v1"], "client-near-rpc": ["ruby-near-synchronous-request-v1"],
 });
 
 const EXPECTED_EXCEPTION_TEXTS = Object.freeze({
-  "rust-bitcoin-raw-batch-v1": "Rust retains its published Bitcoin raw request and intact batch superset through its legacy namespace; the four new language facades remain named-read only.",
   "rust-bitcoin-direct-diagnostic-v1": "Rust retains its queryless direct path-bearing endpoint diagnostic while removing query, fragment and credential values.",
   "typescript-base-unconfigured-placeholder-v1": "Released TypeScript Base retains https://unconfigured.invalid/base while unavailable on an otherwise keyless client and performs zero I/O.",
   "rust-bitcoin-decode-domain-v1": "Rust keeps its accepted arbitrary-precision Bitcoin decoder and reserved-marker behavior; the new four-language streamed lexical resource limits do not retroactively alter that decoder domain.",
@@ -350,9 +351,6 @@ const APPROVED_PUBLIC_NAMES = Object.freeze({
   "bitcoin-getrawmempool": { typescript: "getRawMempool", rust: "get_raw_mempool", python: "get_raw_mempool", go: "GetRawMempool", ruby: "get_raw_mempool" },
   "bitcoin-getrawtransaction": { typescript: "getRawTransaction", rust: "get_raw_transaction", python: "get_raw_transaction", go: "GetRawTransaction", ruby: "get_raw_transaction" },
   "bitcoin-gettxout": { typescript: "getTxOut", rust: "get_tx_out", python: "get_tx_out", go: "GetTxOut", ruby: "get_tx_out" },
-  "evm-eth-call": { typescript: "eth_call", rust: "eth_call", python: "eth_call", go: "EthCall", ruby: "eth_call" },
-  "evm-eth-chain-id": { typescript: "eth_chainId", rust: "eth_chain_id", python: "eth_chain_id", go: "EthChainID", ruby: "eth_chain_id" },
-  "evm-eth-get-balance": { typescript: "eth_getBalance", rust: "eth_get_balance", python: "eth_get_balance", go: "EthGetBalance", ruby: "eth_get_balance" },
   "near-status": { typescript: "status", rust: "status", python: "status", go: "Status", ruby: "status" },
   "near-block": { typescript: "block", rust: "block", python: "block", go: "Block", ruby: "block" },
   "near-view-account": { typescript: "viewAccount", rust: "view_account", python: "view_account", go: "ViewAccount", ruby: "view_account" },
@@ -376,11 +374,6 @@ const APPROVED_METHOD_TUPLES = Object.freeze({
     ["bitcoin-getrawtransaction", "getRawTransaction", "getrawtransaction", "positional", "exact-json"],
     ["bitcoin-gettxout", "getTxOut", "gettxout", "positional", "nullable-exact-json"],
   ],
-  "sealed-evm-read3": [
-    ["evm-eth-call", "eth_call", "eth_call", "positional", "raw-hex"],
-    ["evm-eth-chain-id", "eth_chainId", "eth_chainId", "none", "raw-hex"],
-    ["evm-eth-get-balance", "eth_getBalance", "eth_getBalance", "positional", "raw-hex"],
-  ],
   "near-read3": [["near-status", "status", "status", "none", "exact-json"], ["near-block", "block", "block", "fixed-named", "exact-json"], ["near-view-account", "view_account", "query", "fixed-named", "exact-json"]],
   "sui-unary3": [["sui-get-service-info", "getServiceInfo", "/sui.rpc.v2.LedgerService/GetServiceInfo", "none", "bounded-protobuf"], ["sui-get-object", "getObject", "/sui.rpc.v2.LedgerService/GetObject", "fixed-named", "bounded-protobuf"], ["sui-get-balance", "getBalance", "/sui.rpc.v2.StateService/GetBalance", "fixed-named", "bounded-protobuf"]],
 });
@@ -390,9 +383,6 @@ const APPROVED_NATIVE_RESULT_TYPES = Object.freeze({
   "bitcoin-getbestblockhash": { typescript: "string", rust: "String", python: "str", go: "string", ruby: "String" },
   "bitcoin-getblockhash": { typescript: "string", rust: "String", python: "str", go: "string", ruby: "String" },
   "bitcoin-gettxout": { typescript: "BitcoinJsonValue|null", rust: "serde_json::Value|null", python: "BitcoinJsonValue|None", go: "BitcoinJsonValue|nil", ruby: "BitcoinJsonValue|nil" },
-  "evm-eth-call": { typescript: "string", rust: "String", python: "str", go: "string", ruby: "String" },
-  "evm-eth-chain-id": { typescript: "string", rust: "String", python: "str", go: "string", ruby: "String" },
-  "evm-eth-get-balance": { typescript: "string", rust: "String", python: "str", go: "string", ruby: "String" },
   "near-status": { typescript: "NearStatus", rust: "NearStatus", python: "NearStatus", go: "NearStatus", ruby: "NearStatus" },
   "near-block": { typescript: "NearBlockView", rust: "NearBlockView", python: "NearBlockView", go: "NearBlockView", ruby: "NearBlockView" },
   "near-view-account": { typescript: "NearAccountView", rust: "NearAccountView", python: "NearAccountView", go: "NearAccountView", ruby: "NearAccountView" },
@@ -583,7 +573,7 @@ function validateCapability(value, label) {
 }
 
 function validateMethodSets(value) {
-  const approvedCount = 7 + Object.keys(APPROVED_CATALOGS).length + Object.keys(APPROVED_COMPOSITES).length;
+  const approvedCount = 6 + Object.keys(APPROVED_CATALOGS).length + Object.keys(APPROVED_COMPOSITES).length;
   if (!Array.isArray(value) || value.length !== approvedCount) fail(`methodSets must contain exactly ${approvedCount} records`);
   const ids = new Set();
   const legacyIds = new Set(["legacy-ethereum-current", "legacy-solana-current", "legacy-avalanche-current"]);
@@ -629,7 +619,7 @@ function validateMethodSets(value) {
       }
     }
   }
-  for (const required of ["bitcoin-read12", "sealed-evm-read3", "near-read3", "sui-unary3", ...Object.keys(APPROVED_CATALOGS), ...Object.keys(APPROVED_COMPOSITES)]) {
+  for (const required of ["bitcoin-read12", "near-read3", "sui-unary3", ...Object.keys(APPROVED_CATALOGS), ...Object.keys(APPROVED_COMPOSITES)]) {
     if (!ids.has(required)) fail(`missing method set ${required}`);
   }
   const bitcoin = value.find((entry) => entry.methodSetId === "bitcoin-read12");
@@ -639,10 +629,6 @@ function validateMethodSets(value) {
     "estimatesmartfee", "getbestblockhash", "getblock", "getblockchaininfo", "getblockcount", "getblockhash",
     "getblockheader", "getmempoolinfo", "getnetworkinfo", "getrawmempool", "getrawtransaction", "gettxout",
   ])) fail("bitcoin-read12 wire order differs from the accepted order");
-  const evm = value.find((entry) => entry.methodSetId === "sealed-evm-read3");
-  if (JSON.stringify(evm.capabilities.map((entry) => entry.wireOperation)) !== JSON.stringify(["eth_call", "eth_chainId", "eth_getBalance"])) {
-    fail("sealed-evm-read3 capabilities differ from the accepted order");
-  }
   const near = value.find((entry) => entry.methodSetId === "near-read3");
   if (near.capabilities.find((entry) => entry.publicOperation === "view_account")?.wireOperation !== "query") fail("NEAR view_account must map to query");
   const sui = value.find((entry) => entry.methodSetId === "sui-unary3");
@@ -729,7 +715,7 @@ function validateClients(value, methodSetIds, profileIds) {
   const namespaces = new Set();
   const capabilities = new Set(["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]);
   for (const client of value) {
-    exactKeys(client, CLIENT_KEYS.filter((key) => !["batchLimit", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"].includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, ["batchLimit", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"]);
+    exactKeys(client, CLIENT_KEYS.filter((key) => !["batchLimit", "httpPathMethodSetIds", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"].includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, ["batchLimit", "httpPathMethodSetIds", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"]);
     idValue(client.clientContractId, "clientContractId");
     idValue(client.chainKey, `${client.clientContractId}.chainKey`);
     if (ids.has(client.clientContractId)) fail(`duplicate client contract ${client.clientContractId}`);
@@ -737,7 +723,7 @@ function validateClients(value, methodSetIds, profileIds) {
     if (namespaces.has(client.namespace)) fail(`duplicate client namespace ${client.namespace}`);
     ids.add(client.clientContractId); chains.add(client.chainKey); namespaces.add(client.namespace);
     stringValue(client.namespace, `${client.clientContractId}.namespace`);
-    if (!["legacy-reference", "sealed-read", "bounded-binary-read", "documented-rpc"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
+    if (!["legacy-reference", "bounded-binary-read", "documented-rpc"].includes(client.surfaceClass)) fail(`${client.clientContractId}.surfaceClass is unsupported`);
     if (!["evm-jsonrpc", "solana-jsonrpc", "avalanche-jsonrpc", "bitcoin-jsonrpc", "near-jsonrpc", "tron-evm-compatible-jsonrpc", "sui-grpc-web"].includes(client.protocolFamily)) fail(`${client.clientContractId}.protocolFamily is unsupported`);
     if (!methodSetIds.has(client.methodSetId)) fail(`${client.clientContractId} references unknown method set`);
     const expectedClient = EXPECTED_CLIENT_TUPLES[client.clientContractId];
@@ -779,6 +765,7 @@ function validateClients(value, methodSetIds, profileIds) {
     if (JSON.stringify([...client.compatibilityExceptionIds].sort()) !== JSON.stringify(EXPECTED_CLIENT_EXCEPTIONS[client.clientContractId])) fail(`${client.clientContractId} exception backreferences differ from the approved set`);
     const documented = client.surfaceClass === "documented-rpc";
     if (client.batchLimit !== (documented ? EXPECTED_BATCH_LIMITS[client.clientContractId] ?? DOCUMENTED_BATCH_LIMIT : undefined)) fail(`${client.clientContractId}.batchLimit differs from the approved limit`);
+    if (JSON.stringify(client.httpPathMethodSetIds) !== JSON.stringify(EXPECTED_HTTP_PATH_SETS[client.clientContractId])) fail(`${client.clientContractId}.httpPathMethodSetIds differ from the approved set`);
     const subscriptions = EXPECTED_SUBSCRIPTIONS[client.clientContractId];
     if (JSON.stringify(client.subscriptionOperations) !== JSON.stringify(subscriptions)) fail(`${client.clientContractId}.subscriptionOperations differ from the approved set`);
     const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : documented ? DOCUMENTED_CLIENT_FORBIDDEN.filter((capability) => subscriptions === undefined || !["websocket", "subscription"].includes(capability)) : NEW_CLIENT_FORBIDDEN;
@@ -877,10 +864,9 @@ function validateNetworks(value, clientIds, clientById) {
 }
 
 function validateExceptions(value, clientById) {
-  if (!Array.isArray(value) || value.length !== 19) fail("compatibilityExceptions must contain exactly nineteen finite records");
+  if (!Array.isArray(value) || value.length !== 18) fail("compatibilityExceptions must contain exactly eighteen finite records");
   const ids = new Set();
   const expected = new Set([
-    "rust-bitcoin-raw-batch-v1",
     "rust-bitcoin-direct-diagnostic-v1",
     "typescript-base-unconfigured-placeholder-v1",
     "rust-bitcoin-decode-domain-v1",
@@ -1044,6 +1030,6 @@ function stableJson(value) {
   return JSON.stringify(canonicalize(value));
 }
 
-export { contract as CONTRACT, resolveMethodSet, stableJson };
+export { contract as CONTRACT, findMethod, resolveMethodSet, stableJson };
 
 validateContract(contract);

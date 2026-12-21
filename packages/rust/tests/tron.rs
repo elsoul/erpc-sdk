@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use erpc_sdk::{
     CancellationToken, DEFAULT_TRON_ENDPOINT, ErpcClient, ErpcClientConfig, ErpcError,
-    ErpcErrorCode, RpcEndpointConfig, TRON_RPC_METHODS, TronClient, TronRpcClient,
+    ErpcErrorCode, RpcEndpointConfig, TronClient, TronRpcClient,
 };
 use serde_json::{Value, json};
 use wiremock::{
@@ -41,11 +41,6 @@ fn assert_public_shape(client: &TronClient) {
 #[tokio::test]
 async fn hosted_tron_routes_root_and_edge_without_jsonrpc_suffix() {
     assert_eq!(DEFAULT_TRON_ENDPOINT, "https://tron.erpc.global");
-    assert_eq!(
-        TRON_RPC_METHODS,
-        &["eth_call", "eth_chainId", "eth_getBalance"]
-    );
-
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(query_param("api-key", "key"))

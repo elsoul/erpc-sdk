@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-func nearTestFacts() c1EVMFacts {
-	return c1EVMFacts{methods: map[string]string{"Status": "status", "Block": "block", "ViewAccount": "query"}}
+func nearTestFacts() c1NearFacts {
+	return c1NearFacts{methods: map[string]string{"Status": "status", "Block": "block", "ViewAccount": "query"}}
 }
 
 func TestNearTypedSelectorsAndLosslessAdditionalData(t *testing.T) {

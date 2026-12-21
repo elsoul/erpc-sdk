@@ -1,11 +1,13 @@
-"""Explicit named-read Bitcoin facade."""
+"""Bitcoin JSON-RPC client."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any, TypeVar
 
+from ._documented_rpc_methods import BitcoinExtendedMethods
+from ._service_rpc import require_method
 from .bitcoin_codec import (
     BITCOIN_RPC_METHODS,
     BitcoinJsonValue,
@@ -13,22 +15,10 @@ from .bitcoin_codec import (
     as_bitcoin_nullable_object,
     as_bitcoin_string,
 )
-from .bitcoin_transport import BitcoinHttpTransport
-from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
+from .bitcoin_transport import BitcoinHttpTransport, BitcoinPendingRequest
+from .types import JsonRpcParams, RequestOptions, RpcBatchCall
 
 T = TypeVar("T")
-
-
-class BitcoinPendingRequest(Generic[T]):
-    """An inert named request; network I/O begins only when ``send`` is awaited."""
-
-    __slots__ = ("_callback",)
-
-    def __init__(self, callback: Callable[[RequestOptions], Awaitable[T]]) -> None:
-        self._callback = callback
-
-    async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
-        return await self._callback(options)
 
 
 def _wire(transport: BitcoinHttpTransport, name: str) -> str:
@@ -38,7 +28,7 @@ def _wire(transport: BitcoinHttpTransport, name: str) -> str:
 def _pending(
     transport: BitcoinHttpTransport,
     method: str,
-    params: list[Any],
+    params: list[Any] | dict[str, Any] | None,
     projector: Callable[[object], T] | None = None,
 ) -> BitcoinPendingRequest[T]:
     async def execute(options: RequestOptions) -> T:
@@ -48,17 +38,29 @@ def _pending(
     return BitcoinPendingRequest(execute)
 
 
-class BitcoinRpcClient:
-    """The twelve explicit Bitcoin read helpers and endpoint metadata."""
+class BitcoinRpcClient(BitcoinExtendedMethods):
+    """Every documented Bitcoin method, plus ``request``, ``raw``, and ``batch``."""
 
-    __slots__ = ("_transport",)
+    __slots__ = ()
 
-    def __init__(self, transport: BitcoinHttpTransport) -> None:
-        self._transport = transport
+    def request(
+        self, method: str, params: JsonRpcParams | None = None
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        """Call a documented method by its wire name."""
+        require_method(method, BITCOIN_RPC_METHODS)
+        return self.raw(method, params)
 
-    @property
-    def endpoint(self) -> str:
-        return self._transport.endpoint
+    def raw(
+        self, method: str, params: JsonRpcParams | None = None
+    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
+        """Call any method and return the JSON result unchecked."""
+        require_method(method)
+        return _pending(self._transport, method, params)
+
+    def batch(self, calls: Sequence[RpcBatchCall]) -> BitcoinPendingRequest[list[BitcoinJsonValue]]:
+        """Send up to 100 calls in one HTTP request; results keep the call order."""
+        batch = tuple(calls)
+        return BitcoinPendingRequest(lambda options: self._transport.batch(batch, options))
 
     def estimate_smart_fee(
         self,
@@ -180,8 +182,6 @@ class BitcoinRpcClient:
 
 @dataclass(frozen=True, slots=True)
 class BitcoinClient:
-    """Frozen composition root for the named Bitcoin facade."""
-
     rpc: BitcoinRpcClient
 
 

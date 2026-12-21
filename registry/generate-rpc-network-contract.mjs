@@ -96,7 +96,8 @@ function wireOperations(clientContractId) {
   if (operations.some((operation) => typeof operation !== "string" || operation === "")) {
     cliError(`canonical contract has an invalid wire operation in ${client.methodSetId}`);
   }
-  return operations;
+  // Several NEAR methods share the wire name `query`.
+  return [...new Set(operations)];
 }
 
 function goStringSlice(values) {

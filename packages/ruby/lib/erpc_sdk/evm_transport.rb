@@ -40,7 +40,7 @@ module ERPC
       uri.to_s
     end
 
-    def post(body)
+    def post(body, path = "")
       Timeout.timeout(@timeout) { super }
     rescue ::Timeout::Error
       raise TimeoutError, @timeout, cause: nil

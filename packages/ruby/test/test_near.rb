@@ -4,14 +4,10 @@ require_relative "test_helper"
 require "json"
 
 class NearTest < Minitest::Test
-  def facts
-    @facts ||= ERPC.const_get(:NearContract, true).facts_from_contract(
-      JSON.parse(File.read(File.expand_path("../../../registry/rpc-network-contract.json", __dir__)))
+  def new_transport(**options)
+    ERPC.const_get(:NearHttpTransport, true).new(
+      namespace: "near.rpc", endpoint: ERPC::DEFAULT_NEAR_ENDPOINT, timeout: 1, **options
     )
-  end
-
-  def transport_class
-    ERPC.const_get(:NearHttpTransport, true)
   end
 
   def adapter
@@ -70,7 +66,7 @@ class NearTest < Minitest::Test
       headers: { "authorization" => "Bearer direct-secret", "x-near" => "near-only" }
     )
     rpc = ERPC::NearClient.new(
-      transport_class.new(facts: facts, direct_endpoint: direct, adapter: adapter, namespace: "near.rpc")
+      new_transport(direct_endpoint: direct, adapter: adapter)
     ).rpc
 
     status = rpc.status.send
@@ -89,7 +85,7 @@ class NearTest < Minitest::Test
   end
 
   def test_selector_is_exclusive_and_typed
-    rpc = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc
+    rpc = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc
     assert_raises(ERPC::ConfigError) { rpc.block({ "finality" => "final" }) }
     assert_raises(ERPC::ConfigError) { ERPC::NearBlockReference.height(-1) }
     assert_raises(ERPC::ConfigError) { ERPC::NearBlockReference.height(true) }
@@ -123,7 +119,7 @@ class NearTest < Minitest::Test
       end
     end
     evil = evil_class.new(:finality, "final")
-    rpc = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc
+    rpc = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc
     assert_raises(ERPC::ConfigError) { rpc.view_account("alice", evil) }
     assert_empty adapter.requests
   end
@@ -153,13 +149,11 @@ class NearTest < Minitest::Test
   end
 
   def test_hosted_auth_uses_query_key_without_injected_bearer_and_preserves_explicit_auth
-    transport = transport_class.new(
-      facts: facts,
+    transport = new_transport(
       api_key: "shared-key",
       endpoint: "https://near.example/root?api-key=stale&region=eu",
       headers: { "x-global" => "hosted", "authorization" => "Bearer explicit-global" },
-      adapter: adapter,
-      namespace: "near.rpc"
+      adapter: adapter
     )
     transport.request("status", [])
     request = adapter.requests.last
@@ -188,7 +182,7 @@ class NearTest < Minitest::Test
       http_url: "https://redact.fixture.invalid/%66oo?key=fixture-secret",
       headers: { "authorization" => "Bearer fixture-secret" }
     )
-    rpc = ERPC::NearClient.new(transport_class.new(facts: facts, direct_endpoint: endpoint, adapter: adapter, namespace: "near.rpc")).rpc
+    rpc = ERPC::NearClient.new(new_transport(direct_endpoint: endpoint, adapter: adapter)).rpc
 
     error = assert_raises(ERPC::JsonRpcError) { rpc.status.send }
     assert_equal(-32000, error.code)
@@ -221,7 +215,7 @@ class NearTest < Minitest::Test
           response = %({"jsonrpc":"2.0","id":#{body.fetch("id")},"result":#{builder.call(token)}})
           ERPC::HttpResponse.new(status: 200, body: response)
         end
-        rpc = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc
+        rpc = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc
         pending = case methods.fetch(method)
                   when :status then rpc.status
                   when :block then rpc.block(ERPC::NearBlockReference.final)
@@ -238,7 +232,7 @@ class NearTest < Minitest::Test
         response = %({"jsonrpc":"2.0","id":#{body.fetch("id")},"result":#{cases.fetch("status").call(token)}})
         ERPC::HttpResponse.new(status: 200, body: response)
       end
-      rpc = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc
+      rpc = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc
       assert_raises(ERPC::InvalidResponseError) { rpc.status.send }
     end
   end
@@ -250,7 +244,7 @@ class NearTest < Minitest::Test
       raw = %({"jsonrpc":"2.0","id":#{body.fetch("id")},"result":{"chain_id":"mainnet","genesis_hash":"g","latest_protocol_version":0,"protocol_version":-0,"\\u0070rotocol_version":0,"sync_info":{"latest_block_hash":"h","latest_block_height":1,"latest_block_time":"t","latest_state_root":"s","syncing":false,"extra":1e-1000},"version":{"version":"v","build":"b"}}})
       ERPC::HttpResponse.new(status: 200, body: raw)
     end
-    status = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc.status.send
+    status = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc.status.send
     assert_equal 0, status.protocol_version
     assert_equal BigDecimal("1e-1000"), status.sync_info.additional.fetch("extra")
   end
@@ -266,7 +260,7 @@ class NearTest < Minitest::Test
         body = JSON.parse(request.fetch(:body))
         ERPC::HttpResponse.new(status: 200, body: %({"jsonrpc":"2.0","id":#{body.fetch("id")},"result":#{result}}))
       end
-      rpc = ERPC::NearClient.new(transport_class.new(facts: facts, api_key: "key", adapter: adapter, namespace: "near.rpc")).rpc
+      rpc = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter)).rpc
       if index.zero?
         assert_nil rpc.view_account("alice", ERPC::NearBlockReference.final).send.storage_paid_at
       else

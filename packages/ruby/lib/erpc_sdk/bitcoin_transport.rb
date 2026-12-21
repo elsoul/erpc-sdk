@@ -8,32 +8,14 @@ require "uri"
 require_relative "bitcoin_codec"
 require_relative "config"
 require_relative "errors"
+require_relative "generated/documented_rpc_methods"
 require_relative "transport"
 
 module ERPC
-  BitcoinTransportFacts = Struct.new(
-    :hosted_target,
-    :method_names,
-    :public_methods,
-    keyword_init: true
-  ) do
-    def initialize(hosted_target:, method_names:, public_methods:)
-      super(
-        hosted_target: hosted_target.to_s.freeze,
-        method_names: method_names.map { |name| name.to_s.dup.freeze }.freeze,
-        public_methods: public_methods.to_h.each_with_object({}) do |(name, wire), result|
-          result[name.to_s.dup.freeze] = wire.to_s.dup.freeze
-        end.freeze
-      )
+  BitcoinTransportFacts = Struct.new(:hosted_target, keyword_init: true) do
+    def initialize(hosted_target:)
+      super(hosted_target: hosted_target.to_s.freeze)
       freeze
-    end
-
-    def wire_method(public_name)
-      public_methods.fetch(public_name.to_s) do
-        raise ConfigError, "Bitcoin public method is absent from the accepted contract", cause: nil
-      end
-    rescue KeyError
-      raise ConfigError, "Bitcoin public method is absent from the accepted contract", cause: nil
     end
   end
 
@@ -41,55 +23,34 @@ module ERPC
     module_function
 
     def facts_from_contract(contract)
-      clients = contract.fetch("clientContracts")
-      method_sets = contract.fetch("methodSets")
-      client = clients.find { |value| value.is_a?(Hash) && value["clientContractId"] == "client-bitcoin-rpc" }
-      raise ConfigError, "Bitcoin contract facts are unavailable", cause: nil unless client
-
-      method_set_id = client.fetch("methodSetId")
-      hosted = client.fetch("endpointModes").find { |value| value.is_a?(Hash) && value["mode"] == "hosted" }
-      method_set = method_sets.find { |value| value.is_a?(Hash) && value["methodSetId"] == method_set_id }
-      capabilities = method_set&.fetch("capabilities")
+      client = contract.fetch("clientContracts").find do |value|
+        value.is_a?(Hash) && value["clientContractId"] == "client-bitcoin-rpc"
+      end
+      hosted = client&.fetch("endpointModes")&.find { |value| value.is_a?(Hash) && value["mode"] == "hosted" }
       target = hosted&.fetch("defaultTarget")
-      unless target.is_a?(String) && capabilities.is_a?(Array) && !capabilities.empty?
-        raise ConfigError, "Bitcoin contract facts are unavailable", cause: nil
-      end
+      raise ConfigError, "Bitcoin contract facts are unavailable", cause: nil unless target.is_a?(String)
 
-      public_methods = {}
-      method_names = []
-      capabilities.each do |capability|
-        wire = capability.fetch("wireOperation")
-        names = capability.fetch("publicNames")
-        public_name = names.fetch("ruby")
-        unless wire.is_a?(String) && public_name.is_a?(String) && !wire.empty? && !public_name.empty?
-          raise ConfigError, "Bitcoin contract facts are unavailable", cause: nil
-        end
-
-        method_names << wire
-        public_methods[public_name] = wire
-      end
-      BitcoinTransportFacts.new(
-        hosted_target: target,
-        method_names: method_names,
-        public_methods: public_methods
-      )
+      BitcoinTransportFacts.new(hosted_target: target)
     rescue KeyError, NoMethodError, TypeError
       raise ConfigError, "Bitcoin contract facts are unavailable", cause: nil
     end
   end
 
   class BitcoinHttpTransport
-    attr_reader :method_names
+    include JsonRpcBatch
+
+    attr_reader :max_batch_size
 
     def initialize(facts:, api_key: nil, endpoint: nil, direct_endpoint: nil, headers: {}, timeout: DEFAULT_TIMEOUT,
-                   adapter: NetHttpAdapter.new, namespace: "bitcoin.rpc")
+                   adapter: NetHttpAdapter.new, namespace: "bitcoin.rpc",
+                   max_batch_size: DocumentedRpcMethods::BitcoinExtended::BATCH_LIMIT)
       unless facts.is_a?(BitcoinTransportFacts)
         raise ConfigError, "Bitcoin transport facts are unavailable", cause: nil
       end
       raise ConfigError, "timeout must be positive", cause: nil unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive?
 
       @facts = facts
-      @method_names = facts.method_names
+      @max_batch_size = max_batch_size
       @api_key = api_key.is_a?(String) && !api_key.strip.empty? ? api_key.strip : nil
       @timeout = timeout.to_f
       @adapter = adapter
@@ -147,41 +108,43 @@ module ERPC
       "#<#{self.class} endpoint=#{endpoint.inspect} header_names=#{safe_header_names.inspect}>"
     end
 
-    def wire_method(public_name)
-      @facts.wire_method(public_name)
+    def request(method, params = nil, projector: nil)
+      ensure_configured
+      body = rpc_call(method.to_s, "params" => params)
+      BitcoinCodec.decode(send_body(body), body.fetch("id"), redactions: @redactions, projector: projector)
     end
 
-    def request(method, params = nil, projector: nil)
-      unless @method_names.include?(method.to_s)
-        raise ConfigError, "Bitcoin method is not in the accepted named-read contract", cause: nil
-      end
+    private
+
+    def ensure_configured
       raise NotConfiguredError, @namespace unless @available
+    end
+
+    def rpc_call(method, params = {})
+      { "jsonrpc" => "2.0", "id" => next_id, "method" => method, "params" => params["params"] || [] }
+    end
+
+    def post(body)
+      BitcoinCodec.parse(send_body(body))
+    end
+
+    def unwrap(response, expected_id)
+      BitcoinCodec.unwrap(response, expected_id, redactions: @redactions)
+    end
+
+    def raise_rpc(error)
+      BitcoinCodec.raise_rpc_error(error, @redactions)
+    end
+
+    def send_body(body)
       unless @adapter.respond_to?(:request_stream)
         raise ConfigError, "Bitcoin transport requires a streaming HTTP adapter", cause: nil
       end
 
-      request_id = next_id
-      body = {
-        "jsonrpc" => "2.0",
-        "id" => request_id,
-        "method" => method.to_s,
-        "params" => params.nil? ? [] : params
-      }
-      raw_body = JSON.generate(body)
-      text = stream_body(raw_body)
-      BitcoinCodec.decode(
-        text,
-        request_id,
-        redactions: @redactions,
-        projector: projector
-      )
-    rescue InvalidResponseError, JsonRpcError, HttpError, NotConfiguredError, ConfigError, TimeoutError, TransportError
-      raise
+      stream_body(JSON.generate(body))
     rescue JSON::GeneratorError, TypeError, ArgumentError
       raise InvalidResponseError.new("ERPC returned an invalid Bitcoin response"), cause: nil
     end
-
-    private
 
     def default_hosted_target
       # The generated projection supplies the accepted target after its

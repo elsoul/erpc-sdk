@@ -37,9 +37,44 @@ type documentedClientVector struct {
 	WireOperations   []string `json:"wireOperations"`
 }
 
+type serviceMethodVector struct {
+	WireOperation string `json:"wireOperation"`
+	PublicNames   struct {
+		Go string `json:"go"`
+	} `json:"publicNames"`
+	ParameterTypes []string          `json:"parameterTypes"`
+	RequiredCount  int               `json:"requiredCount"`
+	Arguments      []json.RawMessage `json:"arguments"`
+	Params         json.RawMessage   `json:"params"`
+	RequiredParams json.RawMessage   `json:"requiredParams"`
+	Result         string            `json:"result"`
+	ResultJSON     string            `json:"resultJson"`
+}
+
+type serviceVector struct {
+	MethodSetID      string                `json:"methodSetId"`
+	ClientContractID string                `json:"clientContractId"`
+	BatchLimit       *int                  `json:"batchLimit"`
+	WireOperations   []string              `json:"wireOperations"`
+	Methods          []serviceMethodVector `json:"methods"`
+}
+
 type documentedVectorFile struct {
-	Clients []documentedClientVector `json:"clients"`
-	Methods []documentedMethodVector `json:"methods"`
+	Clients       []documentedClientVector `json:"clients"`
+	Methods       []documentedMethodVector `json:"methods"`
+	Services      []serviceVector          `json:"services"`
+	NearSelectors map[string][]struct {
+		Argument json.RawMessage            `json:"argument"`
+		Params   map[string]json.RawMessage `json:"params"`
+	} `json:"nearSelectors"`
+	Surfaces []struct {
+		ClientContractID string `json:"clientContractId"`
+		Methods          []struct {
+			PublicNames struct {
+				Go string `json:"go"`
+			} `json:"publicNames"`
+		} `json:"methods"`
+	} `json:"surfaces"`
 }
 
 var documentedVectors = func() documentedVectorFile {
@@ -70,6 +105,29 @@ func (vectors documentedVectorFile) method(wireOperation string) documentedMetho
 		}
 	}
 	panic("no method vector for " + wireOperation)
+}
+
+func (vectors documentedVectorFile) service(methodSetID string) serviceVector {
+	for _, service := range vectors.Services {
+		if service.MethodSetID == methodSetID {
+			return service
+		}
+	}
+	panic("no service vector for " + methodSetID)
+}
+
+// publicNames lists every typed method of a client, in contract order.
+func (vectors documentedVectorFile) publicNames(clientContractID string) []string {
+	for _, surface := range vectors.Surfaces {
+		if surface.ClientContractID == clientContractID {
+			names := make([]string, len(surface.Methods))
+			for i, method := range surface.Methods {
+				names[i] = method.PublicNames.Go
+			}
+			return names
+		}
+	}
+	panic("no surface vector for " + clientContractID)
 }
 
 // rpc returns the client's typed RPC value and its shared namespace.
@@ -171,7 +229,7 @@ func TestDocumentedClientsSendExactlyTheDocumentedMethods(t *testing.T) {
 		"arbitrum.rpc": ArbitrumRPCMethods, "arc.rpc": ArcRPCMethods, "base.rpc": BaseRPCMethods, "bsc.rpc": BscRPCMethods,
 		"hyperliquid.rpc": HyperliquidRPCMethods, "kaia.rpc": KaiaRPCMethods, "monad.rpc": MonadRPCMethods,
 		"optimism.rpc": OptimismRPCMethods, "polygon.rpc": PolygonRPCMethods, "robinhood.rpc": RobinhoodRPCMethods,
-		"soneium.rpc": SoneiumRPCMethods,
+		"soneium.rpc": SoneiumRPCMethods, "tron.rpc": TronRPCMethods,
 	}
 	if len(documentedVectors.Clients) != len(lists) {
 		t.Fatalf("documented clients = %d, want %d", len(documentedVectors.Clients), len(lists))

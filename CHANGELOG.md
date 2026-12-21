@@ -14,11 +14,19 @@
     Rust it is a method, `subscriptions()`.
   - The names, parameters and return types of the three existing methods are
     unchanged. A transaction is sent once and never retried.
-- Fix `eth_call` on these chains when the block is omitted and a state override
-  is given: the override was sent in the position of the block. The block is
-  now sent as `null`.
-- Rust: hosted calls on these chains no longer follow redirects, as in the
-  other packages.
+- Add the documented Bitcoin, NEAR and TRON methods to all five packages.
+  - Bitcoin: 32 methods, 12 before. NEAR: 19 methods, 3 before. `query` and
+    `EXPERIMENTAL_changes` have one typed call for each kind of question.
+  - TRON: 24 JSON-RPC methods, 3 before, and 14 methods of the TRON HTTP API in
+    the new `wallet` and `walletSolidity` namespaces. To use your own node for
+    them, set the new `tronHttp` endpoint.
+  - Bitcoin, NEAR and TRON JSON-RPC get `request`, `raw` and `batch`, with at
+    most 100 calls in a batch.
+- Fix `eth_call` on these EVM chains and TRON when the block is omitted and a
+  state override is given: the override was sent in the position of the block.
+  The block is now sent as `null`.
+- Rust: hosted calls on these EVM chains, NEAR and TRON no longer follow
+  redirects, as in the other packages.
 - Python: a WebSocket connection no longer follows a redirect during the
   handshake, on any chain. A redirected connection could have delivered a
   subscription request or a transaction to a host you had not configured.

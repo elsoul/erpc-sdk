@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	approvedRPCNetworkContractDigest = "f5ab1162cbae6ede89ba1d506c40a8b95e36350ebd7508ac8e0ccc366eebf291"
-	approvedGoProjectionBytes        = 117070
-	approvedGoProjectionSHA256       = "4c1b1371e718ab798ff3c29ad22237f53e19fda99c43ea7241d81127bd5f4358"
+	approvedRPCNetworkContractDigest = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29"
+	approvedGoProjectionBytes        = 116455
+	approvedGoProjectionSHA256       = "de136b5b1525c6a240477c9aaa6d42a241cfba32fe360c8df1aa9d937e46fe17"
 )
 
 func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {
@@ -50,11 +50,7 @@ func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {
 }
 
 func TestC1PrivateFactsKeepPublicNamesSeparateFromWireOperations(t *testing.T) {
-	if !sameStringSlice(BitcoinRPCMethods, []string{
-		"estimatesmartfee", "getbestblockhash", "getblock", "getblockchaininfo",
-		"getblockcount", "getblockhash", "getblockheader", "getmempoolinfo",
-		"getnetworkinfo", "getrawmempool", "getrawtransaction", "gettxout",
-	}) {
+	if !sameStringSlice(BitcoinRPCMethods, documentedVectors.service("bitcoin-extended").WireOperations) {
 		t.Fatalf("generated Bitcoin methods = %#v", BitcoinRPCMethods)
 	}
 	if DefaultBaseEndpoint != "https://base.erpc.global" || DefaultArbitrumEndpoint != "https://arbitrum.erpc.global" {
@@ -64,15 +60,8 @@ func TestC1PrivateFactsKeepPublicNamesSeparateFromWireOperations(t *testing.T) {
 	if len(bitcoin.methods) != 12 || bitcoin.methods["GetBestBlockHash"] != "getbestblockhash" || bitcoin.methods["GetBlockCount"] != "getblockcount" {
 		t.Fatalf("Bitcoin facts = %#v", bitcoin.methods)
 	}
-	evm := evmTestFacts()
-	if len(evm.methods) != 3 || evm.methods["EthChainID"] != "eth_chainId" || evm.methods["EthCall"] != "eth_call" {
-		t.Fatalf("EVM facts = %#v", evm.methods)
-	}
 	if _, err := bitcoin.wire("Raw"); err == nil {
 		t.Fatal("unknown Bitcoin method unexpectedly resolved")
-	}
-	if _, err := evm.wire("Request"); err == nil {
-		t.Fatal("unknown EVM method unexpectedly resolved")
 	}
 }
 
@@ -107,13 +96,6 @@ func TestGeneratedC1FactsSelectAcceptedGoBindings(t *testing.T) {
 	}
 	if got := bitcoin.methods["GetTxOut"]; got != "gettxout" {
 		t.Fatalf("GetTxOut wire method = %q", got)
-	}
-	evm, err := generatedC1Facts("sealed-evm-read3")
-	if err != nil {
-		t.Fatalf("generated EVM facts: %v", err)
-	}
-	if got := evm.methods["EthChainID"]; got != "eth_chainId" {
-		t.Fatalf("EthChainID wire method = %q", got)
 	}
 	var projection map[string]any
 	if err := json.Unmarshal([]byte(rpcNetworkContractJSON), &projection); err != nil {
@@ -843,9 +825,7 @@ func goSurfaceSnapshot(contract map[string]any, client *Client, seen map[string]
 				allowed = append(allowed, name)
 			}
 		} else if goString(methodSet["kind"]) == "composite" {
-			for _, wireOperation := range documentedVectors.client(clientID).WireOperations {
-				allowed = append(allowed, documentedVectors.method(wireOperation).PublicNames.Go)
-			}
+			allowed = documentedVectors.publicNames(clientID)
 		} else {
 			allowed = []string{"legacy-reference"}
 		}
@@ -2248,9 +2228,6 @@ func goSuccessLabel(entry map[string]any) any {
 	if caseID == "c1-bitcoin-twelve-named-methods-and-result-shapes" {
 		return nil
 	}
-	if caseID == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" {
-		return "named-only"
-	}
 	if caseID == "c1-base-documented-surface-and-forbidden-capabilities" {
 		return "documented-surface"
 	}
@@ -2301,9 +2278,6 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 	if caseID == "c1-one-attempt-no-redirect-timeout-and-cancellation" || strings.HasPrefix(goString(entry["scheduleId"]), "life-") {
 		return goPolicy([]string{"timeout", "aborted-or-context-cancelled"}, []string{"redirect-follow", "retry"})
 	}
-	if caseID == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" {
-		return goPolicy([]string{"named-read-methods"}, []string{"raw", "request", "batch", "subscription"})
-	}
 	if caseID == "c1-base-documented-surface-and-forbidden-capabilities" {
 		return goPolicy(documentedVectors.client("client-base-rpc").WireOperations, []string{"transport", "sign", "approve", "swap", "bridge"})
 	}
@@ -2323,7 +2297,7 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 		return goPolicy([]string{"mainnet-identity"}, []string{"testnet-relabel", "swap", "bridge"})
 	}
 	if goString(entry["clientContractId"]) == "client-near-rpc" {
-		return goPolicy([]string{"status", "block", "view_account"}, []string{"query", "raw", "request", "batch"})
+		return goPolicy([]string{"status", "block", "view_account"}, []string{"query"})
 	}
 	if goString(entry["clientContractId"]) == "client-sui-grpc" {
 		if caseID == "c5-sui-binary-limit-descriptor" {
@@ -2347,7 +2321,7 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 			return goPolicy([]string{"getBlockCount"}, nil)
 		}
 		if caseID == "c1-bitcoin-twelve-named-methods-and-result-shapes" || caseID == "btc-gettxout-null-result" {
-			return goPolicy([]string{"estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"}, []string{"raw", "request", "batch", "subscription"})
+			return goPolicy([]string{"estimateSmartFee", "getBestBlockHash", "getBlock", "getBlockchainInfo", "getBlockCount", "getBlockHash", "getBlockHeader", "getMempoolInfo", "getNetworkInfo", "getRawMempool", "getRawTransaction", "getTxOut"}, []string{"subscription"})
 		}
 		if caseID == "c1-bitcoin-exact-integer-decimal-and-exponent-semantic-values" {
 			return goPolicy([]string{"getNetworkInfo"}, nil)
@@ -2365,10 +2339,10 @@ func goSurfacePolicy(entry map[string]any) map[string]any {
 			return goPolicy([]string{"getBlockCount"}, nil)
 		}
 		if caseID == "c1-direct-bitcoin-exact-target-scoped-header-keyless" {
-			return goPolicy([]string{"getBestBlockHash"}, []string{"raw", "request", "batch", "subscription"})
+			return goPolicy([]string{"getBestBlockHash"}, []string{"subscription"})
 		}
 		if caseID == "c1-hosted-bitcoin-bearer-no-query-null-error" {
-			return goPolicy([]string{"getBlockchainInfo"}, []string{"raw", "request", "batch", "subscription"})
+			return goPolicy([]string{"getBlockchainInfo"}, []string{"subscription"})
 		}
 		if strings.HasPrefix(caseID, "btc-method-") {
 			return goPolicy([]string{goString(goMap(entry["operation"])["wireOperation"])}, nil)
@@ -2546,9 +2520,6 @@ func goObservedOutcome(t *testing.T, fixture goNativeFixture, entry map[string]a
 		return map[string]any{"kind": "error", "category": category, "message": message}, nil
 	}
 	if goString(goMap(entry["operation"])["publicOperation"]) == "surface" {
-		if caseID == "c1-bitcoin-new-languages-have-no-raw-request-batch-subscription" {
-			return map[string]any{"kind": "not-applicable", "value": "named-only"}, nil
-		}
 		return map[string]any{"kind": "success", "value": goIndependentOutcomeLabel(entry, fixture)}, nil
 	}
 	if goString(goMap(entry["clientContractId"])["value"]) == "" {
@@ -2860,8 +2831,8 @@ func goNativeCapture(t *testing.T) {
 	sort.Slice(applicable, func(left, right int) bool {
 		return goString(applicable[left]["caseId"]) < goString(applicable[right]["caseId"])
 	})
-	if len(applicable) != 121 {
-		t.Fatalf("Go applicable native cases = %d, want 121", len(applicable))
+	if len(applicable) != 120 {
+		t.Fatalf("Go applicable native cases = %d, want 120", len(applicable))
 	}
 	completed := map[string]struct{}{}
 	behavior := map[string]any{}
@@ -2907,7 +2878,7 @@ func goNativeCapture(t *testing.T) {
 		"kind": "native-capture-v1", "command": "go test ./... -run TestGoNativeRPCNetworkCapture", "exitCode": json.Number("0"),
 		"sourceIdentity": map[string]any{"kind": "frozen-source-manifest-v1", "version": "0.11.0", "sourceManifestSha256": manifestHash},
 		"consumer":       map[string]any{"command": "Go source harness with controlled local HTTP server", "exitCode": json.Number("0"), "status": "success"},
-		"capture":        map[string]any{"command": "Go source harness with ERPC_SDK_RPC_NETWORK_PARITY_OUTPUT", "exitCode": json.Number("0"), "snapshotSha256": payloadHash, "networkCount": json.Number("20"), "caseCount": json.Number("121")},
+		"capture":        map[string]any{"command": "Go source harness with ERPC_SDK_RPC_NETWORK_PARITY_OUTPUT", "exitCode": json.Number("0"), "snapshotSha256": payloadHash, "networkCount": json.Number("20"), "caseCount": json.Number("120")},
 		"snapshotSha256": payloadHash,
 	}
 	encoded, err := json.MarshalIndent(snapshot, "", "  ")
@@ -2964,7 +2935,7 @@ func TestGoNativeCaptureSabotageFailsClosed(t *testing.T) {
 	contract := goContractRoot(t)
 	client := runClientForSurface(t, fixture)
 	baseInventory := goActualSurface(client, "client-bitcoin-rpc")
-	baseInventory = append(baseInventory, "Raw")
+	baseInventory = append(baseInventory, "Subscription")
 	panicked := false
 	func() {
 		defer func() {
@@ -2975,7 +2946,7 @@ func TestGoNativeCaptureSabotageFailsClosed(t *testing.T) {
 		goSurfaceSnapshot(contract, client, map[string][]string{}, map[string][]string{"client-bitcoin-rpc": baseInventory})
 	}()
 	if !panicked {
-		t.Fatal("surface sabotage with exported Raw was accepted")
+		t.Fatal("surface sabotage with exported Subscription was accepted")
 	}
 	redirectEntry := goFindByID(fixture.cases, "caseId", "c1-schedule-redirect-to-second-server")
 	if _, err := goValidateActualError(redirectEntry, &Error{Kind: ErrorHTTP, Status: http.StatusTeapot, Message: "wrong"}, goCaseResponseBytes(fixture, redirectEntry)); err == nil {

@@ -51,6 +51,7 @@ async def test_base_direct_facade_preserves_target_scoped_headers() -> None:
     client = _client(transport)
     try:
         assert isinstance(client.rpc, BaseRpcClient)
+        assert BaseClient(client.rpc) == BaseClient(client.rpc)
         assert isinstance(create_arbitrum_client(transport).rpc, BaseRpcClient)
         with pytest.raises(ErpcNotConfiguredError):
             await client.subscriptions.subscribe("newHeads")

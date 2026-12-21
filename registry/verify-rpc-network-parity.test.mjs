@@ -27,7 +27,7 @@ import {
   validateSingleSnapshot,
   normalizeJsonRequestBytes,
 } from "./verify-rpc-network-parity.mjs";
-import { CONTRACT, expectedScope, resolveMethodSet, stableJson } from "./rpc-network-contract.mjs";
+import { CONTRACT, expectedScope, findMethod, resolveMethodSet, stableJson } from "./rpc-network-contract.mjs";
 
 const clone = (value) => structuredClone(value);
 const snapshots = (throughCohort = 5) => PARITY_LANGUAGES.map((language) => buildExpectedSnapshot({ language, throughCohort }));
@@ -43,21 +43,20 @@ function nativeShapedTestSnapshots(throughCohort) {
       return { networkId, clientContractId: client.clientContractId, namespace: client.namespace, methodSetDigest: createHash("sha256").update(stableJson(methodSet)).digest("hex"), routePolicyIds: client.endpointModes.map((mode) => mode.transportProfileId).sort(), portableCasesExecuted: true };
     });
     const behavior = Object.fromEntries(fixture.cases.filter((entry) => scope.networkIds.includes(entry.networkId) && entry.applicability.includes(language)).sort((left, right) => left.caseId.localeCompare(right.caseId)).map((entry) => {
-      const client = clients.get(entry.clientContractId); const capability = resolveMethodSet(CONTRACT, client.methodSetId)?.find((candidate) => candidate.wireOperation === entry.operation.wireOperation);
+      const client = clients.get(entry.clientContractId); const capability = findMethod(resolveMethodSet(CONTRACT, client.methodSetId) ?? [], entry.operation);
       const value = structuredClone(entry.expected);
       value.operation = { publicOperation: capability?.publicNames?.[language] ?? entry.operation.publicOperations?.[language] ?? capability?.publicOperation ?? entry.operation.publicOperation, wireOperation: entry.operation.wireOperation, params: structuredClone(entry.operation.params) };
       value.caseKind = entry.caseKind; value.exceptionIds = [...entry.exceptionIds].sort();
       if (entry.caseId === "c1-schedule-pre-cancel") value.endpointDiagnostic = entry.expected.endpointDiagnostic;
       else if (entry.expected.ioCount === 1 && entry.expected.trace.target !== "NO_IO") value.endpointDiagnostic = `${new URL(entry.expected.trace.target).origin}/`; else value.endpointDiagnostic = "";
       if (entry.expected.ioCount === 1 && entry.mockExchange.request.bodyEncoding === "json") value.trace.bodySha256 = normalizeJsonRequestBytes(Buffer.from(entry.mockExchange.request.body, "utf8")).sha256;
-      if (language === "rust" && entry.clientContractId === "client-bitcoin-rpc" && entry.exceptionIds.includes("rust-bitcoin-raw-batch-v1") && ["c1-hosted-bitcoin-bearer-no-query-null-error", "c1-direct-bitcoin-exact-target-scoped-header-keyless", "c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"].includes(entry.caseId)) value.surface.forbidden = value.surface.forbidden.filter((item) => !["raw", "request", "batch"].includes(item));
       if (language === "ruby" && entry.exceptionIds.includes("ruby-bitcoin-synchronous-request-v1") && ["life-pre-cancel", "life-first-chunk-cancellation-barrier"].includes(entry.scheduleId)) {
         value.outcome = { kind: "not-applicable", value: "ruby-bitcoin-synchronous-request-v1" }; value.trace = { ioKind: "none", method: "NONE", target: "NO_IO", headers: {}, bodySha256: entry.expected.trace.bodySha256, attempts: 0 }; value.ioCount = 0;
       }
       return [entry.caseId, value];
     }));
     const surface = [...new Set(scope.networkIds.map((networkId) => networks.get(networkId).clientContractId))].sort().map((clientContractId) => {
-      const client = clients.get(clientContractId); const allowed = resolveMethodSet(CONTRACT, client.methodSetId)?.map((entry) => entry.publicNames?.[language] ?? entry.publicOperation) ?? ["legacy-reference"]; const forbidden = [...client.forbiddenCapabilities]; if (language === "rust" && clientContractId === "client-bitcoin-rpc") for (const name of ["raw", "request", "batch"]) { const index = forbidden.indexOf(name); if (index >= 0) forbidden.splice(index, 1); } return { clientContractId, allowed, forbidden: forbidden.sort() };
+      const client = clients.get(clientContractId); const allowed = resolveMethodSet(CONTRACT, client.methodSetId)?.map((entry) => entry.publicNames?.[language] ?? entry.publicOperation) ?? ["legacy-reference"]; const forbidden = [...client.forbiddenCapabilities]; return { clientContractId, allowed, forbidden: forbidden.sort() };
     });
     return { snapshotVersion: 1, snapshotKind: "rpc-network-native-runtime", language, runtime: "independent-loopback-runtime", contractVersion: CONTRACT.contractVersion, contractDigest: CONTRACT.contentDigest, fixtureDigest: fixture.fixtureDigest, scope, coverage, behavior, surface };
   });
@@ -125,8 +124,8 @@ test("verifier rejects stale digests, renderer-only evidence, and hidden credent
 
 test("verifier keeps finite applicability and Ruby lifecycle exceptions explicit", () => {
   const rust = snapshots();
-  assert.ok(Object.hasOwn(rust[1].behavior, "c1-rust-bitcoin-legacy-raw-batch-remains"));
-  assert.equal(Object.hasOwn(rust[0].behavior, "c1-rust-bitcoin-legacy-raw-batch-remains"), false);
+  assert.ok(Object.hasOwn(rust[1].behavior, "c1-rust-bitcoin-decode-domain-exception"));
+  assert.equal(Object.hasOwn(rust[0].behavior, "c1-rust-bitcoin-decode-domain-exception"), false);
   const ruby = rust.find((entry) => entry.language === "ruby");
   assert.ok(Object.hasOwn(ruby.behavior, "c1-ruby-bitcoin-synchronous-request-exception"));
   const python = rust.find((entry) => entry.language === "python");
@@ -727,20 +726,6 @@ test("method coverage maps and singleton surfaces follow the wire-selected capab
   bypassCase.expected.surface.allowed = ["eth_call"];
   optionalMapBypass.fixtureDigest = computeFixtureDigest(optionalMapBypass);
   assert.throws(() => validateFixtures(optionalMapBypass), /singleton surface/u);
-});
-
-test("Rust Bitcoin per-case surface removes only the approved raw superset labels", () => {
-  const rust = nativeShapedTestSnapshots(1).find((snapshot) => snapshot.language === "rust");
-  const typescript = nativeShapedTestSnapshots(1).find((snapshot) => snapshot.language === "typescript");
-  for (const caseId of ["c1-hosted-bitcoin-bearer-no-query-null-error", "c1-direct-bitcoin-exact-target-scoped-header-keyless", "c1-bitcoin-twelve-named-methods-and-result-shapes", "btc-gettxout-null-result"]) {
-    const forbidden = rust.behavior[caseId].surface.forbidden;
-    assert.equal(forbidden.includes("raw"), false);
-    assert.equal(forbidden.includes("request"), false);
-    assert.equal(forbidden.includes("batch"), false);
-    assert.equal(forbidden.includes("subscription"), true);
-    assert.deepEqual(typescript.behavior[caseId].surface.forbidden.filter((item) => ["raw", "request", "batch"].includes(item)), ["raw", "request", "batch"]);
-  }
-  const missing = clone(fixture); missing.cases.find((entry) => entry.caseId === "btc-gettxout-null-result").exceptionIds = []; missing.fixtureDigest = computeFixtureDigest(missing); assert.throws(() => validateFixtures(missing), /relational|exception/u);
 });
 
 test("B case-path mutations reject detached refs, IDs, and Sui targets", () => {

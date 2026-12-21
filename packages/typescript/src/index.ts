@@ -63,6 +63,7 @@ export {
   type BitcoinJsonValue,
   type BitcoinRpcClient,
   type BitcoinRpcEndpointConfig,
+  type BitcoinRpcMethod,
   type ErpcBitcoinClient,
 } from './rpc/bitcoin'
 export {
@@ -97,18 +98,25 @@ export {
   NEAR_RPC_METHODS,
   NearJsonNumber,
   type ErpcNearClient,
+  type NearAccessKeyReference,
   type NearAccountView,
   type NearBlockHeader,
   type NearBlockId,
   type NearBlockReference,
   type NearBlockView,
+  type NearChunkReference,
+  type NearEpochReference,
   type NearFinality,
   type NearJsonValue,
   type NearNodeVersion,
   type NearReadRpcClient,
+  type NearRpcClient,
   type NearRpcEndpointConfig,
+  type NearRpcMethod,
   type NearStatus,
   type NearSyncInfo,
+  type NearTransactionReference,
+  type NearWaitUntil,
 } from './rpc/near'
 export {
   KAIA_RPC_METHODS,
@@ -165,9 +173,17 @@ export {
 } from './rpc/sui'
 export {
   TRON_RPC_METHODS,
+  TronJsonNumber,
   type ErpcTronClient,
+  type ErpcTronNamespace,
+  type TronHttpEndpointConfig,
+  type TronJsonValue,
   type TronReadRpcClient,
+  type TronRequestBody,
+  type TronRpcClient,
   type TronRpcEndpointConfig,
+  type TronWalletClient,
+  type TronWalletSolidityClient,
 } from './rpc/tron'
 export {
   SwapExecutionError,

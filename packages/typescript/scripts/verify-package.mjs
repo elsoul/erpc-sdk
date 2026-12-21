@@ -77,7 +77,7 @@ if (
   esm.DEFAULT_ARBITRUM_ENDPOINT !== 'https://arbitrum.erpc.global' ||
   typeof esm.BitcoinJsonNumber !== 'function' ||
   !Array.isArray(esm.BITCOIN_RPC_METHODS) ||
-  esm.BITCOIN_RPC_METHODS.length !== 12 ||
+  esm.BITCOIN_RPC_METHODS.length !== 32 ||
   !Array.isArray(esm.ARBITRUM_RPC_METHODS) ||
   esm.ARBITRUM_RPC_METHODS.length !== 35 ||
   !Array.isArray(esm.BASE_RPC_METHODS) ||
@@ -90,7 +90,7 @@ if (
   esm.DEFAULT_SUI_ENDPOINT !== 'https://sui.erpc.global' ||
   typeof esm.NearJsonNumber !== 'function' ||
   !Array.isArray(esm.NEAR_RPC_METHODS) ||
-  esm.NEAR_RPC_METHODS.length !== 3 ||
+  esm.NEAR_RPC_METHODS.length !== 19 ||
   !Array.isArray(esm.SUI_GRPC_WEB_METHODS) ||
   esm.SUI_GRPC_WEB_METHODS.length !== 3
 ) {
@@ -129,7 +129,7 @@ if (
   cjs.DEFAULT_ARBITRUM_ENDPOINT !== 'https://arbitrum.erpc.global' ||
   typeof cjs.BitcoinJsonNumber !== 'function' ||
   !Array.isArray(cjs.BITCOIN_RPC_METHODS) ||
-  cjs.BITCOIN_RPC_METHODS.length !== 12 ||
+  cjs.BITCOIN_RPC_METHODS.length !== 32 ||
   !Array.isArray(cjs.ARBITRUM_RPC_METHODS) ||
   cjs.ARBITRUM_RPC_METHODS.length !== 35 ||
   !Array.isArray(cjs.BASE_RPC_METHODS) ||

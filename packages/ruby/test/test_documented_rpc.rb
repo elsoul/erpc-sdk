@@ -57,7 +57,7 @@ class DocumentedRpcTest < Minitest::Test
     erpc = client
     others = %i[polygon bsc optimism kaia soneium monad hyperliquid arc robinhood tron]
     others.each { |chain| assert_kind_of ERPC::BaseRpc, erpc.public_send(chain).rpc, chain }
-    refute_respond_to erpc.tron.rpc, :raw
+    refute_respond_to erpc.tron.rpc, :eth_send_raw_transaction
     refute_respond_to erpc.polygon.rpc, :eth_simulate_v1
   end
 
@@ -153,7 +153,7 @@ class DocumentedRpcTest < Minitest::Test
 
   def test_only_base_accepts_a_websocket_url
     endpoint = ERPC::RpcEndpointConfig.new(http_url: "https://node.example", websocket_url: "wss://node.example")
-    chains = CLIENTS.map { |entry| entry.fetch("namespace").delete_suffix(".rpc") } + ["tron"]
+    chains = CLIENTS.map { |entry| entry.fetch("namespace").delete_suffix(".rpc") } + %w[bitcoin near]
     accepted = chains.select do |chain|
       ERPC::ClientConfig.new("#{chain}_rpc": endpoint)
     rescue ERPC::ConfigError

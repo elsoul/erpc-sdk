@@ -7,7 +7,7 @@ use erpc_sdk::{
     ErpcClientConfig, ErpcError, ErpcErrorCode, HYPERLIQUID_RPC_METHODS, KAIA_RPC_METHODS,
     MONAD_RPC_METHODS, OPTIMISM_RPC_METHODS, POLYGON_RPC_METHODS, PendingRpcRequest,
     ROBINHOOD_RPC_METHODS, Result, RpcBatchCall, RpcEndpointConfig, RpcNamespace,
-    SONEIUM_RPC_METHODS,
+    SONEIUM_RPC_METHODS, TRON_RPC_METHODS,
 };
 use futures_util::{FutureExt, SinkExt, StreamExt, future::BoxFuture};
 use serde::{Serialize, de::DeserializeOwned};
@@ -58,15 +58,19 @@ macro_rules! add {
 macro_rules! catalog {
     (core $calls:ident $rpc:ident) => {
         add!($calls $rpc [
-            eth_block_number eth_chain_id eth_gas_price eth_max_priority_fee_per_gas eth_syncing
-            net_version web3_client_version
+            eth_block_number eth_chain_id eth_gas_price eth_syncing net_version web3_client_version
         ] [
-            eth_call eth_estimate_gas eth_fee_history eth_get_balance eth_get_block_by_hash
+            eth_call eth_estimate_gas eth_get_balance eth_get_block_by_hash
             eth_get_block_by_number eth_get_block_receipts eth_get_block_transaction_count_by_hash
-            eth_get_block_transaction_count_by_number eth_get_code eth_get_logs eth_get_proof
+            eth_get_block_transaction_count_by_number eth_get_code eth_get_logs
             eth_get_storage_at eth_get_transaction_by_block_hash_and_index
             eth_get_transaction_by_block_number_and_index eth_get_transaction_by_hash
-            eth_get_transaction_count eth_get_transaction_receipt eth_send_raw_transaction web3_sha3
+            eth_get_transaction_receipt web3_sha3
+        ]);
+    };
+    (account $calls:ident $rpc:ident) => {
+        add!($calls $rpc [eth_max_priority_fee_per_gas] [
+            eth_fee_history eth_get_proof eth_get_transaction_count eth_send_raw_transaction
         ]);
     };
     (extended $calls:ident $rpc:ident) => {
@@ -131,17 +135,18 @@ macro_rules! chain {
 #[rustfmt::skip]
 fn chains(client: &ErpcClient) -> Vec<Chain> {
     vec![
-        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core block_trace debug_trace peer]),
-        chain!(client.arc ARC_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.base BASE_RPC_METHODS [core extended peer txpool]),
-        chain!(client.bsc BSC_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core block_trace debug_trace hyperliquid peer]),
-        chain!(client.kaia KAIA_RPC_METHODS [core block_trace debug_trace kaia peer txpool]),
-        chain!(client.monad MONAD_RPC_METHODS [core debug_trace txpool]),
-        chain!(client.optimism OPTIMISM_RPC_METHODS [core block_trace debug_trace peer]),
-        chain!(client.polygon POLYGON_RPC_METHODS [core block_trace debug_trace peer txpool]),
-        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core block_trace debug_trace]),
-        chain!(client.soneium SONEIUM_RPC_METHODS [core debug_trace peer]),
+        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core account block_trace debug_trace peer]),
+        chain!(client.arc ARC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.base BASE_RPC_METHODS [core account extended peer txpool]),
+        chain!(client.bsc BSC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core account block_trace debug_trace hyperliquid peer]),
+        chain!(client.kaia KAIA_RPC_METHODS [core account block_trace debug_trace kaia peer txpool]),
+        chain!(client.monad MONAD_RPC_METHODS [core account debug_trace txpool]),
+        chain!(client.optimism OPTIMISM_RPC_METHODS [core account block_trace debug_trace peer]),
+        chain!(client.polygon POLYGON_RPC_METHODS [core account block_trace debug_trace peer txpool]),
+        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core account block_trace debug_trace]),
+        chain!(client.soneium SONEIUM_RPC_METHODS [core account debug_trace peer]),
+        chain!(client.tron TRON_RPC_METHODS [core peer]),
     ]
 }
 
@@ -158,7 +163,8 @@ fn hosted_client(endpoint: &str) -> ErpcClient {
             .with_optimism_endpoint(endpoint)
             .with_polygon_endpoint(endpoint)
             .with_robinhood_endpoint(endpoint)
-            .with_soneium_endpoint(endpoint),
+            .with_soneium_endpoint(endpoint)
+            .with_tron_endpoint(endpoint),
     )
     .unwrap()
 }

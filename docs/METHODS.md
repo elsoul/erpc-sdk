@@ -363,6 +363,156 @@ before anything is sent.
 - `eth_signTransaction` on Base asks the node to sign with an account the node
   holds. It does not use a key of yours.
 
+### Bitcoin, NEAR and TRON
+
+These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+Earlier releases offer 12 Bitcoin reads, three NEAR reads and three TRON reads.
+
+Bitcoin (`erpc.bitcoin.rpc`, 32):
+
+```text
+decoderawtransaction
+decodescript
+estimatesmartfee
+getbestblockhash
+getblock
+getblockchaininfo
+getblockcount
+getblockfilter
+getblockhash
+getblockheader
+getblockstats
+getchaintips
+getchaintxstats
+getconnectioncount
+getdifficulty
+getmempoolancestors
+getmempooldescendants
+getmempoolinfo
+getmininginfo
+getnetworkinfo
+getrawmempool
+getrawtransaction
+gettransaction
+gettxout
+gettxoutproof
+gettxoutsetinfo
+sendrawtransaction
+testmempoolaccept
+validateaddress
+verifychain
+verifymessage
+verifytxoutproof
+```
+
+Bitcoin results keep every digit of a number. `getConnectionCount` and
+`getBlockCount` return integers.
+
+NEAR (`erpc.near.rpc`, 19 wire methods):
+
+```text
+EXPERIMENTAL_changes_in_block
+EXPERIMENTAL_genesis_config
+EXPERIMENTAL_protocol_config
+EXPERIMENTAL_receipt
+EXPERIMENTAL_receipt_to_tx
+EXPERIMENTAL_tx_status
+EXPERIMENTAL_validators_ordered
+block
+broadcast_tx_async
+broadcast_tx_commit
+chunk
+gas_price
+network_info
+send_tx
+status
+tx
+validators
+```
+
+`query` and `EXPERIMENTAL_changes` answer different questions depending on one
+field, so each question has its own typed method. Rust, Python and Ruby spell the
+names in snake_case, Go in PascalCase.
+
+| Wire method | Fixed field | TypeScript method |
+| --- | --- | --- |
+| `query` | `request_type: call_function` | `callFunction` |
+| `query` | `request_type: view_access_key` | `viewAccessKey` |
+| `query` | `request_type: view_access_key_list` | `viewAccessKeyList` |
+| `query` | `request_type: view_account` | `viewAccount` |
+| `query` | `request_type: view_code` | `viewCode` |
+| `query` | `request_type: view_state` | `viewState` |
+| `EXPERIMENTAL_changes` | `changes_type: account_changes` | `experimentalAccountChanges` |
+| `EXPERIMENTAL_changes` | `changes_type: all_access_key_changes` | `experimentalAllAccessKeyChanges` |
+| `EXPERIMENTAL_changes` | `changes_type: contract_code_changes` | `experimentalContractCodeChanges` |
+| `EXPERIMENTAL_changes` | `changes_type: data_changes` | `experimentalDataChanges` |
+| `EXPERIMENTAL_changes` | `changes_type: single_access_key_changes` | `experimentalSingleAccessKeyChanges` |
+
+- A block reference is one of a finality (`final` or `optimistic`), a height or a
+  hash. Send other forms with `raw`.
+- `gasPrice` without a block and `validators` without an epoch ask for the latest.
+
+TRON JSON-RPC (`erpc.tron.rpc`, 24):
+
+```text
+eth_blockNumber
+eth_call
+eth_chainId
+eth_estimateGas
+eth_gasPrice
+eth_getBalance
+eth_getBlockByHash
+eth_getBlockByNumber
+eth_getBlockReceipts
+eth_getBlockTransactionCountByHash
+eth_getBlockTransactionCountByNumber
+eth_getCode
+eth_getLogs
+eth_getStorageAt
+eth_getTransactionByBlockHashAndIndex
+eth_getTransactionByBlockNumberAndIndex
+eth_getTransactionByHash
+eth_getTransactionReceipt
+eth_syncing
+net_listening
+net_peerCount
+net_version
+web3_clientVersion
+web3_sha3
+```
+
+TRON HTTP API (`erpc.tron.wallet`, 9, and `erpc.tron.walletSolidity`, 5):
+
+```text
+/wallet/broadcasthex
+/wallet/broadcasttransaction
+/wallet/estimateenergy
+/wallet/getaccount
+/wallet/getblockbynum
+/wallet/getnowblock
+/wallet/gettransactionbyid
+/wallet/gettransactioninfobyid
+/wallet/triggerconstantcontract
+/walletsolidity/getaccount
+/walletsolidity/getblockbynum
+/walletsolidity/getnowblock
+/walletsolidity/gettransactionbyid
+/walletsolidity/gettransactioninfobyid
+```
+
+- Each call posts one JSON object to that path and returns the JSON the node
+  answers. A node can report a failure inside an HTTP 200 answer, for example in
+  an `Error` or `code` field. The SDK returns that answer as it is, so check it.
+- Integers keep every digit in both directions.
+- To use your own node, set a direct endpoint for the HTTP API as well as the one
+  for JSON-RPC (`tronHttp` and `tronRpc` in TypeScript). With only the JSON-RPC
+  one, the HTTP API methods fail before anything is sent.
+
+`erpc.bitcoin.rpc`, `erpc.near.rpc` and `erpc.tron.rpc` also have `request`, `raw`
+and `batch`. A batch holds at most 100 calls. Methods that submit a transaction
+take one you have already signed and send it once. The SDK never asks for a
+wallet key.
+
 ### Avalanche JSON-RPC
 
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)

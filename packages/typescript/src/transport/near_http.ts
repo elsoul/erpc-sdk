@@ -1,27 +1,24 @@
-import { parse } from 'lossless-json'
 import {
   directRedactionVariants,
-  ErpcAbortedError,
-  ErpcBatchPolicyError,
-  ErpcHttpError,
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
-  ErpcTimeoutError,
-  ErpcTransportError,
   redactJsonRpcError,
 } from '../errors'
+import { NEAR_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import {
   NearJsonNumber,
   type NearJsonValue,
 } from '../rpc/near'
 import type {
   JsonRpcParams,
-  JsonRpcResponse,
   RpcBatchCall,
   RpcSendOptions,
 } from '../rpc/types'
+import { sendBatch } from './batch'
+import { createExactJson } from './exact_json'
 import { wrapFetch } from './fetch'
+import { postJson } from './post'
 
 export interface NearHttpTransportConfig {
   readonly apiKey?: string
@@ -35,35 +32,12 @@ export interface NearHttpTransportConfig {
 
 const U64_MAX = 18_446_744_073_709_551_615n
 
-const controlledSignal = (timeoutMs: number, external?: AbortSignal) => {
-  const controller = new AbortController()
-  let didTimeOut = false
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', abort)
-    },
-  }
-}
-
-const requestHeaders = (
-  headers: Readonly<Record<string, string>>,
-): Headers => {
-  const result = { ...headers }
-  const normalized = new Headers(result)
-  normalized.set('accept', 'application/json')
-  normalized.set('content-type', 'application/json')
-  return normalized
-}
+const JSON_CODEC = createExactJson(
+  NearJsonNumber,
+  'NEAR',
+  (value) => value >= 0n && value <= U64_MAX,
+)
+const isNearJsonNumber = JSON_CODEC.isNumber
 
 const defineOwn = <T>(
   target: Record<string, T>,
@@ -76,48 +50,6 @@ const defineOwn = <T>(
     value,
     writable: true,
   })
-}
-
-const isNearJsonNumber = (value: unknown): value is NearJsonNumber =>
-  value instanceof NearJsonNumber
-
-const encodeString = (value: string): string => JSON.stringify(value)
-
-const encodeNearJson = (value: unknown, seen = new WeakSet<object>()): string => {
-  if (isNearJsonNumber(value)) return value.value
-  if (typeof value === 'bigint') {
-    if (value < 0n || value > U64_MAX) throw new ErpcInvalidResponseError('Invalid NEAR integer')
-    return value.toString()
-  }
-  if (value === null) return 'null'
-  if (typeof value === 'string') return encodeString(value)
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new ErpcInvalidResponseError('Invalid NEAR number')
-    return JSON.stringify(value)
-  }
-  if (typeof value !== 'object') throw new ErpcInvalidResponseError('Invalid NEAR JSON value')
-  if (seen.has(value)) throw new ErpcInvalidResponseError('Invalid NEAR JSON value')
-  seen.add(value)
-  try {
-    if (Array.isArray(value)) return `[${value.map((item) => encodeNearJson(item, seen)).join(',')}]`
-    const entries = Object.entries(value)
-    return `{${entries.map(([key, item]) => `${encodeString(key)}:${encodeNearJson(item, seen)}`).join(',')}}`
-  } finally {
-    seen.delete(value)
-  }
-}
-
-const parseNearJson = (text: string): NearJsonValue => {
-  try {
-    const value = parse(text, undefined, {
-      onDuplicateKey: ({ newValue }) => newValue,
-      parseNumber: (raw) => new NearJsonNumber(raw),
-    })
-    return value as NearJsonValue
-  } catch {
-    throw new ErpcInvalidResponseError('ERPC returned malformed JSON')
-  }
 }
 
 const numericIdMatches = (actual: unknown, expected: number): boolean => {
@@ -191,47 +123,42 @@ const redactNearError = (
   }
 }
 
-const unwrap = <TResult>(
-  value: NearJsonValue,
-  expectedId: number,
+type NearJsonObject = { readonly [key: string]: NearJsonValue }
+
+const jsonObject = (value: NearJsonValue | undefined): NearJsonObject => {
+  if (
+    typeof value !== 'object' || value === null ||
+    Array.isArray(value) || isNearJsonNumber(value)
+  ) {
+    throw new ErpcInvalidResponseError()
+  }
+  return value as NearJsonObject
+}
+
+const throwNearError = (
+  response: NearJsonObject,
   credential: string | undefined,
   additionalCredentials: readonly string[],
-): TResult => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value) || isNearJsonNumber(value)) {
+): void => {
+  if (response.error === undefined) return
+  const { code, message, data } = jsonObject(response.error)
+  if (
+    code === undefined || !isNearJsonNumber(code) ||
+    !/^-?\d+$/u.test(code.value) || typeof message !== 'string' ||
+    !Number.isSafeInteger(Number(code.value))
+  ) {
     throw new ErpcInvalidResponseError()
   }
-  const object = value as { readonly [key: string]: NearJsonValue }
-  if (!numericIdMatches(object.id, expectedId)) {
-    throw new ErpcInvalidResponseError('ERPC returned an unexpected response id')
-  }
-  if (object.error !== undefined) {
-    const error = object.error
-    if (typeof error !== 'object' || error === null || Array.isArray(error) || isNearJsonNumber(error)) {
-      throw new ErpcInvalidResponseError()
-    }
-    const errorObject = error as { readonly [key: string]: NearJsonValue }
-    const code = errorObject.code
-    const message = errorObject.message
-    if (!isNearJsonNumber(code) || !/^-?\d+$/u.test(code.value) || typeof message !== 'string') {
-      throw new ErpcInvalidResponseError()
-    }
-    const numericCode = Number(code.value)
-    if (!Number.isSafeInteger(numericCode)) throw new ErpcInvalidResponseError()
-    throw new ErpcJsonRpcError(redactNearError({
-      code: numericCode,
-      message,
-      ...(errorObject.data === undefined ? {} : { data: errorObject.data }),
-    }, credential, additionalCredentials))
-  }
-  if (!Object.prototype.hasOwnProperty.call(value, 'result')) {
-    throw new ErpcInvalidResponseError()
-  }
-  return (value as unknown as JsonRpcResponse<TResult> & { result: TResult }).result
+  throw new ErpcJsonRpcError(redactNearError({
+    code: Number(code.value),
+    message,
+    ...(data === undefined ? {} : { data }),
+  }, credential, additionalCredentials))
 }
 
 export class NearHttpTransport {
   readonly endpoint: string
-  readonly maxBatchSize = 0
+  readonly maxBatchSize = NEAR_BATCH_LIMIT
 
   readonly #apiKey: string
   readonly #direct: boolean
@@ -267,51 +194,66 @@ export class NearHttpTransport {
     options: RpcSendOptions = {},
   ): Promise<TResult> {
     this.#ensureConfigured()
-    const id = this.#nextId
-    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
-    const body = `{"jsonrpc":"2.0","id":${id},"method":${encodeString(method)}${params === undefined ? '' : `,"params":${encodeNearJson(params)}`}}`
-    const response = await this.#post(body, options)
-    return unwrap<TResult>(
-      response,
-      id,
-      this.#direct ? undefined : this.#apiKey,
-      this.#direct ? this.#redactionVariants : [],
+    const id = this.#id()
+    const response = await this.#post(
+      { jsonrpc: '2.0', id, method, params },
+      options,
     )
+    return this.#unwrap(response, id) as TResult
   }
 
   async batch<TResult extends readonly unknown[]>(
-    _calls: readonly RpcBatchCall[],
-    _options: RpcSendOptions = {},
+    calls: readonly RpcBatchCall[],
+    options: RpcSendOptions = {},
   ): Promise<TResult> {
-    throw new ErpcBatchPolicyError('NEAR RPC does not support batch calls')
+    this.#ensureConfigured()
+    const results = await sendBatch<NearJsonValue>(
+      calls,
+      this.maxBatchSize,
+      () => this.#id(),
+      {
+        post: (requests) => this.#post(requests, options),
+        idMatches: (response, id) => numericIdMatches(jsonObject(response).id, id),
+        throwError: (response) => this.#throwError(jsonObject(response)),
+        unwrap: (response, id) => this.#unwrap(response, id),
+      },
+    )
+    return results as unknown as TResult
   }
 
-  async #post(body: string, options: RpcSendOptions): Promise<NearJsonValue> {
-    this.#ensureConfigured()
-    if (options.signal?.aborted) throw new ErpcAbortedError()
-    const controlled = controlledSignal(this.#timeoutMs, options.signal)
+  #id(): number {
+    const id = this.#nextId
+    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
+    return id
+  }
+
+  #unwrap(value: NearJsonValue, id: number): NearJsonValue {
+    const response = jsonObject(value)
+    if (!numericIdMatches(response.id, id)) {
+      throw new ErpcInvalidResponseError('ERPC returned an unexpected response id')
+    }
+    this.#throwError(response)
+    if (response.result === undefined) throw new ErpcInvalidResponseError()
+    return response.result
+  }
+
+  #throwError(response: NearJsonObject): void {
+    if (this.#direct) throwNearError(response, undefined, this.#redactionVariants)
+    else throwNearError(response, this.#apiKey, [])
+  }
+
+  async #post(body: unknown, options: RpcSendOptions): Promise<NearJsonValue> {
     const url = new URL(this.#requestEndpoint)
     if (!this.#direct) url.searchParams.set('api-key', this.#apiKey)
-    try {
-      const response = await this.#fetch(url, {
-        method: 'POST',
-        headers: requestHeaders(this.#headers),
-        body,
-        signal: controlled.signal,
-        credentials: 'omit',
-        redirect: 'manual',
-      })
-      const text = await response.text()
-      if (!response.ok) throw new ErpcHttpError(response.status)
-      return parseNearJson(text)
-    } catch (error) {
-      if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError || error instanceof ErpcJsonRpcError) throw error
-      if (controlled.timedOut()) throw new ErpcTimeoutError(this.#timeoutMs)
-      if (options.signal?.aborted) throw new ErpcAbortedError()
-      throw new ErpcTransportError('Unable to reach ERPC')
-    } finally {
-      controlled.cleanup()
-    }
+    const text = await postJson({
+      body: JSON_CODEC.encode(body),
+      fetch: this.#fetch,
+      headers: this.#headers,
+      options,
+      timeoutMs: this.#timeoutMs,
+      url,
+    })
+    return JSON_CODEC.parse(text) as NearJsonValue
   }
 
   #ensureConfigured(): void {
