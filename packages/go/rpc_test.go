@@ -349,7 +349,7 @@ func TestKeylessDirectRPCUsesExactTargetAndScopedHeaders(t *testing.T) {
 		HTTPURL: server.URL + directPath,
 		Headers: http.Header{"Authorization": {"Bearer direct-secret"}},
 	})
-	for _, secret := range []string{directToken, "direct-secret"} {
+	for _, secret := range []string{"/customer/path", directToken, "direct-secret"} {
 		if strings.Contains(endpointDiagnostic, secret) {
 			t.Fatalf("endpoint diagnostic contains %q: %s", secret, endpointDiagnostic)
 		}

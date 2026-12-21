@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class OptimismRpc < DocumentedRpc
-    include DocumentedRpcMethods::Optimism
+  class OptimismRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Optimism
   end
 
   OPTIMISM_RPC_METHODS = OptimismRpc::METHOD_RESULTS.keys.freeze

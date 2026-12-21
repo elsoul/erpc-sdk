@@ -5,6 +5,14 @@ require_relative "documented_rpc"
 module ERPC
   class BaseRpc < DocumentedRpc
     include DocumentedRpcMethods::Base
+
+    # Earlier releases derived most chain clients from this class, so they stay
+    # `BaseRpc` objects. Each offers its own chain's methods and no other.
+    def self.offer_only(methods)
+      include methods
+      (DocumentedRpcMethods::Base.instance_methods - methods.instance_methods).each { |name| undef_method(name) }
+    end
+    private_class_method :offer_only
   end
 
   BASE_RPC_METHODS = BaseRpc::METHOD_RESULTS.keys.freeze

@@ -5,14 +5,14 @@ import json
 import httpx
 import pytest
 
+from erpc_sdk.arbitrum import create_arbitrum_client
 from erpc_sdk.base import BaseClient, BaseRpcClient, _EvmHttpTransport, create_base_client
 from erpc_sdk.config import RpcEndpointConfig
 from erpc_sdk.errors import ErpcHttpError, ErpcJsonRpcError, ErpcNotConfiguredError
-from erpc_sdk.subscriptions import UnavailableWebSocketJsonRpcTransport
 
 
 def _client(transport: _EvmHttpTransport) -> BaseClient:
-    return create_base_client(transport, UnavailableWebSocketJsonRpcTransport("base.subscriptions"))
+    return create_base_client(transport)
 
 
 def _response(request: httpx.Request, result: str) -> httpx.Response:
@@ -51,6 +51,9 @@ async def test_base_direct_facade_preserves_target_scoped_headers() -> None:
     client = _client(transport)
     try:
         assert isinstance(client.rpc, BaseRpcClient)
+        assert isinstance(create_arbitrum_client(transport).rpc, BaseRpcClient)
+        with pytest.raises(ErpcNotConfiguredError):
+            await client.subscriptions.subscribe("newHeads")
         assert await client.rpc.eth_chain_id().send() == "0x2105"
         assert await client.rpc.eth_get_balance("0xabc", "latest").send() == "0x2105"
         assert (

@@ -195,9 +195,8 @@ module ERPC
     end
 
     def inspect
-      websocket = websocket_url.nil? ? "nil" : URLs.public_endpoint(websocket_url).inspect
-      "#<#{self.class} http_url=#{URLs.public_endpoint(http_url).inspect} " \
-        "websocket_url=#{websocket} " \
+      websocket = websocket_url && URLs.origin(websocket_url)
+      "#<#{self.class} http_url=#{URLs.origin(http_url).inspect} websocket_url=#{websocket.inspect} " \
         "header_names=#{headers.keys.inspect}>"
     end
 
@@ -318,21 +317,13 @@ module ERPC
         "solana_rpc=#{solana_rpc.inspect} ethereum_rpc=#{ethereum_rpc.inspect} " \
         "avalanche_c_rpc=#{avalanche_c_rpc.inspect} " \
         "base_endpoint=#{new_origin(base_endpoint).inspect} " \
-        "base_rpc=#{new_direct_inspect(base_rpc)} " \
+        "base_rpc=#{base_rpc.inspect} " \
         "arbitrum_endpoint=#{new_origin(arbitrum_endpoint).inspect} " \
-        "arbitrum_rpc=#{new_direct_inspect(arbitrum_rpc)} " \
-        "bitcoin_rpc=#{new_direct_inspect(bitcoin_rpc)}>"
+        "arbitrum_rpc=#{arbitrum_rpc.inspect} " \
+        "bitcoin_rpc=#{bitcoin_rpc.inspect}>"
     end
 
     private
-
-    def new_direct_inspect(value)
-      return "nil" if value.nil?
-
-      websocket = value.websocket_url && new_origin(value.websocket_url)
-      "#<#{value.class} http_url=#{new_origin(value.http_url).inspect} websocket_url=#{websocket.inspect} " \
-        "header_names=#{value.headers.keys.inspect}>"
-    end
 
     def new_origin(value)
       uri = URI.parse(value.to_s)

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "base"
 require_relative "evm_transport"
 
 module ERPC
@@ -111,7 +112,10 @@ module ERPC
     end
   end
 
-  class TronRpc
+  # A `BaseRpc` object, as in earlier releases, that offers three reads only.
+  class TronRpc < BaseRpc
+    (BaseRpc.public_instance_methods - Object.public_instance_methods).each { |name| undef_method(name) }
+
     attr_reader :endpoint
 
     def initialize(transport)

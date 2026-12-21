@@ -656,7 +656,7 @@ impl ErpcClient {
     pub async fn close(&self) {
         self.solana.subscriptions.close().await;
         self.ethereum.subscriptions.close().await;
-        self.base.subscriptions.close().await;
+        self.base.subscriptions().close().await;
         self.avalanche.subscriptions.close().await;
     }
 }

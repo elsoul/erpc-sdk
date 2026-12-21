@@ -233,7 +233,8 @@ Earlier releases offer `eth_chainId`, `eth_getBalance` and `eth_call` on these
 chains.
 
 Base (`erpc.base.rpc`) exposes the same 53 HTTP methods listed for Ethereum above,
-and `erpc.base.subscriptions` exposes `eth_subscribe` and `eth_unsubscribe`.
+and `erpc.base.subscriptions` (`erpc.base.subscriptions()` in Rust) exposes
+`eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. Each one offers exactly the methods the
 ERPC API reference lists for it.

@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class KaiaRpc < DocumentedRpc
-    include DocumentedRpcMethods::Kaia
+  class KaiaRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Kaia
   end
 
   KAIA_RPC_METHODS = KaiaRpc::METHOD_RESULTS.keys.freeze

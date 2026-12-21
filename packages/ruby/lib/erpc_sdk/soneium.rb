@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class SoneiumRpc < DocumentedRpc
-    include DocumentedRpcMethods::Soneium
+  class SoneiumRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Soneium
   end
 
   SONEIUM_RPC_METHODS = SoneiumRpc::METHOD_RESULTS.keys.freeze

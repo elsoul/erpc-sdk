@@ -26,7 +26,7 @@ import {
   createAvalancheClient,
   type AvalancheClient,
 } from './rpc/avalanche'
-import { createBaseClient, type ErpcBaseClient } from './rpc/base'
+import { createBaseClient, type ErpcBaseNamespace } from './rpc/base'
 import { createArbitrumClient, type ErpcArbitrumClient } from './rpc/arbitrum'
 import { createBitcoinClient, type ErpcBitcoinClient } from './rpc/bitcoin'
 import { createBscClient, type ErpcBscClient } from './rpc/bsc'
@@ -93,7 +93,7 @@ export interface ErpcClient {
   readonly account: AccountClient
   readonly avalanche: ErpcAvalancheClient
   readonly arbitrum: ErpcArbitrumClient
-  readonly base: ErpcBaseClient
+  readonly base: ErpcBaseNamespace
   readonly bitcoin: ErpcBitcoinClient
   readonly bsc: ErpcBscClient
   readonly arc: ErpcArcClient

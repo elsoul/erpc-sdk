@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -23,7 +23,11 @@ from .errors import (
     ErpcTransportError,
 )
 from .rpc import PendingRpcRequest
-from .subscriptions import EthereumSubscriptions, WebSocketJsonRpcTransport
+from .subscriptions import (
+    EthereumSubscriptions,
+    UnavailableWebSocketJsonRpcTransport,
+    WebSocketJsonRpcTransport,
+)
 from .transport import HttpJsonRpcTransport, _valid_id
 from .types import JsonRpcId, JsonValue, RequestOptions
 
@@ -283,17 +287,22 @@ class BaseSubscriptions(EthereumSubscriptions):
         return _origin_root(url) if url else ""
 
 
+def _unavailable_subscriptions() -> BaseSubscriptions:
+    return BaseSubscriptions(UnavailableWebSocketJsonRpcTransport("base.subscriptions"))
+
+
 @dataclass(frozen=True, slots=True)
 class BaseClient:
     rpc: BaseRpcClient
-    subscriptions: BaseSubscriptions
+    subscriptions: BaseSubscriptions = field(default_factory=_unavailable_subscriptions)
 
 
 def create_base_client(
     transport: _EvmHttpTransport,
-    websocket: WebSocketJsonRpcTransport,
+    websocket: WebSocketJsonRpcTransport | None = None,
 ) -> BaseClient:
-    return BaseClient(rpc=BaseRpcClient(transport), subscriptions=BaseSubscriptions(websocket))
+    rpc = BaseRpcClient(transport)
+    return BaseClient(rpc) if websocket is None else BaseClient(rpc, BaseSubscriptions(websocket))
 
 
 __all__ = [

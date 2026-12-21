@@ -99,7 +99,7 @@ class BaseTest < Minitest::Test
     rpc = ERPC::BaseClient.new(new_transport(direct_endpoint: endpoint, adapter: adapter)).rpc
     assert_equal '#<ERPC::BaseRpc endpoint="https://customer.example/">', rpc.inspect
     assert_includes config.inspect, 'websocket_url="wss://ws.customer.example/"'
-    [rpc, rpc.raw("eth_chainId"), rpc.batch([]), config].each do |value|
+    [rpc, rpc.raw("eth_chainId"), rpc.batch([]), endpoint, config].each do |value|
       refute_match(/(?:path|query|direct)-secret/, value.inspect)
     end
     assert_raises(NameError) { ERPC::EvmHttpTransport }

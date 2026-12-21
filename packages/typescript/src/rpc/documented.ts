@@ -59,7 +59,12 @@ export const createDocumentedRpc = <TMethod extends DocumentedRpcMethod>(
         positionalParams(params),
         options,
       )
-      if (checkResults && !RESULT_CHECKS[DOCUMENTED_RPC_RESULTS[method]](result)) {
+      // Only an untyped caller can pass a name the table does not hold, and its
+      // call has been sent by now: hand back the result unchecked, as `raw` does.
+      const check = (RESULT_CHECKS as Partial<typeof RESULT_CHECKS>)[
+        DOCUMENTED_RPC_RESULTS[method]
+      ]
+      if (checkResults && check?.(result) === false) {
         throw new ErpcInvalidResponseError()
       }
       return result

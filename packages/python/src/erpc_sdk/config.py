@@ -108,14 +108,8 @@ def _direct_url(value: object, *, websocket: bool) -> str:
     return value
 
 
-def _public_direct_url(value: str) -> str:
-    """Return a diagnostic-safe direct URL with its query omitted."""
-    parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-
-
 def _origin_url(value: str) -> str:
-    """Return only the origin root for the new sealed-client diagnostics."""
+    """Return only the origin: a path can hold a credential as well as a query."""
     parsed = urlsplit(value)
     return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
 
@@ -263,15 +257,10 @@ class RpcEndpointConfig:
         object.__setattr__(self, "headers", dict(self.headers))
 
     def __repr__(self) -> str:
-        websocket = (
-            repr(_public_direct_url(self.websocket_url))
-            if self.websocket_url is not None
-            else "None"
-        )
+        websocket = None if self.websocket_url is None else _origin_url(self.websocket_url)
         return (
-            "RpcEndpointConfig("
-            f"http_url={_public_direct_url(self.http_url)!r}, "
-            f"websocket_url={websocket}, header_names={list(self.headers)!r})"
+            f"RpcEndpointConfig(http_url={_origin_url(self.http_url)!r}, "
+            f"websocket_url={websocket!r}, header_names={list(self.headers)!r})"
         )
 
 
@@ -486,17 +475,6 @@ class ErpcClientConfig:
             if endpoint is not None and endpoint.websocket_url is not None:
                 raise ErpcConfigError(f"{name} does not support WebSocket URLs")
 
-    @staticmethod
-    def _new_direct_repr(endpoint: RpcEndpointConfig | None) -> str:
-        if endpoint is None:
-            return "None"
-        websocket = None if endpoint.websocket_url is None else _origin_url(endpoint.websocket_url)
-        return (
-            "RpcEndpointConfig("
-            f"http_url={_origin_url(endpoint.http_url)!r}, "
-            f"websocket_url={websocket!r}, header_names={list(endpoint.headers)!r})"
-        )
-
     def __repr__(self) -> str:
         key = "[REDACTED]" if self.api_key is not None else None
         return (
@@ -508,32 +486,32 @@ class ErpcClientConfig:
             f"solana_rpc={self.solana_rpc!r}, ethereum_rpc={self.ethereum_rpc!r}, "
             f"avalanche_c_rpc={self.avalanche_c_rpc!r}, "
             f"base_endpoint={_origin_url(self.base_endpoint)!r}, "
-            f"base_rpc={self._new_direct_repr(self.base_rpc)}, "
+            f"base_rpc={self.base_rpc!r}, "
             f"arbitrum_endpoint={_origin_url(self.arbitrum_endpoint)!r}, "
-            f"arbitrum_rpc={self._new_direct_repr(self.arbitrum_rpc)}, "
-            f"bitcoin_rpc={self._new_direct_repr(self.bitcoin_rpc)}, "
+            f"arbitrum_rpc={self.arbitrum_rpc!r}, "
+            f"bitcoin_rpc={self.bitcoin_rpc!r}, "
             f"polygon_endpoint={_origin_url(self.polygon_endpoint)!r}, "
-            f"polygon_rpc={self._new_direct_repr(self.polygon_rpc)}, "
+            f"polygon_rpc={self.polygon_rpc!r}, "
             f"bsc_endpoint={_origin_url(self.bsc_endpoint)!r}, "
-            f"bsc_rpc={self._new_direct_repr(self.bsc_rpc)}, "
+            f"bsc_rpc={self.bsc_rpc!r}, "
             f"optimism_endpoint={_origin_url(self.optimism_endpoint)!r}, "
-            f"optimism_rpc={self._new_direct_repr(self.optimism_rpc)}, "
+            f"optimism_rpc={self.optimism_rpc!r}, "
             f"kaia_endpoint={_origin_url(self.kaia_endpoint)!r}, "
-            f"kaia_rpc={self._new_direct_repr(self.kaia_rpc)}, "
+            f"kaia_rpc={self.kaia_rpc!r}, "
             f"soneium_endpoint={_origin_url(self.soneium_endpoint)!r}, "
-            f"soneium_rpc={self._new_direct_repr(self.soneium_rpc)}, "
+            f"soneium_rpc={self.soneium_rpc!r}, "
             f"monad_endpoint={_origin_url(self.monad_endpoint)!r}, "
-            f"monad_rpc={self._new_direct_repr(self.monad_rpc)}, "
+            f"monad_rpc={self.monad_rpc!r}, "
             f"hyperliquid_endpoint={_origin_url(self.hyperliquid_endpoint)!r}, "
-            f"hyperliquid_rpc={self._new_direct_repr(self.hyperliquid_rpc)}, "
+            f"hyperliquid_rpc={self.hyperliquid_rpc!r}, "
             f"arc_endpoint={_origin_url(self.arc_endpoint)!r}, "
-            f"arc_rpc={self._new_direct_repr(self.arc_rpc)}, "
+            f"arc_rpc={self.arc_rpc!r}, "
             f"robinhood_endpoint={_origin_url(self.robinhood_endpoint)!r}, "
-            f"robinhood_rpc={self._new_direct_repr(self.robinhood_rpc)}, "
+            f"robinhood_rpc={self.robinhood_rpc!r}, "
             f"near_endpoint={_origin_url(self.near_endpoint)!r}, "
-            f"near_rpc={self._new_direct_repr(self.near_rpc)}, "
+            f"near_rpc={self.near_rpc!r}, "
             f"tron_endpoint={_origin_url(self.tron_endpoint)!r}, "
-            f"tron_rpc={self._new_direct_repr(self.tron_rpc)}, "
+            f"tron_rpc={self.tron_rpc!r}, "
             f"sui_endpoint={_origin_url(self.sui_endpoint)!r}, "
             f"sui_grpc_web={self.sui_grpc_web!r})"
         )

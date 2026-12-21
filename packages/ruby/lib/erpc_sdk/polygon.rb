@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class PolygonRpc < DocumentedRpc
-    include DocumentedRpcMethods::Polygon
+  class PolygonRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Polygon
   end
 
   POLYGON_RPC_METHODS = PolygonRpc::METHOD_RESULTS.keys.freeze

@@ -64,10 +64,10 @@ impl fmt::Debug for RpcEndpointConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("RpcEndpointConfig")
-            .field("http_url", &debug_endpoint(&self.http_url))
+            .field("http_url", &debug_origin(&self.http_url))
             .field(
                 "websocket_url",
-                &self.websocket_url.as_deref().map(debug_endpoint),
+                &self.websocket_url.as_deref().map(debug_origin),
             )
             .field(
                 "header_names",

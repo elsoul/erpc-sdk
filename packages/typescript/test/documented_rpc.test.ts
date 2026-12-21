@@ -3,6 +3,7 @@ import {
   createErpcClient,
   ErpcInvalidResponseError,
   type BaseReadRpcClient,
+  type ErpcBaseClient,
   type Hex,
 } from '../src'
 import { DOCUMENTED_RPC_RESULTS, type DocumentedRpcSchema } from '../src/generated/documented_rpc_methods'
@@ -83,6 +84,15 @@ describe('documented EVM clients', () => {
     client.close()
   })
 
+  it('returns the unchecked result of a name an untyped caller passed to request', async () => {
+    const sent: Call[] = []
+    const client = answer(() => '0x1', sent)
+    const { request } = client.polygon.rpc as unknown as { request(method: string): { send(): Promise<unknown> } }
+    await expect(request('eth_newMethod').send()).resolves.toBe('0x1')
+    expect(sent).toHaveLength(1)
+    client.close()
+  })
+
   it('serves an EIP-1193 style provider through raw', async () => {
     const sent: Call[] = []
     const client = answer(() => '0x2019', sent)
@@ -99,6 +109,8 @@ describe('documented EVM clients', () => {
     expectTypeOf<Pick<DocumentedRpcSchema, keyof EthereumRpcSchema>>().toEqualTypeOf<EthereumRpcSchema>()
     const client = answer(() => '0x')
     const reads: BaseReadRpcClient = client.base.rpc
+    const base: ErpcBaseClient = { rpc: client.base.rpc }
+    expect(base.rpc).toBe(reads)
     expectTypeOf(reads.eth_chainId().send()).resolves.toEqualTypeOf<Hex>()
     client.close()
   })

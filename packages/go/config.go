@@ -494,10 +494,10 @@ func unavailableEndpoint(namespace string) *url.URL {
 func (endpoint RPCEndpointConfig) String() string {
 	webSocket := ""
 	if strings.TrimSpace(endpoint.WebSocketURL) != "" {
-		webSocket = publicDirectEndpoint(endpoint.WebSocketURL)
+		webSocket = publicOriginEndpoint(endpoint.WebSocketURL)
 	}
 	return fmt.Sprintf("RPCEndpointConfig{HTTPURL:%q, WebSocketURL:%q, HeaderNames:%q}",
-		publicDirectEndpoint(endpoint.HTTPURL), webSocket, headerNames(endpoint.Headers))
+		publicOriginEndpoint(endpoint.HTTPURL), webSocket, headerNames(endpoint.Headers))
 }
 
 func (endpoint RPCEndpointConfig) GoString() string { return endpoint.String() }
@@ -555,12 +555,7 @@ func c1RPCEndpointString(endpoint *RPCEndpointConfig) string {
 	if endpoint == nil {
 		return "<nil>"
 	}
-	webSocket := ""
-	if strings.TrimSpace(endpoint.WebSocketURL) != "" {
-		webSocket = publicOriginEndpoint(endpoint.WebSocketURL)
-	}
-	return fmt.Sprintf("RPCEndpointConfig{HTTPURL:%q, WebSocketURL:%q, HeaderNames:%q}",
-		publicOriginEndpoint(endpoint.HTTPURL), webSocket, headerNames(endpoint.Headers))
+	return endpoint.String()
 }
 
 func c1ConfigOrigin(value, clientContractID string) string {

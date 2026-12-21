@@ -53,6 +53,14 @@ class DocumentedRpcTest < Minitest::Test
     end
   end
 
+  def test_the_clients_that_were_base_rpc_objects_still_are
+    erpc = client
+    others = %i[polygon bsc optimism kaia soneium monad hyperliquid arc robinhood tron]
+    others.each { |chain| assert_kind_of ERPC::BaseRpc, erpc.public_send(chain).rpc, chain }
+    refute_respond_to erpc.tron.rpc, :raw
+    refute_respond_to erpc.polygon.rpc, :eth_simulate_v1
+  end
+
   def test_undocumented_parameters_are_sent_as_given
     erpc = client { { "result" => nil } }
     erpc.hyperliquid.rpc.hl_get_block("latest", { "full" => true }).send

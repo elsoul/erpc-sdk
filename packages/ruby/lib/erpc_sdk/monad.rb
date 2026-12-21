@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class MonadRpc < DocumentedRpc
-    include DocumentedRpcMethods::Monad
+  class MonadRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Monad
   end
 
   MONAD_RPC_METHODS = MonadRpc::METHOD_RESULTS.keys.freeze

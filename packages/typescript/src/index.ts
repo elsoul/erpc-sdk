@@ -70,6 +70,7 @@ export {
   type BaseReadRpcClient,
   type BaseRpcClient,
   type ErpcBaseClient,
+  type ErpcBaseNamespace,
 } from './rpc/base'
 export {
   BSC_RPC_METHODS,

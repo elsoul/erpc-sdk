@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use erpc_sdk::{ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig};
+use erpc_sdk::{
+    BaseClient, ErpcClient, ErpcClientConfig, ErpcError, ErpcErrorCode, RpcEndpointConfig,
+};
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, Request, ResponseTemplate,
@@ -266,7 +268,13 @@ fn base_websocket_configuration_shows_no_credentials() {
         assert!(!rendered.contains(secret), "debug leaked {secret}");
     }
     let client = ErpcClient::new(config).unwrap();
-    assert_eq!(client.base.subscriptions.endpoint(), "wss://base.example/");
+    assert_eq!(
+        client.base.subscriptions().endpoint(),
+        "wss://base.example/"
+    );
+    // `rpc` is still the only field, so this pattern of earlier releases compiles.
+    let BaseClient { rpc } = client.base;
+    assert_eq!(rpc.endpoint(), "https://base.example/");
 }
 
 #[tokio::test]

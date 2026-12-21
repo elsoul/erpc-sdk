@@ -12,8 +12,6 @@ pub use crate::generated::documented_rpc_methods::BASE_RPC_METHODS;
 pub struct BaseClient {
     /// Base JSON-RPC namespace.
     pub rpc: BaseRpcClient,
-    /// Base WebSocket subscriptions, the same kind Ethereum has.
-    pub subscriptions: EthereumSubscriptions,
 }
 
 impl BaseClient {
@@ -22,13 +20,21 @@ impl BaseClient {
         websocket: Arc<WebSocketJsonRpcTransport>,
     ) -> Self {
         Self {
-            rpc: BaseRpcClient::new(transport),
-            subscriptions: EthereumSubscriptions::new(websocket),
+            rpc: BaseRpcClient::new(transport, EthereumSubscriptions::new(websocket)),
         }
+    }
+
+    /// Base WebSocket subscriptions, the same kind Ethereum has.
+    ///
+    /// A method, because a second public field would break code that names every
+    /// field of this struct.
+    #[must_use]
+    pub const fn subscriptions(&self) -> &EthereumSubscriptions {
+        &self.rpc.subscriptions
     }
 }
 
 documented_rpc_client! {
     /// Base JSON-RPC namespace.
-    BaseRpcClient
+    BaseRpcClient { subscriptions: EthereumSubscriptions }
 }

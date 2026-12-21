@@ -407,7 +407,7 @@ async fn serve_heads(listener: TcpListener) -> String {
 async fn base_subscriptions_use_the_hosted_root_or_the_direct_url_and_close_with_the_client() {
     let default = ErpcClient::new(ErpcClientConfig::new("key")).unwrap();
     assert_eq!(
-        default.base.subscriptions.endpoint(),
+        default.base.subscriptions().endpoint(),
         "wss://base.erpc.global/"
     );
 
@@ -430,7 +430,7 @@ async fn base_subscriptions_use_the_hosted_root_or_the_direct_url_and_close_with
             )
         };
         let client = ErpcClient::new(config).unwrap();
-        let subscriptions = &client.base.subscriptions;
+        let subscriptions = client.base.subscriptions();
         assert_eq!(subscriptions.endpoint(), format!("ws://{address}/"));
         let heads = subscriptions
             .subscribe("newHeads", Vec::new())
@@ -444,7 +444,10 @@ async fn base_subscriptions_use_the_hosted_root_or_the_direct_url_and_close_with
 
     let http_only = ErpcClientConfig::new("key").with_base_rpc("http://node.invalid/rpc");
     let client = ErpcClient::new(http_only).unwrap();
-    let missing = client.base.subscriptions.subscribe("newHeads", Vec::new());
+    let missing = client
+        .base
+        .subscriptions()
+        .subscribe("newHeads", Vec::new());
     assert!(matches!(
         missing.await.err(),
         Some(ErpcError::NotConfigured(namespace)) if namespace == "base.subscriptions"

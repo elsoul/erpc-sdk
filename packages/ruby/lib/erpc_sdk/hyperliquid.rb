@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class HyperliquidRpc < DocumentedRpc
-    include DocumentedRpcMethods::Hyperliquid
+  class HyperliquidRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Hyperliquid
   end
 
   HYPERLIQUID_RPC_METHODS = HyperliquidRpc::METHOD_RESULTS.keys.freeze

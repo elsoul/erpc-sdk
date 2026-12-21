@@ -206,6 +206,8 @@ def test_direct_url_preserves_encoded_hash_and_repr_hides_query_and_headers() ->
     assert "a%2Fb" not in rendered
     assert "ws%2Fsecret" not in rendered
     assert "direct-secret" not in rendered
+    assert "/customer/path" not in rendered
+    assert "/socket" not in rendered
     assert "authorization" in rendered
 
 

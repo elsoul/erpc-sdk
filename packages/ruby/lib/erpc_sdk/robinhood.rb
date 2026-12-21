@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class RobinhoodRpc < DocumentedRpc
-    include DocumentedRpcMethods::Robinhood
+  class RobinhoodRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Robinhood
   end
 
   ROBINHOOD_RPC_METHODS = RobinhoodRpc::METHOD_RESULTS.keys.freeze

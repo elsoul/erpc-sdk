@@ -247,22 +247,28 @@ Avalanche family.
 | Ethereum mainnet | `erpc.ethereum.rpc`, `.subscriptions` | Standard Ethereum JSON-RPC and WebSocket subscriptions |
 | Avalanche mainnet | `erpc.avalanche.rpc`, `.subscriptions`, `.avax`, `.x_chain`, `.p_chain`, `.proposer_vm`, `.info`, `.index` | C-Chain EVM JSON-RPC plus native C/P/X, proposer VM, info, and index APIs |
 | Bitcoin mainnet | `erpc.bitcoin.rpc` | Focused Bitcoin Core HTTP JSON-RPC helper set; HTTP-only, with caller-owned direct RPC support |
-| Base mainnet | `erpc.base.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Arbitrum One mainnet | `erpc.arbitrum.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Polygon PoS mainnet | `erpc.polygon.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| BNB Smart Chain mainnet | `erpc.bsc.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| OP Mainnet | `erpc.optimism.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Kaia mainnet | `erpc.kaia.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Soneium mainnet | `erpc.soneium.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Monad mainnet | `erpc.monad.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Hyperliquid HyperEVM mainnet | `erpc.hyperliquid.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Arc mainnet | `erpc.arc.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
-| Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
+| Base mainnet | `erpc.base.rpc` | 53 methods and `.subscriptions`, `request`, `raw`, and `batch` |
+| Arbitrum One mainnet | `erpc.arbitrum.rpc` | 35 methods, `request`, `raw`, and `batch` |
+| Polygon PoS mainnet | `erpc.polygon.rpc` | 38 methods, `request`, `raw`, and `batch` |
+| BNB Smart Chain mainnet | `erpc.bsc.rpc` | 38 methods, `request`, `raw`, and `batch` |
+| OP Mainnet | `erpc.optimism.rpc` | 35 methods, `request`, `raw`, and `batch` |
+| Kaia mainnet | `erpc.kaia.rpc` | 60 methods, `request`, `raw`, and `batch` |
+| Soneium mainnet | `erpc.soneium.rpc` | 33 methods, `request`, `raw`, and `batch` |
+| Monad mainnet | `erpc.monad.rpc` | 34 methods, `request`, `raw`, and `batch` |
+| Hyperliquid HyperEVM mainnet | `erpc.hyperliquid.rpc` | 38 methods, `request`, `raw`, and `batch` |
+| Arc mainnet | `erpc.arc.rpc` | 38 methods, `request`, `raw`, and `batch` |
+| Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | 33 methods, `request`, `raw`, and `batch` |
 | NEAR mainnet | `erpc.near.rpc` | `status`, `block`, and one fixed `view_account` query; read-only HTTP JSON-RPC |
 | TRON mainnet | `erpc.tron.rpc` | Sealed HTTP read-only `eth_chainId`, `eth_getBalance`, and `eth_call` |
 | Sui mainnet | `erpc.sui.grpc` | Exactly three unary binary gRPC-Web reads: `GetServiceInfo`, `GetObject`, and `GetBalance` |
 
-The new EVM families, NEAR, and TRON are sealed read-only namespaces. They do
+The rows with a method count, Base to Robinhood Chain, describe the release
+after `0.14.1` (`0.14.0` for the Rust crate); earlier releases offer
+`eth_chainId`, `eth_getBalance`, and `eth_call` there. [The method
+reference](docs/METHODS.md#base-and-other-evm-chains) lists every method. In
+Rust, Base subscriptions are `erpc.base.subscriptions()`.
+
+NEAR and TRON are sealed read-only namespaces. They do
 not expose generic `raw`/`request`/`batch`, WebSocket subscriptions, signing,
 transaction submission, swap, or bridge operations. Sui is separately sealed:
 its exact paths are `/sui.rpc.v2.LedgerService/GetServiceInfo`,

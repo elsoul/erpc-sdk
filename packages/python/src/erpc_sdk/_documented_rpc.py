@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from abc import ABCMeta
 from collections.abc import Callable, Mapping, Sequence
 from typing import ClassVar, TypeVar, cast
 
@@ -48,7 +49,7 @@ def _json_argument(value: object) -> JsonValue:
     return cast(JsonValue, value)
 
 
-class DocumentedRpcClient:
+class DocumentedRpcClient(metaclass=ABCMeta):  # noqa: B024 - only for `register`
     """Base of the generated chain clients."""
 
     __slots__ = ("_namespace",)

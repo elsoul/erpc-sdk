@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "documented_rpc"
+require_relative "base"
 
 module ERPC
-  class ArcRpc < DocumentedRpc
-    include DocumentedRpcMethods::Arc
+  class ArcRpc < BaseRpc
+    offer_only DocumentedRpcMethods::Arc
   end
 
   ARC_RPC_METHODS = ArcRpc::METHOD_RESULTS.keys.freeze

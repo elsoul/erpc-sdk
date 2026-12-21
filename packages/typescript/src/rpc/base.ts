@@ -19,13 +19,17 @@ export type BaseReadRpcClient = Pick<
 
 export interface ErpcBaseClient {
   readonly rpc: BaseRpcClient
+}
+
+/** `client.base`. Kept apart from `ErpcBaseClient`, which callers may build. */
+export interface ErpcBaseNamespace extends ErpcBaseClient {
   readonly subscriptions: EthereumSubscriptions
 }
 
 export const createBaseClient = (
   transport: JsonRpcTransport,
   subscriptions: EthereumSubscriptions,
-): ErpcBaseClient => ({
+): ErpcBaseNamespace => ({
   // Base has always returned its results unchecked.
   rpc: createDocumentedRpc(transport, BASE_DOCUMENTED_METHODS, false),
   subscriptions,

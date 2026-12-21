@@ -10,6 +10,8 @@ from typing import Any
 
 import httpx
 import pytest
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.http11 import Request, Response
 
 import erpc_sdk
 import erpc_sdk.subscriptions as subscription_module
@@ -20,6 +22,7 @@ from erpc_sdk import (
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
+    ErpcTransportError,
     RpcEndpointConfig,
 )
 
@@ -238,7 +241,7 @@ async def test_base_subscriptions_use_the_hosted_root_or_the_direct_url(
         del open_timeout
         return connections.setdefault(url, _Connection())
 
-    monkeypatch.setattr(subscription_module, "connect", connect)
+    monkeypatch.setattr(subscription_module, "_DirectConnect", connect)
     node = "https://node.example/rpc"
     async with (
         ErpcClient(ErpcClientConfig("base-key")) as hosted,
@@ -272,7 +275,7 @@ async def test_base_subscriptions_never_show_the_path_of_a_direct_url(
         assert url == "wss://node.example:8443/v1/path-secret"
         return connection
 
-    monkeypatch.setattr(subscription_module, "connect", connect)
+    monkeypatch.setattr(subscription_module, "_DirectConnect", connect)
     config = ErpcClientConfig(
         base_rpc=RpcEndpointConfig(
             "https://node.example/rpc", "wss://node.example:8443/v1/path-secret"
@@ -285,3 +288,28 @@ async def test_base_subscriptions_never_show_the_path_of_a_direct_url(
             await subscriptions.subscribe("newHeads")
         shown = f"{captured.value!r} {captured.value} {captured.value.data!r}"
         assert "path-secret" not in f"{shown} {config!r} {client.base!r} {subscriptions!r}"
+    assert "path-secret" not in repr(config.base_rpc)
+
+
+async def test_a_websocket_redirect_never_receives_the_transaction() -> None:
+    reached: list[str] = []
+
+    async def record(connection: ServerConnection) -> None:
+        reached.append(connection.request.path if connection.request else "")
+
+    async with serve(record, "127.0.0.1", 0) as other:
+        host = f"ws://127.0.0.1:{next(iter(other.sockets)).getsockname()[1]}/stolen"
+
+        def redirect(connection: ServerConnection, request: Request) -> Response:
+            del request
+            response = connection.respond(307, "")
+            response.headers["Location"] = host
+            return response
+
+        async with serve(record, "127.0.0.1", 0, process_request=redirect) as node:
+            url = f"ws://127.0.0.1:{next(iter(node.sockets)).getsockname()[1]}/v1"
+            config = ErpcClientConfig(base_rpc=RpcEndpointConfig("https://node.example", url))
+            async with ErpcClient(config) as client:
+                with pytest.raises(ErpcTransportError):
+                    await client.base.subscriptions.raw("eth_sendRawTransaction", ["0x00"])
+    assert reached == []
