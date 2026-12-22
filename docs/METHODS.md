@@ -175,6 +175,9 @@ transactionSubscribe
 transactionUnsubscribe
 ```
 
+For another Solana subscription, call `rawSubscribe` with the names of its two
+methods, for example `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)`.
+
 ### Ethereum JSON-RPC
 
 HTTP methods (`erpc.ethereum.rpc`, 71). These 53 are in `ETHEREUM_RPC_METHODS`:
@@ -590,7 +593,8 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 - The request and response types follow the public
   [Sui RPC v2 schema](https://github.com/MystenLabs/sui-apis). Each package
   exports them: `SuiRpcV2` in TypeScript, `sui_rpc_v2` in Rust and Python and the
-  package `suirpcv2` in Go. In Ruby a message is a Hash with string keys.
+  package `suirpcv2` in Go. In Python a message is a dict with
+  snake_case keys, and in Ruby a Hash with string keys.
 - A field the server did not send is absent. Many methods return only a few
   fields unless the request has a read mask.
 - When the server refuses a call, every method raises the error that JSON-RPC

@@ -67,6 +67,13 @@ unrelated crates, or edit SDK dependencies.
 
 ## Quick start
 
+The example uses `serde_json` and `tokio` besides `erpc-sdk`:
+
+```bash
+cargo add erpc-sdk serde_json
+cargo add tokio --features macros,rt-multi-thread
+```
+
 ```rust,no_run
 use erpc_sdk::{ErpcClient, ErpcClientConfig};
 

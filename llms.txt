@@ -23,18 +23,20 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 | Language | Install | Client | Read the Solana slot |
 | --- | --- | --- | --- |
 | TypeScript | `npm install @elsoul/erpc-sdk` | `createErpcClient({ apiKey })` | `await erpc.solana.rpc.getSlot().send()` |
-| Rust | `cargo add erpc-sdk` | `ErpcClient::new(ErpcClientConfig::new(api_key))?` | `erpc.solana.rpc.get_slot(json!([]))?.send().await?` |
+| Rust | `cargo add erpc-sdk serde_json && cargo add tokio --features macros,rt-multi-thread` | `ErpcClient::new(ErpcClientConfig::new(api_key))?` | `erpc.solana.rpc.get_slot(json!([]))?.send().await?` |
 | Python | `python -m pip install erpc-sdk` | `async with ErpcClient(ErpcClientConfig(api_key)) as erpc:` | `await erpc.solana.rpc.get_slot().send()` |
 | Go | `go get github.com/elsoul/erpc-sdk/packages/go` | `erpc.NewClient(erpc.Config{APIKey: apiKey})` | `client.Solana.RPC.GetSlot(ctx)` |
 | Ruby | `gem install erpc-sdk` | `ERPC::Client.new(ERPC::ClientConfig.new(api_key: api_key))` | `erpc.solana.rpc.get_slot.send` |
 
 The name of a method follows its name on the wire, in the style of the language. The method list has a table. `eth_getLogs` on Base is `erpc.base.rpc.eth_getLogs(filter)` in TypeScript, `eth_get_logs` in Rust, Python, and Ruby, and `client.Base.RPC.EthGetLogs(ctx, filter)` in Go. A name that is one word on the wire is split into its words: `getbestblockhash` on Bitcoin is `getBestBlockHash`, `get_best_block_hash`, or `GetBestBlockHash`.
 
-In Rust, a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana. A result without a type of its own is a `serde_json::Value`. In Go, such a result is a `json.RawMessage`. The fields of a Sui result follow the style of the language: `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`.
+In Rust, a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana. A result without a type of its own is a `serde_json::Value`. In Go, such a result is a `json.RawMessage`.
+
+On Sui, `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, whose fields follow the style of the language: `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message. In Python a message is a dict with snake_case keys, `(await erpc.sui.grpc.list_balances({"owner": "0x5"}).send())["balances"]`, and in Ruby a Hash with string keys.
 
 A NEAR call needs a block: `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby.
 
-Namespaces: `solana`, `ethereum`, `avalanche`, `base`, `arbitrum`, `polygon`, `bsc`, `optimism`, `kaia`, `soneium`, `monad`, `hyperliquid`, `arc`, `robinhood`, `bitcoin`, `near`, `tron`, `sui`. JSON-RPC methods are under `rpc`, Sui under `sui.grpc`, the TRON HTTP API under `tron.wallet`, and WebSocket subscriptions of Solana, Ethereum, Avalanche, and Base under `subscriptions`.
+Namespaces: `solana`, `ethereum`, `avalanche`, `base`, `arbitrum`, `polygon`, `bsc`, `optimism`, `kaia`, `soneium`, `monad`, `hyperliquid`, `arc`, `robinhood`, `bitcoin`, `near`, `tron`, `sui`. JSON-RPC methods are under `rpc`, Sui under `sui.grpc`, the TRON HTTP API under `tron.wallet`, and WebSocket subscriptions of Solana, Ethereum, Avalanche, and Base under `subscriptions`. On Solana, call `accountSubscribe` or `transactionSubscribe`, and for any other subscription `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` in TypeScript.
 
 ## Methods
 

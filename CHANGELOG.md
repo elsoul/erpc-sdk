@@ -19,6 +19,7 @@
   error.
 - Docs: `llms.txt` at the root of the repository tells an AI agent how to write code
   with the SDK. `docs/METHODS.md` says how a method is named in each language.
+  The Rust guide names the two other crates that its first example uses.
 
 ## 0.16.0 — 2026-12-22
 

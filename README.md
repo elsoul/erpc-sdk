@@ -170,7 +170,8 @@ The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.16.0
+cargo add erpc-sdk@0.16.0 serde_json
+cargo add tokio --features macros,rt-multi-thread
 ```
 
 Python:
