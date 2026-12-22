@@ -503,7 +503,9 @@ heads.unsubscribe
 ```
 
 Subscriptions use a lazy persistent WebSocket connection. `unsubscribe` is
-idempotent, and `close` closes all network subscription transports.
+idempotent, and `close` closes all network subscription transports. A block given to
+`subscribe` runs on the thread that reads the connection, and may run before
+`subscribe` returns.
 
 ## Cloud reads
 

@@ -140,7 +140,7 @@ module ERPC
     end
 
     def read_frame
-      header = read_exact(2).bytes
+      header = read_exact(2, probe: true).bytes
       unless (header[0] & 0x70).zero?
         raise TransportError, "ERPC returned an invalid WebSocket frame"
       end
@@ -185,16 +185,24 @@ module ERPC
       raise TransportError, "Unable to reach ERPC WebSocket", cause: nil
     end
 
-    def read_exact(length)
+    # With +probe+, a quiet connection is closed only when it does not answer a ping either.
+    def read_exact(length, probe: false)
       value = +"".b
       while value.bytesize < length
-        ready = IO.select([@socket], nil, nil, @timeout)
-        raise TimeoutError, @timeout, cause: nil unless ready
+        # Read before waiting: OpenSSL may hold bytes that it has already taken from the socket.
+        chunk = @socket.read_nonblock(length - value.bytesize, exception: false)
+        raise EOFError if chunk.nil?
 
-        chunk = @socket.readpartial(length - value.bytesize)
-        raise EOFError if chunk.empty?
+        if chunk.is_a?(String)
+          value << chunk
+          next
+        end
+        ready = chunk == :wait_writable ? IO.select(nil, [@socket], nil, @timeout) : IO.select([@socket], nil, nil, @timeout)
+        next if ready
+        raise TimeoutError, @timeout, cause: nil unless probe && value.empty?
 
-        value << chunk
+        probe = false
+        write_frame(0x9, "".b)
       end
       value
     rescue EOFError, IOError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
@@ -235,11 +243,12 @@ module ERPC
       "#<#{self.class} endpoint=#{URLs.origin(@connection_url).inspect}>"
     end
 
-    def request(method, params = nil)
+    # The block receives the result before any later message of the connection is read.
+    def request(method, params = nil, &on_result)
       connection = ensure_connection
       request_id = @mutex.synchronize { @next_id += 1 }
       queue = Queue.new
-      @mutex.synchronize { @pending[request_id] = queue }
+      @mutex.synchronize { @pending[request_id] = [queue, on_result] }
       body = { "jsonrpc" => "2.0", "id" => request_id, "method" => method }
       body["params"] = params unless params.nil?
       connection.write_text(JSON.generate(body))
@@ -303,7 +312,8 @@ module ERPC
 
         id = value["id"]
         if id.is_a?(Integer) || id.is_a?(String)
-          queue = @mutex.synchronize { @pending[id] }
+          queue, on_result = @mutex.synchronize { @pending[id] }
+          on_result&.call(value["result"])
           queue << value if queue
         elsif value["method"].is_a?(String) && value.key?("params")
           listeners = @mutex.synchronize { @listeners.values.dup }
@@ -323,7 +333,7 @@ module ERPC
 
     def fail_pending(error)
       queues = @mutex.synchronize { @pending.values.dup }
-      queues.each { |queue| queue << error }
+      queues.each { |queue, _on_result| queue << error }
     end
 
     def unwrap(response, expected_id)
@@ -415,10 +425,7 @@ module ERPC
     def subscribe_to(subscribe_method, params, unsubscribe_method, listener)
       queue = Queue.new
       subscription_id = nil
-      # The server may send the first notifications together with its answer.
-      early = []
-      mutex = Mutex.new
-      deliver = lambda do |notification|
+      remove = @transport.on_notification do |notification|
         raw_params = notification["params"]
         next unless raw_params.is_a?(Hash) && raw_params["subscription"] == subscription_id && raw_params.key?("result")
 
@@ -426,12 +433,9 @@ module ERPC
         queue << result
         listener&.call(result)
       end
-      remove = @transport.on_notification do |notification|
-        deliver.call(notification) unless mutex.synchronize { early&.push(notification) }
-      end
-      subscription_id = @transport.request(subscribe_method, params)
+      # The notifications that follow the answer may be read before this thread wakes up.
+      subscription_id = @transport.request(subscribe_method, params) { |result| subscription_id = result }
       unless subscription_id.is_a?(Integer) || subscription_id.is_a?(String)
-        remove.call
         raise InvalidResponseError, "ERPC returned an invalid subscription id"
       end
       unsubscribe = lambda do
@@ -441,17 +445,10 @@ module ERPC
         remove.call if result
         result
       end
-      while (held = mutex.synchronize { early.empty? ? early = nil : early.shift })
-        begin
-          deliver.call(held)
-        rescue StandardError
-          next
-        end
-      end
-      RpcSubscription.new(subscription_id, queue, unsubscribe)
-    rescue StandardError
-      remove&.call
-      raise
+      subscription = RpcSubscription.new(subscription_id, queue, unsubscribe)
+    ensure
+      # Also when the caller interrupts the wait, for example with Timeout.timeout.
+      remove&.call unless subscription
     end
   end
 

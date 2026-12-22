@@ -97,8 +97,28 @@ async def test_notifications_that_arrive_with_the_subscribe_answer_are_delivered
     received: list[JsonValue] = []
     subscriptions = SolanaSubscriptions(EagerTransport(7))  # type: ignore[arg-type]
     subscription = await subscriptions.account_subscribe("address", listener=received.append)
-    assert [await anext(subscription), await anext(subscription)] == ["first", "second"]
+    async with asyncio.timeout(5):
+        assert [await anext(subscription), await anext(subscription)] == ["first", "second"]
     assert received == ["first", "second"]
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_subscribe_keeps_no_listener() -> None:
+    class SilentTransport(FakeWebSocketTransport):
+        async def request(
+            self,
+            method: str,
+            params: JsonRpcParams | None = None,
+            options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+        ) -> JsonValue:
+            await asyncio.sleep(60)
+            return None
+
+    transport = SilentTransport(7)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01):
+            await EthereumSubscriptions(transport).subscribe("newHeads")  # type: ignore[arg-type]
+    assert transport.listeners == set()
 
 
 @pytest.mark.asyncio

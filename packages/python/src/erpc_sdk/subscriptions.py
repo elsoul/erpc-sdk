@@ -352,7 +352,8 @@ class _SubscriptionsBase:
             subscription_id = raw_id
             # The caller has its subscription before the listener runs.
             asyncio.get_running_loop().call_soon(deliver_early)
-        except Exception:
+        except BaseException:
+            # Also when the caller cancels the wait.
             remove()
             raise
 

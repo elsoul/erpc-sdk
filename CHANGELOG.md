@@ -79,6 +79,13 @@
     own use of these libraries logs as before.
 - TypeScript, Python and Ruby: a subscription delivers the notifications that arrive
   together with the answer to its subscribe call. They were lost, on every chain.
+- Python and Ruby: a subscribe call that you cancel or interrupt leaves no listener
+  behind.
+- Ruby: subscriptions work on a `wss` URL, which every hosted endpoint uses. The
+  subscribe call timed out.
+- Ruby: a subscription without a notification for the length of `timeout` stays open.
+  It stopped without an error. The client now sends a ping, and closes the connection
+  only when the server does not answer.
 - Go: a Solana, Ethereum or Avalanche batch that the node answers with one error
   object returns that RPC error instead of `malformed JSON`.
 - Go: a header that cannot be sent is a configuration error instead of `unable to

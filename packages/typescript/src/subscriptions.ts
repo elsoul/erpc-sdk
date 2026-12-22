@@ -86,14 +86,8 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
     setTimeout(() => {
       const held = early ?? []
       early = undefined
-      for (const notification of held) {
-        try {
-          deliver(notification)
-        } catch (error) {
-          // As for an event listener, an error does not stop the next notification.
-          queueMicrotask(() => { throw error })
-        }
-      }
+      // A listener error rejects one promise, and does not stop the next notification.
+      if (!transport.closed) held.forEach(async (notification) => deliver(notification))
     }, 0)
   }
 

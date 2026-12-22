@@ -73,7 +73,11 @@ describe('WebSocket subscriptions', () => {
       received.push([slots.id, slot]))
     await new Promise((resolve) => { setTimeout(resolve, 5) })
     expect(received).toEqual([['sub-1', 'first'], ['sub-1', 'second'], ['sub-1', 'first'], ['sub-1', 'second']])
+
+    await ethereum.subscriptions.subscribe('newHeads', () => received.push('after close'))
     close()
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
+    expect(received).not.toContain('after close')
   })
 
   it('opens Base subscriptions on the hosted root and on a direct URL', async () => {

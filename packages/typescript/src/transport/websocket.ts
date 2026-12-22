@@ -73,6 +73,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
   readonly #webSocket?: typeof globalThis.WebSocket
+  #closed = false
   #connectPromise: Promise<void> | undefined
   #nextId = 1
   #socket: WebSocket | undefined
@@ -97,6 +98,11 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     return this.#publicEndpoint
   }
 
+  /** Whether the caller has closed the connection and not opened it again. */
+  get closed(): boolean {
+    return this.#closed
+  }
+
   async connect(): Promise<void> {
     if (this.#socket?.readyState === 1) return
     if (this.#connectPromise) return this.#connectPromise
@@ -109,6 +115,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       )
     }
 
+    this.#closed = false
     this.#connectPromise = new Promise<void>((resolve, reject) => {
       let socket: WebSocket
       try {
@@ -163,6 +170,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
   }
 
   close(code = 1000, reason = 'Client closed connection'): void {
+    this.#closed = true
     this.#socket?.close(code, reason)
     this.#socket = undefined
     this.#connectPromise = undefined
