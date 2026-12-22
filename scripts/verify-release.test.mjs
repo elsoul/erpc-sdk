@@ -1468,12 +1468,17 @@ globalThis.fetch = async url => {
   const pypiWheelPath = join(bundle, wheelDescriptor.filename)
   const pypiSdistPath = join(bundle, sdistDescriptor.filename)
   const pypiCliFixture = join(directory, 'pypi-cli-public-fixture.mjs')
-  // Reading the metadata moves the clock past the five-minute wait for the second file.
+  // Reading PYPI_FIXTURE_METADATA moves the clock past the five-minute wait for the second file.
+  // PYPI_FIXTURE_FIRST_METADATA, when set, is the answer of the first read. The wait between two reads takes no time.
   await writeFile(pypiCliFixture, `import { readFileSync } from 'node:fs'
 let clock = 0
+let first = process.env.PYPI_FIXTURE_FIRST_METADATA
+const realSetTimeout = globalThis.setTimeout
+globalThis.setTimeout = (callback, delay, ...rest) => realSetTimeout(callback, delay === 30_000 ? 0 : delay, ...rest)
 Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true })
 globalThis.fetch = async url => {
   const value = String(url)
+  if (value.endsWith('/json') && first) { const file = first; first = undefined; return new Response(readFileSync(file), { status: 200 }) }
   if (value.endsWith('/json')) { clock = 300_001; return new Response(readFileSync(process.env.PYPI_FIXTURE_METADATA), { status: 200 }) }
   if (value.endsWith('.whl')) return new Response(readFileSync(process.env.PYPI_FIXTURE_WHEEL), { status: 200 })
   if (value.endsWith('.tar.gz')) return new Response(readFileSync(process.env.PYPI_FIXTURE_SDIST), { status: 200 })
@@ -1510,7 +1515,9 @@ exec ${JSON.stringify(pypiRealPython)} "$@"
   const pypiCompleteOutput = join(directory, 'pypi-complete.json')
   await mkdir(pypiCompleteWork)
   await writeFile(pypiMetadataFile, JSON.stringify(pypiMetadata(true)))
-  const pypiCompleteResult = await runVerifierCli(['--release-set-pypi-observe'], { ...pypiBaseEnvironment, RELEASE_SET_PYPI_WORK_DIR: pypiCompleteWork, RELEASE_SET_PYPI_OUTPUT_FILE: pypiCompleteOutput })
+  const pypiFirstMetadataFile = join(directory, 'pypi-cli-first-metadata.json')
+  await writeFile(pypiFirstMetadataFile, JSON.stringify(pypiMetadata(false)))
+  const pypiCompleteResult = await runVerifierCli(['--release-set-pypi-observe'], { ...pypiBaseEnvironment, PYPI_FIXTURE_FIRST_METADATA: pypiFirstMetadataFile, RELEASE_SET_PYPI_WORK_DIR: pypiCompleteWork, RELEASE_SET_PYPI_OUTPUT_FILE: pypiCompleteOutput })
   assert.match(pypiCompleteResult.stdout, /^pypi-public-observation=/m)
   assert.equal(JSON.parse(await readFile(pypiCompleteOutput, 'utf8')).complete, true)
   const pypiPartialWork = join(directory, 'pypi-partial-work')

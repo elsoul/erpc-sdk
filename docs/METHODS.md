@@ -262,11 +262,18 @@ chains.
 
 Base (`erpc.base.rpc`) exposes 47 of the 53 methods in `ETHEREUM_RPC_METHODS`. The
 six it leaves out are `eth_newPendingTransactionFilter`, `eth_submitWork` and the
-four `txpool_*` methods. `erpc.base.subscriptions` (`erpc.base.subscriptions()` in
-Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
+four `txpool_*` methods. `eth_getFilterChanges` and `eth_getFilterLogs` can fail on
+the ERPC endpoint; use `eth_getLogs` or a subscription. `erpc.base.subscriptions`
+(`erpc.base.subscriptions()` in Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. A chain leaves out a method that its
 ERPC endpoint does not serve. On your own node, `raw` can still call it.
+
+Hyperliquid serves nine of its 34 methods only on the `/nanoreth` path: the four
+debug trace methods, the two block trace methods, `net_listening`, `net_peerCount`
+and `web3_sha3`. On the default endpoint they return an RPC error. To call them,
+set the Hyperliquid endpoint of the client to
+`https://hyperliquid.erpc.global/nanoreth` (`hyperliquidEndpoint` in TypeScript).
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |

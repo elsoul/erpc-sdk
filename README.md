@@ -25,7 +25,7 @@ your own RPC endpoints, with explicit requests and language-specific APIs.
 For TypeScript or JavaScript on Node.js 20 or later:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.14.1
+npm install @elsoul/erpc-sdk@0.15.0
 ```
 
 Set `ERPC_API_KEY` in your environment using a key from your ERPC account.
@@ -53,18 +53,18 @@ without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
 
 ## Choose your language
 
-These commands select version `0.14.1` (Rust `0.14.0`) when it is available in the linked registries. Each guide includes
+These commands select version `0.15.0`. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
-| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.14.1` | [TypeScript guide](packages/typescript/README.md) |
-| Rust | `cargo add erpc-sdk@0.14.0` | [Rust guide](packages/rust/README.md) |
-| Python | `python -m pip install erpc-sdk==0.14.1` | [Python guide](packages/python/README.md) |
-| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1` | [Go guide](packages/go/README.md) |
-| Ruby | `gem install erpc-sdk -v 0.14.1` | [Ruby guide](packages/ruby/README.md) |
+| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.15.0` | [TypeScript guide](packages/typescript/README.md) |
+| Rust | `cargo add erpc-sdk@0.15.0` | [Rust guide](packages/rust/README.md) |
+| Python | `python -m pip install erpc-sdk==0.15.0` | [Python guide](packages/python/README.md) |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.15.0` | [Go guide](packages/go/README.md) |
+| Ruby | `gem install erpc-sdk -v 0.15.0` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for 0.14.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+Minimum runtimes for 0.15.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
 and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
 [Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
 [release details](#packages) for the recorded five-language publication history.
@@ -120,89 +120,87 @@ Merging a change does not publish a package. Releases follow the reviewed
 <details>
 <summary>Complete usage guide and API examples</summary>
 
-The TypeScript, Python, Go, and Ruby packages are published at `0.14.1`
-(2026-12-14; see the [changelog](CHANGELOG.md#0141)). The Rust crate is
-published at `0.14.0` in the
-[`0.14.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0)
-on 2026-12-12.
+The five packages are published at `0.15.0` (2026-12-22; see the
+[changelog](CHANGELOG.md#0150--2026-12-22) and the
+[GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.15.0)).
 
 All five packages cover the same 18 chain families. Solana, Ethereum, and Avalanche
 also have the catalog and service APIs described in the package guides. The full
-method lists of Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui are in
-`0.15.0`, the next release. Swaps and bridges are separate
+method lists of Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui are new in
+`0.15.0`. Swaps and bridges are separate
 features with their own limits, described below.
 
 ## Packages
 
 | Language | Package | Published version | Status |
 | --- | --- | --- | --- |
-| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.14.1` | Published |
-| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.14.0` | Published |
-| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.14.1` | Published |
-| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.14.1` | Published |
-| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.14.1` | Published |
+| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.15.0` | Published |
+| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.15.0` | Published |
+| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.15.0` | Published |
+| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.15.0` | Published |
+| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.15.0` | Published |
 
 The package links and live badges point to registry or module status. The four
-non-Rust packages are published at `0.14.1`; the Rust crate is published
-at `0.14.0` with its separate Rust-specific API surface.
+non-Rust packages and the Rust crate are published at `0.15.0`. The Rust crate
+has its own API surface.
 
 ## Install
 
 TypeScript:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.14.1
-# or: pnpm add @elsoul/erpc-sdk@0.14.1
-# or: yarn add @elsoul/erpc-sdk@0.14.1
-# or: bun add @elsoul/erpc-sdk@0.14.1
+npm install @elsoul/erpc-sdk@0.15.0
+# or: pnpm add @elsoul/erpc-sdk@0.15.0
+# or: yarn add @elsoul/erpc-sdk@0.15.0
+# or: bun add @elsoul/erpc-sdk@0.15.0
 ```
 
 The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
-`0.14.1` package uses `@noble/curves`, `@noble/hashes`, and
+`0.15.0` package uses `@noble/curves`, `@noble/hashes`, and
 `lossless-json@4.3.4` for its bounded numeric JSON path.
 
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.14.0
+cargo add erpc-sdk@0.15.0
 ```
 
 Python:
 
 ```bash
-python -m pip install erpc-sdk==0.14.1
+python -m pip install erpc-sdk==0.15.0
 ```
 
 Go:
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1
+go get github.com/elsoul/erpc-sdk/packages/go@v0.15.0
 ```
 
 Ruby:
 
 ```bash
-gem install erpc-sdk -v 0.14.1
+gem install erpc-sdk -v 0.15.0
 ```
 
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.14.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
+versions for 0.15.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
 The matrix below combines the version history with concrete user-visible scope.
 Published entries remain package-specific; the Rust column describes
-the published `0.14.0` crate.
+the published `0.15.0` crate.
 
-| Capability/history | Published non-Rust `0.14.1` packages | Rust `0.14.0` published crate |
+| Capability/history | Published non-Rust `0.15.0` packages | Rust `0.15.0` published crate |
 | --- | --- | --- |
 | Offline token, DEX, pool, and ranking catalogs | Bounded catalogs are published; exact exports remain package-specific | Local catalog and ranking reads are included in the crate |
 | Reviewed EVM exact-input quotes | Published API history covers Ethereum Uniswap V2 and Avalanche LFJ legacy; confirm the exact package surface | Preserves the reviewed tuples with configured-RPC reads and local calculation |
 | Caller-owned direct RPC overrides | Introduced in `0.8.0`; exact field names and package availability vary by language | `RpcEndpointConfig` builders preserve the caller URL, scoped headers, and no-redirect behavior |
 | EVM exact-input preparation and simulation | Introduced in `0.8.0` for the reviewed tuples; confirm the exact package surface | Uses a fresh configured-RPC quote and local unsigned preparation/simulation |
-| Mayan Swift v2 bridge | Published `0.14.1` packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
+| Mayan Swift v2 bridge | The published packages include the reviewed native EURC/native-USDC routes and local unsigned construction; provider boundaries remain explicit | The separate adapter/local construction keeps bridge provider boundaries; ordinary swaps remain configured-RPC and local |
 | Sending signed Solana transactions to SWQoS Premium over QUIC | Go `swqos` sub-package and Python `swqos` extra from `0.14.1`; Node.js addon `@elsoul/erpc-sdk-swqos` from `0.14.0` | Optional `swqos` feature, introduced in `0.13.0` |
 | Solana CLMM, multi-hop, signing, and sending | Future work | Future work |
 
@@ -235,8 +233,8 @@ Avalanche family.
 | TRON mainnet | `erpc.tron.rpc`, `.wallet()`, `.wallet_solidity()` | 24 JSON-RPC methods with `request`, `raw`, and `batch`, and 14 HTTP API methods |
 | Sui mainnet | `erpc.sui.grpc` | 19 gRPC-Web methods as 20 typed calls |
 
-The rows with a method count, Bitcoin to Sui, describe `0.15.0`, the next
-release. Earlier releases offer `eth_chainId`,
+The method lists behind the counts, Bitcoin to Sui, are new in
+`0.15.0`. Earlier releases offer `eth_chainId`,
 `eth_getBalance`, and `eth_call` on the EVM chains and TRON, 12 Bitcoin reads,
 and three reads each on NEAR and Sui. [The method
 reference](docs/METHODS.md#base-and-other-evm-chains) lists every method. In
@@ -843,7 +841,7 @@ const object = await erpc.sui.grpc.getObject('0x6').send()
 ```
 
 [`examples/typescript/chains.ts`](examples/typescript/chains.ts) is a complete
-program. It needs `0.15.0`, the next release. Each package guide has an example in
+program. It needs `0.15.0` or later. Each package guide has an example in
 its language.
 
 ## Solana examples
@@ -1138,14 +1136,14 @@ publishes a package. See the
 ## License
 
 The repository's original SDK source remains under [MIT](LICENSE). The
-published Rust `0.14.0` package uses `MIT AND Apache-2.0`: original Rust SDK
+published Rust `0.15.0` package uses `MIT AND Apache-2.0`: original Rust SDK
 source is covered by [`packages/rust/LICENSE`](packages/rust/LICENSE), while
 the adapted Sui projection and the `swqos` feature's adapted Agave certificate layout carry
 [`packages/rust/LICENSES/Apache-2.0.txt`](packages/rust/LICENSES/Apache-2.0.txt)
 and the provenance recorded in
 [`packages/rust/THIRD_PARTY_NOTICES.md`](packages/rust/THIRD_PARTY_NOTICES.md).
 
-The four published non-Rust `0.14.1` packages use the aggregate expression
+The four published non-Rust `0.15.0` packages use the aggregate expression
 `MIT AND Apache-2.0 AND BSD-3-Clause` for the original SDK, the adapted
 Mysten Sui schema projection, and Google's Timestamp projection. In the Go
 and Python packages, the adapted Agave client certificate layout of the
@@ -1157,8 +1155,7 @@ component notices and exact license texts are included in:
 - [Go third-party notices](packages/go/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/go/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/go/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 - [Ruby third-party notices](packages/ruby/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/ruby/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/ruby/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 
-The TypeScript, Python, Go, and Ruby artifacts are publicly available at
-`0.14.1` and the Rust artifact at `0.14.0`. These notices
+The five artifacts are publicly available at `0.15.0`. These notices
 describe source and component provenance; they do not certify legal compliance
 or CE conformity.
 
