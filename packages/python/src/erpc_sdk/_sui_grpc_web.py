@@ -240,13 +240,10 @@ class SuiGrpcWebTransport:
         method: str,
         body: bytes,
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-        *,
-        raises_status: bool = False,
     ) -> bytes:
         """Post one request and return the response message.
 
-        A gRPC status other than 0 is an invalid response, or the server's error
-        when ``raises_status`` is set.
+        A gRPC status other than 0 is the server's error.
         """
         if method not in SUI_GRPC_WEB_METHODS:
             raise ErpcConfigError("Sui method is not in the accepted unary contract")
@@ -258,21 +255,19 @@ class SuiGrpcWebTransport:
             self._send_and_read(method, body), self._timeout, options
         )
         # A server that fails before the first frame may send the status as HTTP headers.
-        if raises_status and not answer and "grpc-status" in headers:
-            self._check_status(headers["grpc-status"], headers.get("grpc-message", ""), True)
+        if not answer and "grpc-status" in headers:
+            self._check_status(headers["grpc-status"], headers.get("grpc-message", ""))
         data, trailer = _split_frames(answer)
-        if data is None and not raises_status:
-            raise ErpcInvalidResponseError("Sui response framing is invalid")
         status, message = _read_trailer(trailer)
-        self._check_status(status, message, raises_status)
+        self._check_status(status, message)
         if data is None:
             raise ErpcInvalidResponseError("Sui response framing is invalid")
         return data
 
-    def _check_status(self, status: str, message: str, raises_status: bool) -> None:
+    def _check_status(self, status: str, message: str) -> None:
         if status == "0":
             return
-        if not raises_status or re.fullmatch("[1-9][0-9]{0,8}", status) is None:
+        if re.fullmatch("[1-9][0-9]{0,8}", status) is None:
             raise ErpcInvalidResponseError("Sui response status is invalid")
         if len(message) > SUI_TRAILER_LIMIT:
             raise ErpcInvalidResponseError("Sui response trailer is too large")

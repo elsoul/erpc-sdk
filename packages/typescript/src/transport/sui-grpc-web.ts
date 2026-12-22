@@ -248,13 +248,12 @@ export class SuiGrpcWebTransport {
 
   /**
    * Posts one request and returns the response message. A gRPC status other than
-   * 0 is an invalid response, or the server's error when `throwsStatus` is set.
+   * 0 is the server's error.
    */
   async execute(
     method: string,
     body: Uint8Array,
     options: RpcSendOptions = {},
-    throwsStatus = false,
   ): Promise<Uint8Array> {
     this.#ensureConfigured()
     if (options.signal?.aborted) throw new ErpcAbortedError()
@@ -280,12 +279,11 @@ export class SuiGrpcWebTransport {
       const answer = await readBody(response, controlled.signal)
       const headerStatus = response.headers.get('grpc-status')
       // A server that fails before the first frame may send the status as HTTP headers.
-      if (throwsStatus && answer.byteLength === 0 && headerStatus !== null) {
-        this.#checkStatus({ status: headerStatus, message: response.headers.get('grpc-message') ?? '' }, true)
+      if (answer.byteLength === 0 && headerStatus !== null) {
+        this.#checkStatus({ status: headerStatus, message: response.headers.get('grpc-message') ?? '' })
       }
       const { data, trailer } = splitFrames(answer)
-      if (data === undefined && !throwsStatus) throw new ErpcInvalidResponseError('Sui response framing is invalid')
-      this.#checkStatus(readTrailer(trailer), throwsStatus)
+      this.#checkStatus(readTrailer(trailer))
       if (data === undefined) throw new ErpcInvalidResponseError('Sui response framing is invalid')
       return data
     } catch (error) {
@@ -300,9 +298,9 @@ export class SuiGrpcWebTransport {
     } finally { controlled.cleanup() }
   }
 
-  #checkStatus({ status, message }: GrpcStatus, throwsStatus: boolean): void {
+  #checkStatus({ status, message }: GrpcStatus): void {
     if (status === '0') return
-    if (!throwsStatus || !/^[1-9]\d{0,8}$/u.test(status)) {
+    if (!/^[1-9]\d{0,8}$/u.test(status)) {
       throw new ErpcInvalidResponseError('Sui response status is invalid')
     }
     if (message.length > SUI_TRAILER_LIMIT) throw new ErpcInvalidResponseError('Sui response trailer is too large')

@@ -21,7 +21,7 @@ func requestSuiMessage[Response, Request any](ctx context.Context, client *SuiGR
 	if err != nil {
 		return nil, err
 	}
-	payload, err = client.transport.post(ctx, methodPath, frame, true)
+	payload, err = client.transport.post(ctx, methodPath, frame)
 	if err != nil {
 		return nil, err
 	}

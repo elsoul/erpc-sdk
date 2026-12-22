@@ -24,6 +24,7 @@ from erpc_sdk import (
     SuiGrpcWebEndpointConfig,
 )
 from erpc_sdk._sui_codec import decode_message, encode_message
+from erpc_sdk.sui import PendingSuiGrpcWebRequest
 from erpc_sdk.sui_rpc_v2 import _MESSAGES, ExecuteTransactionRequest
 
 _REGISTRY = Path(__file__).resolve().parents[3] / "registry"
@@ -311,13 +312,19 @@ async def test_a_grpc_status_raises_the_server_error_once_without_a_credential(
     body: bytes, headers: dict[str, str]
 ) -> None:
     async with _client(body, headers=headers) as (client, sent):
-        with pytest.raises(ErpcJsonRpcError) as captured:
-            await client.sui.grpc.get_transaction({"digest": "a"}).send()
-        with pytest.raises(ErpcInvalidResponseError):
-            await client.sui.grpc.get_object("0x5").send()
-    assert captured.value.rpc_code == 5
-    assert str(captured.value) == "no object for [REDACTED], [REDACTED] or ✓"
-    assert len(sent) == 2
+        grpc = client.sui.grpc
+        calls: list[PendingSuiGrpcWebRequest[Any]] = [
+            grpc.get_transaction({"digest": "a"}),
+            grpc.get_service_info(),
+            grpc.get_object("0x5"),
+            grpc.get_balance("0x5", "0x2::sui::SUI"),
+        ]
+        for call in calls:
+            with pytest.raises(ErpcJsonRpcError) as captured:
+                await call.send()
+            assert captured.value.rpc_code == 5
+            assert str(captured.value) == "no object for [REDACTED], [REDACTED] or ✓"
+    assert len(sent) == 4
 
 
 async def test_a_server_error_over_8_kib_in_the_http_headers_is_refused() -> None:

@@ -117,14 +117,12 @@ impl SuiGrpcWebTransport {
     }
 
     /// Posts one request and returns the response message. A gRPC status other
-    /// than 0 is an invalid response, or the server's error when
-    /// `returns_status` is set.
+    /// than 0 is the server's error.
     pub(crate) async fn execute(
         &self,
         method: &'static str,
         body: &[u8],
         options: &RequestOptions,
-        returns_status: bool,
     ) -> Result<Vec<u8>> {
         self.ensure_configured()?;
         if let Some(cancellation) = &options.cancellation {
@@ -153,14 +151,11 @@ impl SuiGrpcWebTransport {
             let header_status = GrpcStatus::from_headers(response.headers());
             let body = read_bounded_body(response).await?;
             // A server that fails before the first frame may send the status as HTTP headers.
-            if let Some(status) = header_status.filter(|_| returns_status && body.is_empty()) {
-                self.check_status(&status, returns_status)?;
+            if let Some(status) = header_status.filter(|_| body.is_empty()) {
+                self.check_status(&status)?;
             }
             let (data, trailer) = split_frames(&body)?;
-            if data.is_none() && !returns_status {
-                return Err(invalid_framing());
-            }
-            self.check_status(&read_trailer(trailer)?, returns_status)?;
+            self.check_status(&read_trailer(trailer)?)?;
             data.map(<[u8]>::to_vec).ok_or_else(invalid_framing)
         };
         let timed = tokio::time::timeout(self.timeout, operation);
@@ -175,7 +170,7 @@ impl SuiGrpcWebTransport {
         }
     }
 
-    fn check_status(&self, status: &GrpcStatus, returns_status: bool) -> Result<()> {
+    fn check_status(&self, status: &GrpcStatus) -> Result<()> {
         if status.code == "0" {
             return Ok(());
         }
@@ -189,7 +184,7 @@ impl SuiGrpcWebTransport {
             ));
         }
         match code.parse() {
-            Ok(code) if valid && returns_status => Err(rpc_error_with_secrets(
+            Ok(code) if valid => Err(rpc_error_with_secrets(
                 JsonRpcErrorObject {
                     code,
                     message: decode_status_message(&status.message),

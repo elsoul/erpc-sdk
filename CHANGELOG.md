@@ -6,6 +6,9 @@
   such as `GetMultipleAccounts` and `GetSignaturesForAddress`. Until now 7 had one.
 - TypeScript: add `createTypedErpcClient(config)`. It returns the `TypedErpcClient`
   that needed a type assertion before.
+- Sui: `getServiceInfo`, `getObject` and `getBalance` now raise the server's error
+  when it refuses a call, such as code 5 for an object that does not exist, as the
+  other 17 methods do. Until now they raised the invalid-response error.
 
 ## 0.15.0 — 2026-12-22
 

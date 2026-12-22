@@ -57,24 +57,21 @@ export class PendingSuiGrpcWebRequest<TResult> {
   readonly #method: string
   readonly #body: Uint8Array
   readonly #decode: (payload: Uint8Array) => TResult
-  readonly #throwsStatus: boolean
 
   constructor(
     transport: SuiGrpcWebTransport,
     method: string,
     body: Uint8Array,
     decode: (payload: Uint8Array) => TResult,
-    throwsStatus = false,
   ) {
     this.#transport = transport
     this.#method = method
     this.#body = body
     this.#decode = decode
-    this.#throwsStatus = throwsStatus
   }
 
   send(options?: RpcSendOptions): Promise<TResult> {
-    return this.#transport.execute(this.#method, this.#body, options, this.#throwsStatus).then(this.#decode)
+    return this.#transport.execute(this.#method, this.#body, options).then(this.#decode)
   }
 }
 
@@ -120,7 +117,6 @@ const messageMethods = (transport: SuiGrpcWebTransport): SuiRpcV2Methods => Obje
       path,
       frameRequest(encodeMessage(request, message)),
       (payload) => decodeMessage(response, payload),
-      true,
     ),
   ]),
 ) as unknown as SuiRpcV2Methods

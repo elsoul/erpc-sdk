@@ -125,8 +125,7 @@ func suiJoinPath(prefix *url.URL, methodPath string) *url.URL {
 	return &result
 }
 
-// request calls one of the three methods with a projected result. A gRPC status
-// other than 0 is an invalid response there.
+// request calls one of the three methods with a projected result.
 func (transport *suiGRPCWebTransport) request(ctx context.Context, publicName string, frame []byte) ([]byte, error) {
 	if err := transport.ensureConfigured(); err != nil {
 		return nil, err
@@ -135,12 +134,12 @@ func (transport *suiGRPCWebTransport) request(ctx context.Context, publicName st
 	if !ok {
 		return nil, sdkError(ErrorConfig, "Sui method is not in the accepted named-read contract")
 	}
-	return transport.post(ctx, methodPath, frame, false)
+	return transport.post(ctx, methodPath, frame)
 }
 
-// post sends one request frame and returns the response message. With
-// raisesStatus, a gRPC status other than 0 is the server's error.
-func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath string, frame []byte, raisesStatus bool) ([]byte, error) {
+// post sends one request frame and returns the response message. A gRPC status
+// other than 0 is the server's error.
+func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath string, frame []byte) ([]byte, error) {
 	if err := transport.ensureConfigured(); err != nil {
 		return nil, err
 	}
@@ -196,17 +195,17 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 		return nil, bitcoinInvalidResponse()
 	}
 	// A server that fails before the first frame may send the status as HTTP headers.
-	if code := response.Header.Values("Grpc-Status"); raisesStatus && len(body) == 0 && len(code) > 0 {
+	if code := response.Header.Values("Grpc-Status"); len(body) == 0 && len(code) > 0 {
 		return nil, transport.statusError(suiStatus{code: strings.Join(code, ", "), message: response.Header.Get("Grpc-Message")})
 	}
 	payload, status, err := suiDecodeFrames(body)
 	if err != nil {
 		return nil, err
 	}
-	if raisesStatus && status.code != "0" {
+	if status.code != "0" {
 		return nil, transport.statusError(status)
 	}
-	if payload == nil || status.code != "0" {
+	if payload == nil {
 		return nil, bitcoinInvalidResponse()
 	}
 	return payload, nil

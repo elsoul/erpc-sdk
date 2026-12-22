@@ -333,16 +333,18 @@ func TestSuiStatusIsTheServersError(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			client, sent := suiAnswer(t, http.StatusOK, testCase.headers, testCase.body)
-			_, err := client.GetTransaction(t.Context(), &suirpcv2.GetTransactionRequest{Digest: new("a")})
+			_, message := client.GetTransaction(t.Context(), &suirpcv2.GetTransactionRequest{Digest: new("a")})
+			_, info := client.GetServiceInfo(t.Context())
+			_, object := client.GetObject(t.Context(), "0x5", nil)
+			_, balance := client.GetBalance(t.Context(), "0x5", "0x2::sui::SUI")
 			want := &Error{Kind: ErrorRPC, Code: 5, Message: "no object for [REDACTED], [REDACTED] or ✓"}
-			if !reflect.DeepEqual(err, error(want)) {
-				t.Errorf("error = %#v, want %#v", err, want)
+			for i, err := range []error{message, info, object, balance} {
+				if !reflect.DeepEqual(err, error(want)) {
+					t.Errorf("call %d: error = %#v, want %#v", i, err, want)
+				}
 			}
-			if len(*sent) != 1 {
+			if len(*sent) != 4 {
 				t.Errorf("sent %d requests", len(*sent))
-			}
-			if _, err := client.GetObject(t.Context(), "0x5", nil); !isSuiError(err, ErrorInvalidResponse) {
-				t.Errorf("GetObject error = %v", err)
 			}
 		})
 	}

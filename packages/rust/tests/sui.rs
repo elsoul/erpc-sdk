@@ -389,33 +389,7 @@ async fn direct_prefix_query_and_headers_are_preserved_without_global_credential
 }
 
 #[tokio::test]
-async fn nonzero_status_and_invalid_content_type_are_sanitized() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(SUI_GRPC_WEB_METHODS[0]))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .insert_header("content-type", SUI_GRPC_WEB_CONTENT_TYPE)
-                .set_body_bytes(grpc_response_with_trailer(
-                    &service_info_payload(),
-                    b"grpc-status: 7\r\ngrpc-message: secret-body\r\n",
-                )),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-    let client = direct_client(server.uri());
-    let error = client
-        .sui
-        .grpc
-        .get_service_info()
-        .send()
-        .await
-        .expect_err("nonzero status must fail");
-    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
-    assert!(!error.to_string().contains("secret-body"));
-    assert!(!format!("{error:?}").contains("secret-body"));
-
+async fn a_native_grpc_content_type_is_refused() {
     let wrong_type_server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(
@@ -852,7 +826,6 @@ async fn trailer_status_grammar_requires_one_lowercase_decimal_zero() {
     let trailers: &[(&str, &[u8])] = &[
         ("missing", b"x-safe: value\r\n"),
         ("duplicate", b"grpc-status: 0\r\ngrpc-status: 0\r\n"),
-        ("nonzero", b"grpc-status: 7\r\n"),
         ("plus", b"grpc-status: +0\r\n"),
         ("alphabetic", b"grpc-status: zero\r\n"),
         ("negative", b"grpc-status: -0\r\n"),

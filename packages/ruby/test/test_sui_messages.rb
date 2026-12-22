@@ -174,9 +174,14 @@ class SuiMessagesTest < Minitest::Test
       "the HTTP headers" => [[], { "grpc-status" => ["5"], "grpc-message" => [STATUS_MESSAGE] }]
     }.each do |title, (body, headers)|
       grpc = answer(*body, headers: headers)
-      error = assert_raises(ERPC::JsonRpcError, title) { grpc.get_transaction({ digest: "a" }).send }
-      assert_equal [5, "no object for [REDACTED], [REDACTED] or ✓"], [error.code, error.message], title
-      assert_equal 1, @requests.length
+      [
+        grpc.get_transaction({ digest: "a" }), grpc.get_service_info,
+        grpc.get_object("0x5"), grpc.get_balance("0x5", "0x2::sui::SUI")
+      ].each.with_index(1) do |call, sent|
+        error = assert_raises(ERPC::JsonRpcError, title) { call.send }
+        assert_equal [5, "no object for [REDACTED], [REDACTED] or ✓"], [error.code, error.message], title
+        assert_equal sent, @requests.length
+      end
     end
   end
 
@@ -197,13 +202,6 @@ class SuiMessagesTest < Minitest::Test
     ].each do |body|
       assert_raises(ERPC::InvalidResponseError) { answer(*body).get_transaction({ digest: "a" }).send }
     end
-  end
-
-  def test_the_three_released_methods_keep_the_invalid_response_error
-    [[frame(0, ""), frame(0x80, STATUS_TRAILER)], [frame(0x80, STATUS_TRAILER)]].each do |body|
-      assert_raises(ERPC::InvalidResponseError) { answer(*body).get_object("0x5").send }
-    end
-    assert_raises(ERPC::InvalidResponseError) { answer(headers: { "grpc-status" => ["5"] }).get_object("0x5").send }
   end
 
   def test_a_transaction_is_sent_once_when_the_endpoint_answers_502

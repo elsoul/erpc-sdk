@@ -577,8 +577,8 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
   package `suirpcv2` in Go. In Ruby a message is a Hash with string keys.
 - A field the server did not send is absent. Many methods return only a few
   fields unless the request has a read mask.
-- When the server refuses a call, the 17 message methods raise the error that
-  JSON-RPC errors raise, with the gRPC status number as its code.
+- When the server refuses a call, every method raises the error that JSON-RPC
+  errors raise, with the gRPC status number as its code.
 - `executeTransaction` takes a transaction you have already signed and sends it
   once.
 
