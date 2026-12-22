@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -237,16 +237,8 @@ test('the guard CLI emits a build and a load matrix for the selected targets', (
     const output = join(directory, 'output')
     writeFileSync(output, '')
     const version = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8')).version
-    // The addon has its own release, so the crate in this tree can be newer than the
-    // addon. The guard refuses that, so give it a tree where the two versions agree.
-    const tree = join(directory, 'tree')
-    for (const path of ['scripts', 'registry/ruby-lockfile.mjs', ...['package.json', 'Cargo.toml', 'release-targets.json', 'src/loader.ts'].map((file) => `packages/typescript-swqos/${file}`)]) {
-      cpSync(join(REPOSITORY_ROOT, path), join(tree, path), { recursive: true })
-    }
-    mkdirSync(join(tree, 'packages/rust'))
-    writeFileSync(join(tree, 'packages/rust/Cargo.toml'), `[package]\nversion = "${version.replace(/-rc\.\d+$/, '')}"\n`)
     const result = spawnSync(process.execPath, ['scripts/release-typescript-swqos.mjs', '--guard'], {
-      cwd: tree,
+      cwd: REPOSITORY_ROOT,
       encoding: 'utf8',
       env: {
         ...process.env, REPOSITORY: 'elsoul/erpc-sdk', REPOSITORY_ID: '1429568627', EVENT_NAME: 'workflow_dispatch', EVENT_REF: 'refs/heads/main',

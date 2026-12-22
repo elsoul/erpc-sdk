@@ -1468,10 +1468,13 @@ globalThis.fetch = async url => {
   const pypiWheelPath = join(bundle, wheelDescriptor.filename)
   const pypiSdistPath = join(bundle, sdistDescriptor.filename)
   const pypiCliFixture = join(directory, 'pypi-cli-public-fixture.mjs')
+  // Reading the metadata moves the clock past the five-minute wait for the second file.
   await writeFile(pypiCliFixture, `import { readFileSync } from 'node:fs'
+let clock = 0
+Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true })
 globalThis.fetch = async url => {
   const value = String(url)
-  if (value.endsWith('/json')) return new Response(readFileSync(process.env.PYPI_FIXTURE_METADATA), { status: 200 })
+  if (value.endsWith('/json')) { clock = 300_001; return new Response(readFileSync(process.env.PYPI_FIXTURE_METADATA), { status: 200 }) }
   if (value.endsWith('.whl')) return new Response(readFileSync(process.env.PYPI_FIXTURE_WHEEL), { status: 200 })
   if (value.endsWith('.tar.gz')) return new Response(readFileSync(process.env.PYPI_FIXTURE_SDIST), { status: 200 })
   if (value.endsWith('/provenance')) return new Response('{}', { status: 200 })

@@ -13,20 +13,20 @@ packages, as in "0.14.0 release" below, with 0.15.0 in place of 0.14.0:
 2. The manual schema 2 flow of `release.yml` with both versions set to 0.15.0,
    Go 1.26 and the observed Rust 0.15.0 source, size and digest. It creates the
    tags `non-rust-v0.15.0` and `packages/go/v0.15.0` and one GitHub Release.
-3. After the publication, a documentation change names 0.15.0 as the published
+3. The Node.js addon `@elsoul/erpc-sdk-swqos`, as in "@elsoul/erpc-sdk-swqos
+   (Node.js addon) release" below, with `expected_version=0.15.0` and
+   `dist_tag=latest`. Its version must be the Rust crate's, so it moves to 0.15.0;
+   neither its code nor the `swqos` code of the crate changed.
+4. After the publication, a documentation change names 0.15.0 as the published
    version in the root README, and adds the date to the changelog.
 
-Both workflows run on main at `expected_commit`. Do not merge to main between the
-Rust validation run and the end of the schema 2 publish run.
+The three workflows run on main at `expected_commit`. Do not merge to main between
+the Rust validation run and the end of the last publish run.
 
 If the schema 2 publish run stops after a registry has the package, dispatch a new
 publish run with the same inputs. It reuses the bytes that are already public. Do
 not use Re-run failed jobs: the jobs hand over files under names that carry the
 attempt number, so they cannot find the files of the first attempt.
-
-The Node.js addon `@elsoul/erpc-sdk-swqos` stays at 0.14.0, because neither its
-code nor the `swqos` code of the Rust crate changed. Its version follows the Rust
-crate, so its next release needs 0.15.0 or later in `packages/typescript-swqos/`.
 
 ## 0.14.1 release
 
