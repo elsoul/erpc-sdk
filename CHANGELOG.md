@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.16.1
+
+- The five packages move from 0.16.0 to 0.16.1, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - Sui: `getBalance` now works for an address whose balance is only in coins, only
   in the address balance, or zero. Sui leaves out a part that is zero, and the
   five packages rejected that answer with the invalid-response error. A part that
