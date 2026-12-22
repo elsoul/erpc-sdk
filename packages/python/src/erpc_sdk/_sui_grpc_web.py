@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
-from ._log_privacy import private_logs
+from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_proto import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
 from .bitcoin_transport import _close_response, _run_with_deadline
@@ -219,7 +219,7 @@ class SuiGrpcWebTransport:
         elif self._api_key is not None:
             self._base_url = endpoint or "https://sui.erpc.global/"
             self._headers = dict(headers or {})
-            self._redactions = hosted_redactions(self._api_key, self._headers)
+            self._redactions = hosted_redactions(self._api_key, self._headers, self._base_url)
             self._available = True
         else:
             self._base_url = ""
@@ -309,7 +309,7 @@ class SuiGrpcWebTransport:
             failure = error
         except ErpcTransportError as error:
             failure = error
-        except httpx.HTTPError:
+        except HTTP_LIBRARY_ERRORS:
             failure = ErpcTransportError("Unable to reach Sui gRPC-Web endpoint")
         finally:
             await _close_response(response)

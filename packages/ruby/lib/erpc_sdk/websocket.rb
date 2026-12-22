@@ -217,7 +217,7 @@ module ERPC
       @credential = credential
       @timeout = timeout
       @direct = direct
-      @redactions = redactions
+      @redactions = direct ? redactions : Redaction.hosted_variants(credential, {}, connection_url)
       @unavailable_namespace = unavailable_namespace
       @endpoint = origin_only ? URLs.origin(connection_url) : URLs.public_endpoint(connection_url)
       @connection_factory = connection_factory || ->(url, seconds) { WebSocketConnection.new(url, seconds) }
@@ -318,7 +318,7 @@ module ERPC
       end
     rescue StandardError => error
       @mutex.synchronize { @connection = nil if @connection.equal?(connection) }
-      fail_pending(TransportError.new(Redaction.text(error.message, redaction_credentials)))
+      fail_pending(TransportError.new(Redaction.text(error.message, @redactions)))
     end
 
     def fail_pending(error)
@@ -335,9 +335,8 @@ module ERPC
         unless error.is_a?(Hash) && error["code"].is_a?(Integer) && error["message"].is_a?(String)
           raise InvalidResponseError, "ERPC returned an invalid RPC error"
         end
-        credentials = redaction_credentials
-        data = error.key?("data") ? Redaction.value(error["data"], credentials) : nil
-        raise JsonRpcError.new(error["code"], Redaction.text(error["message"], credentials), data)
+        data = error.key?("data") ? Redaction.value(error["data"], @redactions) : nil
+        raise JsonRpcError.new(error["code"], Redaction.text(error["message"], @redactions), data)
       end
       raise InvalidResponseError, "ERPC returned an invalid WebSocket response" unless response.key?("result")
 
@@ -349,11 +348,6 @@ module ERPC
 
       raise NotConfiguredError, @unavailable_namespace
     end
-
-    def redaction_credentials
-      @direct ? @redactions : @credential
-    end
-
   end
 
   class RpcSubscription

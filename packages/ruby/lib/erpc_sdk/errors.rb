@@ -52,6 +52,10 @@ module ERPC
 
     PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/.freeze
 
+    # A value of this length or more is redacted inside a longer word too. A
+    # shorter one is redacted only where it stands alone.
+    UNBOUNDED_VARIANT_LENGTH = 8
+
     def text(value, credential)
       result = value.to_s.scrub
       # Escaped text such as `%3Dvalue` hides where a word starts.
@@ -106,7 +110,7 @@ module ERPC
       pattern = escaped.gsub(PERCENT_ESCAPE) do |escape|
         "%#{percent_character_class(escape[1])}#{percent_character_class(escape[2])}"
       end
-      Regexp.new(whole_words && value.length < 8 ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
+      Regexp.new(whole_words && value.length < UNBOUNDED_VARIANT_LENGTH ? "(?<![A-Za-z0-9_])#{pattern}(?![A-Za-z0-9_])" : pattern)
     end
     private_class_method :variant_pattern
 
@@ -173,9 +177,13 @@ module ERPC
     end
     private_class_method :direct_values
 
-    # Every spelling of the API key and of the caller's global header values.
-    def hosted_variants(api_key, headers)
-      variants([api_key, *direct_values(http_url: nil, websocket_url: nil, headers: headers)])
+    # Every spelling of the API key, of the caller's global header values and of
+    # the path of a caller's own endpoint. The shorter path segments are the
+    # routes that the SDK adds, such as "bitcoin".
+    def hosted_variants(api_key, headers, endpoint)
+      path = direct_values(http_url: URLs.public_endpoint(endpoint), websocket_url: nil, headers: {})
+      path.select! { |value| value.length >= UNBOUNDED_VARIANT_LENGTH }
+      variants([api_key, *direct_values(http_url: nil, websocket_url: nil, headers: headers), *path])
     end
   end
 end

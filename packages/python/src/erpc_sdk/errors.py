@@ -7,6 +7,10 @@ from collections.abc import Iterable
 from enum import StrEnum
 from urllib.parse import quote, quote_plus
 
+# A value of this length or more is redacted inside a longer word too. A shorter
+# one is redacted only where it stands alone.
+UNBOUNDED_VARIANT_LENGTH = 8
+
 
 class ErpcErrorCode(StrEnum):
     """Stable machine-readable SDK error categories."""
@@ -143,7 +147,11 @@ def _variant_pattern(value: str, whole_words: bool) -> str:
         parts.append(re.escape(value[index]))
         index += 1
     pattern = "".join(parts)
-    return rf"(?<!\w){pattern}(?!\w)" if whole_words and len(value) < 8 else pattern
+    return (
+        rf"(?<!\w){pattern}(?!\w)"
+        if whole_words and len(value) < UNBOUNDED_VARIANT_LENGTH
+        else pattern
+    )
 
 
 def redact_text(value: str, credential: str | Iterable[str]) -> str:

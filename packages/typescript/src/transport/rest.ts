@@ -100,8 +100,6 @@ const applyQuery = (url: URL, query?: Query): void => {
 }
 
 export class RestTransport {
-  readonly endpoint: string
-
   readonly #apiKey: string
   readonly #endpoint: URL
   readonly #fetch: typeof globalThis.fetch
@@ -116,10 +114,14 @@ export class RestTransport {
     this.#headers = config.headers
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
-    const endpoint = new URL(config.endpoint)
+  }
+
+  // A getter, so that printing a client does not show the path.
+  get endpoint(): string {
+    const endpoint = new URL(this.#endpoint)
     endpoint.search = ''
     endpoint.hash = ''
-    this.endpoint = endpoint.toString()
+    return endpoint.toString()
   }
 
   url(path: string, query?: Query): URL {

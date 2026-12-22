@@ -1,4 +1,4 @@
-"""Keeps credentials out of what the HTTP and WebSocket libraries log.
+"""Keeps credentials out of what the HTTP and WebSocket libraries log and raise.
 
 The libraries log request URLs and headers through their own loggers. Only the
 records of the SDK's own requests are changed; the caller's other use of the
@@ -30,6 +30,10 @@ _HTTP_LOGGERS = (
     "hpack.table",
 )
 
+# What the HTTP library raises for a request it cannot build or send. The text or
+# the attributes may hold a header or the URL, so an SDK error replaces it.
+HTTP_LIBRARY_ERRORS = (httpx.HTTPError, httpx.InvalidURL, ValueError)
+
 _sending: ContextVar[bool] = ContextVar("erpc_sdk_sending", default=False)
 
 
@@ -45,7 +49,9 @@ class _SdkRequestFilter(logging.Filter):
             return True
         if record.name == "httpx":
             if isinstance(record.args, tuple):
-                record.args = tuple(_origin(value) for value in record.args)
+                # Method, URL, version and status. The server writes the reason after them.
+                shown = tuple(_origin(value) for value in record.args[:4])
+                record.args = shown + ("",) * (len(record.args) - len(shown))
         else:
             # The event name; what follows it are headers and exceptions.
             record.msg = str(record.msg).split(" ", 1)[0]

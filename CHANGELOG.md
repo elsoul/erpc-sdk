@@ -55,16 +55,19 @@
   errors, printed values and logs.
   - No request of any client follows a redirect. The redirect answer is the HTTP
     error with its status. A browser hides the status, so there the status is 0.
-  - Errors of hosted calls leave out the values of the global `headers` as well as
-    the API key.
-  - Ruby: a header value the HTTP client refuses raises a `ConfigError` that does
-    not quote it.
-  - A printed configuration or client shows the origin of its URLs only, because
+  - Errors of hosted calls leave out the values of the global `headers` and the
+    path of your own hosted endpoint, as well as the API key.
+  - An SDK error replaces an error of the HTTP library, which may quote a header or
+    the answer of the server.
+  - A printed configuration or client shows at most the origin of its URLs, because
     many providers put the key in the path. The value of an `endpoint` property is
-    unchanged.
+    unchanged. In TypeScript, `console.log`, `JSON.stringify` and object spread
+    leave the `endpoint` of an RPC client out.
   - Python: the log records that `httpx`, `httpcore` and `websockets` write for the
-    SDK's own requests hold no path, query, header or message. Your own use of
-    these libraries logs as before.
+    SDK's own requests hold no path, query, header, reason phrase or message. Your
+    own use of these libraries logs as before.
+- Go: an account, usage or cloud call that cannot reach the server returns the
+  transport error instead of `context canceled`.
 
 ## 0.14.0 (Node.js addon `@elsoul/erpc-sdk-swqos`)
 

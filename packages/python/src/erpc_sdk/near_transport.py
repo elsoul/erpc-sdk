@@ -193,7 +193,7 @@ class NearHttpTransport:
                 self._api_key,
             )
             self._headers = dict(headers or {})
-            self._redactions = hosted_redactions(self._api_key, headers or {})
+            self._redactions = hosted_redactions(self._api_key, headers or {}, self._target)
             self._available = True
         else:
             self._target = ""

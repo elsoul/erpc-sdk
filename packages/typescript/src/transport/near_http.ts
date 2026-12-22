@@ -1,6 +1,6 @@
 import {
   directRedactionVariants,
-  headerRedactionVariants,
+  hostedRedactionVariants,
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
@@ -186,7 +186,7 @@ export class NearHttpTransport {
     this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : headerRedactionVariants(this.#headers)
+      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
   }
 
   async request<TResult>(

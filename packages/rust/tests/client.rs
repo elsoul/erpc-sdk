@@ -680,7 +680,7 @@ async fn hosted_rpc_does_not_follow_redirects() {
 }
 
 #[tokio::test]
-async fn hosted_rpc_errors_redact_global_header_values() {
+async fn hosted_rpc_errors_redact_global_header_values_and_the_endpoint_path() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -689,16 +689,18 @@ async fn hosted_rpc_errors_redact_global_header_values() {
             "error": {
                 "code": -32000,
                 "message": "denied for header-secret",
-                "data": {"header-secret": "x-global: header-secret"}
+                "data": {"header-secret": "/path-secret"}
             }
         })))
         .mount(&server)
         .await;
-    let config = config(&server, "key").with_header("x-global", "header-secret");
+    let config = config(&server, "key")
+        .with_endpoint(format!("{}/path-secret", server.uri()))
+        .with_header("x-global", "header-secret");
     let client = ErpcClient::new(config).unwrap();
     let error = client.solana.rpc.get_health().send().await.unwrap_err();
     let rendered = format!("{error:?}");
-    assert!(!rendered.contains("header-secret"), "leaked: {rendered}");
+    assert!(!rendered.contains("-secret"), "leaked: {rendered}");
     assert!(rendered.contains("denied for [REDACTED]"));
 }
 

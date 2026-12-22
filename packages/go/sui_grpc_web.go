@@ -57,34 +57,34 @@ type resolvedSuiGRPCWebEndpoint struct {
 }
 
 type suiGRPCWebTransport struct {
-	requestPrefix        *url.URL
+	requestPrefix        hidden[*url.URL]
 	publicEndpoint       string
-	apiKey               string
-	headers              http.Header
+	headers              hidden[http.Header]
 	client               *http.Client
 	timeout              time.Duration
 	unavailableNamespace string
 	facts                c1MethodFacts
-	redactions           []string
+	redactions           hidden[[]string]
 	nextID               atomic.Uint64
 }
 
 func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, direct *resolvedSuiGRPCWebEndpoint) *suiGRPCWebTransport {
 	transport := &suiGRPCWebTransport{timeout: config.timeout}
 	if direct != nil {
-		transport.requestPrefix = cloneURL(direct.baseURL)
-		transport.publicEndpoint = c1OriginRoot(transport.requestPrefix)
-		transport.headers = direct.headers.Clone()
-		transport.redactions = directRedactionVariants(direct.baseURL, nil, direct.headers)
+		transport.requestPrefix = hide(cloneURL(direct.baseURL))
+		transport.publicEndpoint = c1OriginRoot(direct.baseURL)
+		transport.headers = hide(direct.headers.Clone())
+		transport.redactions = hide(directRedactionVariants(direct.baseURL, nil, direct.headers))
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	} else if strings.TrimSpace(config.apiKey) != "" && hostedEndpoint != nil {
-		transport.requestPrefix = cloneURL(hostedEndpoint)
-		transport.publicEndpoint = c1OriginRoot(transport.requestPrefix)
-		transport.apiKey = strings.TrimSpace(config.apiKey)
-		transport.headers = config.headers.Clone()
-		deleteHeaderFold(transport.headers, "Authorization")
-		transport.headers.Set("Authorization", "Bearer "+transport.apiKey)
-		transport.redactions = hostedRedactionVariants(transport.apiKey, config.headers)
+		apiKey := strings.TrimSpace(config.apiKey)
+		headers := config.headers.Clone()
+		deleteHeaderFold(headers, "Authorization")
+		headers.Set("Authorization", "Bearer "+apiKey)
+		transport.requestPrefix = hide(cloneURL(hostedEndpoint))
+		transport.publicEndpoint = c1OriginRoot(hostedEndpoint)
+		transport.headers = hide(headers)
+		transport.redactions = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	} else {
 		transport.unavailableNamespace = "sui.grpc"
@@ -102,10 +102,10 @@ func (transport *suiGRPCWebTransport) ensureConfigured() error {
 	if transport.unavailableNamespace != "" {
 		return notConfiguredError(transport.unavailableNamespace)
 	}
-	if transport.requestPrefix == nil || transport.client == nil || len(transport.facts.methods) == 0 {
+	if transport.requestPrefix.get() == nil || transport.client == nil || len(transport.facts.methods) == 0 {
 		return sdkError(ErrorConfig, "Sui RPC facts are unavailable")
 	}
-	if !c1HeadersValid(transport.headers) {
+	if !c1HeadersValid(transport.headers.get()) {
 		return sdkError(ErrorConfig, "HTTP headers are invalid")
 	}
 	return nil
@@ -142,7 +142,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if len(frame) > suiMaxRequestBytes {
 		return nil, suiRequestTooLarge()
 	}
-	endpoint := suiJoinPath(transport.requestPrefix, methodPath)
+	endpoint := suiJoinPath(transport.requestPrefix.get(), methodPath)
 	requestContext, cancel := context.WithTimeout(ctx, transport.timeout)
 	defer cancel()
 	if err := requestContext.Err(); err != nil {
@@ -152,7 +152,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create Sui request")
 	}
-	request.Header = transport.headers.Clone()
+	request.Header = transport.headers.get().Clone()
 	if request.Header == nil {
 		request.Header = make(http.Header)
 	}
@@ -220,7 +220,7 @@ func (transport *suiGRPCWebTransport) statusError(status suiStatus) error {
 	if decoded, err := url.PathUnescape(message); err == nil && utf8.ValidString(decoded) {
 		message = decoded
 	}
-	return &Error{Kind: ErrorRPC, Code: int(code), Message: redactString(message, transport.redactions)}
+	return &Error{Kind: ErrorRPC, Code: int(code), Message: redactString(message, transport.redactions.get())}
 }
 
 type suiReadResult struct {

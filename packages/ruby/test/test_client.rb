@@ -383,16 +383,54 @@ class ClientTest < Minitest::Test
     end
   end
 
-  def test_hosted_rpc_errors_redact_global_header_values
+  def test_an_answer_the_http_client_cannot_read_is_not_quoted
+    server = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new do
+      loop do
+        socket = server.accept
+        socket.readpartial(65_536)
+        socket.write("key-secret\r\n\r\n")
+        socket.close
+      end
+    end
+    url = "http://127.0.0.1:#{server.addr[1]}"
+    erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: "key-secret", endpoint: url, sui_endpoint: url,
+                                                   account_endpoint: url,
+                                                   ethereum_rpc: ERPC::RpcEndpointConfig.new(http_url: url)))
+    cloud = ERPC::CloudClient.new(ERPC::CloudClientConfig.new(access_token: "key-secret", endpoint: url))
+    [
+      -> { erpc.solana.rpc.get_health.send },
+      -> { erpc.ethereum.rpc.eth_chain_id.send },
+      -> { erpc.bitcoin.rpc.get_block_count.send },
+      -> { erpc.sui.grpc.get_service_info.send },
+      -> { erpc.account.get_token_balance },
+      -> { cloud.catalog.list }
+    ].each do |call|
+      error = assert_raises(ERPC::TransportError, &call)
+      refute_includes error.full_message(highlight: false), "key-secret"
+      assert_nil error.cause
+    end
+  ensure
+    erpc&.close
+    cloud&.close
+    thread&.kill
+    server&.close
+  end
+
+  def test_hosted_rpc_errors_redact_global_header_values_and_the_endpoint_path
     adapter = FakeHttpAdapter.new do |request|
-      error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["header-secret"] }
+      error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["path-secret"] }
       body = { "jsonrpc" => "2.0", "id" => JSON.parse(request.fetch(:body)).fetch("id"), "error" => error }
       ERPC::HttpResponse.new(status: 200, body: JSON.generate(body))
     end
-    error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["header-secret"] }
+    error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["path-secret"] }
     adapter.stream_chunks = [JSON.generate("jsonrpc" => "2.0", "id" => 1, "result" => nil, "error" => error)]
-    erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: "key", headers: { "x-global" => "header-secret" }),
-                            http_adapter: adapter)
+    url = "https://gateway.example/path-secret"
+    erpc = ERPC::Client.new(
+      ERPC::ClientConfig.new(api_key: "key", headers: { "x-global" => "header-secret" },
+                             endpoint: url, base_endpoint: url, near_endpoint: url),
+      http_adapter: adapter
+    )
     [
       erpc.solana.rpc.get_health, erpc.base.rpc.eth_chain_id, erpc.near.rpc.status, erpc.bitcoin.rpc.get_block_count
     ].each do |call|

@@ -9,6 +9,7 @@ import {
   PendingRpcRequest,
   type JsonRpcTransport,
   type RpcNamespace,
+  withEndpoint,
 } from './client'
 
 export type DocumentedRpcMethod = keyof DocumentedRpcSchema
@@ -48,7 +49,7 @@ export const createDocumentedRpc = <TMethod extends DocumentedRpcMethod>(
   methods: readonly TMethod[],
   checkResults = true,
 ): DocumentedRpcClient<TMethod> => {
-  const { batch, endpoint, raw } = createRpcNamespace<
+  const { batch, raw } = createRpcNamespace<
     Pick<DocumentedRpcSchema, TMethod>
   >({ parameterMode: 'positional', transport })
 
@@ -70,8 +71,7 @@ export const createDocumentedRpc = <TMethod extends DocumentedRpcMethod>(
       return result
     })
 
-  return {
-    endpoint,
+  return withEndpoint({
     batch,
     raw,
     request,
@@ -79,5 +79,5 @@ export const createDocumentedRpc = <TMethod extends DocumentedRpcMethod>(
       method,
       (...params: readonly unknown[]) => request(method, params),
     ])),
-  } as unknown as DocumentedRpcClient<TMethod>
+  }, transport.endpoint) as unknown as DocumentedRpcClient<TMethod>
 }

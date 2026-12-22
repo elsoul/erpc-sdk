@@ -911,6 +911,10 @@ asyncio.run(main())
 
 - Credentials are redacted from configuration representations, public
   endpoints, transport errors, and JSON-RPC error data.
+- The log records that `httpx`, `httpcore` and `websockets` write for the SDK's own
+  requests show the origin only. If the SDK shares an HTTP/2 client of yours, keep
+  the `hpack` logger above `DEBUG`: while your own requests run, its records can
+  show headers of earlier SDK requests.
 - State-changing calls, including transaction submission, are never retried.
 - REST, JSON-RPC, and caller batch boundaries remain explicit.
 - Unknown methods remain available through `raw()` without being included in

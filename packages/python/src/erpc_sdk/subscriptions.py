@@ -14,6 +14,7 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
 from ._log_privacy import WEBSOCKET_LOGGER
+from .config import hosted_redactions
 from .errors import (
     ErpcAbortedError,
     ErpcInvalidResponseError,
@@ -70,7 +71,7 @@ class WebSocketJsonRpcTransport:
         self._credential = credential
         self._timeout = timeout
         self._direct = direct
-        self._redactions = tuple(redactions) or ((credential,) if credential else ())
+        self._redactions = tuple(redactions) or hosted_redactions(credential, {}, connection_url)
         self._ids = itertools.count(1)
         self._connection: ClientConnection | None = None
         self._connect_lock = asyncio.Lock()

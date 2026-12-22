@@ -36,7 +36,7 @@ async def _failing_server() -> AsyncIterator[str]:
             if line.lower().startswith(b"content-length:"):
                 await reader.readexactly(int(line.split(b":")[1]))
         writer.write(
-            b"HTTP/1.1 500 Failed\r\nx-echo: /path-secret?api-key=key-secret\r\n"
+            b"HTTP/1.1 500 no path-secret\r\nx-echo: /path-secret?api-key=key-secret\r\n"
             b"content-length: 0\r\nconnection: close\r\n\r\n"
         )
         await writer.drain()
@@ -111,10 +111,10 @@ async def test_http_records_of_sdk_requests_show_the_origin_only(
     assert len(requests) == len(calls)
     assert all(f'{origin}/ "HTTP/1.1 500' in message for message in requests)
     assert any("/mine?note=visible" in message for message in messages)
-    # Only the answer to the caller's own request may show its headers.
-    echoed = [message for message in messages if "-secret" in message]
-    assert len(echoed) == 1
-    assert "receive_response_headers.complete" in echoed[0]
+    # Only the answer to the caller's own request may show its status line and headers.
+    headers, status = sorted(message for message in messages if "-secret" in message)
+    assert "/mine?note=visible" in headers
+    assert "receive_response_headers.complete" in status
 
 
 async def test_websocket_records_keep_the_handshake_and_messages_out(

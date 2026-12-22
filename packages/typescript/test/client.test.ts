@@ -904,13 +904,17 @@ describe('ERPC client', () => {
     }
   })
 
-  it('redacts global header values from hosted RPC errors', async () => {
+  it('redacts global header values and the endpoint path from hosted RPC errors', async () => {
+    const endpoint = 'https://gateway.example/path-secret'
     const erpc = createErpcClient({
       apiKey: 'key',
+      endpoint,
+      baseEndpoint: endpoint,
+      nearEndpoint: endpoint,
       headers: { 'x-global': 'header-secret' },
       fetch: async (_input, init) => {
         const { id } = JSON.parse(String(init?.body)) as { readonly id: number }
-        const error = { code: -32000, message: 'bad header-secret', data: ['header-secret'] }
+        const error = { code: -32000, message: 'bad header-secret', data: ['path-secret'] }
         return new Response(JSON.stringify({ jsonrpc: '2.0', id, error }))
       },
     })
@@ -928,12 +932,32 @@ describe('ERPC client', () => {
   it('prints clients without credentials', () => {
     const node = {
       httpUrl: 'https://node.example/path-secret?key=query-secret',
-      webSocketUrl: 'wss://node.example/?key=query-secret',
+      webSocketUrl: 'wss://node.example/path-secret?key=query-secret',
       headers: { 'x-node': 'header-secret' },
     }
-    const direct = createErpcClient({ solanaRpc: node, ethereumRpc: node, avalancheCRpc: node })
-    const hosted = createErpcClient({ apiKey: 'key-secret', headers: { 'x-global': 'header-secret' } })
-    const cloud = createErpcCloudClient({ accessToken: 'token-secret' })
+    const http = { httpUrl: node.httpUrl, headers: node.headers }
+    const direct = createErpcClient({
+      solanaRpc: node, ethereumRpc: node, avalancheCRpc: node,
+      baseRpc: node, bitcoinRpc: http, nearRpc: http, tronRpc: http, tronHttp: http,
+      suiGrpcWeb: { baseUrl: node.httpUrl, headers: node.headers },
+    })
+    const endpoint = 'https://gateway.example/path-secret'
+    const hosted = createErpcClient({
+      apiKey: 'key-secret',
+      headers: { 'x-global': 'header-secret' },
+      endpoint,
+      avalancheEndpoint: endpoint,
+      baseEndpoint: endpoint,
+      nearEndpoint: endpoint,
+      tronEndpoint: endpoint,
+      suiEndpoint: endpoint,
+      accountEndpoint: endpoint,
+      userEndpoint: endpoint,
+    })
+    const cloud = createErpcCloudClient({ accessToken: 'token-secret', endpoint })
+    expect(hosted.solana.rpc.endpoint).toContain('/path-secret')
+    expect(hosted.base.rpc.endpoint).toContain('/path-secret')
+    expect(direct.ethereum.subscriptions.rpc.endpoint).toContain('/path-secret')
     for (const value of [direct, hosted, cloud]) {
       expect(inspect(value, { depth: null, showHidden: true })).not.toContain('-secret')
       expect(JSON.stringify(value)).not.toContain('-secret')

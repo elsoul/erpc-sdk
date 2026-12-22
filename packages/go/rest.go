@@ -11,22 +11,22 @@ import (
 )
 
 type restTransport struct {
-	token                string
-	endpoint             *url.URL
-	headers              http.Header
+	token                hidden[string]
+	endpoint             hidden[*url.URL]
+	headers              hidden[http.Header]
 	timeout              time.Duration
 	client               *http.Client
 	unavailableNamespace string
 }
 
 func newRESTTransport(token string, endpoint *url.URL, config resolvedConfig) *restTransport {
-	return &restTransport{token: token, endpoint: cloneURL(endpoint), headers: config.headers.Clone(), timeout: config.timeout, client: config.httpClient}
+	return &restTransport{token: hide(token), endpoint: hide(cloneURL(endpoint)), headers: hide(config.headers.Clone()), timeout: config.timeout, client: config.httpClient}
 }
 
 func newUnavailableRESTTransport(namespace string, config resolvedConfig) *restTransport {
 	return &restTransport{
-		endpoint: unavailableEndpoint(namespace), timeout: config.timeout,
-		client: config.httpClient, unavailableNamespace: namespace,
+		timeout: config.timeout,
+		client:  config.httpClient, unavailableNamespace: namespace,
 	}
 }
 
@@ -46,7 +46,7 @@ func (t *restTransport) get(ctx context.Context, path string, query url.Values, 
 	if t.unavailableNamespace != "" {
 		return nil, notConfiguredError(t.unavailableNamespace)
 	}
-	u := endpointPath(t.endpoint, path)
+	u := endpointPath(t.endpoint.get(), path)
 	u.RawQuery = query.Encode()
 	requestContext, cancel := context.WithTimeout(ctx, t.timeout)
 	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, u.String(), nil)
@@ -54,14 +54,15 @@ func (t *restTransport) get(ctx context.Context, path string, query url.Values, 
 		cancel()
 		return nil, sdkError(ErrorConfig, "unable to create REST request")
 	}
-	request.Header = t.headers.Clone()
-	request.Header.Set("Authorization", "Bearer "+t.token)
+	request.Header = t.headers.get().Clone()
+	request.Header.Set("Authorization", "Bearer "+t.token.get())
 	request.Header.Set("Accept", accept)
 	response, err := t.client.Do(request)
 	if err != nil {
+		contextErr := requestContext.Err()
 		cancel()
-		if requestContext.Err() != nil {
-			return nil, requestContext.Err()
+		if contextErr != nil {
+			return nil, contextErr
 		}
 		return nil, sdkError(ErrorTransport, "unable to reach ERPC")
 	}
@@ -83,16 +84,8 @@ func (c *cancelReadCloser) Close() error {
 	return c.ReadCloser.Close()
 }
 
-func (t *restTransport) String() string { return t.printed("RESTTransport") }
-
-// printed is what a client that holds this transport prints. Without it, a
-// verb such as %s prints the fields of the transport, credentials included.
-func (t *restTransport) printed(name string) string {
-	endpoint := ""
-	if t != nil {
-		endpoint = c1OriginRoot(t.endpoint)
-	}
-	return fmt.Sprintf("%s{Endpoint:%q}", name, endpoint)
+func (t *restTransport) String() string {
+	return fmt.Sprintf("RESTTransport{Endpoint:%q}", c1OriginRoot(t.endpoint.get()))
 }
 
 func (t *restTransport) GoString() string { return t.String() }

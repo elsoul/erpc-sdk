@@ -36,7 +36,7 @@ describe.each(vectors.clients)('$namespace', ({ namespace, wireOperations, batch
     const sent: Call[] = []
     const client = answer(({ method }) => JSON.parse(vectorByName.get(method)?.resultJson ?? 'null'), sent)
     const rpc = rpcOf(client, namespace)
-    expect(Object.keys(rpc).sort()).toEqual(['batch', 'endpoint', 'raw', 'request', ...wireOperations].sort())
+    expect(Object.getOwnPropertyNames(rpc).sort()).toEqual(['batch', 'endpoint', 'raw', 'request', ...wireOperations].sort())
     for (const method of wireOperations) {
       const vector = vectorByName.get(method)
       if (vector === undefined) throw new Error(`no vector for ${method}`)

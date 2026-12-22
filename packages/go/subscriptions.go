@@ -31,13 +31,13 @@ type wsResult struct {
 }
 
 type webSocketTransport struct {
-	connectionURL        *url.URL
-	publicEndpoint       string
-	credential           string
+	connectionURL        hidden[*url.URL]
+	publicEndpoint       hidden[string]
+	credential           hidden[string]
 	timeout              time.Duration
 	direct               bool
 	unavailableNamespace string
-	redactionVariants    []string
+	redactionVariants    hidden[[]string]
 	nextID               atomic.Uint64
 
 	mu            sync.Mutex
@@ -80,9 +80,9 @@ func newConfiguredWebSocketTransport(
 	public.ForceQuery = false
 	public.Fragment = ""
 	return &webSocketTransport{
-		connectionURL: cloneURL(connectionURL), publicEndpoint: public.String(), credential: credential,
+		connectionURL: hide(cloneURL(connectionURL)), publicEndpoint: hide(public.String()), credential: hide(credential),
 		timeout: timeout, direct: direct, unavailableNamespace: unavailableNamespace,
-		redactionVariants: append([]string(nil), redactionVariants...),
+		redactionVariants: hide(append([]string(nil), redactionVariants...)),
 		pending:           make(map[uint64]chan wsResult), subscriptions: make(map[string]chan json.RawMessage),
 		orphans: make(map[string][]json.RawMessage),
 	}
@@ -94,21 +94,14 @@ func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
 	if direct == nil || direct.webSocketURL == nil {
 		return
 	}
-	t.publicEndpoint = c1OriginRoot(direct.webSocketURL)
-	t.redactionVariants = directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers)
+	t.publicEndpoint = hide(c1OriginRoot(direct.webSocketURL))
+	t.redactionVariants = hide(directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers))
 }
 
-func (t *webSocketTransport) endpoint() string { return t.publicEndpoint }
+func (t *webSocketTransport) endpoint() string { return t.publicEndpoint.get() }
 
-func (t *webSocketTransport) String() string { return t.printed("WebSocketTransport") }
-
-// printed is what a client that holds this transport prints.
-func (t *webSocketTransport) printed(name string) string {
-	endpoint := ""
-	if t != nil {
-		endpoint = printedOrigin(t.publicEndpoint)
-	}
-	return fmt.Sprintf("%s{Endpoint:%q}", name, endpoint)
+func (t *webSocketTransport) String() string {
+	return fmt.Sprintf("WebSocketTransport{Endpoint:%q}", printedOrigin(t.publicEndpoint.get()))
 }
 
 func (t *webSocketTransport) GoString() string { return t.String() }
@@ -126,7 +119,7 @@ func (t *webSocketTransport) ensureConnection(ctx context.Context) (*websocket.C
 	t.mu.Unlock()
 	dialContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
-	conn, _, err := websocket.DefaultDialer.DialContext(dialContext, t.connectionURL.String(), nil)
+	conn, _, err := websocket.DefaultDialer.DialContext(dialContext, t.connectionURL.get().String(), nil)
 	if err != nil {
 		return nil, sdkError(ErrorTransport, "unable to connect to ERPC WebSocket")
 	}
@@ -253,9 +246,9 @@ func (t *webSocketTransport) dispatch(value json.RawMessage) {
 }
 
 func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
-	variants := t.redactionVariants
+	variants := t.redactionVariants.get()
 	if !t.direct {
-		variants = credentialVariants(t.credential)
+		variants = hostedRedactionVariants(t.credential.get(), nil, t.connectionURL.get())
 	}
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,
@@ -338,10 +331,6 @@ type Subscription struct {
 	closed            atomic.Bool
 }
 
-func (s *Subscription) String() string { return s.transport.printed("Subscription") }
-
-func (s *Subscription) GoString() string { return s.String() }
-
 func (s *Subscription) Next(ctx context.Context, result any) error {
 	select {
 	case value, ok := <-s.notifications:
@@ -379,10 +368,6 @@ func (s *Subscription) Unsubscribe(ctx context.Context) (bool, error) {
 
 type SolanaSubscriptions struct{ transport *webSocketTransport }
 
-func (c SolanaSubscriptions) String() string { return c.transport.printed("SolanaSubscriptions") }
-
-func (c SolanaSubscriptions) GoString() string { return c.String() }
-
 func (c *SolanaSubscriptions) Endpoint() string { return c.transport.endpoint() }
 
 func (c *SolanaSubscriptions) AccountSubscribe(ctx context.Context, address string, options ...any) (*Subscription, error) {
@@ -409,10 +394,6 @@ func (c *SolanaSubscriptions) Raw(ctx context.Context, method string, params, re
 func (c *SolanaSubscriptions) close() error { return c.transport.close() }
 
 type EthereumSubscriptions struct{ transport *webSocketTransport }
-
-func (c EthereumSubscriptions) String() string { return c.transport.printed("EthereumSubscriptions") }
-
-func (c EthereumSubscriptions) GoString() string { return c.String() }
 
 func (c *EthereumSubscriptions) Endpoint() string { return c.transport.endpoint() }
 

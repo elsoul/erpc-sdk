@@ -123,6 +123,14 @@ export interface CreateRpcNamespaceConfig {
   readonly validateBatch?: (calls: readonly RpcBatchCall[]) => void
 }
 
+/** Adds the endpoint as a getter, so that printing a client does not show its path. */
+export const withEndpoint = <TClient extends object>(
+  client: TClient,
+  endpoint: string,
+): TClient & { readonly endpoint: string } =>
+  Object.defineProperty(client, 'endpoint', { get: () => endpoint }) as
+    TClient & { readonly endpoint: string }
+
 const methodParams = (
   mode: CreateRpcNamespaceConfig['parameterMode'],
   args: readonly unknown[],
@@ -140,8 +148,7 @@ export const createRpcNamespace = <
       ? method
       : `${config.methodPrefix}.${method}`
 
-  const base: RpcNamespaceBase<TSchema> = {
-    endpoint: config.transport.endpoint,
+  const base: RpcNamespaceBase<TSchema> = withEndpoint({
     batch: <const TCalls extends readonly BatchCall<TSchema>[]>(calls: TCalls) => {
       const wireCalls = (calls as readonly RpcBatchCall[]).map((call) => ({
         ...call,
@@ -172,7 +179,7 @@ export const createRpcNamespace = <
           options,
         ),
       ),
-  }
+  }, config.transport.endpoint)
 
   return new Proxy(base as RpcNamespace<TSchema>, {
     get(target, property, receiver) {

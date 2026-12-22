@@ -1,6 +1,6 @@
 import {
   directRedactionVariants,
-  headerRedactionVariants,
+  hostedRedactionVariants,
   ErpcAbortedError,
   ErpcHttpError,
   ErpcInvalidResponseError,
@@ -226,7 +226,7 @@ export class BitcoinHttpTransport {
       : ''
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : headerRedactionVariants(this.#headers)
+      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
   }
 
   async request<TResult extends BitcoinJsonValue>(

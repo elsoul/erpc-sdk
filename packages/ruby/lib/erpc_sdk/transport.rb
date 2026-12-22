@@ -6,10 +6,19 @@ require "openssl"
 require "socket"
 require "thread"
 require "uri"
+require "zlib"
 
 module ERPC
   HttpResponse = Struct.new(:status, :body, keyword_init: true)
   HttpStreamResponse = Struct.new(:status, :body, :close, keyword_init: true)
+
+  # What Net::HTTP raises when a request fails. The text may quote the answer of
+  # the server, so an SDK error replaces it.
+  HTTP_LIBRARY_ERRORS = [
+    IOError, SocketError, SystemCallError, OpenSSL::SSL::SSLError, Zlib::Error,
+    Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError
+  ].freeze
+  private_constant :HTTP_LIBRARY_ERRORS
 
   class NetHttpAdapter
     def request(method:, url:, headers:, body: nil, timeout: DEFAULT_TIMEOUT)
@@ -19,7 +28,7 @@ module ERPC
       HttpResponse.new(status: response.code.to_i, body: response.body.to_s)
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
+    rescue *HTTP_LIBRARY_ERRORS
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 
@@ -45,7 +54,7 @@ module ERPC
       result
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
+    rescue *HTTP_LIBRARY_ERRORS
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 
@@ -140,7 +149,7 @@ module ERPC
       @adapter = adapter
       @max_batch_size = max_batch_size
       @direct = direct
-      @redactions = direct ? redactions : Redaction.hosted_variants(api_key, headers.to_h)
+      @redactions = direct ? redactions : Redaction.hosted_variants(api_key, headers.to_h, endpoint)
       @unavailable_namespace = unavailable_namespace
       @next_id = 0
       @id_mutex = Mutex.new

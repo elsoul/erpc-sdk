@@ -120,7 +120,7 @@ func (t *documentedTransport) batchError(body []byte) error {
 	if response["error"] == nil {
 		return bitcoinInvalidResponse()
 	}
-	return c1RPCError(response["error"], t.http.redactionVariants)
+	return c1RPCError(response["error"], t.http.redactionVariants.get())
 }
 
 // result applies the id and error checks and returns the
@@ -139,7 +139,7 @@ func (t *documentedTransport) result(response map[string]json.RawMessage, id uin
 	if raw, exists := response["result"]; exists {
 		envelope["result"] = raw
 	}
-	result, err := unwrapC1JSONResponse(envelope, id, t.http.redactionVariants)
+	result, err := unwrapC1JSONResponse(envelope, id, t.http.redactionVariants.get())
 	if err != nil {
 		return nil, err
 	}

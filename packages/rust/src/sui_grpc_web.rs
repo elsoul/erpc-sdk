@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::{redaction_secrets_for_endpoint, redaction_secrets_for_headers},
+    config::{hosted_redaction_secrets, redaction_secrets_for_endpoint},
     error::{invalid_response, rpc_error_with_secrets, timeout},
     rpc::RequestOptions,
 };
@@ -52,8 +52,7 @@ impl SuiGrpcWebTransport {
                 "Sui gRPC-Web API key is invalid".to_owned(),
             ));
         }
-        let mut redaction_secrets = redaction_secrets_for_headers(&headers);
-        redaction_secrets.push(api_key.clone());
+        let redaction_secrets = hosted_redaction_secrets(&api_key, &base_url, &headers);
         let mut headers = headers;
         let mut bearer = Vec::with_capacity("Bearer ".len() + api_key.len());
         bearer.extend_from_slice(b"Bearer ");

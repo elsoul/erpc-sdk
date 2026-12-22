@@ -118,18 +118,6 @@ type CloudCatalogClient struct{ transport *restTransport }
 type CloudCreditClient struct{ transport *restTransport }
 type CloudResourcesClient struct{ transport *restTransport }
 
-func (c CloudCatalogClient) String() string { return c.transport.printed("CloudCatalogClient") }
-
-func (c CloudCatalogClient) GoString() string { return c.String() }
-
-func (c CloudCreditClient) String() string { return c.transport.printed("CloudCreditClient") }
-
-func (c CloudCreditClient) GoString() string { return c.String() }
-
-func (c CloudResourcesClient) String() string { return c.transport.printed("CloudResourcesClient") }
-
-func (c CloudResourcesClient) GoString() string { return c.String() }
-
 func (c *CloudCatalogClient) List(ctx context.Context) ([]CloudOffering, error) {
 	var envelope struct {
 		Success bool `json:"success"`

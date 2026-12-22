@@ -75,7 +75,7 @@ func (t *tronHTTPTransport) post(ctx context.Context, path string, body any) (an
 	if err != nil {
 		return nil, err
 	}
-	answer, err := t.http.postTo(ctx, appendedPath(t.http.requestEndpoint, path), payload)
+	answer, err := t.http.postTo(ctx, appendedPath(t.http.requestEndpoint.get(), path), payload)
 	if err != nil {
 		return nil, err
 	}

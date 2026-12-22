@@ -500,7 +500,7 @@ func TestBaseSubscriptionsUseTheHostedRootOrTheDirectWebSocketURL(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := defaults.Base.Subscriptions.transport.connectionURL.String(); got != "wss://base.erpc.global/?api-key=base-key" {
+	if got := defaults.Base.Subscriptions.transport.connectionURL.get().String(); got != "wss://base.erpc.global/?api-key=base-key" {
 		t.Fatalf("hosted Base WebSocket URL = %q", got)
 	}
 	for want, config := range map[string]Config{

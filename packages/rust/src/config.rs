@@ -4,7 +4,7 @@ use percent_encoding::percent_decode_str;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use url::Url;
 
-use crate::{ErpcError, Result};
+use crate::{ErpcError, Result, error::UNBOUNDED_VARIANT_LEN};
 
 /// Default JSON-RPC endpoint.
 pub const DEFAULT_ENDPOINT: &str = "https://edge.erpc.global";
@@ -1297,6 +1297,24 @@ pub(crate) fn redaction_secrets_for_endpoint(url: &Url, headers: &HeaderMap) -> 
     let mut secrets = redaction_secrets_for_headers(headers);
     collect_query_values(url, &mut secrets);
     collect_path_values(url, &mut secrets);
+    secrets
+}
+
+/// What a hosted call sends: the API key, the values of the global headers and
+/// the path of a caller's own endpoint. The shorter path segments are the routes
+/// that the SDK adds, such as `bitcoin`.
+pub(crate) fn hosted_redaction_secrets(
+    api_key: &str,
+    url: &Url,
+    headers: &HeaderMap,
+) -> Vec<String> {
+    let mut secrets = Vec::new();
+    collect_path_values(url, &mut secrets);
+    secrets.retain(|value| value.len() >= UNBOUNDED_VARIANT_LEN);
+    secrets.extend(redaction_secrets_for_headers(headers));
+    if !api_key.is_empty() {
+        secrets.push(api_key.to_owned());
+    }
     secrets
 }
 

@@ -455,7 +455,7 @@ func TestHostedCallsDoNotFollowRedirects(t *testing.T) {
 	}
 }
 
-func TestHostedRPCErrorsRedactGlobalHeaderValues(t *testing.T) {
+func TestHostedRPCErrorsRedactGlobalHeaderValuesAndTheEndpointPath(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			ID json.RawMessage `json:"id"`
@@ -463,12 +463,13 @@ func TestHostedRPCErrorsRedactGlobalHeaderValues(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"jsonrpc": "2.0", "id": request.ID,
-			"error": map[string]any{"code": -32000, "message": "bad header-secret", "data": "header-secret"},
+			"error": map[string]any{"code": -32000, "message": "bad header-secret", "data": "/path-secret"},
 		})
 	}))
 	defer server.Close()
+	endpoint := server.URL + "/path-secret"
 	client, err := NewClient(Config{
-		APIKey: "key", Endpoint: server.URL, BaseEndpoint: server.URL, NearEndpoint: server.URL,
+		APIKey: "key", Endpoint: endpoint, BaseEndpoint: endpoint, NearEndpoint: endpoint,
 		Headers: http.Header{"X-Global": {"header-secret"}},
 	})
 	if err != nil {
@@ -485,71 +486,95 @@ func TestHostedRPCErrorsRedactGlobalHeaderValues(t *testing.T) {
 		var sdkErr *Error
 		if err := call(); !errors.As(err, &sdkErr) || sdkErr.Kind != ErrorRPC {
 			t.Errorf("%s: error = %#v", name, err)
-		} else if rendered := err.Error() + string(sdkErr.Data); strings.Contains(rendered, "header-secret") {
-			t.Errorf("%s: error contains a header value: %s", name, rendered)
+		} else if rendered := err.Error() + string(sdkErr.Data); strings.Contains(rendered, "-secret") {
+			t.Errorf("%s: error contains a configured value: %s", name, rendered)
 		}
 	}
 }
 
 func TestPrintedConfigurationsAndClientsShowOriginsOnly(t *testing.T) {
-	const secret = "https://user:url-secret@gateway.example/url-secret?key=url-secret"
-	node := &RPCEndpointConfig{HTTPURL: "https://node.example/url-secret", WebSocketURL: "wss://node.example/url-secret"}
-	config := Config{
-		APIKey: "key-secret", Endpoint: "https://gateway.example/url-secret",
-		AvalancheEndpoint: "https://gateway.example/url-secret",
-		AccountEndpoint:   "https://gateway.example/url-secret",
-		UserEndpoint:      "https://gateway.example/url-secret",
-		SolanaRPC:         node, EthereumRPC: node, AvalancheCRPC: node,
+	const gateway = "https://gateway.example/url-secret"
+	node := &RPCEndpointConfig{
+		HTTPURL: "https://node.example/url-secret", WebSocketURL: "wss://node.example/url-secret",
+		Headers: http.Header{"X-Node": {"header-secret"}},
 	}
-	client, err := NewClient(config)
+	httpNode := &RPCEndpointConfig{HTTPURL: node.HTTPURL, Headers: node.Headers}
+	headers := http.Header{"X-Global": {"header-secret"}}
+	hostedConfig := Config{
+		APIKey: "key-secret", Endpoint: gateway, AvalancheEndpoint: gateway, BaseEndpoint: gateway, NearEndpoint: gateway,
+		TronEndpoint: gateway, SuiEndpoint: gateway, AccountEndpoint: gateway, UserEndpoint: gateway, Headers: headers,
+	}
+	directConfig := Config{
+		SolanaRPC: node, EthereumRPC: node, AvalancheCRPC: node, BaseRPC: node, BitcoinRPC: httpNode, NearRPC: httpNode,
+		TronRPC: httpNode, TronHTTP: httpNode,
+		SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: node.HTTPURL, Headers: node.Headers},
+	}
+	cloudConfig := CloudConfig{AccessToken: "key-secret", Endpoint: "https://user:url-secret@gateway.example/url-secret?key=url-secret", Headers: headers}
+	localBuild := MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint: gateway, SolanaRPC: node}
+	bridgeConfig := MayanSwiftV2BridgeConfig{
+		BuilderEndpoint: gateway, ExplorerEndpoint: gateway, BuilderAPIKey: "key-secret",
+	}
+	verbs := []string{"%v", "%+v", "%#v", "%s", "%q"}
+	for name, value := range map[string]any{
+		"config": hostedConfig, "cloud config": cloudConfig, "bridge config": bridgeConfig, "local build": localBuild,
+	} {
+		for _, verb := range verbs {
+			rendered := fmt.Sprintf(verb, value)
+			if strings.Contains(rendered, "-secret") || !strings.Contains(rendered, "https://gateway.example/") {
+				t.Errorf("%s printed with %s: %s", name, verb, rendered)
+			}
+		}
+	}
+
+	hosted, err := NewClient(hostedConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
-	cloudConfig := CloudConfig{AccessToken: "key-secret", Endpoint: secret, Headers: http.Header{"X-Global": {"header-secret"}}}
-	bridgeConfig := MayanSwiftV2BridgeConfig{
-		BuilderEndpoint: "https://gateway.example/url-secret", ExplorerEndpoint: "https://gateway.example/url-secret",
+	defer hosted.Close()
+	direct, err := NewClient(directConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer direct.Close()
+	cloud, err := NewCloudClient(cloudConfig)
+	if err != nil {
+		t.Fatal(err)
 	}
 	bridge, err := NewMayanSwiftV2BridgeClient(bridgeConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, value := range map[string]any{
-		"config": config, "cloud config": cloudConfig, "bridge config": bridgeConfig, "bridge": bridge,
-		"local build": MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint: "https://gateway.example/url-secret", SolanaRPC: node},
-	} {
-		for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
-			rendered := fmt.Sprintf(format, value)
-			if strings.Contains(rendered, "-secret") || !strings.Contains(rendered, "https://gateway.example/") {
-				t.Errorf("%s printed with %s: %s", name, format, rendered)
-			}
+	subscription := &Subscription{transport: hosted.Solana.Subscriptions.transport}
+	printed := 0
+	// Every client reachable from the roots is printed as a pointer, as a value,
+	// and as an unexported field of a caller's struct.
+	var visit func(name string, value reflect.Value)
+	visit = func(name string, value reflect.Value) {
+		if value.Kind() != reflect.Pointer || value.IsNil() || value.Elem().Kind() != reflect.Struct {
+			return
 		}
-	}
-	hosted, err := NewClient(Config{APIKey: "key-secret", Headers: http.Header{"X-Global": {"header-secret"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer hosted.Close()
-	cloud, err := NewCloudClient(cloudConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, client := range []*Client{client, hosted} {
-		for name, value := range map[string]any{
-			"client": client, "solana": client.Solana, "ethereum": client.Ethereum, "avalanche": client.Avalanche, "tron": client.Tron,
-			"solana rpc": client.Solana.RPC, "ethereum rpc": client.Ethereum.RPC, "avalanche rpc": client.Avalanche.RPC,
-			"solana subscriptions": client.Solana.Subscriptions, "ethereum subscriptions": client.Ethereum.Subscriptions,
-			"base rpc": client.Base.RPC, "bitcoin rpc": client.Bitcoin.RPC, "near rpc": client.Near.RPC, "sui grpc": client.Sui.GRPC,
-			"tron wallet": client.Tron.Wallet, "account": client.Account, "account value": *client.Account, "usage": client.Usage,
-			"cloud": cloud, "cloud catalog": cloud.Catalog, "cloud credit": cloud.Credit, "cloud resources": cloud.Resources,
-			"subscription": &Subscription{transport: client.Solana.Subscriptions.transport},
-		} {
-			for _, format := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
-				if rendered := fmt.Sprintf(format, value); strings.Contains(rendered, "-secret") {
-					t.Errorf("%s printed with %s: %s", name, format, rendered)
+		pointer, element := value.Interface(), value.Elem().Interface()
+		for _, verb := range verbs {
+			for _, form := range []any{pointer, element, struct{ client any }{pointer}, struct{ client any }{element}} {
+				printed++
+				if rendered := fmt.Sprintf(verb, form); strings.Contains(rendered, "-secret") {
+					t.Errorf("%s printed with %s: %s", name, verb, rendered)
 				}
 			}
 		}
+		for index := range value.Elem().NumField() {
+			if field := value.Elem().Type().Field(index); field.IsExported() {
+				visit(name+"."+field.Name, value.Elem().Field(index))
+			}
+		}
+	}
+	for name, root := range map[string]any{
+		"hosted": hosted, "direct": direct, "cloud": cloud, "bridge": bridge, "subscription": subscription,
+	} {
+		visit(name, reflect.ValueOf(root))
+	}
+	if printed < 1000 {
+		t.Fatalf("printed only %d forms", printed)
 	}
 }
 

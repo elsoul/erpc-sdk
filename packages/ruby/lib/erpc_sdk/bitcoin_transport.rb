@@ -81,7 +81,7 @@ module ERPC
         @headers = headers.to_h.dup
         @headers.delete_if { |name, _| name.to_s.casecmp?("authorization") }
         @headers["authorization"] = "Bearer #{@api_key}"
-        @redactions = Redaction.hosted_variants(@api_key, headers.to_h)
+        @redactions = Redaction.hosted_variants(@api_key, headers.to_h, root)
         @available = true
       else
         @target = nil
@@ -238,7 +238,7 @@ module ERPC
       raise
     rescue ConfigError, TimeoutError, TransportError
       raise
-    rescue IOError, EOFError, SocketError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
+    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TransportError, "Unable to reach ERPC", cause: nil
     ensure
       close_stream(close_resource)

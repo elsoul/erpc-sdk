@@ -1,6 +1,7 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
+use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
@@ -10,7 +11,7 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::origin,
+    config::{hosted_redaction_secrets, origin},
     error::{invalid_response, rpc_error_with_secrets, timeout},
     rpc::{decode_json, parse_json_rpc_id},
 };
@@ -57,9 +58,8 @@ impl WebSocketJsonRpcTransport {
             .query_pairs()
             .find_map(|(key, value)| (key == "api-key").then(|| value.into_owned()))
             .unwrap_or_default();
-        let redaction_secrets = (!credential.is_empty())
-            .then_some(vec![credential])
-            .unwrap_or_default();
+        let redaction_secrets =
+            hosted_redaction_secrets(&credential, &connection_url, &HeaderMap::new());
         Self::from_parts(
             connection_url,
             redaction_secrets,

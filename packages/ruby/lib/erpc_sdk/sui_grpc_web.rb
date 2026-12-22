@@ -103,7 +103,7 @@ module ERPC
       elsif @api_key
         @target_prefix = endpoint || facts.hosted_target
         @headers = headers.to_h.dup
-        @redactions = Redaction.hosted_variants(@api_key, headers.to_h)
+        @redactions = Redaction.hosted_variants(@api_key, headers.to_h, @target_prefix)
         @available = true
       else
         @target_prefix = nil
@@ -147,7 +147,7 @@ module ERPC
       raise TimeoutError, @timeout, cause: nil
     rescue InvalidResponseError, JsonRpcError, HttpError, NotConfiguredError, ConfigError, TimeoutError, TransportError
       raise
-    rescue IOError, EOFError, SocketError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
+    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 

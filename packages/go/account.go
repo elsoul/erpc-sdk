@@ -13,10 +13,6 @@ type TokenBalance struct {
 // AccountClient provides account and token-balance APIs.
 type AccountClient struct{ transport *restTransport }
 
-func (c AccountClient) String() string { return c.transport.printed("AccountClient") }
-
-func (c AccountClient) GoString() string { return c.String() }
-
 func (c *AccountClient) GetTokenBalance(ctx context.Context) (TokenBalance, error) {
 	var result TokenBalance
 	err := c.transport.getJSON(ctx, "/v3/erpc/token-balance", nil, &result)

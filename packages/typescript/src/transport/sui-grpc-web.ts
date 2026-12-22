@@ -7,6 +7,7 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
   directRedactionVariants,
+  hostedRedactionVariants,
   redactJsonRpcError,
   httpError,
 } from '../errors'
@@ -239,10 +240,9 @@ export class SuiGrpcWebTransport {
     diagnostic.pathname = '/'
     diagnostic.search = ''
     diagnostic.hash = ''
-    this.#redactionVariants = directRedactionVariants(
-      this.#direct ? this.#baseUrl : diagnostic,
-      config.headers,
-    )
+    this.#redactionVariants = this.#direct
+      ? directRedactionVariants(this.#baseUrl, config.headers)
+      : hostedRedactionVariants(this.#baseUrl, config.headers)
     this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
   }
 

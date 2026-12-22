@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import itertools
 from collections.abc import Awaitable, Iterable, Mapping, Sequence
+from contextlib import suppress
 from typing import TypeVar, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from ._log_privacy import private_logs
+from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from .config import endpoint_with_path, hosted_redactions
 from .errors import (
     ErpcAbortedError,
@@ -108,6 +109,50 @@ async def _wait(awaitable: Awaitable[T], timeout: float, options: RequestOptions
             cancel_task.cancel()
 
 
+def _hosted_request(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    *,
+    params: Mapping[str, str] | httpx.QueryParams,
+    headers: Mapping[str, str],
+    json: object = None,
+) -> httpx.Request:
+    """Build a hosted request. An error that quotes a header or the URL is replaced."""
+    with suppress(UnicodeError, httpx.InvalidURL):
+        return client.build_request(method, url, params=params, headers=headers, json=json)
+    raise ErpcTransportError("Unable to construct HTTP request")
+
+
+@private_logs
+async def _send_once(
+    client: httpx.AsyncClient,
+    request: httpx.Request,
+    timeout: float,
+    options: RequestOptions,
+    *,
+    direct: bool = False,
+) -> httpx.Response:
+    """Send one request once, without following a redirect."""
+    response: httpx.Response | None = None
+    with suppress(*HTTP_LIBRARY_ERRORS):
+        response = await _wait(
+            client.send(
+                request,
+                auth=None if direct else httpx.USE_CLIENT_DEFAULT,
+                follow_redirects=False,
+            ),
+            timeout,
+            options,
+        )
+    if response is None:
+        # Raised here, outside the handler, so that it does not hold the library's error.
+        raise ErpcTransportError()
+    if not response.is_success:
+        raise ErpcHttpError(response.status_code)
+    return response
+
+
 def _valid_id(value: object) -> bool:
     return (isinstance(value, int) and not isinstance(value, bool)) or isinstance(value, str)
 
@@ -140,8 +185,10 @@ class HttpJsonRpcTransport:
         self._client = client
         self._max_batch_size = max_batch_size
         self._direct = direct
-        # A direct target passes its own; a hosted one hides the key and the headers.
-        self._redactions = tuple(redactions) if direct else hosted_redactions(api_key, headers)
+        # A direct target passes its own; a hosted one hides what the SDK sends.
+        self._redactions = (
+            tuple(redactions) if direct else hosted_redactions(api_key, headers, endpoint)
+        )
         self._ids = itertools.count(1)
 
     @property
@@ -219,50 +266,23 @@ class HttpJsonRpcTransport:
             raise ErpcInvalidResponseError("ERPC returned an unexpected batch response id")
         return results
 
-    @private_logs
     async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
-        transport_error: ErpcTransportError | None = None
-        try:
-            if self._direct:
-                request = _direct_request(
-                    endpoint,
-                    _direct_headers(self._headers),
-                    body,
-                )
-                response = await _wait(
-                    self._client.send(
-                        request,
-                        auth=None,
-                        follow_redirects=False,
-                    ),
-                    self._timeout,
-                    options,
-                )
-            else:
-                if self._api_key is None:
-                    raise ErpcNotConfiguredError("rpc")
-                response = await _wait(
-                    self._client.post(
-                        endpoint,
-                        params={"api-key": self._api_key},
-                        headers=self._headers,
-                        json=body,
-                        follow_redirects=False,
-                    ),
-                    self._timeout,
-                    options,
-                )
-        except (ErpcAbortedError, ErpcTimeoutError):
-            raise
-        except httpx.HTTPError:
-            transport_error = ErpcTransportError()
-        if transport_error is not None:
-            # Raise after leaving the native exception handler so its context
-            # is not retained on the SDK error object.
-            raise transport_error
-        if not response.is_success:
-            raise ErpcHttpError(response.status_code)
-        return _response_json(response)
+        if self._direct:
+            request = _direct_request(endpoint, _direct_headers(self._headers), body)
+        elif self._api_key is None:
+            raise ErpcNotConfiguredError("rpc")
+        else:
+            request = _hosted_request(
+                self._client,
+                "POST",
+                endpoint,
+                params={"api-key": self._api_key},
+                headers=self._headers,
+                json=body,
+            )
+        return _response_json(
+            await _send_once(self._client, request, self._timeout, options, direct=self._direct)
+        )
 
     def _unwrap(self, response: object, expected_id: JsonRpcId) -> JsonValue:
         if not isinstance(response, dict) or response.get("id") != expected_id:
@@ -368,38 +388,24 @@ class RestTransport:
                 result = result.add(key, str(value))
         return result
 
-    def _request(self, path: str, query: Mapping[str, QueryValue] | None) -> httpx.Request:
-        headers = {
-            **self._headers,
-            "authorization": f"Bearer {self._credential}",
-            "accept": "application/json",
-        }
-        return self._client.build_request(
-            "GET",
-            self.url(path),
-            params=self.query(query),
-            headers=headers,
-        )
-
-    @private_logs
     async def get(
         self,
         path: str,
         query: Mapping[str, QueryValue] | None = None,
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> JsonValue:
-        try:
-            response = await _wait(
-                self._client.send(self._request(path, query), follow_redirects=False),
-                self._timeout,
-                options,
-            )
-        except (ErpcAbortedError, ErpcTimeoutError):
-            raise
-        except httpx.HTTPError:
-            raise ErpcTransportError() from None
-        if not response.is_success:
-            raise ErpcHttpError(response.status_code)
+        request = _hosted_request(
+            self._client,
+            "GET",
+            self.url(path),
+            params=self.query(query),
+            headers={
+                **self._headers,
+                "authorization": f"Bearer {self._credential}",
+                "accept": "application/json",
+            },
+        )
+        response = await _send_once(self._client, request, self._timeout, options)
         return cast(JsonValue, _response_json(response))
 
 

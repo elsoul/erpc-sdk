@@ -100,6 +100,19 @@ func TestDirectRPCHeadersStayScopedAwayFromLegacyREST(t *testing.T) {
 	}
 }
 
+func TestRESTReportsAnUnreachableServer(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	client, err := NewCloudClient(CloudConfig{AccessToken: "token", Endpoint: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sdkErr *Error
+	if _, err := client.Catalog.List(context.Background()); !errors.As(err, &sdkErr) || sdkErr.Kind != ErrorTransport {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
 func TestCloudRejectsPlainHTTPOutsideLocalhost(t *testing.T) {
 	_, err := NewCloudClient(CloudConfig{AccessToken: "token", Endpoint: "http://example.com"})
 	if err == nil {

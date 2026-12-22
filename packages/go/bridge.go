@@ -1557,7 +1557,7 @@ func normalizeBridgeConfig(config MayanSwiftV2BridgeConfig) (normalizedBridgeCon
 // MayanSwiftV2BridgeClient is an explicit opt-in provider adapter.  It is
 // independent of Client and owns no caller HTTP resources.
 type MayanSwiftV2BridgeClient struct {
-	config normalizedBridgeConfig
+	config hidden[normalizedBridgeConfig]
 	clock  func() int64
 }
 
@@ -1567,32 +1567,32 @@ func NewMayanSwiftV2BridgeClient(config MayanSwiftV2BridgeConfig) (*MayanSwiftV2
 	if err != nil {
 		return nil, err
 	}
-	return &MayanSwiftV2BridgeClient{config: normalized, clock: func() int64 { return time.Now().Unix() }}, nil
+	return &MayanSwiftV2BridgeClient{config: hide(normalized), clock: func() int64 { return time.Now().Unix() }}, nil
 }
 
 func (c *MayanSwiftV2BridgeClient) String() string {
 	if c == nil {
 		return "MayanSwiftV2BridgeClient{}"
 	}
-	return fmt.Sprintf("MayanSwiftV2BridgeClient{BuilderEndpoint:%q ExplorerEndpoint:%q}", c1OriginRoot(c.config.builderEndpoint), c1OriginRoot(c.config.explorerEndpoint))
+	return fmt.Sprintf("MayanSwiftV2BridgeClient{BuilderEndpoint:%q ExplorerEndpoint:%q}", c1OriginRoot(c.config.get().builderEndpoint), c1OriginRoot(c.config.get().explorerEndpoint))
 }
 
 func (c *MayanSwiftV2BridgeClient) GoString() string { return c.String() }
 
 // BuilderEndpoint returns the configured endpoint without credentials.
 func (c *MayanSwiftV2BridgeClient) BuilderEndpoint() string {
-	if c == nil || c.config.builderEndpoint == nil {
+	if c == nil || c.config.get().builderEndpoint == nil {
 		return ""
 	}
-	return c.config.builderEndpoint.String()
+	return c.config.get().builderEndpoint.String()
 }
 
 // ExplorerEndpoint returns the configured endpoint without credentials.
 func (c *MayanSwiftV2BridgeClient) ExplorerEndpoint() string {
-	if c == nil || c.config.explorerEndpoint == nil {
+	if c == nil || c.config.get().explorerEndpoint == nil {
 		return ""
 	}
-	return c.config.explorerEndpoint.String()
+	return c.config.get().explorerEndpoint.String()
 }
 
 // Close is idempotent.  The client never closes an externally owned HTTP
@@ -1638,7 +1638,7 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 	if err := ctx.Err(); err != nil {
 		return bridgeProviderResponse{}, bridgeError(BridgeAborted)
 	}
-	requestContext, cancel := context.WithTimeout(ctx, c.config.timeout)
+	requestContext, cancel := context.WithTimeout(ctx, c.config.get().timeout)
 	defer cancel()
 	var reader io.Reader
 	if body != "" {
@@ -1652,10 +1652,10 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	if includeKey && c.config.builderAPIKey != "" {
-		request.Header.Set("X-API-Key", c.config.builderAPIKey)
+	if includeKey && c.config.get().builderAPIKey != "" {
+		request.Header.Set("X-API-Key", c.config.get().builderAPIKey)
 	}
-	response, err := c.config.httpClient.Do(request)
+	response, err := c.config.get().httpClient.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
 			return bridgeProviderResponse{}, bridgeError(BridgeAborted)
@@ -1978,7 +1978,7 @@ func (c *MayanSwiftV2BridgeClient) QuoteExactInput(ctx context.Context, request 
 		return nil, err
 	}
 	body := quoteRequestBody(normalizedRequest, facts)
-	response, err := c.providerJSON(ctx, bridgeEndpointPath(c.config.builderEndpoint, "/quote"), http.MethodPost, body, false, bridgeQuoteOperation)
+	response, err := c.providerJSON(ctx, bridgeEndpointPath(c.config.get().builderEndpoint, "/quote"), http.MethodPost, body, false, bridgeQuoteOperation)
 	if err != nil {
 		return nil, err
 	}
@@ -2004,7 +2004,7 @@ func (c *MayanSwiftV2BridgeClient) QuoteExactInput(ctx context.Context, request 
 		if typ != "SWIFT" || version != "V2" || gasless != false || !typOK || !versionOK || !gaslessOK {
 			continue
 		}
-		validated, validateErr := validateProviderQuote(node, response.text, normalizedRequest, facts, c.config, c.clock)
+		validated, validateErr := validateProviderQuote(node, response.text, normalizedRequest, facts, c.config.get(), c.clock)
 		if validateErr != nil {
 			return nil, validateErr
 		}
@@ -2019,7 +2019,7 @@ func (c *MayanSwiftV2BridgeClient) QuoteExactInput(ctx context.Context, request 
 			return nil, parseErr
 		}
 		deadlineValue, _ := strconv.ParseUint(deadline, 10, 64)
-		if deadlineErr := bridgeQuoteDeadline(deadlineValue, c.config.quoteValidity, c.clock); deadlineErr != nil {
+		if deadlineErr := bridgeQuoteDeadline(deadlineValue, c.config.get().quoteValidity, c.clock); deadlineErr != nil {
 			return nil, deadlineErr
 		}
 	}
@@ -2224,15 +2224,15 @@ func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request Ma
 		}
 		refund = &normalizedRefund
 	}
-	if c.config.builderAPIKey == "" && !c.config.allowBuild {
+	if c.config.get().builderAPIKey == "" && !c.config.get().allowBuild {
 		return MayanSwiftV2Build{}, bridgeError(BridgeProviderAuthRequired)
 	}
-	validatedQuote, err := validateRawQuoteForBuild(normalizedQuote, requestForQuote, facts, c.config, c.clock)
+	validatedQuote, err := validateRawQuoteForBuild(normalizedQuote, requestForQuote, facts, c.config.get(), c.clock)
 	if err != nil {
 		return MayanSwiftV2Build{}, err
 	}
 	body := buildRequestBody(validatedQuote, facts.sourceChainID, swapper, destination, refund)
-	response, err := c.providerJSON(ctx, bridgeEndpointPath(c.config.builderEndpoint, "/build"), http.MethodPost, body, true, bridgeBuildOperation)
+	response, err := c.providerJSON(ctx, bridgeEndpointPath(c.config.get().builderEndpoint, "/build"), http.MethodPost, body, true, bridgeBuildOperation)
 	if err != nil {
 		return MayanSwiftV2Build{}, err
 	}
@@ -2240,7 +2240,7 @@ func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request Ma
 	if parseErr != nil {
 		return MayanSwiftV2Build{}, bridgeError(BridgeQuoteExpired)
 	}
-	if err := bridgeQuoteDeadline(deadline, c.config.quoteValidity, c.clock); err != nil {
+	if err := bridgeQuoteDeadline(deadline, c.config.get().quoteValidity, c.clock); err != nil {
 		return MayanSwiftV2Build{}, err
 	}
 	return validateBuildResponse(response, validatedQuote, facts, swapper)
@@ -2291,7 +2291,7 @@ func (c *MayanSwiftV2BridgeClient) GetStatus(ctx context.Context, request MayanS
 	if err != nil {
 		return MayanSwiftV2Status{}, err
 	}
-	endpoint := bridgeEndpointPath(c.config.explorerEndpoint, "/swap/trx/"+bridgeEscapePathSegment(normalized.SourceTransactionHash))
+	endpoint := bridgeEndpointPath(c.config.get().explorerEndpoint, "/swap/trx/"+bridgeEscapePathSegment(normalized.SourceTransactionHash))
 	response, err := c.providerJSON(ctx, endpoint, http.MethodGet, "", false, bridgeStatusOperation)
 	if err != nil {
 		return MayanSwiftV2Status{}, err
