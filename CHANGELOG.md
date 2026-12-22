@@ -17,6 +17,11 @@
 - Docs: the filter methods on Base and all 34 Hyperliquid methods work on the
   default endpoints, so the two notes in `docs/METHODS.md` are gone. The README
   says where an RPC error carries its reason (`error.data.reason`).
+- Docs: the TypeScript guide of 0.15.0 said that `send()` returns the large integers of
+  TRON exactly. On `erpc.tron.rpc` it rounds an integer over 2^53 - 1, so use
+  `sendExact()` there.
+- Docs: `docs/METHODS.md` says how to create a log filter that returns only new logs,
+  and what to do when a read fails with `filter not found`.
 
 ## 0.15.0 — 2026-12-22
 
