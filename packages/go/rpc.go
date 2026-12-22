@@ -273,9 +273,18 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 	if len(requests) == 0 {
 		return []json.RawMessage{}, nil
 	}
-	var responses []wireResponse
-	if err := t.post(ctx, t.endpointFor(""), requests, &responses); err != nil {
+	var body json.RawMessage
+	if err := t.post(ctx, t.endpointFor(""), requests, &body); err != nil {
 		return nil, err
+	}
+	var responses []wireResponse
+	if json.Unmarshal(body, &responses) != nil {
+		// A node may answer a whole batch with one error object.
+		var response struct{ Error *rpcErrorObject }
+		if json.Unmarshal(body, &response) != nil || response.Error == nil {
+			return nil, malformedJSON()
+		}
+		return nil, t.rpcError(response.Error)
 	}
 	byID := make(map[uint64]wireResponse, len(responses))
 	for _, response := range responses {
@@ -345,7 +354,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 		if requestContext.Err() != nil {
 			return requestContext.Err()
 		}
-		return sdkError(ErrorTransport, "unable to reach ERPC")
+		return unsentRequestError(request)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -356,6 +365,18 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 		return sdkError(ErrorInvalidResponse, "ERPC returned malformed JSON")
 	}
 	return nil
+}
+
+// unsentRequestError tells a header that net/http refuses from a failed connection.
+func unsentRequestError(request *http.Request) error {
+	for name, values := range request.Header {
+		for _, value := range values {
+			if !c1ValidHeaderToken(name) || strings.ContainsFunc(value, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
+				return sdkError(ErrorConfig, "HTTP headers are invalid")
+			}
+		}
+	}
+	return sdkError(ErrorTransport, "unable to reach ERPC")
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {

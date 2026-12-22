@@ -82,6 +82,16 @@ func TestWebSocketSubscriptionLifecycle(t *testing.T) {
 	}
 }
 
+func TestNotificationsOfAnUnreadSubscriptionStayBounded(t *testing.T) {
+	transport := &webSocketTransport{orphans: map[string][]json.RawMessage{}}
+	for range 2 * subscriptionBuffer {
+		transport.dispatch(json.RawMessage(`{"method":"slotNotification","params":{"subscription":7,"result":1}}`))
+	}
+	if held := len(transport.orphans["7"]); held != subscriptionBuffer {
+		t.Fatalf("held %d notifications", held)
+	}
+}
+
 func TestDirectWebSocketUsesExplicitTargetWithoutAPIKey(t *testing.T) {
 	const apiKey = "shared-secret"
 	var requests atomic.Int32

@@ -545,17 +545,12 @@ func TestErrorsCarryNoSpellingOfADirectEndpointCredential(t *testing.T) {
 		_, itemErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
 		wholeBatch = true
 		_, batchErr := rpc.Batch(context.Background(), []BatchCall{{Method: "a"}})
-		for index, err := range []error{callErr, itemErr, batchErr} {
+		for _, err := range []error{callErr, itemErr, batchErr} {
 			var failed *Error
 			if !errors.As(err, &failed) {
 				t.Fatalf("%s error = %v", chain, err)
 			}
-			// These three clients read a single error for a whole batch as malformed.
-			if index == 2 && (chain == "avalanche" || chain == "ethereum" || chain == "solana") {
-				if failed.Kind != ErrorInvalidResponse || failed.Data != nil {
-					t.Fatalf("%s error = %+v, want an invalid response", chain, err)
-				}
-			} else if failed.Kind != ErrorRPC || !strings.Contains(string(failed.Data), revert) {
+			if failed.Kind != ErrorRPC || !strings.Contains(string(failed.Data), revert) {
 				t.Fatalf("%s error = %+v, want the JSON-RPC error with its revert data", chain, err)
 			}
 			rendered := fmt.Sprintf("%v %+v %s", err, err, failed.Data)

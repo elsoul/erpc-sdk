@@ -77,6 +77,26 @@
   - Python: the log records that `httpx`, `httpcore` and `websockets` write for the
     SDK's own requests hold no path, query, header, reason phrase or message. Your
     own use of these libraries logs as before.
+- TypeScript, Python and Ruby: a subscription delivers the notifications that arrive
+  together with the answer to its subscribe call. They were lost, on every chain.
+- Python and Ruby: a subscribe call that you cancel or interrupt leaves no listener
+  behind.
+- Ruby: subscriptions work on a `wss` URL, which every hosted endpoint uses. The
+  subscribe call timed out.
+- Ruby: a subscription without a notification for the length of `timeout` stays open.
+  It stopped without an error. The client now sends a ping, and closes the connection
+  only when the server does not answer.
+- Go: a Solana, Ethereum or Avalanche batch that the node answers with one error
+  object returns that RPC error instead of `malformed JSON`.
+- Go: a header that cannot be sent is a configuration error instead of `unable to
+  reach ERPC`, for Solana, Ethereum, Avalanche, account, usage and cloud calls.
+- Go: every `fmt` verb but `%p` and `%w` prints a configuration as the text of its
+  `String` method. A struct of yours that embeds a configuration prints that text
+  too, unless it has its own `Format`.
+- Go: printing a configuration and creating a client no longer read the whole
+  contract of the package several times.
+- Ruby: a NEAR or Bitcoin answer is read in linear time. A NEAR `status` with 4,000
+  validators took over 30 seconds.
 - Go: an account, usage or cloud call that cannot reach the server returns the
   transport error instead of `context canceled`.
 - Rewrite the README files for the full method lists. They no longer describe the

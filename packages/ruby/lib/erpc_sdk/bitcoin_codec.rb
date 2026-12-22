@@ -304,7 +304,8 @@ module ERPC
 
     class Scanner
       def initialize(text, limits)
-        @text = text
+        # Finding a character by its position is slow in UTF-8 text.
+        @text = text.b
         @limits = limits
         @index = 0
         @token_count = 0
@@ -402,7 +403,7 @@ module ERPC
           add_token
           key_start = @index
           scan_string
-          key = decode_key(@text[key_start...@index])
+          key = decode_key(token_from(key_start))
           skip_whitespace
           invalid! unless current_character == ":"
           @index += 1
@@ -523,7 +524,11 @@ module ERPC
           invalid!
         end
 
-        @text[start...@index]
+        token_from(start)
+      end
+
+      def token_from(start)
+        @text[start...@index].force_encoding(Encoding::UTF_8)
       end
 
       def scan_literal(literal)

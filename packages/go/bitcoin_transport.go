@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,11 @@ type generatedC1Contract struct {
 	ClientContracts []generatedC1ClientContract `json:"clientContracts"`
 }
 
+var rpcNetworkContract = sync.OnceValues(func() (contract generatedC1Contract, err error) {
+	err = json.Unmarshal([]byte(rpcNetworkContractJSON), &contract)
+	return contract, err
+})
+
 type generatedC1ClientContract struct {
 	ClientContractID string                    `json:"clientContractId"`
 	MethodSetID      string                    `json:"methodSetId"`
@@ -55,8 +61,8 @@ type generatedC1EndpointMode struct {
 // generated projection.  It intentionally does not maintain a second Go
 // method table.
 func generatedC1Facts(methodSetID string) (c1MethodFacts, error) {
-	var contract generatedC1Contract
-	if err := json.Unmarshal([]byte(rpcNetworkContractJSON), &contract); err != nil {
+	contract, err := rpcNetworkContract()
+	if err != nil {
 		return c1MethodFacts{}, sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
 	}
 	for _, methodSet := range contract.MethodSets {
@@ -96,8 +102,8 @@ func generatedGoName(publicOperation, wireOperation string) string {
 }
 
 func generatedC1PublicDefault(clientContractID string) (string, error) {
-	var contract generatedC1Contract
-	if err := json.Unmarshal([]byte(rpcNetworkContractJSON), &contract); err != nil {
+	contract, err := rpcNetworkContract()
+	if err != nil {
 		return "", sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
 	}
 	for _, client := range contract.ClientContracts {

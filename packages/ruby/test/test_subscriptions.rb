@@ -38,6 +38,106 @@ class FakeSocketConnection
 end
 
 class SubscriptionsTest < Minitest::Test
+  def subscription_transport(connection)
+    ERPC::WebSocketJsonRpcTransport.new("wss://node.example/", nil, 1, connection_factory: ->(*) { connection })
+  end
+
+  # Answers one subscribe call on a local TLS server, then gives the block the socket.
+  def with_tls_subscription(timeout:, notifications:)
+    key = OpenSSL::PKey::RSA.new(2048)
+    certificate = OpenSSL::X509::Certificate.new
+    certificate.version = 2
+    certificate.serial = SecureRandom.random_number(1 << 64)
+    certificate.subject = certificate.issuer = OpenSSL::X509::Name.parse("/CN=test-#{SecureRandom.hex(8)}")
+    certificate.public_key = key.public_key
+    certificate.not_before = Time.now - 60
+    certificate.not_after = Time.now + 600
+    extensions = OpenSSL::X509::ExtensionFactory.new(certificate, certificate)
+    certificate.add_extension(extensions.create_extension("basicConstraints", "CA:TRUE", true))
+    certificate.add_extension(extensions.create_extension("subjectAltName", "DNS:localhost"))
+    certificate.sign(key, "SHA256")
+    OpenSSL::SSL::SSLContext::DEFAULT_CERT_STORE.add_cert(certificate)
+    context = OpenSSL::SSL::SSLContext.new
+    context.key = key
+    context.cert = certificate
+    tcp = TCPServer.new("127.0.0.1", 0)
+    server = Thread.new do
+      socket = OpenSSL::SSL::SSLServer.new(tcp, context).accept
+      nonce = socket.gets("\r\n\r\n")[/^Sec-WebSocket-Key: (\S+)/, 1]
+      accept = Digest::SHA1.base64digest("#{nonce}258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: #{accept}\r\n\r\n")
+      id = JSON.parse(read_client_frame(socket)).fetch("id")
+      answer = { "jsonrpc" => "2.0", "id" => id, "result" => "sub" }
+      socket.write([answer, *notifications.map { |result| head(result) }].map { |message| text_frame(message) }.join)
+      yield socket if block_given?
+      sleep
+    end
+    server.report_on_exception = false
+    transport = ERPC::WebSocketJsonRpcTransport.new("wss://localhost:#{tcp.local_address.ip_port}/", nil, timeout, direct: true)
+    [ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads"), server, tcp]
+  end
+
+  def head(result)
+    { "jsonrpc" => "2.0", "method" => "eth_subscription", "params" => { "subscription" => "sub", "result" => result } }
+  end
+
+  def text_frame(message)
+    text = JSON.generate(message)
+    [0x81, text.bytesize].pack("CC") + text
+  end
+
+  def test_notifications_that_follow_the_subscribe_answer_are_delivered
+    connection = FakeSocketConnection.new
+    connection.define_singleton_method(:write_text) do |text|
+      super(text)
+      notify("socket-sub", 1)
+      notify("other", 2)
+      notify("socket-sub", 3)
+    end
+    received = []
+    transport = subscription_transport(connection)
+    subscription = ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") { |head| received << head }
+
+    assert_equal [1, 3], [subscription.next(timeout: 5), subscription.next(timeout: 5)]
+    transport.close
+    assert_equal [1, 3], received
+  end
+
+  def test_an_interrupted_subscribe_keeps_no_listener
+    connection = FakeSocketConnection.new
+    connection.define_singleton_method(:write_text) { |_text| nil }
+    transport = subscription_transport(connection)
+
+    assert_raises(Timeout::Error) { Timeout.timeout(0.05) { ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") } }
+    assert_empty transport.instance_variable_get(:@listeners)
+  ensure
+    transport&.close
+  end
+
+  def test_a_tls_subscription_reads_every_message_of_one_write
+    subscription, server, tcp = with_tls_subscription(timeout: 5, notifications: [1, 2])
+
+    assert_equal [1, 2], [subscription.next(timeout: 5), subscription.next(timeout: 5)]
+  ensure
+    server&.kill
+    tcp&.close
+  end
+
+  def test_a_quiet_subscription_stays_open_while_the_server_answers_pings
+    subscription, server, tcp = with_tls_subscription(timeout: 1, notifications: []) do |socket|
+      2.times do
+        read_client_frame(socket, 0x9)
+        socket.write([0x8A, 0].pack("CC"))
+      end
+      socket.write(text_frame(head("late")))
+    end
+
+    assert_equal "late", subscription.next(timeout: 10)
+  ensure
+    server&.kill
+    tcp&.close
+  end
+
   def test_direct_subscription_without_websocket_url_fails_locally_even_with_key
     calls = 0
     factory = lambda do |*|
@@ -255,9 +355,9 @@ class SubscriptionsTest < Minitest::Test
 
   private
 
-  def read_client_frame(socket)
+  def read_client_frame(socket, opcode = 0x1)
     first, second = read_exact(socket, 2).bytes
-    raise "expected a final text frame" unless first == 0x81 && (second & 0x80) != 0
+    raise "expected a final frame of type #{opcode}" unless first == 0x80 | opcode && (second & 0x80) != 0
 
     length = second & 0x7F
     length = read_exact(socket, 2).unpack1("n") if length == 126
