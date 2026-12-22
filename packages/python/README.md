@@ -6,15 +6,15 @@ Sui. It also has indexed assets, history, leader and analytics RPC, WebSocket
 subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-# Install version 0.14.1 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.14.1
+# Install version 0.15.0 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.15.0
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.14.1`. Check the
+This guide documents `erpc-sdk` version `0.15.0`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.
@@ -79,7 +79,7 @@ async with ErpcClient(ErpcClientConfig(api_key="erpc-key")) as erpc:
 | `erpc.tron.rpc`, `.wallet`, `.wallet_solidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
 
-These lists are in the release after `0.14.1`. Earlier releases have three to
+These lists are new in `0.15.0`. Earlier releases have three to
 twelve reads for each of these chains.
 
 - The JSON-RPC namespaces also have `request`, `raw`, and `batch`. A batch holds

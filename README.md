@@ -128,8 +128,8 @@ on 2026-12-12.
 
 All five packages cover the same 18 chain families. Solana, Ethereum, and Avalanche
 also have the catalog and service APIs described in the package guides. The full
-method lists of Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui are in the
-release after `0.14.1` (`0.14.0` for the Rust crate). Swaps and bridges are separate
+method lists of Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui are in
+`0.15.0`, the next release. Swaps and bridges are separate
 features with their own limits, described below.
 
 ## Packages
@@ -235,8 +235,8 @@ Avalanche family.
 | TRON mainnet | `erpc.tron.rpc`, `.wallet()`, `.wallet_solidity()` | 24 JSON-RPC methods with `request`, `raw`, and `batch`, and 14 HTTP API methods |
 | Sui mainnet | `erpc.sui.grpc` | 19 gRPC-Web methods as 20 typed calls |
 
-The rows with a method count, Bitcoin to Sui, describe the release after
-`0.14.1` (`0.14.0` for the Rust crate). Earlier releases offer `eth_chainId`,
+The rows with a method count, Bitcoin to Sui, describe `0.15.0`, the next
+release. Earlier releases offer `eth_chainId`,
 `eth_getBalance`, and `eth_call` on the EVM chains and TRON, 12 Bitcoin reads,
 and three reads each on NEAR and Sui. [The method
 reference](docs/METHODS.md#base-and-other-evm-chains) lists every method. In
@@ -843,7 +843,7 @@ const object = await erpc.sui.grpc.getObject('0x6').send()
 ```
 
 [`examples/typescript/chains.ts`](examples/typescript/chains.ts) is a complete
-program. It needs the release after `0.14.1`. Each package guide has an example in
+program. It needs `0.15.0`, the next release. Each package guide has an example in
 its language.
 
 ## Solana examples

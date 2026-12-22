@@ -7,7 +7,7 @@ data, leader and validator data, analytics, subscriptions, and account
 information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. You can also point a chain at your own node.
 
-This guide describes version `0.14.1`. Check the
+This guide describes version `0.15.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.14.1
-# or: pnpm add @elsoul/erpc-sdk@0.14.1
+npm install @elsoul/erpc-sdk@0.15.0
+# or: pnpm add @elsoul/erpc-sdk@0.15.0
 # For source validation, use this checkout and its configured local checks.
 ```
 
@@ -148,7 +148,7 @@ erpc.close()
 | `erpc.tron.rpc`, `.wallet`, `.walletSolidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
 
-These lists are in the release after `0.14.1`. Earlier releases have three to
+These lists are new in `0.15.0`. Earlier releases have three to
 twelve reads for each of these chains.
 
 - The JSON-RPC namespaces also have `request`, `raw`, and `batch`. A batch holds

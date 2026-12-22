@@ -219,8 +219,10 @@ web3_clientVersion
 web3_sha3
 ```
 
-The release after `0.14.1` (`0.14.0` for the Rust crate) adds 18 debug and trace
-methods, which are in `ETHEREUM_EXTRA_RPC_METHODS`:
+The ERPC endpoint does not serve `eth_submitWork`. On your own node you can still
+call it.
+
+`0.15.0` adds 18 debug and trace methods, which are in `ETHEREUM_EXTRA_RPC_METHODS`:
 
 ```text
 debug_getBadBlocks
@@ -254,7 +256,7 @@ eth_unsubscribe
 
 ### Base and other EVM chains
 
-These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+These methods are new in `0.15.0`.
 Earlier releases offer `eth_chainId`, `eth_getBalance` and `eth_call` on these
 chains.
 
@@ -382,7 +384,7 @@ before anything is sent.
 
 ### Bitcoin, NEAR and TRON
 
-These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+These methods are new in `0.15.0`.
 Earlier releases offer 12 Bitcoin reads, three NEAR reads and three TRON reads.
 
 Bitcoin (`erpc.bitcoin.rpc`, 29):
@@ -530,7 +532,7 @@ wallet key.
 
 ### Sui
 
-These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
+These methods are new in `0.15.0`.
 Earlier releases offer `getServiceInfo`, `getObject` and `getBalance`.
 
 Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
@@ -577,8 +579,7 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)
 (`erpc.avalanche.rpc`) exposes the same 53 typed EVM-compatible HTTP methods
-listed for Ethereum above. The release after `0.14.1` (`0.14.0` for the Rust
-crate) adds 4, which are in `AVALANCHE_EXTRA_RPC_METHODS`:
+listed for Ethereum above. `0.15.0` adds 4, which are in `AVALANCHE_EXTRA_RPC_METHODS`:
 
 ```text
 debug_traceBlockByHash
@@ -586,6 +587,11 @@ debug_traceBlockByNumber
 debug_traceCall
 debug_traceTransaction
 ```
+
+The ERPC endpoint does not serve seven of the 53 methods: `eth_blobBaseFee`,
+`eth_callMany`, `eth_capabilities`, `eth_getAccount`,
+`eth_getTransactionBySenderAndNonce`, `eth_simulateV1` and `eth_submitWork`. On
+your own node you can still call them.
 
 These calls go to the C-Chain path `/ava/ext/bc/C/rpc`. The WebSocket namespace
 (`erpc.avalanche.subscriptions`) exposes `eth_subscribe` and `eth_unsubscribe`.

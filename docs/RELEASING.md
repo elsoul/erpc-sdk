@@ -1,36 +1,48 @@
 # Releasing the ERPC SDK
 
+## 0.15.0 release
+
+0.15.0 adds the documented methods of Bitcoin, Base, the other EVM chains, NEAR,
+TRON and Sui. TypeScript, Rust, Python and Ruby are at version 0.15.0; Go takes
+`v0.15.0` from the release tag. Publish the Rust crate first, then the other
+packages, as in "0.14.0 release" below, with 0.15.0 in place of 0.14.0:
+
+1. `release-rust.yml` with `expected_version=0.15.0` and `publish=false`. A person
+   reads the evidence and the archive SHA-256, then dispatches the same commit with
+   `publish=true` and `approved_sha256`, and approves the `crates-io` environment.
+2. The manual schema 2 flow of `release.yml` with both versions set to 0.15.0,
+   Go 1.26 and the observed Rust 0.15.0 source, size and digest. It creates the
+   tags `non-rust-v0.15.0` and `packages/go/v0.15.0` and one GitHub Release.
+3. The Node.js addon `@elsoul/erpc-sdk-swqos`, as in "@elsoul/erpc-sdk-swqos
+   (Node.js addon) release" below, with `expected_version=0.15.0` and
+   `dist_tag=latest`. Its version must be the Rust crate's, so it moves to 0.15.0;
+   neither its code nor the `swqos` code of the crate changed.
+4. After the publication, a documentation change names 0.15.0 as the published
+   version in the root README, and adds the date to the changelog.
+
+The three workflows run on main at `expected_commit`. Do not merge to main between
+the Rust validation run and the end of the last publish run.
+
+If the schema 2 publish run stops after a registry has the package, dispatch a new
+publish run with the same inputs. It reuses the bytes that are already public. Do
+not use Re-run failed jobs: the jobs hand over files under names that carry the
+attempt number, so they cannot find the files of the first attempt.
+
 ## 0.14.1 release
 
-0.14.1 adds SWQoS Premium over QUIC to the Go (`swqos` sub-package) and Python
-(`swqos` extra) packages, and introduces the Node.js addon
-`@elsoul/erpc-sdk-swqos`. TypeScript, Python and Ruby are at version 0.14.1; Go
-takes `v0.14.1` from the release tag. The Rust crate stays at 0.14.0 and is
-reused, not published again. The addon is `0.14.0-rc.1`: its version is the
-Rust crate's, with a release candidate suffix, and it goes to the `next`
-dist-tag.
+0.14.1 was published on 2026-12-14, for TypeScript, Python, Ruby and Go. The Rust
+crate stayed at 0.14.0. The
+[publish run](https://github.com/elsoul/erpc-sdk/actions/runs/49292109198) stopped
+after npm, PyPI and RubyGems had the packages: the PyPI check read the version
+while only one of its two files was visible. The
+[next run](https://github.com/elsoul/erpc-sdk/actions/runs/49293336119) could not
+reuse the npm package, because it compared the registry URL without its trailing
+slash. The tags `non-rust-v0.14.1` and `packages/go/v0.14.1` and the
+[GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.1)
+were made by a person. Both faults are fixed in 0.15.0.
 
-Release the addon and the 0.14.1 packages as two separate runs:
-
-1. Addon. Follow "@elsoul/erpc-sdk-swqos (Node.js addon) release" below with
-   `expected_version=0.14.0-rc.1` and `dist_tag=next`, including "Before the
-   first release" (the package name and trusted publisher do not exist yet).
-2. Packages. Use the manual schema 2 flow of `release.yml` with non-Rust
-   version 0.14.1 and a Rust descriptor of `reuse` for the crates.io 0.14.0
-   source, size and digest observed at that time, Go 1.26. The schema 2 publish
-   creates the tags `non-rust-v0.14.1` and `packages/go/v0.14.1` and one GitHub
-   Release; no Rust tag is created.
-
-Both workflows require the run to be dispatched on main at `expected_commit`,
-so do not merge to main between a validation run and its publish run.
-
-### Addon 0.14.0
-
-The addon moves from `0.14.0-rc.1` (`next`) to `0.14.0` (`latest`) with no
-change to its API or to the Rust crate it wraps. Follow
-"@elsoul/erpc-sdk-swqos (Node.js addon) release" below with
-`expected_version=0.14.0` and `dist_tag=latest`. The package name and the
-trusted publisher exist, so "Before the first release" does not apply.
+The Node.js addon was published as `0.14.0-rc.1` under `next`, then as `0.14.0`
+under `latest`.
 
 ## 0.14.0 release
 
@@ -75,8 +87,8 @@ workflows require the run to be dispatched on main at `expected_commit`, so use
 the same main commit from the Rust validation run until the schema 2 publish
 run has finished, and do not merge to main in between.
 
-The Node.js SWQoS addon (`packages/typescript-swqos/`) has the same 0.14.0 as
-the Rust crate it wraps. Neither of the two workflows above publishes it; the
+The Node.js SWQoS addon (`packages/typescript-swqos/`) is released on its own.
+Neither of the two workflows above publishes it; the
 next section describes how it is released.
 
 ## @elsoul/erpc-sdk-swqos (Node.js addon) release
