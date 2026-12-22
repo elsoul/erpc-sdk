@@ -1,11 +1,11 @@
 # `@elsoul/erpc-sdk`
 
-Official type-safe TypeScript client for [ERPC](https://erpc.global). Use one
-client and an API key for Base, Bitcoin, Arbitrum, Solana, Ethereum, Avalanche
-C/P/X chains, indexed data, leader and validator data, analytics,
-subscriptions, and account information. Base, Bitcoin, and Arbitrum are exposed
-as read-only JSON-RPC facades; caller-owned direct endpoints can be selected for
-those facades and the existing Solana, Ethereum, and Avalanche C-Chain JSON-RPC.
+Official type-safe TypeScript client for [ERPC](https://erpc.global). One client
+and one API key cover 18 chain families: Solana, Ethereum, Avalanche C/P/X,
+Bitcoin, Base and ten other EVM chains, NEAR, TRON, and Sui. It also has indexed
+data, leader and validator data, analytics, subscriptions, and account
+information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
+lists the methods of each chain. You can also point a chain at your own node.
 
 This guide describes version `0.14.1`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
@@ -112,43 +112,62 @@ const erpc = createErpcClient({
 })
 ```
 
-`solanaRpc`, `ethereumRpc`, `avalancheCRpc`, `baseRpc`, `bitcoinRpc`, and
-`arbitrumRpc` select direct Solana, Ethereum, Avalanche C-Chain, Base, Bitcoin,
-and Arbitrum JSON-RPC transports. The Base, Bitcoin, and Arbitrum overrides
-accept only an HTTP URL and scoped HTTP headers because those facades have no
-WebSocket or subscription surface. Without an API key, non-overridden chains
-and ERPC REST, native, and index services fail locally. The
+Every chain has its own setting: `solanaRpc`, `ethereumRpc`, `avalancheCRpc`,
+`bitcoinRpc`, `baseRpc`, `arbitrumRpc`, `polygonRpc`, `bscRpc`, `optimismRpc`,
+`kaiaRpc`, `soneiumRpc`, `monadRpc`, `hyperliquidRpc`, `arcRpc`, `robinhoodRpc`,
+`nearRpc`, `tronRpc` with `tronHttp` for the TRON HTTP API, and `suiGrpcWeb`. Only
+Solana, Ethereum, Avalanche, and Base have subscriptions, so only their settings
+take a WebSocket URL. Without an API key, chains you did not set and ERPC REST,
+native, and index services fail locally. The
 `RpcEndpointConfig.headers` field applies to direct HTTP requests only; those
 headers are never sent on WSS connections.
 
-Bitcoin uses the resolved shared eRPC endpoint plus `/bitcoin` with Bearer
-authentication and no `api-key` query. Its facade has exactly twelve named read
-methods and keeps generic numeric results lossless through the SDK-owned
-`BitcoinJsonNumber` type; `getBlockCount()` returns `bigint`.
+Bitcoin uses the resolved shared ERPC endpoint plus `/bitcoin` with Bearer
+authentication and no `api-key` query. Its results keep every digit of a number
+through the `BitcoinJsonNumber` type, and `getBlockCount()` returns `bigint`.
 
-Arbitrum exposes only `eth_chainId`, `eth_getBalance`, and `eth_call`. Its hosted
-route uses the finite chain path `https://edge.erpc.global/arbitrum`, while direct
-endpoint getters expose the origin and root slash as diagnostics. Hosted Base
-uses `https://base.erpc.global/`; direct Base requests follow the same origin-only
-diagnostic rule. Both hosted and direct Base/Arbitrum requests surface redirects
-as HTTP errors and make one attempt. An unconfigured Arbitrum facade reports an
-empty endpoint and fails before I/O.
+## Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui
 
 ```ts
 const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY! })
 
-const bitcoinHeight = await erpc.bitcoin.rpc.getBlockCount().send()
-const arbitrumChainId = await erpc.arbitrum.rpc.eth_chainId().send()
-console.log({ bitcoinHeight, arbitrumChainId })
+const block = await erpc.polygon.rpc.eth_getBlockByNumber('latest', false).send()
+const height = await erpc.bitcoin.rpc.getBlockCount().send()
+const account = await erpc.near.rpc.viewAccount('near', { finality: 'final' }).send()
+const tronBlock = await erpc.tron.wallet.getNowBlock().send()
+const info = await erpc.sui.grpc.getServiceInfo().send()
 erpc.close()
 ```
 
-## Base read-only RPC (available since `0.9.0`)
+| Namespace | Methods |
+| --- | --- |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | [The 53 Ethereum methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) and WebSocket subscriptions |
+| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | [33 to 60 methods for each chain](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) |
+| `erpc.bitcoin.rpc` | [32 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.near.rpc` | [19 wire methods as 28 typed calls](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.tron.rpc`, `.wallet`, `.walletSolidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
 
-The `0.9.0` API-key client uses `https://base.erpc.global/` at the root JSON-RPC
-path.
-The first check for a Base connection should be `eth_chainId()` and must return
-`0x2105` (Base mainnet). The following uses the catalog's Base EURC record and
+These lists are in the release after `0.14.1`. Earlier releases have three to
+twelve reads for each of these chains.
+
+- The JSON-RPC namespaces also have `request`, `raw`, and `batch`. A batch holds
+  at most 100 calls, or 256 on Base.
+- Methods that submit a transaction take one you have already signed and send it
+  once.
+- Hosted calls go to the host of the chain, such as `https://base.erpc.global/`.
+  `baseEndpoint`, and the same setting of each chain, selects another hosted
+  root. That host receives your API key and the global headers, so use only a
+  host you trust.
+- NEAR u64 fields are `bigint`, and other numbers the SDK does not know keep every
+  digit in the `NearJsonNumber` type. Amounts are the strings the node sent.
+- Sui u64 and i64 values are `bigint`. `getServiceInfo`, `getObject`, and
+  `getBalance` take plain arguments. The other methods take and return the
+  messages in the `SuiRpcV2` namespace. For your own node, set
+  `suiGrpcWeb: { baseUrl, headers }`. The SDK appends the service path.
+
+Check `eth_chainId()` before you trust an endpoint of your own. Base mainnet
+returns `0x2105`. The following uses the catalog's Base EURC record and
 formats the raw response with integer arithmetic:
 
 ```ts
@@ -205,13 +224,6 @@ const erpc = createErpcClient({
 
 const chainId = await erpc.base.rpc.eth_chainId().send()
 ```
-
-The Base client exposes only `rpc`; the inner read-only facade has exactly
-`endpoint`, `eth_chainId`, `eth_getBalance`, and `eth_call`. It does not provide
-raw, batch, subscription, signing, or broadcast methods. `baseEndpoint` forwards
-the main API key and global headers, so use it only for a caller-trusted,
-eRPC-compatible host. `baseRpc` takes precedence over it and over global
-headers; it sends only credentials explicitly scoped inside the direct override.
 
 ## Wallets, signing, and broadcast
 
@@ -512,6 +524,10 @@ continue to use configured RPC and local logic.
 | `erpc.avalanche.proposerVm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | Base JSON-RPC and WebSocket subscriptions |
+| `erpc.<chain>.rpc` | JSON-RPC of the other EVM chains, Bitcoin, NEAR, and TRON |
+| `erpc.tron.wallet`, `erpc.tron.walletSolidity` | TRON HTTP API |
+| `erpc.sui.grpc` | Sui gRPC-Web |
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
@@ -625,30 +641,6 @@ const result = await erpc.solana.rpc
 - [Method availability](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 - [Roadmap](https://github.com/elsoul/erpc-sdk/blob/main/ROADMAP.md)
 - [Security policy](https://github.com/elsoul/erpc-sdk/blob/main/SECURITY.md)
-
-## Additional read-only chain facades
-
-The package also exposes sealed, HTTP-only read clients for Polygon PoS, BNB
-Smart Chain, OP Mainnet, Kaia, Soneium, Monad, Hyperliquid HyperEVM, Arc,
-Robinhood Chain Public Mainnet, and TRON. Each facade contains only
-`eth_chainId`, `eth_getBalance`, `eth_call`, and `endpoint`; it has no raw,
-request, batch, subscription, signing, broadcast, swap, or bridge surface.
-Hosted defaults are selected from the generated RPC contract. Caller-owned
-`<chain>Rpc` endpoint overrides preserve their complete HTTP target and send
-only endpoint-scoped headers.
-
-NEAR is exposed as `erpc.near.rpc` with typed `status`, `block`, and fixed
-`viewAccount` reads. Block selectors use one named `finality` or `blockId`
-object, u64 fields are `bigint`, monetary and nanosecond strings remain wire
-strings, and unknown numeric fields retain the immutable SDK-owned
-`NearJsonNumber` representation.
-
-Sui is exposed as `erpc.sui.grpc`, over binary gRPC-Web and without a further
-dependency. `getServiceInfo`, `getObject`, and `getBalance` take plain
-arguments. The other [Sui methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui)
-take and return the messages in the `SuiRpcV2` namespace. Sui u64/i64 values are
-`bigint`. The endpoint configuration is `suiGrpcWeb: { baseUrl, headers }`; the
-SDK appends the service path.
 
 ## License
 

@@ -43,7 +43,7 @@ controls preparation and makes no publication claim.
 | Cross-language catalog gate | Validation is defined by the shared parity verifiers and dated captures; CI and independent review records provide gate status | `verify-token-parity.mjs`, `verify-dex-parity.mjs`, `verify-ranking-parity.mjs`; dated captures in evidence |
 | Reviewed EVM swap preparation and simulation | Introduced in `0.8.0`; shared fixtures and the parity verifier define behavior across SDKs | [`DEX.md`](./DEX.md), swap execution registry, and native parity evidence |
 | Optional Mayan Swift v2 native EURC bridge | Introduced in published `0.8.0`; shared fixtures and the parity verifier define the preserved behavior | [`BRIDGE.md`](./BRIDGE.md), `verify-bridge-parity.mjs`, bridge registry, and provider evidence |
-| Native USDC Mayan Swift v2 directions | Canonical source and 51-case fixture are implemented for five-language refresh; source addition remains unreleased and current `0.8.0` packages remain EURC-only | [`BRIDGE.md`](./BRIDGE.md), [`evidence/mayan-swift-v2-usdc-2026-09-17.json`](./evidence/mayan-swift-v2-usdc-2026-09-17.json), and independent package gates |
+| Native USDC Mayan Swift v2 directions | Published since `0.9.0`; the 51-case fixture and the parity verifier define the behavior | [`BRIDGE.md`](./BRIDGE.md), [`evidence/mayan-swift-v2-usdc-2026-09-17.json`](./evidence/mayan-swift-v2-usdc-2026-09-17.json), and independent package gates |
 | Independent SDK code/package gate | Review findings and any blockers are tracked by the independent gate; this roadmap makes no final bridge claim | Steiner |
 | Cross-domain catalog review gate | Bounded catalog scope is recorded separately from final bridge review | Cyan; final review 2026-09-15 |
 | EU OSS planning packet | Applicability, role, classification, support, compliance, and data rights undetermined | [`evidence/weekly-maintenance-eu-oss-2026-09-15.json`](./evidence/weekly-maintenance-eu-oss-2026-09-15.json); human legal owner still to be assigned |
@@ -144,9 +144,8 @@ The canonical source now also contains two direct native-USDC directions,
 `bridge-mayan-swift-v2-usdc-eth-sol` and `bridge-mayan-swift-v2-usdc-sol-eth`.
 They use self-referential USDC source-swap fields with `required: false`, null
 router fields, the `0xe4269fc4` Ethereum selector, and six direct dependencies
-without the EURC source-swap builder or Jupiter. This is an unreleased source
-addition: the current published `0.8.0` packages remain EURC-only until a future
-version is explicitly published and documented.
+without the EURC source-swap builder or Jupiter. The packages have them since
+`0.9.0`; `0.8.x` has the EURC directions only.
 
 ### Solana transaction version boundary
 

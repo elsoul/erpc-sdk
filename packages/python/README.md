@@ -1,8 +1,9 @@
 # ERPC SDK for Python
 
-Async Python client for ERPC. It covers standard Solana, Ethereum, and
-Avalanche C/P/X-chain JSON-RPC, indexed assets, history, leader and analytics RPC,
-WebSocket subscriptions, account usage, and scoped Cloud reads.
+Async Python client for ERPC. It covers 18 chain families: Solana,
+Ethereum, Avalanche C/P/X, Bitcoin, Base and ten other EVM chains, NEAR, TRON, and
+Sui. It also has indexed assets, history, leader and analytics RPC, WebSocket
+subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
 # Install version 0.14.1 when it is listed among the available package versions:
@@ -54,61 +55,44 @@ The result preserves address order, including a null entry for a missing
 account. For program or token-account discovery, see the
 [Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
-## Bitcoin, Base, and Arbitrum read clients
-
-The `0.14.1` source client exposes explicit read-only facades for Bitcoin,
-Base, and Arbitrum. Bitcoin uses the configured shared ERPC endpoint at
-`/bitcoin` with Bearer authentication; Base and Arbitrum use their configured
-hosted roots with `api-key` query authentication.
-
-```python
-from erpc_sdk import ErpcClient, ErpcClientConfig, RpcEndpointConfig
-
-
-config = ErpcClientConfig(
-    api_key="erpc-key",
-    bitcoin_rpc=RpcEndpointConfig("https://bitcoin.example/rpc"),
-)
-
-async with ErpcClient(config) as erpc:
-    height = await erpc.bitcoin.rpc.get_block_count().send()
-    chain_id = await erpc.base.rpc.eth_chain_id().send()
-    arbitrum_chain_id = await erpc.arbitrum.rpc.eth_chain_id().send()
-```
-
-Each facade contains only its named read methods and `endpoint` diagnostic.
-Bitcoin generic numeric values retain exact `int` and `Decimal` values, while
-`get_block_count()` returns a bounded unsigned 64-bit `int`. Direct Bitcoin,
-Base, or Arbitrum endpoints can be supplied with `RpcEndpointConfig`; these
-three overrides are HTTP-only and preserve their complete request target and
-scoped headers.
-
-## Remaining sealed chain reads
-
-The same client exposes sealed three-read EVM facades for Polygon, BSC,
-Optimism, Kaia, Soneium, Monad, Hyperliquid HyperEVM, Arc, Robinhood Chain
-Public Mainnet, and TRON. Each facade provides `eth_chain_id`,
-`eth_get_balance`, `eth_call`, and `endpoint`; TRON keeps its configured
-provider root and does not convert addresses.
-
-NEAR provides typed `status`, `block`, and `view_account` reads. Select exactly
-one finality or block ID with `NearBlockReference`:
+## Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui
 
 ```python
 from erpc_sdk import ErpcClient, ErpcClientConfig, NearBlockReference
 
-async with ErpcClient(ErpcClientConfig("erpc-key")) as erpc:
-    status = await erpc.near.rpc.status().send()
+async with ErpcClient(ErpcClientConfig(api_key="erpc-key")) as erpc:
+    block = await erpc.polygon.rpc.eth_get_block_by_number("latest", False).send()
+    height = await erpc.bitcoin.rpc.get_block_count().send()
     account = await erpc.near.rpc.view_account(
         "alice.near", NearBlockReference.final()
     ).send()
+    tron_block = await erpc.tron.wallet.get_now_block().send()
+    info = await erpc.sui.grpc.get_service_info().send()
 ```
 
-Sui is a dependency-free gRPC-Web client under `client.sui.grpc`.
-`get_service_info`, `get_object`, and `get_balance` take plain arguments. The
-other [Sui methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui)
-take and return the messages of `erpc_sdk.sui_rpc_v2`. A request holds at most
-1 MiB, a response 8 MiB, and a trailer 8 KiB.
+| Namespace | Methods |
+| --- | --- |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | [The 53 Ethereum methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) and WebSocket subscriptions |
+| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | [33 to 60 methods for each chain](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) |
+| `erpc.bitcoin.rpc` | [32 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.near.rpc` | [19 wire methods as 28 typed calls](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.tron.rpc`, `.wallet`, `.wallet_solidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
+
+These lists are in the release after `0.14.1`. Earlier releases have three to
+twelve reads for each of these chains.
+
+- The JSON-RPC namespaces also have `request`, `raw`, and `batch`. A batch holds
+  at most 100 calls, or 256 on Base.
+- Methods that submit a transaction take one you have already signed and send it
+  once.
+- Bitcoin and NEAR numbers are exact: an `int`, or a `Decimal` when the number has
+  a fraction.
+- Sui: `get_service_info`, `get_object`, and `get_balance` take plain arguments.
+  The other methods take and return the messages of `erpc_sdk.sui_rpc_v2`. A
+  request holds at most 1 MiB, a response 8 MiB, and a trailer 8 KiB.
+- To use your own node, set `<chain>_rpc=RpcEndpointConfig(...)`, `tron_http` for
+  the TRON HTTP API, or `sui_grpc_web`.
 
 The Sui source projection carries Apache-2.0 and Google's BSD-3-Clause terms
 alongside the original MIT package source. See
@@ -470,9 +454,10 @@ results = await erpc.solana.rpc.batch([
 ]).send()
 ```
 
-The SDK sends one caller batch as one server batch, restores caller order,
-accepts at most 256 calls, and rejects invalid mixed or unsupported batches
-locally. It never silently splits a batch.
+The SDK sends one caller batch as one server batch, restores caller order, and
+never splits a batch. Solana, Ethereum, Avalanche, and Base accept at most 256
+calls and the other chains 100. A larger, mixed, or unsupported batch is refused
+before anything is sent.
 
 ## Subscriptions
 

@@ -720,7 +720,6 @@ The SDK will add typed entries after ERPC exposes and verifies each capability:
 - paginated token-account-by-owner V2 queries;
 - compressed-state and zero-knowledge RPC namespaces;
 - preconfirmation subscriptions;
-- Ethereum execution-client-specific namespaces;
 - Ethereum consensus-layer APIs;
 - optional add-on namespaces.
 
