@@ -53,6 +53,29 @@ class MockWebSocket extends EventTarget {
 }
 
 describe('WebSocket subscriptions', () => {
+  it('delivers the notifications that arrive together with the subscribe answer', async () => {
+    class EagerWebSocket extends MockWebSocket {
+      override send(data: string): void {
+        super.send(data)
+        queueMicrotask(() => {
+          this.notify('first')
+          this.notify('second')
+        })
+      }
+    }
+    const { ethereum, solana, close } = createErpcClient({
+      apiKey: 'key',
+      webSocket: EagerWebSocket as unknown as typeof WebSocket,
+    })
+    const received: unknown[] = []
+    const heads = await ethereum.subscriptions.subscribe('newHeads', (head) => received.push([heads.id, head]))
+    const slots = await solana.subscriptions.rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', (slot) =>
+      received.push([slots.id, slot]))
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
+    expect(received).toEqual([['sub-1', 'first'], ['sub-1', 'second'], ['sub-1', 'first'], ['sub-1', 'second']])
+    close()
+  })
+
   it('opens Base subscriptions on the hosted root and on a direct URL', async () => {
     MockWebSocket.instances.length = 0
     const webSocket = MockWebSocket as unknown as typeof WebSocket

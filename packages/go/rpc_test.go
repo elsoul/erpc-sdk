@@ -1023,6 +1023,48 @@ func TestBatchOrderAndPolicy(t *testing.T) {
 	}
 }
 
+func TestABatchAnsweredWithOneErrorObjectReturnsThatError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"slow down header-secret"}}`)
+	}))
+	defer server.Close()
+	node := &RPCEndpointConfig{HTTPURL: server.URL, Headers: http.Header{"X-Node": {"header-secret"}}}
+	client, err := NewClient(Config{SolanaRPC: node, EthereumRPC: node, AvalancheCRPC: node})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for name, namespace := range map[string]*RPCNamespace{
+		"solana": client.Solana.RPC.RPCNamespace, "ethereum": client.Ethereum.RPC.RPCNamespace, "avalanche": client.Avalanche.RPC.RPCNamespace,
+	} {
+		_, err := namespace.Batch(context.Background(), []BatchCall{{Method: "getSlot"}})
+		var sdkErr *Error
+		if !errors.As(err, &sdkErr) || sdkErr.Kind != ErrorRPC || sdkErr.Code != -32005 || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: error = %#v", name, err)
+		}
+	}
+}
+
+func TestAHeaderThatCannotBeSentIsAConfigurationError(t *testing.T) {
+	client, err := NewClient(Config{APIKey: "key", Headers: http.Header{"X-Custom": {"secret\nvalue"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	cloud, err := NewCloudClient(CloudConfig{AccessToken: "secret\ntoken"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, solanaErr := client.Solana.RPC.GetSlot(context.Background())
+	_, cloudErr := cloud.Credit.Get(context.Background())
+	for name, err := range map[string]error{"solana": solanaErr, "cloud": cloudErr} {
+		var sdkErr *Error
+		if !errors.As(err, &sdkErr) || sdkErr.Kind != ErrorConfig || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: error = %v", name, err)
+		}
+	}
+}
+
 func TestBatchRejectsUnexpectedResponseIDWithoutExposingIt(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var batch []wireRequest

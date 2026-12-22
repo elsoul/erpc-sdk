@@ -415,13 +415,19 @@ module ERPC
     def subscribe_to(subscribe_method, params, unsubscribe_method, listener)
       queue = Queue.new
       subscription_id = nil
-      remove = @transport.on_notification do |notification|
+      # The server may send the first notifications together with its answer.
+      early = []
+      mutex = Mutex.new
+      deliver = lambda do |notification|
         raw_params = notification["params"]
         next unless raw_params.is_a?(Hash) && raw_params["subscription"] == subscription_id && raw_params.key?("result")
 
         result = raw_params["result"]
         queue << result
         listener&.call(result)
+      end
+      remove = @transport.on_notification do |notification|
+        deliver.call(notification) unless mutex.synchronize { early&.push(notification) }
       end
       subscription_id = @transport.request(subscribe_method, params)
       unless subscription_id.is_a?(Integer) || subscription_id.is_a?(String)
@@ -434,6 +440,13 @@ module ERPC
 
         remove.call if result
         result
+      end
+      while (held = mutex.synchronize { early.empty? ? early = nil : early.shift })
+        begin
+          deliver.call(held)
+        rescue StandardError
+          next
+        end
       end
       RpcSubscription.new(subscription_id, queue, unsubscribe)
     rescue StandardError

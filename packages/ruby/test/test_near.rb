@@ -237,6 +237,17 @@ class NearTest < Minitest::Test
     end
   end
 
+  def test_a_status_with_thousands_of_validators_is_read_in_linear_time
+    validators = JSON.generate(Array.new(4000) { |index| { "account_id" => "é#{index}", "shards" => [index] } })
+    adapter = Object.new
+    adapter.define_singleton_method(:request) do |**request|
+      id = JSON.parse(request.fetch(:body)).fetch("id")
+      ERPC::HttpResponse.new(status: 200, body: %({"jsonrpc":"2.0","id":#{id},"result":{"chain_id":"mainnet","genesis_hash":"g","latest_protocol_version":1,"protocol_version":1,"validators":#{validators},"sync_info":{"latest_block_hash":"h","latest_block_height":1,"latest_block_time":"t","latest_state_root":"s","syncing":false},"version":{"version":"v","build":"b"}}}))
+    end
+    status = ERPC::NearClient.new(new_transport(api_key: "key", adapter: adapter, timeout: 5)).rpc.status.send
+    assert_equal "é3999", status.additional.fetch("validators").last.fetch("account_id")
+  end
+
   def test_unknown_numeric_tokens_keep_existing_exact_policy_and_last_duplicate_wins
     adapter = Object.new
     adapter.define_singleton_method(:request) do |**request|

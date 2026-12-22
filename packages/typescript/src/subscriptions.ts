@@ -53,6 +53,57 @@ export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
   }
 }
 
+/** Subscribes, and calls `listener` for each notification with the id of the answer. */
+const subscribe = async <TId extends SubscriptionId, TResult>(
+  transport: WebSocketJsonRpcTransport,
+  method: string,
+  params: readonly unknown[],
+  unsubscribeMethod: string,
+  listener: SubscriptionListener<TResult>,
+): Promise<RpcSubscription<TId>> => {
+  let id: TId | undefined
+  const deliver = (notification: RpcNotification) => {
+    const value = notificationParams(notification)
+    if (value && value.subscription === id) listener(value.result as TResult)
+  }
+  // The server may send the first notifications together with its answer.
+  let early: RpcNotification[] | undefined = []
+  const removeListener = transport.onNotification((notification) => {
+    if (early) early.push(notification)
+    else deliver(notification)
+  })
+
+  try {
+    id = await transport.request<TId>(method, params)
+  } catch (error) {
+    removeListener()
+    throw error
+  }
+
+  if (early.length === 0) early = undefined
+  // The caller has its subscription before the listener runs.
+  else {
+    setTimeout(() => {
+      const held = early ?? []
+      early = undefined
+      for (const notification of held) {
+        try {
+          deliver(notification)
+        } catch (error) {
+          // As for an event listener, an error does not stop the next notification.
+          queueMicrotask(() => { throw error })
+        }
+      }
+    }, 0)
+  }
+
+  return new RpcSubscription(id, async () => {
+    const result = await transport.request<boolean>(unsubscribeMethod, [id])
+    if (result) removeListener()
+    return result
+  })
+}
+
 export class EthereumSubscriptions {
   readonly rpc: RpcNamespace<EthereumSubscriptionSchema>
   readonly #transport: WebSocketJsonRpcTransport
@@ -78,29 +129,13 @@ export class EthereumSubscriptions {
     listener: SubscriptionListener<TResult>,
     ...options: readonly unknown[]
   ): Promise<RpcSubscription<string>> {
-    let id: string | undefined
-    const removeListener = this.#transport.onNotification((notification) => {
-      const params = notificationParams(notification)
-      if (params && params.subscription === id) listener(params.result as TResult)
-    })
-
-    try {
-      id = await this.#transport.request<string>('eth_subscribe', [
-        subscription,
-        ...options,
-      ])
-    } catch (error) {
-      removeListener()
-      throw error
-    }
-
-    return new RpcSubscription(id, async () => {
-      const result = await this.#transport.request<boolean>('eth_unsubscribe', [
-        id,
-      ])
-      if (result) removeListener()
-      return result
-    })
+    return subscribe(
+      this.#transport,
+      'eth_subscribe',
+      [subscription, ...options],
+      'eth_unsubscribe',
+      listener,
+    )
   }
 }
 
@@ -159,7 +194,8 @@ export class SolanaSubscriptions {
     options?: Readonly<Record<string, unknown>>,
   ): Promise<RpcSubscription<number>> {
     const params = options === undefined ? [address] : [address, options]
-    return this.#subscribe<number, TResult>(
+    return subscribe<number, TResult>(
+      this.#transport,
       'accountSubscribe',
       params,
       'accountUnsubscribe',
@@ -173,7 +209,8 @@ export class SolanaSubscriptions {
     options?: Readonly<Record<string, unknown>>,
   ): Promise<RpcSubscription<number>> {
     const params = options === undefined ? [filter] : [filter, options]
-    return this.#subscribe<number, TResult>(
+    return subscribe<number, TResult>(
+      this.#transport,
       'transactionSubscribe',
       params,
       'transactionUnsubscribe',
@@ -187,39 +224,12 @@ export class SolanaSubscriptions {
     unsubscribeMethod: string,
     listener: SubscriptionListener<TResult>,
   ): Promise<RpcSubscription> {
-    return this.#subscribe(
+    return subscribe(
+      this.#transport,
       subscribeMethod,
       params,
       unsubscribeMethod,
       listener,
     )
-  }
-
-  async #subscribe<TId extends SubscriptionId, TResult>(
-    subscribeMethod: string,
-    params: readonly unknown[],
-    unsubscribeMethod: string,
-    listener: SubscriptionListener<TResult>,
-  ): Promise<RpcSubscription<TId>> {
-    let id: TId | undefined
-    const removeListener = this.#transport.onNotification((notification) => {
-      const value = notificationParams(notification)
-      if (value && value.subscription === id) listener(value.result as TResult)
-    })
-
-    try {
-      id = await this.#transport.request<TId>(subscribeMethod, params)
-    } catch (error) {
-      removeListener()
-      throw error
-    }
-
-    return new RpcSubscription(id, async () => {
-      const result = await this.#transport.request<boolean>(unsubscribeMethod, [
-        id,
-      ])
-      if (result) removeListener()
-      return result
-    })
   }
 }

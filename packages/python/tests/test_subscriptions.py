@@ -82,6 +82,26 @@ async def test_solana_subscription_routes_notifications_and_unsubscribes_once() 
 
 
 @pytest.mark.asyncio
+async def test_notifications_that_arrive_with_the_subscribe_answer_are_delivered() -> None:
+    class EagerTransport(FakeWebSocketTransport):
+        async def request(
+            self,
+            method: str,
+            params: JsonRpcParams | None = None,
+            options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+        ) -> JsonValue:
+            for subscription_id, result in ((7, "first"), (8, "other"), (7, "second")):
+                self.notify(subscription_id, result)
+            return await super().request(method, params, options)
+
+    received: list[JsonValue] = []
+    subscriptions = SolanaSubscriptions(EagerTransport(7))  # type: ignore[arg-type]
+    subscription = await subscriptions.account_subscribe("address", listener=received.append)
+    assert [await anext(subscription), await anext(subscription)] == ["first", "second"]
+    assert received == ["first", "second"]
+
+
+@pytest.mark.asyncio
 async def test_ethereum_subscription_uses_string_id() -> None:
     transport = FakeWebSocketTransport("sub-id")
     subscriptions = EthereumSubscriptions(transport)  # type: ignore[arg-type]

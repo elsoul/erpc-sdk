@@ -38,6 +38,22 @@ class FakeSocketConnection
 end
 
 class SubscriptionsTest < Minitest::Test
+  def test_notifications_that_arrive_with_the_subscribe_answer_are_delivered
+    transport = Object.new
+    transport.define_singleton_method(:on_notification) { |&block| (@listener = block) && -> {} }
+    transport.define_singleton_method(:request) do |*|
+      [["sub", 1], ["other", 2], ["sub", 3]].each do |id, result|
+        @listener.call("params" => { "subscription" => id, "result" => result })
+      end
+      "sub"
+    end
+    received = []
+    subscription = ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") { |head| received << head }
+
+    assert_equal [1, 3], [subscription.next(timeout: 1), subscription.next(timeout: 1)]
+    assert_equal [1, 3], received
+  end
+
   def test_direct_subscription_without_websocket_url_fails_locally_even_with_key
     calls = 0
     factory = lambda do |*|

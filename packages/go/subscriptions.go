@@ -30,6 +30,9 @@ type wsResult struct {
 	err   error
 }
 
+// subscriptionBuffer is how many notifications of one subscription wait to be read.
+const subscriptionBuffer = 256
+
 type webSocketTransport struct {
 	connectionURL        hidden[*url.URL]
 	publicEndpoint       hidden[string]
@@ -234,7 +237,9 @@ func (t *webSocketTransport) dispatch(value json.RawMessage) {
 	t.mu.Lock()
 	channel := t.subscriptions[key]
 	if channel == nil {
-		t.orphans[key] = append(t.orphans[key], envelope.Params.Result)
+		if len(t.orphans[key]) < subscriptionBuffer {
+			t.orphans[key] = append(t.orphans[key], envelope.Params.Result)
+		}
 		t.mu.Unlock()
 		return
 	}
@@ -258,7 +263,7 @@ func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
 }
 
 func (t *webSocketTransport) register(id json.RawMessage) chan json.RawMessage {
-	channel := make(chan json.RawMessage, 256)
+	channel := make(chan json.RawMessage, subscriptionBuffer)
 	key := string(id)
 	t.mu.Lock()
 	t.subscriptions[key] = channel

@@ -36,6 +36,12 @@ class BitcoinCodecTest < Minitest::Test
     assert_respond_to codec, :decode
   end
 
+  def test_long_non_ascii_text_is_read_in_linear_time
+    text = "é" * 400_000
+    result = Timeout.timeout(15) { codec.decode(JSON.generate("id" => 1, "result" => { "note" => text }), 1) }
+    assert_equal text, result.fetch("note")
+  end
+
   def test_canonical_tuple_preserves_exact_approved_domain
     cases = {
       "0" => [0, "0", "0"],

@@ -12,7 +12,6 @@ module ERPC
     NUMBER = /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z/.freeze
 
     def known_integer_tokens!(text, method)
-      tokens = scan(text)
       paths = case method
               when "status"
                 [["result", "latest_protocol_version"], ["result", "protocol_version"], ["result", "sync_info", "latest_block_height"]]
@@ -23,6 +22,7 @@ module ERPC
               else
                 []
               end
+      tokens = scan(text, paths)
       paths.each do |path|
         raw = tokens[path]
         next if raw.nil?
@@ -33,8 +33,10 @@ module ERPC
       nil
     end
 
-    def scan(text)
-      scanner = Scanner.new(text)
+    def scan(text, paths)
+      raise ArgumentError, "invalid encoding" unless text.valid_encoding?
+
+      scanner = Scanner.new(text, paths)
       scanner.run
     rescue InvalidResponseError
       raise
@@ -42,9 +44,11 @@ module ERPC
       raise InvalidResponseError.new("ERPC returned an invalid NEAR response"), cause: nil
     end
 
+    # Keeps the number at each of the paths as it was written.
     class Scanner
-      def initialize(text)
-        @text = text; @index = 0; @tokens = {}
+      def initialize(text, paths)
+        # Finding a character by its position is slow in UTF-8 text.
+        @text = text.b; @index = 0; @paths = paths; @tokens = {}
       end
 
       def run
@@ -78,7 +82,7 @@ module ERPC
         loop do
           raise_invalid! unless @text[@index] == '"'
           key_start = @index; string
-          key = JSON.parse(@text[key_start...@index])
+          key = JSON.parse(@text[key_start...@index].force_encoding(Encoding::UTF_8))
           skip; raise_invalid! unless @text[@index] == ":"; @index += 1
           value(path + [key]); skip
           if @text[@index] == ","
@@ -148,7 +152,7 @@ module ERPC
         end
         raw = @text[start...@index]
         raise_invalid! unless raw.match?(NUMBER)
-        @tokens[path] = raw
+        @tokens[path] = raw if @paths.include?(path)
       end
 
       def literal(value)

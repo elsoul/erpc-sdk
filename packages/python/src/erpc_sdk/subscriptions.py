@@ -55,6 +55,14 @@ class _DirectConnect(connect):
         return exc
 
 
+def _notify(listener: NotificationListener, notification: Notification) -> None:
+    # A listener cannot interrupt notification routing.
+    with suppress(Exception):
+        result = listener(notification)
+        if inspect.isawaitable(result):
+            asyncio.ensure_future(cast(Awaitable[object], result))
+
+
 class WebSocketJsonRpcTransport:
     """Lazy persistent WebSocket transport; the credential URL is never exposed."""
 
@@ -177,13 +185,7 @@ class WebSocketJsonRpcTransport:
                 elif isinstance(value.get("method"), str) and "params" in value:
                     notification = cast(Notification, value)
                     for listener in tuple(self._listeners):
-                        try:
-                            result = listener(notification)
-                            if inspect.isawaitable(result):
-                                asyncio.ensure_future(cast(Awaitable[object], result))
-                        except Exception:
-                            # A listener cannot interrupt notification routing.
-                            continue
+                        _notify(listener, notification)
         except asyncio.CancelledError:
             raise
         except (OSError, WebSocketException):
@@ -323,13 +325,24 @@ class _SubscriptionsBase:
     ) -> RpcSubscription[int] | RpcSubscription[str]:
         queue: asyncio.Queue[JsonValue] = asyncio.Queue()
         subscription_id: SubscriptionId | None = None
+        # The server may send the first notifications together with its answer.
+        early: list[Notification] | None = []
 
         def notification(received: Notification) -> object:
+            if early is not None:
+                early.append(received)
+                return None
             value = _notification_params(received)
             if value is None or value[0] != subscription_id:
                 return None
             queue.put_nowait(value[1])
             return listener(value[1]) if listener is not None else None
+
+        def deliver_early() -> None:
+            nonlocal early
+            held, early = early or [], None
+            for received in held:
+                _notify(notification, received)
 
         remove = self._transport.on_notification(notification)
         try:
@@ -337,6 +350,8 @@ class _SubscriptionsBase:
             if not isinstance(raw_id, (int, str)) or isinstance(raw_id, bool):
                 raise ErpcInvalidResponseError("ERPC returned an invalid subscription id")
             subscription_id = raw_id
+            # The caller has its subscription before the listener runs.
+            asyncio.get_running_loop().call_soon(deliver_early)
         except Exception:
             remove()
             raise

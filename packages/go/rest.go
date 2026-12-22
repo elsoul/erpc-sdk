@@ -64,7 +64,7 @@ func (t *restTransport) get(ctx context.Context, path string, query url.Values, 
 		if contextErr != nil {
 			return nil, contextErr
 		}
-		return nil, sdkError(ErrorTransport, "unable to reach ERPC")
+		return nil, unsentRequestError(request)
 	}
 	response.Body = &cancelReadCloser{ReadCloser: response.Body, cancel: cancel}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
