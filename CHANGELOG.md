@@ -86,6 +86,16 @@
 - Ruby: a subscription without a notification for the length of `timeout` stays open.
   It stopped without an error. The client now sends a ping, and closes the connection
   only when the server does not answer.
+- TypeScript, Python and Ruby: a subscription ends when its connection is lost, as in
+  Go and Rust. Until now it stayed without an error, and after the next connection it
+  could deliver the notifications of another subscription with the same id.
+  - TypeScript: `closed`, a new property of a subscription, resolves when it ends.
+  - Python: the iteration raises `ErpcTransportError`.
+  - Ruby: `next` and `each` raise `ERPC::TransportError`.
+  - Python and Ruby: after `close`, the iteration ends. It never returned.
+- Ruby: the block of a subscription may close the client. It raised `ThreadError`.
+- TypeScript: after `close`, the end of the old connection no longer drops a
+  connection that the client has opened since.
 - Go: a Solana, Ethereum or Avalanche batch that the node answers with one error
   object returns that RPC error instead of `malformed JSON`.
 - Go: a header that cannot be sent is a configuration error instead of `unable to

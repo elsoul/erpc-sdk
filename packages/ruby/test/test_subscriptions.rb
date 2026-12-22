@@ -103,6 +103,62 @@ class SubscriptionsTest < Minitest::Test
     assert_equal [1, 3], received
   end
 
+  def test_a_lost_connection_ends_its_subscriptions_and_not_the_next_ones
+    connections = []
+    factory = lambda do |*|
+      connections << FakeSocketConnection.new
+      connections.last
+    end
+    transport = ERPC::WebSocketJsonRpcTransport.new("wss://node.example/", nil, 5, connection_factory: factory)
+    subscriptions = ERPC::EthereumSubscriptions.new(transport)
+    first = subscriptions.subscribe("newHeads")
+    connections[0].close
+    2.times { assert_raises(ERPC::TransportError) { first.next(timeout: 5) } }
+
+    second = subscriptions.subscribe("newHeads")
+    connections[1].notify("socket-sub", "head")
+    assert_equal "head", second.next(timeout: 5)
+    assert_raises(ERPC::TransportError) { first.next(timeout: 5) }
+    assert first.unsubscribe
+    assert_equal ["eth_subscribe"], connections[1].sent.map { |request| request["method"] }
+    transport.close
+    assert_empty second.to_a
+  end
+
+  def test_an_unsubscribed_subscription_ends_once_when_the_connection_ends_at_the_same_time
+    connection = FakeSocketConnection.new
+    connection.define_singleton_method(:write_text) do |text|
+      super(text)
+      close if text.include?("eth_unsubscribe")
+    end
+    subscription = ERPC::EthereumSubscriptions.new(subscription_transport(connection)).subscribe("newHeads")
+
+    assert subscription.unsubscribe
+    3.times { assert_raises(StopIteration) { subscription.next(timeout: 5) } }
+  end
+
+  def test_a_subscription_of_your_own_ends_after_unsubscribe
+    subscription = ERPC::RpcSubscription.new("own", Queue.new, -> { true })
+    assert subscription.unsubscribe
+    assert_raises(StopIteration) { subscription.next(timeout: 5) }
+  end
+
+  def test_a_block_may_close_the_client
+    connection = FakeSocketConnection.new
+    transport = subscription_transport(connection)
+    errors = Queue.new
+    subscription = ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") do
+      transport.close
+      errors << nil
+    rescue StandardError, ThreadError => error
+      errors << error
+    end
+    connection.notify("socket-sub", 1)
+
+    assert_nil Timeout.timeout(5) { errors.pop }
+    assert_equal [1], subscription.to_a
+  end
+
   def test_an_interrupted_subscribe_keeps_no_listener
     connection = FakeSocketConnection.new
     connection.define_singleton_method(:write_text) { |_text| nil }

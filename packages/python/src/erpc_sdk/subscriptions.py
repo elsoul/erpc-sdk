@@ -38,6 +38,8 @@ SubscriptionId = int | str
 Notification = dict[str, JsonValue]
 NotificationListener = Callable[[Notification], object]
 SubscriptionListener = Callable[[JsonValue], object]
+# Called with whether the connection was lost, and not closed by the caller.
+EndListener = Callable[[bool], object]
 TId = TypeVar("TId", int, str)
 
 
@@ -65,6 +67,9 @@ def _notify(listener: NotificationListener, notification: Notification) -> None:
 
 class WebSocketJsonRpcTransport:
     """Lazy persistent WebSocket transport; the credential URL is never exposed."""
+
+    # On the class, because a subclass of yours may not call ``super().__init__``.
+    _end_listeners: frozenset[EndListener] = frozenset()
 
     def __init__(
         self,
@@ -168,7 +173,7 @@ class WebSocketJsonRpcTransport:
         return cast(JsonValue, response["result"])
 
     async def _read(self, connection: ClientConnection) -> None:
-        error: ErpcTransportError | None = None
+        error: ErpcTransportError | None = ErpcTransportError("ERPC WebSocket connection closed")
         try:
             async for raw in connection:
                 try:
@@ -187,9 +192,10 @@ class WebSocketJsonRpcTransport:
                     for listener in tuple(self._listeners):
                         _notify(listener, notification)
         except asyncio.CancelledError:
+            error = None
             raise
         except (OSError, WebSocketException):
-            error = ErpcTransportError("ERPC WebSocket connection closed")
+            pass
         finally:
             if self._connection is connection:
                 self._connection = None
@@ -197,12 +203,27 @@ class WebSocketJsonRpcTransport:
                 for pending in tuple(self._pending.values()):
                     if not pending.done():
                         pending.set_exception(error)
+                self._end_subscriptions(lost=not self._closed)
+
+    def _end_subscriptions(self, *, lost: bool) -> None:
+        ended, self._end_listeners = self._end_listeners, frozenset()
+        for listener in ended:
+            listener(lost)
 
     def on_notification(self, listener: NotificationListener) -> Callable[[], None]:
         self._listeners.add(listener)
 
         def remove() -> None:
             self._listeners.discard(listener)
+
+        return remove
+
+    def on_end(self, listener: EndListener) -> Callable[[], None]:
+        """Call the listener once when the connection ends."""
+        self._end_listeners |= {listener}
+
+        def remove() -> None:
+            self._end_listeners -= {listener}
 
         return remove
 
@@ -223,6 +244,7 @@ class WebSocketJsonRpcTransport:
             if not pending.done():
                 pending.set_exception(error)
         self._pending.clear()
+        self._end_subscriptions(lost=False)
         self._listeners.clear()
 
 
@@ -246,25 +268,28 @@ class UnavailableWebSocketJsonRpcTransport(WebSocketJsonRpcTransport):
         del method, params, options
         raise ErpcNotConfiguredError(self._namespace)
 
-    def on_notification(self, listener: NotificationListener) -> Callable[[], None]:
-        self._listeners.add(listener)
-
-        def remove() -> None:
-            self._listeners.discard(listener)
-
-        return remove
-
     async def close(self) -> None:
         self._listeners.clear()
 
 
+class _End:
+    """The last item of a subscription."""
+
+    def __init__(self, lost: bool) -> None:
+        self.lost = lost
+
+
 class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
-    """An async iterator over one subscription with idempotent unsubscribe."""
+    """An async iterator over one subscription with idempotent unsubscribe.
+
+    The iteration ends after ``unsubscribe`` or ``close``. It raises
+    ``ErpcTransportError`` when the connection is lost.
+    """
 
     def __init__(
         self,
         subscription_id: TId,
-        queue: asyncio.Queue[JsonValue],
+        queue: asyncio.Queue[JsonValue | _End],
         unsubscribe: Callable[[], Awaitable[bool]],
     ) -> None:
         self.id: TId = subscription_id
@@ -278,7 +303,13 @@ class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
     async def __anext__(self) -> JsonValue:
         if self._closed and self._queue.empty():
             raise StopAsyncIteration
-        return await self._queue.get()
+        item = await self._queue.get()
+        if not isinstance(item, _End):
+            return item
+        self._queue.put_nowait(item)
+        if item.lost:
+            raise ErpcTransportError("ERPC WebSocket connection closed")
+        raise StopAsyncIteration
 
     async def unsubscribe(self) -> bool:
         if self._closed:
@@ -323,7 +354,8 @@ class _SubscriptionsBase:
         unsubscribe_method: str,
         listener: SubscriptionListener | None,
     ) -> RpcSubscription[int] | RpcSubscription[str]:
-        queue: asyncio.Queue[JsonValue] = asyncio.Queue()
+        queue: asyncio.Queue[JsonValue | _End] = asyncio.Queue()
+        ended: _End | None = None
         subscription_id: SubscriptionId | None = None
         # The server may send the first notifications together with its answer.
         early: list[Notification] | None = []
@@ -343,8 +375,30 @@ class _SubscriptionsBase:
             held, early = early or [], None
             for received in held:
                 _notify(notification, received)
+            if ended is not None:
+                queue.put_nowait(ended)
 
-        remove = self._transport.on_notification(notification)
+        def end(lost: bool) -> None:
+            nonlocal ended
+            remove()
+            if ended is not None:
+                # The connection was lost right after the answer to unsubscribe.
+                ended.lost = ended.lost and lost
+                return
+            ended = _End(lost)
+            if early is None:
+                queue.put_nowait(ended)
+
+        removers = [self._transport.on_notification(notification)]
+        # A transport of your own may not have this method.
+        on_end = getattr(self._transport, "on_end", None)
+        if on_end is not None:
+            removers.append(on_end(end))
+
+        def remove() -> None:
+            for remover in removers:
+                remover()
+
         try:
             raw_id = await self._transport.request(subscribe_method, params)
             if not isinstance(raw_id, (int, str)) or isinstance(raw_id, bool):
@@ -358,11 +412,14 @@ class _SubscriptionsBase:
             raise
 
         async def unsubscribe() -> bool:
+            # The next connection may use this id for another subscription.
+            if ended is not None:
+                return True
             result = await self._transport.request(unsubscribe_method, [subscription_id])
             if not isinstance(result, bool):
                 raise ErpcInvalidResponseError("ERPC returned an invalid unsubscribe result")
             if result:
-                remove()
+                end(False)
             return result
 
         if isinstance(subscription_id, int):

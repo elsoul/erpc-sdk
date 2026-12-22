@@ -37,18 +37,32 @@ const notificationParams = (
 
 export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
   readonly id: TId
+  /**
+   * Resolves when the subscription ends: after `unsubscribe`, after `close`, or
+   * when the connection is lost. Its listener is not called again.
+   */
+  readonly closed: Promise<void>
   readonly #unsubscribe: () => Promise<boolean>
   #closed = false
+  #end = () => {}
 
-  constructor(id: TId, unsubscribe: () => Promise<boolean>) {
+  constructor(
+    id: TId,
+    unsubscribe: () => Promise<boolean>,
+    closed?: Promise<void>,
+  ) {
     this.id = id
+    this.closed = closed ?? new Promise((resolve) => { this.#end = resolve })
     this.#unsubscribe = unsubscribe
   }
 
   async unsubscribe(): Promise<boolean> {
     if (this.#closed) return true
     const result = await this.#unsubscribe()
-    if (result) this.#closed = true
+    if (result) {
+      this.#closed = true
+      this.#end()
+    }
     return result
   }
 }
@@ -66,12 +80,20 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
     const value = notificationParams(notification)
     if (value && value.subscription === id) listener(value.result as TResult)
   }
+  let ended = false
+  let resolveClosed = () => {}
+  const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
   // The server may send the first notifications together with its answer.
   let early: RpcNotification[] | undefined = []
+  const end = () => {
+    ended = true
+    // Held notifications come first.
+    if (!early) resolveClosed()
+  }
   const removeListener = transport.onNotification((notification) => {
     if (early) early.push(notification)
     else deliver(notification)
-  })
+  }, end)
 
   try {
     id = await transport.request<TId>(method, params)
@@ -80,7 +102,7 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
     throw error
   }
 
-  if (early.length === 0) early = undefined
+  if (early.length === 0 && !ended) early = undefined
   // The caller has its subscription before the listener runs.
   else {
     setTimeout(() => {
@@ -88,14 +110,20 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
       early = undefined
       // A listener error rejects one promise, and does not stop the next notification.
       if (!transport.closed) held.forEach(async (notification) => deliver(notification))
+      if (ended) end()
     }, 0)
   }
 
   return new RpcSubscription(id, async () => {
+    // The next connection may use this id for another subscription.
+    if (ended) return true
     const result = await transport.request<boolean>(unsubscribeMethod, [id])
-    if (result) removeListener()
+    if (result) {
+      removeListener()
+      end()
+    }
     return result
-  })
+  }, closed)
 }
 
 export class EthereumSubscriptions {

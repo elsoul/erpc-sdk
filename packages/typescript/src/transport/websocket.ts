@@ -66,7 +66,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
 
   readonly #connectionUrl: string
   readonly #credential: string | undefined
-  readonly #listeners = new Set<RpcNotificationListener>()
+  readonly #listeners = new Map<RpcNotificationListener, (() => void) | undefined>()
   readonly #pending = new Map<JsonRpcId, PendingResponse>()
   readonly #publicEndpoint: string
   readonly #redactionVariants: readonly string[]
@@ -155,11 +155,8 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
         void this.#onMessage(event.data)
       })
       socket.addEventListener('close', () => {
-        this.#socket = undefined
-        this.#connectPromise = undefined
-        const error = new ErpcTransportError('ERPC WebSocket connection closed')
-        for (const pending of this.#pending.values()) pending.reject(error)
-        this.#pending.clear()
+        // After `close`, this may arrive when the next connection is already open.
+        if (this.#socket === socket) this.#disconnected()
       })
     }).catch((error: unknown) => {
       this.#connectPromise = undefined
@@ -170,14 +167,31 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
   }
 
   close(code = 1000, reason = 'Client closed connection'): void {
+    const socket = this.#socket
     this.#closed = true
-    this.#socket?.close(code, reason)
-    this.#socket = undefined
-    this.#connectPromise = undefined
+    this.#disconnected()
+    socket?.close(code, reason)
   }
 
-  onNotification(listener: RpcNotificationListener): () => void {
-    this.#listeners.add(listener)
+  #disconnected(): void {
+    this.#socket = undefined
+    this.#connectPromise = undefined
+    const error = new ErpcTransportError('ERPC WebSocket connection closed')
+    for (const pending of this.#pending.values()) {
+      pending.cleanup()
+      pending.reject(error)
+    }
+    this.#pending.clear()
+    for (const [listener, onEnd] of this.#listeners) {
+      if (!onEnd) continue
+      this.#listeners.delete(listener)
+      onEnd()
+    }
+  }
+
+  /** With `onEnd`, the listener is removed when the connection ends, and `onEnd` is called. */
+  onNotification(listener: RpcNotificationListener, onEnd?: () => void): () => void {
+    this.#listeners.set(listener, onEnd)
     return () => this.#listeners.delete(listener)
   }
 
@@ -186,7 +200,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     params?: JsonRpcParams,
     options: RpcTransportOptions = {},
   ): Promise<TResult> {
-    await this.connect()
+    await this.#open()
     const id = this.#id()
     const promise = this.#waitFor<TResult>(id, options)
     const request: Record<string, unknown> = { jsonrpc: '2.0', id, method }
@@ -209,7 +223,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       )
     }
 
-    await this.connect()
+    await this.#open()
     const requests = calls.map((call) => {
       const id = this.#id()
       const request: Record<string, unknown> = {
@@ -227,6 +241,12 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       for (const { id } of requests) this.#reject(id, error)
     }
     return Promise.all(requests.map(({ response }) => response)) as unknown as Promise<TResult>
+  }
+
+  async #open(): Promise<void> {
+    await this.connect()
+    // `close` may have been called while this call waited.
+    if (!this.#socket) throw new ErpcTransportError('ERPC WebSocket connection closed')
   }
 
   #id(): number {
@@ -363,7 +383,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
         method: message.method,
         params: message.params,
       }
-      for (const listener of this.#listeners) listener(notification)
+      for (const listener of this.#listeners.keys()) listener(notification)
     }
   }
 }

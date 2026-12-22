@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createErpcClient } from '../src'
+import { createErpcClient, RpcSubscription } from '../src'
 
 class MockWebSocket extends EventTarget {
   static readonly instances: MockWebSocket[] = []
@@ -52,7 +52,95 @@ class MockWebSocket extends EventTarget {
   }
 }
 
+/** Its close event comes later, as in a browser. */
+class SlowCloseWebSocket extends MockWebSocket {
+  override close(): void {
+    this.readyState = 2
+  }
+}
+
 describe('WebSocket subscriptions', () => {
+  it('ends the subscriptions of a lost connection and keeps them apart from the next one', async () => {
+    MockWebSocket.instances.length = 0
+    const { ethereum, close } = createErpcClient({
+      apiKey: 'key',
+      webSocket: MockWebSocket as unknown as typeof WebSocket,
+    })
+    const received: unknown[] = []
+    const first = await ethereum.subscriptions.subscribe('newHeads', (head) => received.push(['first', head]))
+    MockWebSocket.instances[0]?.close()
+    await first.closed
+
+    const second = await ethereum.subscriptions.subscribe('newHeads', (head) => received.push(['second', head]))
+    const socket = MockWebSocket.instances[1]
+    socket?.notify('head')
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
+    expect(received).toEqual([['second', 'head']])
+    expect(await first.unsubscribe()).toBe(true)
+    expect(socket?.sent).toHaveLength(1)
+
+    await second.unsubscribe()
+    await second.closed
+    close()
+  })
+
+  it('delivers the held notifications before a subscription ends with its connection', async () => {
+    class LastWordsWebSocket extends MockWebSocket {
+      override send(data: string): void {
+        super.send(data)
+        queueMicrotask(() => {
+          this.notify('last')
+          queueMicrotask(() => this.close())
+        })
+      }
+    }
+    const { ethereum } = createErpcClient({
+      apiKey: 'key',
+      webSocket: LastWordsWebSocket as unknown as typeof WebSocket,
+    })
+    const events: unknown[] = []
+    const heads = await ethereum.subscriptions.subscribe('newHeads', (head) => events.push(head))
+    await heads.closed.then(() => events.push('closed'))
+    expect(events).toEqual(['last', 'closed'])
+  })
+
+  it('rejects a call at once when the client is closed right after it', async () => {
+    const { ethereum, close } = createErpcClient({
+      apiKey: 'key',
+      webSocket: SlowCloseWebSocket as unknown as typeof WebSocket,
+    })
+    const heads = await ethereum.subscriptions.subscribe('newHeads', () => {})
+    const started = performance.now()
+    const calls = [heads.unsubscribe(), ethereum.subscriptions.rpc.eth_subscribe('logs').send()]
+    close()
+    for (const call of await Promise.allSettled(calls)) {
+      expect(call).toMatchObject({ status: 'rejected', reason: { name: 'ErpcTransportError' } })
+    }
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
+  it('ends a subscription of your own after unsubscribe', async () => {
+    const subscription = new RpcSubscription('own', async () => true)
+    await subscription.unsubscribe()
+    await subscription.closed
+  })
+
+  it('keeps a connection that was opened after close when the old one ends', async () => {
+    MockWebSocket.instances.length = 0
+    const { ethereum } = createErpcClient({
+      apiKey: 'key',
+      webSocket: SlowCloseWebSocket as unknown as typeof WebSocket,
+    })
+    const first = await ethereum.subscriptions.subscribe('newHeads', () => {})
+    ethereum.subscriptions.close()
+    await first.closed
+    const second = await ethereum.subscriptions.subscribe('newHeads', () => {})
+    MockWebSocket.instances[0]?.dispatchEvent(new Event('close'))
+
+    expect(await second.unsubscribe()).toBe(true)
+    expect(MockWebSocket.instances).toHaveLength(2)
+  })
+
   it('delivers the notifications that arrive together with the subscribe answer', async () => {
     class EagerWebSocket extends MockWebSocket {
       override send(data: string): void {
