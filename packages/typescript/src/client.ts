@@ -128,8 +128,8 @@ export interface ErpcClient {
 
 /**
  * An `ErpcClient` whose Solana, Ethereum and Avalanche C-Chain results name their
- * documented fields. `ErpcClient` types most of them as `JsonValue`. It is the same
- * object: `createErpcClient(config) as TypedErpcClient`.
+ * documented fields. `ErpcClient` types most of them as `JsonValue`. Create it with
+ * `createTypedErpcClient(config)`.
  */
 export interface TypedErpcClient
   extends Omit<ErpcClient, 'avalanche' | 'ethereum' | 'solana'> {
@@ -159,6 +159,11 @@ const unavailableEndpoint = (namespace: string): URL =>
   new URL(
     `https://unconfigured.invalid/${namespace.replace(/[^a-z\d._-]+/giu, '-')}`,
   )
+
+/** Creates the same client as `createErpcClient`, with the results of `TypedErpcClient`. */
+export const createTypedErpcClient = (
+  config: ErpcClientConfig,
+): TypedErpcClient => createErpcClient(config) as TypedErpcClient
 
 export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const resolved = resolveConfig(config)

@@ -601,12 +601,12 @@ the ERPC command-line client.
 ## Named result types and exact integers
 
 On Solana, Ethereum and Avalanche C-Chain, most results have the type `JsonValue`.
-`TypedErpcClient` is the same client with the documented fields named:
+`createTypedErpcClient` returns the same client with the documented fields named:
 
 ```ts
-import { createErpcClient, type TypedErpcClient } from '@elsoul/erpc-sdk'
+import { createTypedErpcClient } from '@elsoul/erpc-sdk'
 
-const erpc = createErpcClient({ apiKey }) as TypedErpcClient
+const erpc = createTypedErpcClient({ apiKey })
 
 const transaction = await erpc.solana.rpc.getTransaction(signature).send()
 console.log(transaction?.meta?.fee)

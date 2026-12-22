@@ -221,7 +221,8 @@ func newSolanaClient(transport *httpRPCTransport, ws *webSocketTransport) *Solan
 	}
 }
 
-// SolanaRPCClient provides standard Solana JSON-RPC and typed common methods.
+// SolanaRPCClient provides standard Solana JSON-RPC with a typed method for every
+// name in SolanaRPCMethods.
 type SolanaRPCClient struct{ *RPCNamespace }
 
 func (c *SolanaRPCClient) GetSlot(ctx context.Context, params ...any) (uint64, error) {

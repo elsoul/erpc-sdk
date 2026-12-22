@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Go: all 55 methods of `SolanaRPCMethods` now have a typed method on `Solana.RPC`,
+  such as `GetMultipleAccounts` and `GetSignaturesForAddress`. Until now 7 had one.
+- TypeScript: add `createTypedErpcClient(config)`. It returns the `TypedErpcClient`
+  that needed a type assertion before.
+
 ## 0.15.0 — 2026-12-22
 
 - The TypeScript, Python, Go and Ruby packages move from 0.14.1 and the Rust crate

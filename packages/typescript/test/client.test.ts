@@ -9,6 +9,7 @@ import {
   AVALANCHE_PROPOSER_VM_METHODS,
   AVALANCHE_X_CHAIN_METHODS,
   createErpcClient,
+  createTypedErpcClient,
   createErpcCloudClient,
   ErpcBatchPolicyError,
   ErpcConfigError,
@@ -612,8 +613,10 @@ describe('ERPC client', () => {
 
   it('names common results in TypedErpcClient and leaves the types of ErpcClient unchanged', () => {
     const client = createErpcClient({ apiKey: 'test-key' })
-    const typed = client as TypedErpcClient
+    const typed = createTypedErpcClient({ apiKey: 'test-key' })
+    expectTypeOf(typed).toEqualTypeOf<TypedErpcClient>()
     expectTypeOf(typed).toExtend<ErpcClient>()
+    expect(Object.keys(typed)).toEqual(Object.keys(client))
     const supply = typed.solana.rpc.getSupply()
     expectTypeOf(supply.send).returns.resolves.toEqualTypeOf<SolanaRpcResults['getSupply']>()
     expectTypeOf<ExactResult<typeof supply>['value']['total']>().toEqualTypeOf<bigint | number>()

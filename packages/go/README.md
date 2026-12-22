@@ -58,16 +58,11 @@ transaction submission and other state-changing calls are never retried.
 ## Read known Solana accounts
 
 With the client from the quick start, put your base58 account addresses in
-`addresses` and fetch them in one request. The Go snippet uses `encoding/json` and `fmt`.
+`addresses` and fetch them in one request. The Go snippet uses `fmt`.
 
 ```go
-var accounts struct {
-    Context struct { Slot uint64 }
-    Value []json.RawMessage
-}
-err = client.Solana.RPC.Request(context.Background(), "getMultipleAccounts", []any{
-    addresses, map[string]any{"encoding": "base64", "commitment": "confirmed"},
-}, &accounts)
+accounts, err := client.Solana.RPC.GetMultipleAccounts(context.Background(), addresses,
+    map[string]any{"encoding": "base64", "commitment": "confirmed"})
 if err != nil {
     panic(err)
 }
@@ -151,8 +146,8 @@ tronBlock, err := client.Tron.Wallet.GetNowBlock(ctx)
 info, err := client.Sui.GRPC.GetServiceInfo(ctx)
 ```
 
-Typed common methods coexist with generic access to every method in the public
-catalog:
+Every method of the public catalog of `client.Solana.RPC` has a typed method. Generic
+access takes any method name:
 
 ```go
 var health string
