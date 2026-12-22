@@ -215,6 +215,11 @@ func (c MayanSwiftV2BridgeConfig) String() string {
 
 func (c MayanSwiftV2BridgeConfig) GoString() string { return c.String() }
 
+// Format writes the text of String for every fmt verb.
+func (c MayanSwiftV2BridgeConfig) Format(state fmt.State, verb rune) {
+	formatText(state, verb, c.String())
+}
+
 type normalizedBridgeConfig struct {
 	builderEndpoint  *url.URL
 	explorerEndpoint *url.URL

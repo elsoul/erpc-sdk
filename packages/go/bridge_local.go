@@ -80,6 +80,11 @@ func (c MayanSwiftV2LocalBuildConfig) String() string {
 
 func (c MayanSwiftV2LocalBuildConfig) GoString() string { return c.String() }
 
+// Format writes the text of String for every fmt verb.
+func (c MayanSwiftV2LocalBuildConfig) Format(state fmt.State, verb rune) {
+	formatText(state, verb, c.String())
+}
+
 // MayanSwiftV2LocalContext is the complete caller-supplied local order
 // context. orderNonce is public entropy supplied by the caller, never a key.
 type MayanSwiftV2LocalContext struct {

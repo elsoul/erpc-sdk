@@ -507,6 +507,11 @@ func (endpoint RPCEndpointConfig) String() string {
 
 func (endpoint RPCEndpointConfig) GoString() string { return endpoint.String() }
 
+// Format writes the text of String for every fmt verb.
+func (endpoint RPCEndpointConfig) Format(state fmt.State, verb rune) {
+	formatText(state, verb, endpoint.String())
+}
+
 func (config Config) String() string {
 	apiKey := ""
 	if strings.TrimSpace(config.APIKey) != "" {
@@ -539,6 +544,11 @@ func (config Config) String() string {
 }
 
 func (config Config) GoString() string { return config.String() }
+
+// Format writes the text of String for every fmt verb.
+func (config Config) Format(state fmt.State, verb rune) {
+	formatText(state, verb, config.String())
+}
 
 // printedOrigin prints an endpoint without its path, which may hold a key. An
 // empty endpoint stays empty.

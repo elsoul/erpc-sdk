@@ -514,9 +514,11 @@ func TestPrintedConfigurationsAndClientsShowOriginsOnly(t *testing.T) {
 	bridgeConfig := MayanSwiftV2BridgeConfig{
 		BuilderEndpoint: gateway, ExplorerEndpoint: gateway, BuilderAPIKey: "key-secret",
 	}
-	verbs := []string{"%v", "%+v", "%#v", "%s", "%q"}
+	verbs := []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%t", "%c", "%e", "%U", "%08.3v"}
 	for name, value := range map[string]any{
 		"config": hostedConfig, "cloud config": cloudConfig, "bridge config": bridgeConfig, "local build": localBuild,
+		"endpoint": RPCEndpointConfig{HTTPURL: gateway, Headers: headers}, "Sui endpoint": SuiGRPCWebEndpointConfig{BaseURL: gateway, Headers: headers},
+		"config pointer": &hostedConfig,
 	} {
 		for _, verb := range verbs {
 			rendered := fmt.Sprintf(verb, value)
