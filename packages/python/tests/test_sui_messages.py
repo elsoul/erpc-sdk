@@ -144,6 +144,7 @@ def _nested_lists(depth: int) -> dict[str, Any]:
         pytest.param("Struct", "0a021001", id="wrong wire type in a map entry"),
         pytest.param("FieldMask", "0a01ff", id="not UTF-8"),
         pytest.param("ListValue", "0a00" * (2**20 + 1), id="more than 1,048,576 messages"),
+        pytest.param("Publish", "0a00" * (2**20 + 1), id="more than 1,048,576 bytes values"),
         pytest.param("Value", "1100", id="truncated double"),
     ],
 )
@@ -317,6 +318,13 @@ async def test_a_grpc_status_raises_the_server_error_once_without_a_credential(
     assert captured.value.rpc_code == 5
     assert str(captured.value) == "no object for [REDACTED], [REDACTED] or ✓"
     assert len(sent) == 2
+
+
+async def test_a_server_error_over_8_kib_in_the_http_headers_is_refused() -> None:
+    headers = {"grpc-status": "5", "grpc-message": "a" * 8193}
+    async with _client(b"", headers=headers) as (client, _):
+        with pytest.raises(ErpcInvalidResponseError):
+            await client.sui.grpc.get_epoch({}).send()
 
 
 async def test_the_credentials_of_a_direct_endpoint_are_redacted() -> None:

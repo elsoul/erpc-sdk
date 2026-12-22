@@ -52,8 +52,9 @@ export const SUI_TRAILER_LIMIT = 8 * 1024
 const MAX_U64 = 18_446_744_073_709_551_615n
 const MAX_I64 = (1n << 63n) - 1n
 export const MAX_DEPTH = 100
-// An empty message is two bytes on the wire and an object in memory.
-const MAX_MESSAGES = 1 << 20
+// The messages and `bytes` values of one response: an empty one is two bytes on
+// the wire and an object in memory.
+const MAX_OBJECTS = 1 << 20
 
 export const invalidSuiResponse = (): ErpcInvalidResponseError => new ErpcInvalidResponseError('Sui protobuf response is invalid')
 
@@ -166,14 +167,14 @@ export const encodeGetBalanceRequest = (owner: string, coinType: string): Uint8A
 export class SuiReader {
   readonly #bytes: Uint8Array
   readonly #end: number
-  readonly #budget: { messages: number }
+  readonly #budget: { objects: number }
   #offset: number
   #depth: number
 
-  constructor(bytes: Uint8Array, parent?: { readonly budget: { messages: number }; readonly depth: number; readonly end: number; readonly start: number }) {
+  constructor(bytes: Uint8Array, parent?: { readonly budget: { objects: number }; readonly depth: number; readonly end: number; readonly start: number }) {
     this.#bytes = bytes
     this.#end = parent?.end ?? bytes.byteLength
-    this.#budget = parent?.budget ?? { messages: MAX_MESSAGES }
+    this.#budget = parent?.budget ?? { objects: MAX_OBJECTS }
     this.#offset = parent?.start ?? 0
     this.#depth = parent?.depth ?? 0
   }
@@ -214,7 +215,13 @@ export class SuiReader {
     return start
   }
 
+  #countObject(): void {
+    this.#budget.objects -= 1
+    if (this.#budget.objects < 0) throw invalidSuiResponse()
+  }
+
   lengthDelimited(): Uint8Array {
+    this.#countObject()
     const start = this.#skipLengthDelimited()
     return this.#bytes.slice(start, this.#offset)
   }
@@ -251,8 +258,8 @@ export class SuiReader {
 
   nested<T>(decode: (reader: SuiReader) => T): T {
     const depth = this.#depth + 1
-    this.#budget.messages -= 1
-    if (depth > MAX_DEPTH || this.#budget.messages < 0) throw invalidSuiResponse()
+    this.#countObject()
+    if (depth > MAX_DEPTH) throw invalidSuiResponse()
     const start = this.#skipLengthDelimited()
     const child = new SuiReader(this.#bytes, { budget: this.#budget, depth, end: this.#offset, start })
     const result = decode(child)

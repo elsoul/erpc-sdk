@@ -210,10 +210,10 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 type suiStatus struct{ code, message string }
 
 // statusError returns the server's error, or an invalid response when the
-// status is no error number.
+// status is no error number or the message is longer than a trailer may be.
 func (transport *suiGRPCWebTransport) statusError(status suiStatus) error {
 	code, err := strconv.ParseUint(status.code, 10, 31)
-	if err != nil || status.code[0] == '0' {
+	if err != nil || status.code[0] == '0' || len(status.message) > suiMaxTrailerBytes {
 		return bitcoinInvalidResponse()
 	}
 	message := status.message

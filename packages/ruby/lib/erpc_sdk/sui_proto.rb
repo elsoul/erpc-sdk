@@ -160,6 +160,7 @@ module ERPC
       return if status == "0"
 
       raise_invalid! unless block_given? && status.match?(/\A[1-9]\d{0,8}\z/)
+      raise_invalid! if message.bytesize > MAX_TRAILER_BYTES
       yield Integer(status), decode_status_message(message)
     end
 

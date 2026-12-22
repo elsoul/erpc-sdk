@@ -91,6 +91,7 @@ describe('Sui RPC v2 messages', () => {
     ['a wrong wire type in a map entry', 'Struct', '0a021001'],
     ['bytes that are not UTF-8', 'FieldMask', '0a01ff'],
     ['more than 1,048,576 messages', 'ListValue', '0a00'.repeat((1 << 20) + 1)],
+    ['more than 1,048,576 bytes values', 'Publish', '0a00'.repeat((1 << 20) + 1)],
   ])('refuses %s', (_title, message, payload) => {
     const decode = () => decodeMessage(message, bytes(payload))
     expect(decode).toThrow(ErpcInvalidResponseError)
@@ -175,6 +176,12 @@ describe('Sui message methods', () => {
     expect(error).toBeInstanceOf(ErpcJsonRpcError)
     expect(error).toMatchObject({ rpcCode: 5, message: 'no object for [REDACTED], [REDACTED] or ✓' })
     expect(sent).toHaveLength(1)
+    client.close()
+  })
+
+  it('refuses a server error in the HTTP headers that is over 8 KiB', async () => {
+    const { client } = answer([], { headers: { 'grpc-status': '5', 'grpc-message': 'a'.repeat(8193) } })
+    await expect(client.sui.grpc.getTransaction({ digest: 'a' }).send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
     client.close()
   })
 

@@ -65,8 +65,9 @@ SUI_TRAILER_LIMIT = 8 * 1024
 MAX_U64 = 18_446_744_073_709_551_615
 MAX_I64 = 9_223_372_036_854_775_807
 MAX_DEPTH = 100
-# An empty message is two bytes on the wire and an object in memory.
-_MAX_MESSAGES = 1 << 20
+# The messages and ``bytes`` values of one response: an empty one is two bytes on
+# the wire and an object in memory.
+_MAX_OBJECTS = 1 << 20
 T = TypeVar("T")
 
 
@@ -167,10 +168,10 @@ def encode_get_balance_request(owner: str, coin_type: str) -> bytes:
 
 
 class _Budget:
-    __slots__ = ("messages",)
+    __slots__ = ("objects",)
 
     def __init__(self) -> None:
-        self.messages = _MAX_MESSAGES
+        self.objects = _MAX_OBJECTS
 
 
 class _Reader:
@@ -269,11 +270,16 @@ class _Reader:
         else:
             raise _invalid()
 
+    def count_object(self) -> None:
+        self._budget.objects -= 1
+        if self._budget.objects < 0:
+            raise _invalid()
+
     def nested(self, decoder: Callable[[_Reader], T]) -> T:
         length = self.varint()
         self.skip_bytes(length)
-        self._budget.messages -= 1
-        if self._depth >= MAX_DEPTH or self._budget.messages < 0:
+        self.count_object()
+        if self._depth >= MAX_DEPTH:
             raise _invalid()
         child = _Reader(self._bytes)
         child._offset = self._offset - length

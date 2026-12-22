@@ -105,7 +105,7 @@ func TestSuiMessageFieldsHoldTheirValues(t *testing.T) {
 	}
 }
 
-func suiTestBudget() *int { return new(suiMaxMessages) }
+func suiTestBudget() *int { return new(suiMaxMemory) }
 
 func TestSuiMessageWireRules(t *testing.T) {
 	for _, testCase := range []struct {
@@ -154,7 +154,6 @@ func TestSuiMessageWireRules(t *testing.T) {
 	}
 	for name, payload := range map[string][]byte{
 		"a wrong wire type in a map entry": {0x0a, 0x02, 0x10, 0x01},
-		"more than 1,048,576 messages":     bytes.Repeat([]byte{0x0a, 0x04, 0x12, 0x02, 0x32, 0x00}, suiMaxMessages/3+1),
 	} {
 		if err := decodeSuiMessage(payload, reflect.ValueOf(new(suirpcv2.Struct)).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
 			t.Errorf("%s: %v", name, err)
@@ -162,6 +161,26 @@ func TestSuiMessageWireRules(t *testing.T) {
 	}
 	if err := decodeSuiMessage(nested(51), reflect.ValueOf(new(suirpcv2.Value)).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
 		t.Errorf("102 levels: %v", err)
+	}
+}
+
+func TestSuiResponseOver256MiBInMemoryIsRefused(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		message any
+		unit    []byte
+		count   int
+	}{
+		{"empty validators", new(suirpcv2.ValidatorSet), []byte{0x12, 0x00}, 900_000},
+		{"JSON objects with one member", new(suirpcv2.ListValue), []byte{0x0a, 0x04, 0x2a, 0x02, 0x0a, 0x00}, 1_200_000},
+	} {
+		payload := bytes.Repeat(testCase.unit, testCase.count)
+		if err := decodeSuiMessage(payload, reflect.ValueOf(testCase.message).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
+			t.Errorf("%s: %v", testCase.name, err)
+		}
+		if err := decodeSuiMessage(payload[:len(payload)/100], reflect.ValueOf(testCase.message).Elem(), 0, suiTestBudget()); err != nil {
+			t.Errorf("a hundredth of the %s: %v", testCase.name, err)
+		}
 	}
 }
 
@@ -326,6 +345,13 @@ func TestSuiStatusIsTheServersError(t *testing.T) {
 				t.Errorf("GetObject error = %v", err)
 			}
 		})
+	}
+}
+
+func TestSuiServerErrorOver8KiBInTheHTTPHeadersIsRefused(t *testing.T) {
+	client, _ := suiAnswer(t, http.StatusOK, map[string]string{"Grpc-Status": "5", "Grpc-Message": strings.Repeat("a", 8193)}, nil)
+	if _, err := client.GetTransaction(t.Context(), &suirpcv2.GetTransactionRequest{}); !isSuiError(err, ErrorInvalidResponse) {
+		t.Errorf("error = %v", err)
 	}
 }
 

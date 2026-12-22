@@ -20,9 +20,9 @@ type suiField struct {
 	oneof  string
 }
 
-// suiMaxMessages limits the messages of one response: an empty message is two
-// bytes on the wire and a whole struct in memory.
-const suiMaxMessages = 1 << 20
+// suiMaxMemory limits the structs, slices and maps of one response: an empty
+// message is two bytes on the wire and a whole struct in memory.
+const suiMaxMemory = 256 << 20
 
 var suiFieldTables sync.Map
 
@@ -179,13 +179,12 @@ func encodeSuiScalar(value reflect.Value, target *[]byte) {
 
 // decodeSuiMessage reads data into a suirpcv2 struct. Fields already set are
 // merged, as protobuf requires of a message sent in several parts.
-func decodeSuiMessage(data []byte, message reflect.Value, depth int, messages *int) error {
-	*messages--
-	if depth > suiMaxProtoDepth || *messages < 0 {
+func decodeSuiMessage(data []byte, message reflect.Value, depth int, memory *int) error {
+	reader := suiReader{data: data, memory: memory}
+	if depth > suiMaxProtoDepth || !reader.reserve(message.Type().Size()) {
 		return bitcoinInvalidResponse()
 	}
 	fields := suiFields(message.Type())
-	reader := suiReader{data: data, messages: messages}
 	for reader.remaining() > 0 {
 		number, wire, err := reader.key()
 		if err != nil {
@@ -229,7 +228,7 @@ func decodeSuiField(reader *suiReader, wire int, target reflect.Value, depth int
 		if err != nil {
 			return err
 		}
-		packed := suiReader{data: data, messages: reader.messages}
+		packed := suiReader{data: data, memory: reader.memory}
 		for packed.remaining() > 0 {
 			if err := appendSuiElement(&packed, target, depth); err != nil {
 				return err
@@ -257,8 +256,12 @@ func decodeSuiMapEntry(reader *suiReader, target reflect.Value, depth int) error
 	if err != nil {
 		return err
 	}
-	*reader.messages--
-	if depth > suiMaxProtoDepth || *reader.messages < 0 {
+	// A map starts with room for eight entries and then doubles.
+	size, entries := target.Type().Key().Size()+target.Type().Elem().Size(), uintptr(2)
+	if target.IsNil() {
+		entries = 8
+	}
+	if depth > suiMaxProtoDepth || !reader.reserve(entries*size+64) {
 		return bitcoinInvalidResponse()
 	}
 	var key string
@@ -266,7 +269,7 @@ func decodeSuiMapEntry(reader *suiReader, target reflect.Value, depth int) error
 	if value.Kind() == reflect.Pointer {
 		value.Set(reflect.New(value.Type().Elem()))
 	}
-	entry := suiReader{data: data, messages: reader.messages}
+	entry := suiReader{data: data, memory: reader.memory}
 	for entry.remaining() > 0 {
 		number, wire, err := entry.key()
 		if err != nil {
@@ -306,13 +309,16 @@ func decodeSuiValue(reader *suiReader, target reflect.Value, depth int) error {
 		if err != nil {
 			return err
 		}
-		return decodeSuiMessage(data, target, depth+1, reader.messages)
+		return decodeSuiMessage(data, target, depth+1, reader.memory)
 	case reflect.String:
 		value, err := reader.stringValue()
 		target.SetString(value)
 		return err
 	case reflect.Slice:
 		value, err := reader.bytesValue()
+		if err == nil && !reader.reserve(target.Type().Size()) {
+			err = bitcoinInvalidResponse()
+		}
 		target.SetBytes(bytes.Clone(value))
 		return err
 	case reflect.Float64:

@@ -273,6 +273,8 @@ class SuiGrpcWebTransport:
             return
         if not raises_status or re.fullmatch("[1-9][0-9]{0,8}", status) is None:
             raise ErpcInvalidResponseError("Sui response status is invalid")
+        if len(message) > SUI_TRAILER_LIMIT:
+            raise ErpcInvalidResponseError("Sui response trailer is too large")
         raise ErpcJsonRpcError(
             int(status), redact_text(_decode_status_message(message), self._redactions)
         )

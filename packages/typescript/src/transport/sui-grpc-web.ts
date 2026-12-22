@@ -304,6 +304,7 @@ export class SuiGrpcWebTransport {
     if (!throwsStatus || !/^[1-9]\d{0,8}$/u.test(status)) {
       throw new ErpcInvalidResponseError('Sui response status is invalid')
     }
+    if (message.length > SUI_TRAILER_LIMIT) throw new ErpcInvalidResponseError('Sui response trailer is too large')
     throw new ErpcJsonRpcError(redactJsonRpcError(
       { code: Number(status), message: decodeStatusMessage(message) },
       this.#apiKey,

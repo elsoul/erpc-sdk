@@ -8,9 +8,10 @@ use erpc_sdk::{
     sui_rpc_v2::{
         AllowedProposers, Bcs, CheckpointCommitmentKind, CleverError, ExecuteTransactionRequest,
         FieldMask, GetCheckpointRequest, GetCheckpointResponse, GetEpochResponse,
-        GetFunctionRequest, GetTransactionRequest, Input, ListValue, ProgrammableTransaction,
-        SignatureScheme, Transaction, TransactionKind, UserSignature, Value as ProtoValue,
-        VerifySignatureRequest, clever_error, get_checkpoint_request, transaction_kind, value,
+        GetFunctionRequest, GetObjectRequest, GetPackageRequest, GetTransactionRequest, Input,
+        ListValue, ProgrammableTransaction, SignatureScheme, Transaction, TransactionKind,
+        UserSignature, Value as ProtoValue, VerifySignatureRequest, clever_error,
+        get_checkpoint_request, transaction_kind, value,
     },
 };
 use prost::Message;
@@ -252,14 +253,30 @@ async fn malformed_and_too_deep_messages_are_invalid_responses() {
 
 #[tokio::test]
 async fn a_response_that_would_fill_more_than_256_mib_is_refused_before_decoding() {
-    // 200,000 empty transactions: 400 kB on the wire.
-    let transactions = [0x32, 0x00].repeat(200_000);
-    let mut payload = Vec::new();
-    prost::encoding::bytes::encode(1, &transactions, &mut payload);
-    let server = answer_message(&payload).await;
+    let wrap = |field, content: &Vec<u8>| {
+        let mut payload = Vec::new();
+        prost::encoding::bytes::encode(field, content, &mut payload);
+        payload
+    };
+    // An empty transaction, a JSON object with one member, and a module with one
+    // empty datatype and one empty function.
+    let transactions = wrap(1, &bytes("3200").repeat(200_000));
+    let objects = wrap(
+        1,
+        &wrap(100, &wrap(6, &bytes("0a042a020a00").repeat(500_000))),
+    );
+    let modules = wrap(1, &bytes("22041a002200").repeat(250_000));
+
+    let refused = |error: ErpcError| assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
+    let server = answer_message(&transactions).await;
     let pending = hosted(&server).get_checkpoint(&GetCheckpointRequest::default());
-    let error = pending.unwrap().send().await.unwrap_err();
-    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
+    refused(pending.unwrap().send().await.unwrap_err());
+    let server = answer_message(&objects).await;
+    let pending = hosted(&server).get_object_with_read_mask(&GetObjectRequest::default());
+    refused(pending.unwrap().send().await.unwrap_err());
+    let server = answer_message(&modules).await;
+    let pending = hosted(&server).get_package(&GetPackageRequest::default());
+    refused(pending.unwrap().send().await.unwrap_err());
 }
 
 #[tokio::test]
@@ -360,6 +377,17 @@ async fn a_refused_call_raises_the_server_error_once_without_a_credential() {
     let server = answer(ok(), [frame(0, &[]), trailer].concat()).await;
     let released = hosted(&server).get_object("0x5", None).unwrap();
     let error = released.send().await.unwrap_err();
+    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
+}
+
+#[tokio::test]
+async fn a_server_error_over_8_kib_in_the_http_headers_is_refused() {
+    let headers = ResponseTemplate::new(200)
+        .insert_header("grpc-status", "5")
+        .insert_header("grpc-message", "a".repeat(8193).as_str());
+    let server = answer(headers, Vec::new()).await;
+    let pending = hosted(&server).get_transaction(&transaction_request());
+    let error = pending.unwrap().send().await.unwrap_err();
     assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
 }
 

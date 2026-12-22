@@ -26,8 +26,8 @@ func requestSuiMessage[Response, Request any](ctx context.Context, client *SuiGR
 		return nil, err
 	}
 	response := new(Response)
-	messages := suiMaxMessages
-	if err := decodeSuiMessage(payload, reflect.ValueOf(response).Elem(), 0, &messages); err != nil {
+	memory := suiMaxMemory
+	if err := decodeSuiMessage(payload, reflect.ValueOf(response).Elem(), 0, &memory); err != nil {
 		return nil, err
 	}
 	return response, nil

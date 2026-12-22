@@ -96,6 +96,7 @@ class SuiMessagesTest < Minitest::Test
       "a wrong wire type" => ["FieldMask", "0801"],
       "a wrong wire type in a map entry" => ["Struct", "0a021001"],
       "more than 1,048,576 messages" => ["ListValue", "0a00" * (1 << 20)],
+      "more than 1,048,576 bytes values" => ["Publish", "0a00" * (1 << 20)],
       "bytes that are not UTF-8" => ["FieldMask", "0a01ff"],
       "an open group" => ["FieldMask", "2b0801"],
       "a field that leaves its message" => ["GetTransactionRequest", "12020a016100"],
@@ -177,6 +178,11 @@ class SuiMessagesTest < Minitest::Test
       assert_equal [5, "no object for [REDACTED], [REDACTED] or ✓"], [error.code, error.message], title
       assert_equal 1, @requests.length
     end
+  end
+
+  def test_a_server_error_over_8_kib_in_the_http_headers_is_refused
+    headers = { "grpc-status" => ["5"], "grpc-message" => ["a" * 8193] }
+    assert_raises(ERPC::InvalidResponseError) { answer(headers: headers).get_transaction({ digest: "a" }).send }
   end
 
   def test_a_malformed_status_message_is_returned_as_sent

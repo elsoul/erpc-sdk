@@ -73,169 +73,167 @@ sui_message_methods! {
     simulate_transaction "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction" SimulateTransactionRequest SimulateTransactionResponse;
 }
 
-type ValueEntry = (String, Value);
-
 measured! {
-    AccumulatorWrite { 7 EventDigestEntry }
-    ActiveJwk { 1 JwkId, 2 Jwk }
+    AccumulatorWrite { List 7 EventDigestEntry }
+    ActiveJwk { One 1 JwkId, One 2 Jwk }
     AddressAliasesVersion {}
     AllowedProposers {}
     Argument {}
     AuthenticatorStateExpire {}
-    AuthenticatorStateUpdate { 3 ActiveJwk }
+    AuthenticatorStateUpdate { List 3 ActiveJwk }
     Balance {}
     BalanceChange {}
     Bcs {}
-    CanceledTransaction { 2 VersionAssignment }
-    ChangeEpoch { 7 Timestamp, 8 SystemPackage }
-    ChangedObject { 5 Owner, 9 Owner, 12 AccumulatorWrite }
-    Checkpoint { 3 CheckpointSummary, 4 ValidatorAggregatedSignature, 5 CheckpointContents, 6 ExecutedTransaction, 7 ObjectSet }
+    CanceledTransaction { List 2 VersionAssignment }
+    ChangeEpoch { One 7 Timestamp, List 8 SystemPackage }
+    ChangedObject { One 5 Owner, One 9 Owner, One 12 AccumulatorWrite }
+    Checkpoint { One 3 CheckpointSummary, One 4 ValidatorAggregatedSignature, One 5 CheckpointContents, List 6 ExecutedTransaction, One 7 ObjectSet }
     CheckpointCommitment {}
-    CheckpointContents { 1 Bcs, 4 CheckpointedTransactionInfo }
-    CheckpointSummary { 1 Bcs, 8 GasCostSummary, 9 Timestamp, 10 CheckpointCommitment, 11 EndOfEpochData }
-    CheckpointedTransactionInfo { 3 UserSignature, 4 AddressAliasesVersion }
+    CheckpointContents { One 1 Bcs, List 4 CheckpointedTransactionInfo }
+    CheckpointSummary { One 1 Bcs, One 8 GasCostSummary, One 9 Timestamp, List 10 CheckpointCommitment, One 11 EndOfEpochData }
+    CheckpointedTransactionInfo { List 3 UserSignature, List 4 AddressAliasesVersion }
     CircomG1 {}
     CircomG2 {}
     CleverError {}
     CoinDenyListError {}
     CoinMetadata {}
     CoinTreasury {}
-    Command { 1 MoveCall, 2 TransferObjects, 3 SplitCoins, 4 MergeCoins, 5 Publish, 6 MakeMoveVector, 7 Upgrade }
-    CommandArgumentError { 3 IndexError }
-    CommandOutput { 1 Argument, 2 Bcs, 3 Value }
-    CommandResult { 1 CommandOutput, 2 CommandOutput }
-    CongestedObjects {}
-    ConsensusCommitPrologue { 3 Timestamp, 6 ConsensusDeterminedVersionAssignments }
-    ConsensusDeterminedVersionAssignments { 3 CanceledTransaction }
-    DatatypeDescriptor { 6 TypeParameter, 8 FieldDescriptor, 9 VariantDescriptor }
-    Display { 1 Value, 2 Value }
+    Command { One 1 MoveCall, One 2 TransferObjects, One 3 SplitCoins, One 4 MergeCoins, One 5 Publish, One 6 MakeMoveVector, One 7 Upgrade }
+    CommandArgumentError { One 3 IndexError }
+    CommandOutput { One 1 Argument, One 2 Bcs, One 3 Value }
+    CommandResult { List 1 CommandOutput, List 2 CommandOutput }
+    CongestedObjects { List 1 String }
+    ConsensusCommitPrologue { One 3 Timestamp, One 6 ConsensusDeterminedVersionAssignments }
+    ConsensusDeterminedVersionAssignments { List 3 CanceledTransaction }
+    DatatypeDescriptor { List 6 TypeParameter, List 8 FieldDescriptor, List 9 VariantDescriptor }
+    Display { One 1 Value, One 2 Value }
     Duration {}
-    DynamicField { 4 Object, 5 Bcs, 6 Bcs, 9 Object }
-    EndOfEpochData { 1 ValidatorCommitteeMember, 3 CheckpointCommitment }
-    EndOfEpochTransaction { 1 EndOfEpochTransactionKind }
-    EndOfEpochTransactionKind { 2 ChangeEpoch, 3 AuthenticatorStateExpire, 4 ExecutionTimeObservations }
-    Epoch { 2 ValidatorCommittee, 3 SystemState, 6 Timestamp, 7 Timestamp, 9 ProtocolConfig }
-    Event { 5 Bcs, 6 Value }
+    DynamicField { One 4 Object, One 5 Bcs, One 6 Bcs, One 9 Object }
+    EndOfEpochData { List 1 ValidatorCommitteeMember, List 3 CheckpointCommitment }
+    EndOfEpochTransaction { List 1 EndOfEpochTransactionKind }
+    EndOfEpochTransactionKind { One 2 ChangeEpoch, One 3 AuthenticatorStateExpire, One 4 ExecutionTimeObservations }
+    Epoch { One 2 ValidatorCommittee, One 3 SystemState, One 6 Timestamp, One 7 Timestamp, One 9 ProtocolConfig }
+    Event { One 5 Bcs, One 6 Value }
     EventDigestEntry {}
-    ExecuteTransactionRequest { 1 Transaction, 2 UserSignature, 3 FieldMask }
-    ExecuteTransactionResponse { 1 ExecutedTransaction }
-    ExecutedTransaction { 2 Transaction, 3 UserSignature, 4 TransactionEffects, 5 TransactionEvents, 7 Timestamp, 8 BalanceChange, 9 ObjectSet }
-    ExecutionError { 4 MoveAbort, 5 SizeError, 6 CommandArgumentError, 7 TypeArgumentError, 8 PackageUpgradeError, 9 IndexError, 11 CoinDenyListError, 12 CongestedObjects }
-    ExecutionStatus { 2 ExecutionError }
-    ExecutionTimeObservation { 2 MoveCall, 3 ValidatorExecutionTimeObservation }
-    ExecutionTimeObservations { 2 ExecutionTimeObservation }
-    FieldDescriptor { 3 OpenSignatureBody }
-    FieldMask {}
-    FunctionDescriptor { 7 TypeParameter, 8 OpenSignature, 9 OpenSignature }
+    ExecuteTransactionRequest { One 1 Transaction, List 2 UserSignature, One 3 FieldMask }
+    ExecuteTransactionResponse { One 1 ExecutedTransaction }
+    ExecutedTransaction { One 2 Transaction, List 3 UserSignature, One 4 TransactionEffects, One 5 TransactionEvents, One 7 Timestamp, List 8 BalanceChange, One 9 ObjectSet }
+    ExecutionError { One 4 MoveAbort, One 5 SizeError, One 6 CommandArgumentError, One 7 TypeArgumentError, One 8 PackageUpgradeError, One 9 IndexError, One 11 CoinDenyListError, One 12 CongestedObjects }
+    ExecutionStatus { One 2 ExecutionError }
+    ExecutionTimeObservation { One 2 MoveCall, List 3 ValidatorExecutionTimeObservation }
+    ExecutionTimeObservations { List 2 ExecutionTimeObservation }
+    FieldDescriptor { One 3 OpenSignatureBody }
+    FieldMask { List 1 String }
+    FunctionDescriptor { List 7 TypeParameter, List 8 OpenSignature, List 9 OpenSignature }
     FundsWithdrawal {}
     GasCostSummary {}
-    GasPayment { 1 ObjectReference }
-    GenesisTransaction { 1 Object }
-    GetCheckpointRequest { 3 FieldMask }
-    GetCheckpointResponse { 1 Checkpoint }
+    GasPayment { List 1 ObjectReference }
+    GenesisTransaction { List 1 Object }
+    GetCheckpointRequest { One 3 FieldMask }
+    GetCheckpointResponse { One 1 Checkpoint }
     GetCoinInfoRequest {}
-    GetCoinInfoResponse { 2 CoinMetadata, 3 CoinTreasury, 4 RegulatedCoinMetadata }
+    GetCoinInfoResponse { One 2 CoinMetadata, One 3 CoinTreasury, One 4 RegulatedCoinMetadata }
     GetDatatypeRequest {}
-    GetDatatypeResponse { 1 DatatypeDescriptor }
-    GetEpochRequest { 2 FieldMask }
-    GetEpochResponse { 1 Epoch }
+    GetDatatypeResponse { One 1 DatatypeDescriptor }
+    GetEpochRequest { One 2 FieldMask }
+    GetEpochResponse { One 1 Epoch }
     GetFunctionRequest {}
-    GetFunctionResponse { 1 FunctionDescriptor }
-    GetObjectRequest { 3 FieldMask }
-    GetObjectResponse { 1 Object }
+    GetFunctionResponse { One 1 FunctionDescriptor }
+    GetObjectRequest { One 3 FieldMask }
+    GetObjectResponse { One 1 Object }
     GetPackageRequest {}
-    GetPackageResponse { 1 Package }
-    GetTransactionRequest { 2 FieldMask }
-    GetTransactionResponse { 1 ExecutedTransaction }
+    GetPackageResponse { One 1 Package }
+    GetTransactionRequest { One 2 FieldMask }
+    GetTransactionResponse { One 1 ExecutedTransaction }
     IndexError {}
-    Input { 8 FundsWithdrawal, 1000 Value }
+    Input { One 8 FundsWithdrawal, One 1000 Value }
     Jwk {}
     JwkId {}
     Linkage {}
     ListBalancesRequest {}
-    ListBalancesResponse { 1 Balance }
-    ListDynamicFieldsRequest { 4 FieldMask }
-    ListDynamicFieldsResponse { 1 DynamicField }
-    ListOwnedObjectsRequest { 4 FieldMask }
-    ListOwnedObjectsResponse { 1 Object }
+    ListBalancesResponse { List 1 Balance }
+    ListDynamicFieldsRequest { One 4 FieldMask }
+    ListDynamicFieldsResponse { List 1 DynamicField }
+    ListOwnedObjectsRequest { One 4 FieldMask }
+    ListOwnedObjectsResponse { List 1 Object }
     ListPackageVersionsRequest {}
-    ListPackageVersionsResponse { 1 PackageVersion }
-    ListValue { 1 Value }
+    ListPackageVersionsResponse { List 1 PackageVersion }
+    ListValue { List 1 Value }
     LookupNameRequest {}
-    LookupNameResponse { 1 NameRecord }
-    MakeMoveVector { 2 Argument }
-    MergeCoins { 1 Argument, 2 Argument }
-    Module { 3 DatatypeDescriptor, 4 FunctionDescriptor }
-    MoveAbort { 2 MoveLocation, 3 CleverError }
-    MoveCall { 5 Argument }
+    LookupNameResponse { One 1 NameRecord }
+    MakeMoveVector { List 2 Argument }
+    MergeCoins { One 1 Argument, List 2 Argument }
+    Module { List 3 DatatypeDescriptor, List 4 FunctionDescriptor }
+    MoveAbort { One 2 MoveLocation, One 3 CleverError }
+    MoveCall { List 4 String, List 5 Argument }
     MoveLocation {}
     MoveTable {}
-    MultisigAggregatedSignature { 1 MultisigMemberSignature, 4 MultisigCommittee }
-    MultisigCommittee { 1 MultisigMember }
-    MultisigMember { 1 MultisigMemberPublicKey }
-    MultisigMemberPublicKey { 3 ZkLoginPublicIdentifier }
-    MultisigMemberSignature { 3 ZkLoginAuthenticator, 4 PasskeyAuthenticator }
-    NameRecord { 4 Timestamp }
-    Object { 1 Bcs, 5 Owner, 8 Bcs, 9 Package, 100 Value, 102 Display }
+    MultisigAggregatedSignature { List 1 MultisigMemberSignature, One 4 MultisigCommittee }
+    MultisigCommittee { List 1 MultisigMember }
+    MultisigMember { One 1 MultisigMemberPublicKey }
+    MultisigMemberPublicKey { One 3 ZkLoginPublicIdentifier }
+    MultisigMemberSignature { One 3 ZkLoginAuthenticator, One 4 PasskeyAuthenticator }
+    NameRecord { One 4 Timestamp, Map 6 (String, String) }
+    Object { One 1 Bcs, One 5 Owner, One 8 Bcs, One 9 Package, One 100 Value, One 102 Display }
     ObjectReference {}
-    ObjectSet { 1 Object }
-    OpenSignature { 2 OpenSignatureBody }
-    OpenSignatureBody { 3 OpenSignatureBody }
+    ObjectSet { List 1 Object }
+    OpenSignature { One 2 OpenSignatureBody }
+    OpenSignatureBody { List 3 OpenSignatureBody }
     Owner {}
-    Package { 4 Module, 5 TypeOrigin, 6 Linkage }
+    Package { List 4 Module, List 5 TypeOrigin, List 6 Linkage }
     PackageUpgradeError {}
     PackageVersion {}
-    PasskeyAuthenticator { 3 SimpleSignature }
-    ProgrammableTransaction { 1 Input, 2 Command }
-    ProtocolConfig { 4 ValueEntry }
-    Publish {}
+    PasskeyAuthenticator { One 3 SimpleSignature }
+    ProgrammableTransaction { List 1 Input, List 2 Command }
+    ProtocolConfig { Map 2 (String, bool), Map 3 (String, String), Map 4 (String, Value) }
+    Publish { List 1 Vec<u8>, List 2 String }
     RandomnessStateUpdate {}
     RegulatedCoinMetadata {}
     ReverseLookupNameRequest {}
-    ReverseLookupNameResponse { 1 NameRecord }
+    ReverseLookupNameResponse { One 1 NameRecord }
     SimpleSignature {}
-    SimulateTransactionRequest { 1 Transaction, 2 FieldMask }
-    SimulateTransactionResponse { 1 ExecutedTransaction, 2 CommandResult }
+    SimulateTransactionRequest { One 1 Transaction, One 2 FieldMask }
+    SimulateTransactionResponse { One 1 ExecutedTransaction, List 2 CommandResult }
     SizeError {}
-    SplitCoins { 1 Argument, 2 Argument }
-    StakeSubsidy { 6 MoveTable }
-    StakingPool { 7 MoveTable, 11 MoveTable }
+    SplitCoins { One 1 Argument, List 2 Argument }
+    StakeSubsidy { One 6 MoveTable }
+    StakingPool { One 7 MoveTable, One 11 MoveTable }
     StorageFund {}
-    Struct { 1 ValueEntry }
-    SystemPackage {}
-    SystemParameters { 9 MoveTable }
-    SystemState { 4 ValidatorSet, 5 StorageFund, 6 SystemParameters, 8 ValidatorReportRecord, 9 StakeSubsidy, 16 MoveTable }
+    Struct { Map 1 (String, Value) }
+    SystemPackage { List 2 Vec<u8>, List 3 String }
+    SystemParameters { One 9 MoveTable }
+    SystemState { One 4 ValidatorSet, One 5 StorageFund, One 6 SystemParameters, List 8 ValidatorReportRecord, One 9 StakeSubsidy, One 16 MoveTable }
     Timestamp {}
-    Transaction { 1 Bcs, 4 TransactionKind, 6 GasPayment, 7 TransactionExpiration }
-    TransactionEffects { 1 Bcs, 4 ExecutionStatus, 6 GasCostSummary, 8 ChangedObject, 12 ChangedObject, 13 UnchangedConsensusObject, 15 ObjectReference }
-    TransactionEvents { 1 Bcs, 3 Event }
-    TransactionExpiration { 4 Timestamp, 5 Timestamp, 8 AllowedProposers }
-    TransactionKind { 2 ProgrammableTransaction, 3 ChangeEpoch, 4 GenesisTransaction, 5 ConsensusCommitPrologue, 6 AuthenticatorStateUpdate, 7 EndOfEpochTransaction, 8 RandomnessStateUpdate }
-    TransferObjects { 1 Argument, 2 Argument }
+    Transaction { One 1 Bcs, One 4 TransactionKind, One 6 GasPayment, One 7 TransactionExpiration }
+    TransactionEffects { One 1 Bcs, One 4 ExecutionStatus, One 6 GasCostSummary, One 8 ChangedObject, List 10 String, List 12 ChangedObject, List 13 UnchangedConsensusObject, List 15 ObjectReference }
+    TransactionEvents { One 1 Bcs, List 3 Event }
+    TransactionExpiration { One 4 Timestamp, One 5 Timestamp, One 8 AllowedProposers }
+    TransactionKind { One 2 ProgrammableTransaction, One 3 ChangeEpoch, One 4 GenesisTransaction, One 5 ConsensusCommitPrologue, One 6 AuthenticatorStateUpdate, One 7 EndOfEpochTransaction, One 8 RandomnessStateUpdate }
+    TransferObjects { List 1 Argument, One 2 Argument }
     TypeArgumentError {}
     TypeOrigin {}
     TypeParameter {}
     UnchangedConsensusObject {}
-    Upgrade { 4 Argument }
-    UserSignature { 1 Bcs, 3 SimpleSignature, 4 MultisigAggregatedSignature, 5 ZkLoginAuthenticator, 6 PasskeyAuthenticator }
-    Validator { 28 MoveTable, 32 StakingPool, 37 MoveTable }
+    Upgrade { List 1 Vec<u8>, List 2 String, One 4 Argument }
+    UserSignature { One 1 Bcs, One 3 SimpleSignature, One 4 MultisigAggregatedSignature, One 5 ZkLoginAuthenticator, One 6 PasskeyAuthenticator }
+    Validator { One 28 MoveTable, One 32 StakingPool, One 37 MoveTable }
     ValidatorAggregatedSignature {}
-    ValidatorCommittee { 2 ValidatorCommitteeMember }
+    ValidatorCommittee { List 2 ValidatorCommitteeMember }
     ValidatorCommitteeMember {}
-    ValidatorExecutionTimeObservation { 2 Duration }
-    ValidatorReportRecord {}
-    ValidatorSet { 2 Validator, 3 MoveTable, 5 MoveTable, 6 MoveTable, 7 MoveTable, 9 MoveTable }
-    Value { 5 Struct, 6 ListValue }
-    VariantDescriptor { 3 FieldDescriptor }
-    VerifySignatureRequest { 1 Bcs, 2 UserSignature, 4 ActiveJwk }
+    ValidatorExecutionTimeObservation { One 2 Duration }
+    ValidatorReportRecord { List 2 String }
+    ValidatorSet { List 2 Validator, One 3 MoveTable, One 5 MoveTable, One 6 MoveTable, One 7 MoveTable, Map 8 (String, u64), One 9 MoveTable }
+    Value { One 5 Struct, One 6 ListValue }
+    VariantDescriptor { List 3 FieldDescriptor }
+    VerifySignatureRequest { One 1 Bcs, One 2 UserSignature, List 4 ActiveJwk }
     VerifySignatureResponse {}
     VersionAssignment {}
-    ZkLoginAuthenticator { 1 ZkLoginInputs, 3 SimpleSignature, 4 ZkLoginPublicIdentifier, 5 JwkId }
+    ZkLoginAuthenticator { One 1 ZkLoginInputs, One 3 SimpleSignature, One 4 ZkLoginPublicIdentifier, One 5 JwkId }
     ZkLoginClaim {}
-    ZkLoginInputs { 1 ZkLoginProof, 2 ZkLoginClaim }
-    ZkLoginProof { 1 CircomG1, 2 CircomG2, 3 CircomG1 }
+    ZkLoginInputs { One 1 ZkLoginProof, One 2 ZkLoginClaim }
+    ZkLoginProof { One 1 CircomG1, One 2 CircomG2, One 3 CircomG1 }
     ZkLoginPublicIdentifier {}
-    ValueEntry { 2 Value }
+    (String, Value) { One 2 Value }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]

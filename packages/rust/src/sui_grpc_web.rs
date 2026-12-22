@@ -184,6 +184,11 @@ impl SuiGrpcWebTransport {
         let valid = (1..=9).contains(&code.len())
             && !code.starts_with('0')
             && code.bytes().all(|byte| byte.is_ascii_digit());
+        if status.message.len() > TRAILER_LIMIT {
+            return Err(invalid_response(
+                "Sui gRPC-Web response trailer is too large",
+            ));
+        }
         match code.parse() {
             Ok(code) if valid && returns_status => Err(rpc_error_with_secrets(
                 JsonRpcErrorObject {

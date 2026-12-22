@@ -17,8 +17,9 @@ module ERPC
     }.freeze
     WIRE_TYPES = { bytes: 2, double: 1, message: 2, string: 2 }.freeze
     MAP_DEFAULTS = { bool: false, string: "" }.freeze
-    # An empty message is two bytes on the wire and a Hash in memory.
-    MAX_MESSAGES = 1 << 20
+    # The messages and `bytes` values of one response: an empty one is two bytes
+    # on the wire and an object in memory.
+    MAX_OBJECTS = 1 << 20
 
     def wire_type(type)
       WIRE_TYPES.fetch(type, 0)
@@ -127,14 +128,14 @@ module ERPC
     end
 
     def decode_message(name, payload)
-      decode_fields(payload, 0, payload.bytesize, name, 0, {}, [MAX_MESSAGES])
+      decode_fields(payload, 0, payload.bytesize, name, 0, {}, [MAX_OBJECTS])
     end
 
     # Reads the message between `index` and `limit` into `result`: a message
     # sent in several parts is merged, as protobuf requires. `budget` holds the
-    # number of messages the response may still contain.
+    # number of objects the response may still contain.
     def decode_fields(payload, index, limit, name, depth, result, budget)
-      count_message(depth, budget)
+      count_object(depth, budget)
       fields = SuiRpcV2::MESSAGES.fetch(name)
       fields.each_value { |key, _type, _ref, kind| result[key] ||= 0 if kind == :implicit }
       while index < limit
@@ -167,13 +168,13 @@ module ERPC
       result
     end
 
-    def count_message(depth, budget)
+    def count_object(depth, budget)
       budget[0] -= 1
       SuiProto.raise_invalid! if depth > SuiProto::MAX_RECURSION || budget[0].negative?
     end
 
     def decode_entry(payload, index, limit, type, ref, depth, budget)
-      count_message(depth, budget)
+      count_object(depth, budget)
       key = ""
       item = type == :message ? {} : MAP_DEFAULTS.fetch(type, 0)
       while index < limit
@@ -214,6 +215,7 @@ module ERPC
         value = if type == :message
                   decode_fields(payload, start, index, ref, depth + 1, current || {}, budget)
                 else
+                  count_object(depth, budget) if type == :bytes
                   bytes = payload.byteslice(start, index - start)
                   type == :string ? SuiProto.string_field(bytes) : bytes
                 end

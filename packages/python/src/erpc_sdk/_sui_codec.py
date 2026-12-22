@@ -171,6 +171,7 @@ def _read_value(reader: _Reader, field: _Field, current: object = None) -> objec
     if kind == "string":
         return reader.string()
     if kind == "bytes":
+        reader.count_object()
         return reader.length_delimited()
     if kind == "double":
         return reader.double()

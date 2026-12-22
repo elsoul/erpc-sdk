@@ -94,17 +94,19 @@ const methodRow = ({ publicOperation, wireOperation, effect, request, response }
   `    ${snakeName(publicOperation)} ${quote(wireOperation)} ${request} ${response};`,
 ];
 
-// Which fields hold a message, for `sui_measure`. A map entry is a message too.
+// Which fields allocate, for `sui_measure`: messages, and lists and maps of
+// anything but numbers. A map entry is measured as the pair it becomes.
 const measured = (messages) => {
-  const nested = (fields) => fields.length === 0 ? "{}" : `{ ${fields.join(", ")} }`;
-  const rows = messages.map(({ name, fields }) => `    ${name} ${nested(fields.filter(({ type }) => type === "message").map(({ map, number, ref }) => `${number} ${ref}${map ? "Entry" : ""}`))}`);
+  const row = (name, fields) => `    ${name} ${fields.length === 0 ? "{}" : `{ ${fields.join(", ")} }`}`;
+  const value = ({ map, ref, type }) => map ? `(String, ${SCALARS[type] ?? ref})` : SCALARS[type] ?? ref;
+  const allocates = ({ map, repeated, type }) => type === "message" || map || (repeated && ["bytes", "string"].includes(type));
+  const holder = ({ map, repeated }) => map ? "Map" : repeated ? "List" : "One";
   const entries = [...new Set(messages.flatMap(({ fields }) => fields.filter(({ map, type }) => map && type === "message").map(({ ref }) => ref)))];
   return [
-    ...entries.flatMap((ref) => ["", `type ${ref}Entry = (String, ${ref});`]),
     "",
     "measured! {",
-    ...rows,
-    ...entries.map((ref) => `    ${ref}Entry ${nested([`2 ${ref}`])}`),
+    ...messages.map(({ name, fields }) => row(name, fields.filter(allocates).map((field) => `${holder(field)} ${field.number} ${value(field)}`))),
+    ...entries.map((ref) => row(`(String, ${ref})`, [`One 2 ${ref}`])),
     "}",
   ];
 };
