@@ -1,8 +1,9 @@
 import { ErpcConfigError } from '../errors'
 
 /**
- * Writes a request as `JSON.stringify` does, with a `bigint` as a plain integer.
- * Fails before anything is sent when a parameter has no exact JSON form.
+ * Writes a request as `JSON.stringify` does, with a `bigint` as an integer.
+ * Throws, before anything is sent, for a `bigint` over 2^53 - 1, which a JSON
+ * reader could round, and for a value that `JSON.stringify` refuses.
  */
 export const requestJson = (body: unknown): string => {
   try {
@@ -10,7 +11,7 @@ export const requestJson = (body: unknown): string => {
       if (typeof value !== 'bigint') return value
       if (Number.isSafeInteger(Number(value))) return Number(value)
       throw new ErpcConfigError(
-        'A bigint request parameter is too large for a JSON number; pass it as a string',
+        'A bigint request parameter over 2^53 - 1 cannot be sent as a JSON number; pass the string form the method takes',
       )
     })
   } catch (error) {

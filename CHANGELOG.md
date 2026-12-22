@@ -6,13 +6,16 @@
   in the address balance, or zero. Sui leaves out a part that is zero, and the
   five packages rejected that answer with the invalid-response error. A part that
   is left out is now `0`.
-- TypeScript: a request parameter can be a `bigint` on every chain, as it could on
-  NEAR and TRON. `erpc.bitcoin.rpc.getBlockHash(height)` takes the `bigint` that
-  `getBlockCount()` returns. Until now such a call failed with `Unable to reach
-  ERPC` although nothing was sent.
-- TypeScript: a request parameter that JSON cannot hold, such as an object that
-  contains itself, now fails with `ErpcConfigError` instead of `Unable to reach
-  ERPC`.
+- TypeScript: on Bitcoin, Solana, Avalanche, and the EVM chains, a request sends a
+  `bigint` up to 2^53 - 1 as an integer. A larger one fails with `ErpcConfigError`.
+  Until now every `bigint` failed with a transport error, such as `Unable to reach
+  ERPC`, although nothing was sent. NEAR and TRON already sent a `bigint` of any size.
+- TypeScript: `getBlockHash`, `getBlockStats`, `getChainTxStats` and
+  `getTxOutSetInfo` on Bitcoin accept a `bigint` for a height or a count, so
+  `getBlockHash` takes the result of `getBlockCount`.
+- TypeScript: on the same chains, a parameter that JSON cannot hold, such as an
+  object that contains itself, fails with `ErpcConfigError` instead of a transport
+  error.
 
 ## 0.16.0
 
