@@ -132,6 +132,9 @@ type suiBalance struct {
 type suiReader struct {
 	data   []byte
 	offset int
+	// messages counts down the messages a response may still hold. Only the
+	// suirpcv2 decoder uses it.
+	messages *int
 }
 
 func (reader *suiReader) remaining() int { return len(reader.data) - reader.offset }

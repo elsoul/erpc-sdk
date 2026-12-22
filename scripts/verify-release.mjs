@@ -99,21 +99,28 @@ export const RUST_011_LICENSE_HASHES = Object.freeze({
 // on crates.io.
 const RUST_0130_LICENSE_HASHES = Object.freeze({
   ...RUST_011_LICENSE_HASHES,
-  'THIRD_PARTY_NOTICES.md': 'd94125c7c06832a24e4a2e69ac404d97482fbdf79d18b6a9e3195f2daad62ba2',
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
   'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
 })
 // The hashes the 0.13.1 archive profile binds. They never change: 0.13.1 is
 // on crates.io.
 const RUST_0131_LICENSE_HASHES = Object.freeze({
   ...RUST_011_LICENSE_HASHES,
-  'THIRD_PARTY_NOTICES.md': 'd94125c7c06832a24e4a2e69ac404d97482fbdf79d18b6a9e3195f2daad62ba2',
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
   'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
 })
-// The hashes the current source and the current archive profile both bind.
-const RUST_CURRENT_LICENSE_HASHES = Object.freeze({
+// The hashes the 0.13.2 and 0.14.0 archive profiles bind. They never change:
+// both are on crates.io.
+const RUST_0140_LICENSE_HASHES = Object.freeze({
   ...RUST_011_LICENSE_HASHES,
-  'THIRD_PARTY_NOTICES.md': 'd94125c7c06832a24e4a2e69ac404d97482fbdf79d18b6a9e3195f2daad62ba2',
+  'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
   'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
+})
+// The hashes of this source tree. The notice changed after 0.14.0 was published,
+// so a crate of this tree needs a new version, whose row binds these hashes.
+export const RUST_SOURCE_LICENSE_HASHES = Object.freeze({
+  ...RUST_0140_LICENSE_HASHES,
+  'THIRD_PARTY_NOTICES.md': 'd94125c7c06832a24e4a2e69ac404d97482fbdf79d18b6a9e3195f2daad62ba2',
 })
 export const RUST_011_CLIENT_MODULES = Object.freeze([
   'solana',
@@ -237,9 +244,9 @@ const RUST_SUI_NOTICE_MARKERS = Object.freeze([
   'proto/sui/rpc/v2/object.proto',
 ])
 
-// What each Rust archive must be, per version. The 0.11.0, 0.12.0, 0.13.0,
-// 0.13.1 and 0.13.2 rows describe crates already on crates.io and never change. Each row is keyed by
-// its literal version, so raising CURRENT_RUST_VERSION cannot drop a row; a
+// What each Rust archive must be, per version. Every row up to 0.14.0 describes a
+// crate already on crates.io and never changes. Each row is keyed by its literal
+// version, so raising CURRENT_RUST_VERSION cannot drop a row; a
 // new release adds its own row and keeps the earlier rows' values fixed.
 export const RUST_ARCHIVE_PROFILES = Object.freeze({
   [RUST_011_VERSION]: Object.freeze({
@@ -290,7 +297,7 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
   }),
   '0.13.2': Object.freeze({
     prost: '=0.14.6',
-    licenseHashes: RUST_CURRENT_LICENSE_HASHES,
+    licenseHashes: RUST_0140_LICENSE_HASHES,
     noticeMarkers: Object.freeze([
       ...RUST_SUI_NOTICE_MARKERS,
       'prost 0.14.6',
@@ -306,7 +313,7 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
   // The first row without the price API: src/price.rs is gone.
   '0.14.0': Object.freeze({
     prost: '=0.14.6',
-    licenseHashes: RUST_CURRENT_LICENSE_HASHES,
+    licenseHashes: RUST_0140_LICENSE_HASHES,
     noticeMarkers: Object.freeze([
       ...RUST_SUI_NOTICE_MARKERS,
       'prost 0.14.6',
@@ -761,7 +768,7 @@ const validateRust011Source = source => {
   for (const relativePath of profile.requiredSourceFiles) {
     if (source.sourceFiles?.[relativePath] === undefined) fail(`Rust 0.11 source is missing ${relativePath}`)
   }
-  for (const [relativePath, expectedHash] of Object.entries(profile.licenseHashes)) {
+  for (const [relativePath, expectedHash] of Object.entries(RUST_SOURCE_LICENSE_HASHES)) {
     requireEqual(source.sourceFiles?.[relativePath], expectedHash, `Rust 0.11 source hash mismatch for ${relativePath}`)
   }
   for (const module of RUST_011_CLIENT_MODULES) {

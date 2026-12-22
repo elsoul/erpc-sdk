@@ -161,7 +161,8 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 	collectURLValues(webSocketURL)
 	for name, valuesForName := range headers {
 		for _, value := range valuesForName {
-			add(value)
+			// The HTTP client sends the value without the spaces around it.
+			add(strings.TrimSpace(value))
 			parts := strings.Fields(value)
 			if len(parts) < 2 {
 				continue

@@ -197,6 +197,8 @@ def _read_pair(field: _Field, reader: _Reader) -> tuple[str, object]:
             key = reader.string()
         elif number == 2 and wire == _wire_type(kind):
             value = _read_value(reader, field, value)
+        elif number <= 2:
+            raise _invalid()
         else:
             reader.skip(wire, number)
     return key, value

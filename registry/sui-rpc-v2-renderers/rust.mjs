@@ -94,6 +94,21 @@ const methodRow = ({ publicOperation, wireOperation, effect, request, response }
   `    ${snakeName(publicOperation)} ${quote(wireOperation)} ${request} ${response};`,
 ];
 
+// Which fields hold a message, for `sui_measure`. A map entry is a message too.
+const measured = (messages) => {
+  const nested = (fields) => fields.length === 0 ? "{}" : `{ ${fields.join(", ")} }`;
+  const rows = messages.map(({ name, fields }) => `    ${name} ${nested(fields.filter(({ type }) => type === "message").map(({ map, number, ref }) => `${number} ${ref}${map ? "Entry" : ""}`))}`);
+  const entries = [...new Set(messages.flatMap(({ fields }) => fields.filter(({ map, type }) => map && type === "message").map(({ ref }) => ref)))];
+  return [
+    ...entries.flatMap((ref) => ["", `type ${ref}Entry = (String, ${ref});`]),
+    "",
+    "measured! {",
+    ...rows,
+    ...entries.map((ref) => `    ${ref}Entry ${nested([`2 ${ref}`])}`),
+    "}",
+  ];
+};
+
 export function renderRust({ notice, methods, messages, enums }) {
   const paths = [...new Set([...RELEASED_PATHS, ...methods.map(({ wireOperation }) => wireOperation)])];
   return `${[
@@ -103,7 +118,7 @@ export function renderRust({ notice, methods, messages, enums }) {
     "",
     `pub use prost_types::{${WELL_KNOWN.join(", ")}, value};`,
     "",
-    "use crate::sui::sui_message_methods;",
+    "use crate::{sui::sui_message_methods, sui_measure::measured};",
     "",
     "pub(crate) const SUI_GRPC_WEB_METHODS: &[&str] = &[",
     ...paths.map((path) => `    ${quote(path)},`),
@@ -112,6 +127,7 @@ export function renderRust({ notice, methods, messages, enums }) {
     "sui_message_methods! {",
     ...methods.flatMap(methodRow),
     "}",
+    ...measured(messages),
     ...enums.filter(generated).flatMap(enumeration),
     ...messages.filter(generated).flatMap((message) => [...structure(message), ...oneofs(message)]),
   ].join("\n")}\n`;

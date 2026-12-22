@@ -17,6 +17,8 @@ module ERPC
     }.freeze
     WIRE_TYPES = { bytes: 2, double: 1, message: 2, string: 2 }.freeze
     MAP_DEFAULTS = { bool: false, string: "" }.freeze
+    # An empty message is two bytes on the wire and a Hash in memory.
+    MAX_MESSAGES = 1 << 20
 
     def wire_type(type)
       WIRE_TYPES.fetch(type, 0)
@@ -125,13 +127,14 @@ module ERPC
     end
 
     def decode_message(name, payload)
-      decode_fields(payload, 0, payload.bytesize, name, 0, {})
+      decode_fields(payload, 0, payload.bytesize, name, 0, {}, [MAX_MESSAGES])
     end
 
     # Reads the message between `index` and `limit` into `result`: a message
-    # sent in several parts is merged, as protobuf requires.
-    def decode_fields(payload, index, limit, name, depth, result)
-      SuiProto.raise_invalid! if depth > SuiProto::MAX_RECURSION
+    # sent in several parts is merged, as protobuf requires. `budget` holds the
+    # number of messages the response may still contain.
+    def decode_fields(payload, index, limit, name, depth, result, budget)
+      count_message(depth, budget)
       fields = SuiRpcV2::MESSAGES.fetch(name)
       fields.each_value { |key, _type, _ref, kind| result[key] ||= 0 if kind == :implicit }
       while index < limit
@@ -142,12 +145,12 @@ module ERPC
         elsif kind == :map
           SuiProto.raise_invalid! unless wire == 2
           start, index = SuiProto.read_length(payload, index)
-          entry, item = decode_entry(payload, start, index, type, ref, depth + 1)
+          entry, item = decode_entry(payload, start, index, type, ref, depth + 1, budget)
           (result[key] ||= {})[entry] = item
         elsif kind == :repeated
           list = (result[key] ||= [])
           if wire == wire_type(type)
-            item, index = decode_value(payload, index, type, ref, depth)
+            item, index = decode_value(payload, index, type, ref, depth, budget)
             list << item
           else
             SuiProto.raise_invalid! unless wire == 2
@@ -157,23 +160,30 @@ module ERPC
         else
           SuiProto.raise_invalid! unless wire == wire_type(type)
           fields.each_value { |other, _type, _ref, oneof| result.delete(other) if oneof == kind && other != key } if kind.is_a?(String)
-          result[key], index = decode_value(payload, index, type, ref, depth, result[key])
+          result[key], index = decode_value(payload, index, type, ref, depth, budget, result[key])
         end
         SuiProto.raise_invalid! if index > limit
       end
       result
     end
 
-    def decode_entry(payload, index, limit, type, ref, depth)
-      SuiProto.raise_invalid! if depth > SuiProto::MAX_RECURSION
+    def count_message(depth, budget)
+      budget[0] -= 1
+      SuiProto.raise_invalid! if depth > SuiProto::MAX_RECURSION || budget[0].negative?
+    end
+
+    def decode_entry(payload, index, limit, type, ref, depth, budget)
+      count_message(depth, budget)
       key = ""
       item = type == :message ? {} : MAP_DEFAULTS.fetch(type, 0)
       while index < limit
         number, wire, index = SuiProto.read_key(payload, index)
         if number == 1 && wire == 2
-          key, index = decode_value(payload, index, :string, nil, depth)
+          key, index = decode_value(payload, index, :string, nil, depth, budget)
         elsif number == 2 && wire == wire_type(type)
-          item, index = decode_value(payload, index, type, ref, depth, item)
+          item, index = decode_value(payload, index, type, ref, depth, budget, item)
+        elsif number <= 2
+          SuiProto.raise_invalid!
         else
           index = SuiProto.skip_field(payload, index, number, wire, depth)
         end
@@ -184,14 +194,14 @@ module ERPC
 
     def decode_packed(payload, index, limit, type, ref, list)
       while index < limit
-        item, index = decode_value(payload, index, type, ref, 0)
+        item, index = decode_value(payload, index, type, ref, 0, nil)
         SuiProto.raise_invalid! if index > limit
         list << item
       end
     end
 
     # Returns the value and the index after it. `current` is the message to merge into.
-    def decode_value(payload, index, type, ref, depth, current = nil)
+    def decode_value(payload, index, type, ref, depth, budget, current = nil)
       case wire_type(type)
       when 0
         number, index = SuiProto.read_varint(payload, index)
@@ -202,7 +212,7 @@ module ERPC
       else
         start, index = SuiProto.read_length(payload, index)
         value = if type == :message
-                  decode_fields(payload, start, index, ref, depth + 1, current || {})
+                  decode_fields(payload, start, index, ref, depth + 1, current || {}, budget)
                 else
                   bytes = payload.byteslice(start, index - start)
                   type == :string ? SuiProto.string_field(bytes) : bytes

@@ -32,6 +32,7 @@ mod soneium;
 mod subscriptions;
 mod sui;
 mod sui_grpc_web;
+mod sui_measure;
 mod sui_proto;
 mod swap;
 #[cfg(feature = "swqos")]

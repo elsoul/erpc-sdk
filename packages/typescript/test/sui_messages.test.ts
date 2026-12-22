@@ -12,6 +12,7 @@ import {
 } from '../src'
 import { SUI_ENUMS, SUI_MESSAGES } from '../src/generated/sui_rpc_v2'
 import { decodeMessage, encodeMessage, type SuiField } from '../src/transport/sui-codec'
+import { SuiReader } from '../src/transport/sui-proto'
 import vectors from '../../../registry/fixtures/sui-rpc-v2-vectors.json'
 
 const bytes = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from(hex.match(/../gu) ?? [], (byte) => Number.parseInt(byte, 16))
@@ -46,7 +47,7 @@ const answer = (body: readonly Uint8Array[], init: ResponseInit = {}) => {
   const sent: { url: string; body: string; redirect: string | undefined }[] = []
   const client = createErpcClient({
     apiKey: 'sui-key',
-    headers: { 'x-tenant': 'tenant-secret' },
+    headers: { 'x-tenant': ' tenant-secret ' },
     fetch: async (input, request) => {
       sent.push({ url: String(input), body: hex(request?.body as unknown as Uint8Array), redirect: request?.redirect })
       return new Response(Buffer.concat(body), {
@@ -85,11 +86,30 @@ describe('Sui RPC v2 messages', () => {
   })
 
   it.each([
-    ['a truncated length', '0aff'],
-    ['a wrong wire type', '0801'],
-    ['bytes that are not UTF-8', '0a01ff'],
-  ])('refuses %s', (_title, payload) => {
-    expect(() => decodeMessage('FieldMask', bytes(payload))).toThrow(ErpcInvalidResponseError)
+    ['a truncated length', 'FieldMask', '0aff'],
+    ['a wrong wire type', 'FieldMask', '0801'],
+    ['a wrong wire type in a map entry', 'Struct', '0a021001'],
+    ['bytes that are not UTF-8', 'FieldMask', '0a01ff'],
+    ['more than 1,048,576 messages', 'ListValue', '0a00'.repeat((1 << 20) + 1)],
+  ])('refuses %s', (_title, message, payload) => {
+    const decode = () => decodeMessage(message, bytes(payload))
+    expect(decode).toThrow(ErpcInvalidResponseError)
+  })
+
+  it('reads nested messages without copying the response', () => {
+    let payload = new Uint8Array(4 << 20)
+    for (let level = 0; level < 51; level += 1) {
+      const length = payload.byteLength
+      payload = Uint8Array.from(Buffer.concat([Uint8Array.of(0x0a, length & 127 | 128, length >> 7 & 127 | 128, length >> 14 & 127 | 128, length >> 21), payload]))
+    }
+    const before = process.memoryUsage().arrayBuffers
+    const allocated = (reader: SuiReader, level: number): number => {
+      const { field, wire } = reader.key()
+      if (level < 50) return reader.nested((child) => allocated(child, level + 1))
+      reader.skip(wire, field)
+      return process.memoryUsage().arrayBuffers - before
+    }
+    expect(allocated(new SuiReader(payload), 0)).toBeLessThan(payload.byteLength)
   })
 
   it('refuses a map key that is not text and a message that contains itself', () => {

@@ -53,7 +53,7 @@ class SuiMessagesTest < Minitest::Test
       requests << request
       block.call(status, body, GRPC_WEB.merge(headers))
     end
-    config = ERPC::ClientConfig.new(api_key: "sui-key", headers: { "x-tenant" => "tenant-secret" })
+    config = ERPC::ClientConfig.new(api_key: "sui-key", headers: { "x-tenant" => " tenant-secret " })
     ERPC::Client.new(config, http_adapter: adapter).sui.grpc
   end
 
@@ -94,6 +94,8 @@ class SuiMessagesTest < Minitest::Test
     {
       "a truncated length" => ["FieldMask", "0aff"],
       "a wrong wire type" => ["FieldMask", "0801"],
+      "a wrong wire type in a map entry" => ["Struct", "0a021001"],
+      "more than 1,048,576 messages" => ["ListValue", "0a00" * (1 << 20)],
       "bytes that are not UTF-8" => ["FieldMask", "0a01ff"],
       "an open group" => ["FieldMask", "2b0801"],
       "a field that leaves its message" => ["GetTransactionRequest", "12020a016100"],

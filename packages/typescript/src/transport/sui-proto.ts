@@ -3,8 +3,8 @@
 //
 // This file is an adapted and modified handwritten bounded TypeScript
 // projection of the Mysten Labs Sui RPC v2 schema. It is limited to the three
-// read-only unary methods implemented by this SDK, omits unrelated schema
-// fields, and is pinned to commit aa9ba2c13b2a9348059b38110e64af39849a0377.
+// methods with a short result, omits unrelated schema fields, and is pinned to
+// commit aa9ba2c13b2a9348059b38110e64af39849a0377.
 // Adapted source paths:
 //   proto/sui/rpc/v2/ledger_service.proto
 //   proto/sui/rpc/v2/state_service.proto
@@ -52,6 +52,8 @@ export const SUI_TRAILER_LIMIT = 8 * 1024
 const MAX_U64 = 18_446_744_073_709_551_615n
 const MAX_I64 = (1n << 63n) - 1n
 export const MAX_DEPTH = 100
+// An empty message is two bytes on the wire and an object in memory.
+const MAX_MESSAGES = 1 << 20
 
 export const invalidSuiResponse = (): ErpcInvalidResponseError => new ErpcInvalidResponseError('Sui protobuf response is invalid')
 
@@ -160,17 +162,23 @@ export const encodeGetBalanceRequest = (owner: string, coinType: string): Uint8A
   return frameRequest(payload.finish())
 }
 
+/** Reads one message in place: nested messages share the bytes of the response. */
 export class SuiReader {
   readonly #bytes: Uint8Array
-  #offset = 0
-  #depth = 0
+  readonly #end: number
+  readonly #budget: { messages: number }
+  #offset: number
+  #depth: number
 
-  constructor(bytes: Uint8Array, depth = 0) {
+  constructor(bytes: Uint8Array, parent?: { readonly budget: { messages: number }; readonly depth: number; readonly end: number; readonly start: number }) {
     this.#bytes = bytes
-    this.#depth = depth
+    this.#end = parent?.end ?? bytes.byteLength
+    this.#budget = parent?.budget ?? { messages: MAX_MESSAGES }
+    this.#offset = parent?.start ?? 0
+    this.#depth = parent?.depth ?? 0
   }
 
-  get done(): boolean { return this.#offset === this.#bytes.byteLength }
+  get done(): boolean { return this.#offset === this.#end }
 
   key(): { readonly field: number; readonly wire: number } {
     const key = this.varint()
@@ -183,7 +191,7 @@ export class SuiReader {
   varint(): bigint {
     let value = 0n
     for (let index = 0; index < 10; index += 1) {
-      if (this.#offset >= this.#bytes.byteLength) throw invalidSuiResponse()
+      if (this.#offset >= this.#end) throw invalidSuiResponse()
       const byte = this.#bytes[this.#offset++]!
       if (index === 9 && byte > 1) throw invalidSuiResponse()
       value |= BigInt(byte & 0x7f) << BigInt(index * 7)
@@ -198,18 +206,23 @@ export class SuiReader {
     return new DataView(this.#bytes.buffer, this.#bytes.byteOffset + start, 8).getFloat64(0, true)
   }
 
-  lengthDelimited(): Uint8Array {
+  #skipLengthDelimited(): number {
     const length = this.varint()
-    if (length > BigInt(this.#bytes.byteLength - this.#offset)) throw invalidSuiResponse()
-    const end = this.#offset + Number(length)
-    const result = this.#bytes.slice(this.#offset, end)
-    this.#offset = end
-    return result
+    if (length > BigInt(this.#end - this.#offset)) throw invalidSuiResponse()
+    const start = this.#offset
+    this.#offset += Number(length)
+    return start
+  }
+
+  lengthDelimited(): Uint8Array {
+    const start = this.#skipLengthDelimited()
+    return this.#bytes.slice(start, this.#offset)
   }
 
   string(): string {
     try {
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(this.lengthDelimited())
+      const start = this.#skipLengthDelimited()
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(this.#bytes.subarray(start, this.#offset))
     } catch { throw invalidSuiResponse() }
   }
 
@@ -217,7 +230,7 @@ export class SuiReader {
     if (wire === 4) throw invalidSuiResponse()
     if (wire === 0) { this.varint(); return }
     if (wire === 1) { this.skipBytes(8); return }
-    if (wire === 2) { this.lengthDelimited(); return }
+    if (wire === 2) { this.#skipLengthDelimited(); return }
     if (wire === 3) {
       this.#depth += 1
       if (this.#depth > MAX_DEPTH) throw invalidSuiResponse()
@@ -238,15 +251,17 @@ export class SuiReader {
 
   nested<T>(decode: (reader: SuiReader) => T): T {
     const depth = this.#depth + 1
-    if (depth > MAX_DEPTH) throw invalidSuiResponse()
-    const child = new SuiReader(this.lengthDelimited(), depth)
+    this.#budget.messages -= 1
+    if (depth > MAX_DEPTH || this.#budget.messages < 0) throw invalidSuiResponse()
+    const start = this.#skipLengthDelimited()
+    const child = new SuiReader(this.#bytes, { budget: this.#budget, depth, end: this.#offset, start })
     const result = decode(child)
     if (!child.done) throw invalidSuiResponse()
     return result
   }
 
   skipBytes(length: number): void {
-    if (length < 0 || this.#offset + length > this.#bytes.byteLength) throw invalidSuiResponse()
+    if (length < 0 || this.#offset + length > this.#end) throw invalidSuiResponse()
     this.#offset += length
   }
 }

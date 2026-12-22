@@ -2,7 +2,13 @@
 
 use std::{marker::PhantomData, sync::Arc};
 
-use crate::{ErpcError, Result, generated::sui_rpc_v2, rpc::RequestOptions, sui_grpc_web};
+use crate::{
+    ErpcError, Result,
+    generated::sui_rpc_v2,
+    rpc::RequestOptions,
+    sui_grpc_web,
+    sui_measure::{Measured, Refusal, measure},
+};
 use prost::Message;
 
 /// Exact case-sensitive Sui unary method paths supported by this SDK.
@@ -156,16 +162,22 @@ pub struct SuiGrpcWebClient {
 }
 
 impl SuiGrpcWebClient {
-    pub(crate) fn message_request<T: Message + Default>(
+    pub(crate) fn message_request<Q: Message + Measured, T: Message + Default + Measured>(
         &self,
         method: &'static str,
-        request: &impl Message,
+        request: &Q,
     ) -> Result<PendingSuiGrpcWebRequest<T>> {
+        let body = sui_grpc_web::frame_request(request)?;
+        if measure::<Q>(&body[sui_grpc_web::FRAME_HEADER_LEN..]) == Err(Refusal::TooDeep) {
+            return Err(ErpcError::Config(
+                "Sui request must be nested at most 100 deep".to_owned(),
+            ));
+        }
         Ok(PendingSuiGrpcWebRequest {
             transport: Arc::clone(&self.transport),
             method,
-            body: sui_grpc_web::frame_request(request)?,
-            decoder: decode_message,
+            body,
+            decoder: decode_measured,
             returns_status: true,
             marker: PhantomData,
         })
@@ -289,6 +301,11 @@ fn validate_input(value: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+fn decode_measured<T: Message + Default + Measured>(bytes: &[u8]) -> Result<T> {
+    measure::<T>(bytes).map_err(|_| invalid_response())?;
+    decode_message(bytes)
 }
 
 fn decode_message<T: Message + Default>(bytes: &[u8]) -> Result<T> {

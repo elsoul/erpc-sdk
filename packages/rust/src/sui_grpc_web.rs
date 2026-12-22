@@ -23,7 +23,7 @@ pub(crate) const SUI_GRPC_WEB_CONTENT_TYPE: &str = "application/grpc-web+proto";
 const REQUEST_LIMIT: usize = 1_048_576;
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 const TRAILER_LIMIT: usize = 8 * 1024;
-const FRAME_HEADER_LEN: usize = 5;
+pub(crate) const FRAME_HEADER_LEN: usize = 5;
 
 const TRANSPORT_SEND_ERROR: &str = "Unable to reach Sui gRPC-Web endpoint";
 const TRANSPORT_READ_ERROR: &str = "Unable to read Sui gRPC-Web response";

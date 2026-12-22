@@ -140,7 +140,8 @@ def header_redactions(headers: Mapping[str, str]) -> list[str]:
     values: list[str] = []
     for name, value in headers.items():
         if value:
-            values.append(value)
+            # The HTTP client sends the value without the spaces around it.
+            values.append(value.strip())
             scheme, _, credential = " ".join(value.split(None, 1)).partition(" ")
             if credential and (
                 name.lower() in {"authorization", "proxy-authorization"}

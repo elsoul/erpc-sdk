@@ -66,7 +66,7 @@ func (vector suiMessageVector) decode(t *testing.T) reflect.Value {
 		t.Fatalf("%s uses %s for its %s, want %s", vector.WireOperation, pointer, vector.Side, vector.Message)
 	}
 	message := reflect.New(pointer.Elem())
-	if err := decodeSuiMessage(mustSuiHex(t, vector.Hex), message.Elem(), 0); err != nil {
+	if err := decodeSuiMessage(mustSuiHex(t, vector.Hex), message.Elem(), 0, suiTestBudget()); err != nil {
 		t.Fatalf("%s: %v", vector.Message, err)
 	}
 	return message
@@ -105,6 +105,8 @@ func TestSuiMessageFieldsHoldTheirValues(t *testing.T) {
 	}
 }
 
+func suiTestBudget() *int { return new(suiMaxMessages) }
+
 func TestSuiMessageWireRules(t *testing.T) {
 	for _, testCase := range []struct {
 		name, payload string
@@ -123,7 +125,7 @@ func TestSuiMessageWireRules(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			message := reflect.New(reflect.TypeOf(testCase.want).Elem())
-			if err := decodeSuiMessage(mustSuiHex(t, testCase.payload), message.Elem(), 0); err != nil {
+			if err := decodeSuiMessage(mustSuiHex(t, testCase.payload), message.Elem(), 0, suiTestBudget()); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(message.Interface(), testCase.want) {
@@ -138,7 +140,7 @@ func TestSuiMessageWireRules(t *testing.T) {
 		}
 		return payload
 	}
-	if err := decodeSuiMessage(nested(50), reflect.ValueOf(new(suirpcv2.Value)).Elem(), 0); err != nil {
+	if err := decodeSuiMessage(nested(50), reflect.ValueOf(new(suirpcv2.Value)).Elem(), 0, suiTestBudget()); err != nil {
 		t.Fatalf("100 levels: %v", err)
 	}
 	for name, payload := range map[string][]byte{
@@ -146,11 +148,19 @@ func TestSuiMessageWireRules(t *testing.T) {
 		"a wrong wire type":        {0x08, 0x01},
 		"bytes that are not UTF-8": {0x0a, 0x01, 0xff},
 	} {
-		if err := decodeSuiMessage(payload, reflect.ValueOf(new(suirpcv2.FieldMask)).Elem(), 0); !isSuiError(err, ErrorInvalidResponse) {
+		if err := decodeSuiMessage(payload, reflect.ValueOf(new(suirpcv2.FieldMask)).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := decodeSuiMessage(nested(51), reflect.ValueOf(new(suirpcv2.Value)).Elem(), 0); !isSuiError(err, ErrorInvalidResponse) {
+	for name, payload := range map[string][]byte{
+		"a wrong wire type in a map entry": {0x0a, 0x02, 0x10, 0x01},
+		"more than 1,048,576 messages":     bytes.Repeat([]byte{0x0a, 0x04, 0x12, 0x02, 0x32, 0x00}, suiMaxMessages/3+1),
+	} {
+		if err := decodeSuiMessage(payload, reflect.ValueOf(new(suirpcv2.Struct)).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := decodeSuiMessage(nested(51), reflect.ValueOf(new(suirpcv2.Value)).Elem(), 0, suiTestBudget()); !isSuiError(err, ErrorInvalidResponse) {
 		t.Errorf("102 levels: %v", err)
 	}
 }
@@ -177,7 +187,7 @@ func suiAnswer(t *testing.T, status int, headers map[string]string, body []byte)
 	sent := new([]suiSentRequest)
 	client, err := NewClient(Config{
 		APIKey:  "sui-key",
-		Headers: http.Header{"X-Tenant": {"tenant-secret"}},
+		Headers: http.Header{"X-Tenant": {" tenant-secret "}},
 		HTTPClient: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 			payload, err := io.ReadAll(request.Body)
 			if err != nil {

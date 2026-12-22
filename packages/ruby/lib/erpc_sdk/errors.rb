@@ -147,7 +147,8 @@ module ERPC
       headers.each do |name, value|
         next unless value.is_a?(String) && !value.empty?
 
-        values << value
+        # The HTTP client sends the value without the spaces around it.
+        values << value.strip
         parts = value.strip.split(/\s+/, 2)
         next unless parts.length == 2
         next unless %w[authorization proxy-authorization].include?(name.to_s.downcase) || %w[bearer basic].include?(parts.first.downcase)

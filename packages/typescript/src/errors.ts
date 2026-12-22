@@ -74,7 +74,8 @@ const headerVariants = (
 ): readonly string[] => {
   const values: string[] = []
   for (const [name, value] of Object.entries(headers)) {
-    values.push(value)
+    // The HTTP client sends the value without the spaces around it.
+    values.push(value.trim())
     const [, scheme = '', credential] = /^\s*(\S+)\s+(.+?)\s*$/u.exec(value) ?? []
     if (credential === undefined) continue
     if (

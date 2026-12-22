@@ -154,6 +154,7 @@ const decodeFields = (reader: SuiReader, name: string, result: MutableValue = {}
           const next = child.key()
           if (next.field === 1 && next.wire === 2) pair = [child.string(), pair[1]]
           else if (next.field === 2 && next.wire === expected) pair = [pair[0], readValue(child, field, pair[1])]
+          else if (next.field <= 2) throw invalidSuiResponse()
           else child.skip(next.wire, next.field)
         }
         return pair

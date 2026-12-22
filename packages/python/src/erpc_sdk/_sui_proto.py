@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 #
 # This file is an adapted and modified handwritten bounded Python projection
-# of the Mysten Labs Sui RPC v2 schema. It is limited to the three read-only
-# unary methods implemented by this SDK, omits unrelated schema fields, and
+# of the Mysten Labs Sui RPC v2 schema. It is limited to the three
+# methods with a short result, omits unrelated schema fields, and
 # is pinned to commit aa9ba2c13b2a9348059b38110e64af39849a0377.
 # Adapted source paths:
 #   proto/sui/rpc/v2/ledger_service.proto
@@ -46,8 +46,8 @@
 """Handwritten bounded Sui protobuf projection (no protobuf runtime dependency).
 
 Adapted source paths: MystenLabs/sui-apis commit
-aa9ba2c13b2a9348059b38110e64af39849a0377, limited to the three read-only
-unary methods and Timestamp.  Codec mechanics are handwritten and private.
+aa9ba2c13b2a9348059b38110e64af39849a0377, limited to the three methods
+with a short result and Timestamp.  Codec mechanics are handwritten and private.
 """
 
 from __future__ import annotations
@@ -65,6 +65,8 @@ SUI_TRAILER_LIMIT = 8 * 1024
 MAX_U64 = 18_446_744_073_709_551_615
 MAX_I64 = 9_223_372_036_854_775_807
 MAX_DEPTH = 100
+# An empty message is two bytes on the wire and an object in memory.
+_MAX_MESSAGES = 1 << 20
 T = TypeVar("T")
 
 
@@ -164,17 +166,28 @@ def encode_get_balance_request(owner: str, coin_type: str) -> bytes:
     return _frame_request(bytes(payload))
 
 
-class _Reader:
-    __slots__ = ("_bytes", "_offset", "_depth")
+class _Budget:
+    __slots__ = ("messages",)
 
-    def __init__(self, value: bytes, *, depth: int = 0) -> None:
+    def __init__(self) -> None:
+        self.messages = _MAX_MESSAGES
+
+
+class _Reader:
+    """Read one message in place: nested messages share the bytes of the response."""
+
+    __slots__ = ("_bytes", "_offset", "_end", "_depth", "_budget")
+
+    def __init__(self, value: bytes) -> None:
         self._bytes = value
         self._offset = 0
-        self._depth = depth
+        self._end = len(value)
+        self._depth = 0
+        self._budget = _Budget()
 
     @property
     def done(self) -> bool:
-        return self._offset == len(self._bytes)
+        return self._offset == self._end
 
     def key(self) -> tuple[int, int]:
         key = self.varint()
@@ -187,7 +200,7 @@ class _Reader:
     def varint(self) -> int:
         value = 0
         for index in range(10):
-            if self._offset >= len(self._bytes):
+            if self._offset >= self._end:
                 raise _invalid()
             byte = self._bytes[self._offset]
             self._offset += 1
@@ -205,12 +218,8 @@ class _Reader:
 
     def length_delimited(self) -> bytes:
         length = self.varint()
-        end = self._offset + length
-        if end > len(self._bytes):
-            raise _invalid()
-        value = self._bytes[self._offset : end]
-        self._offset = end
-        return value
+        self.skip_bytes(length)
+        return self._bytes[self._offset - length : self._offset]
 
     def string(self) -> str:
         value = self.length_delimited()
@@ -225,7 +234,7 @@ class _Reader:
 
     def skip_bytes(self, length: int) -> None:
         end = self._offset + length
-        if length < 0 or end > len(self._bytes):
+        if length < 0 or end > self._end:
             raise _invalid()
         self._offset = end
 
@@ -239,7 +248,7 @@ class _Reader:
             self.skip_bytes(8)
             return
         if wire == 2:
-            self.length_delimited()
+            self.skip_bytes(self.varint())
             return
         if wire == 3:
             self._depth += 1
@@ -261,18 +270,20 @@ class _Reader:
             raise _invalid()
 
     def nested(self, decoder: Callable[[_Reader], T]) -> T:
-        payload = self.length_delimited()
-        self._depth += 1
-        if self._depth > MAX_DEPTH:
+        length = self.varint()
+        self.skip_bytes(length)
+        self._budget.messages -= 1
+        if self._depth >= MAX_DEPTH or self._budget.messages < 0:
             raise _invalid()
-        child = _Reader(payload, depth=self._depth)
-        try:
-            value = decoder(child)
-            if not child.done:
-                raise _invalid()
-            return value
-        finally:
-            self._depth -= 1
+        child = _Reader(self._bytes)
+        child._offset = self._offset - length
+        child._end = self._offset
+        child._depth = self._depth + 1
+        child._budget = self._budget
+        value = decoder(child)
+        if not child.done:
+            raise _invalid()
+        return value
 
 
 def _require_wire(actual: int, expected: int) -> None:

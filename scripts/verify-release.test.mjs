@@ -44,6 +44,7 @@ import {
   RUST_011_REQUIRED_TESTS,
   RUST_011_SUI_MEMBERS,
   RUST_ARCHIVE_PROFILES,
+  RUST_SOURCE_LICENSE_HASHES,
   RELEASE_SET_ARTIFACT_KINDS,
   RELEASE_SET_KIND,
   RELEASE_SET_PUBLIC_ASSET_ROLES,
@@ -2915,6 +2916,8 @@ const makeRust011ArchiveFixture = async (t, options = {}) => {
     await writeFile(join(crateRoot, 'Cargo.lock'), lock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, `name = "erpc-sdk"\nversion = "${version}"`))
   } else {
     sourceManifest = await readFile(join(crateRoot, 'Cargo.toml'), 'utf8')
+    // The notice of this tree is newer than the one 0.14.0 was published with.
+    await cp(new URL('./tests/fixtures/erpc-sdk-0.14.0.THIRD_PARTY_NOTICES.md', import.meta.url), join(crateRoot, 'THIRD_PARTY_NOTICES.md'))
   }
   await writeFile(join(crateRoot, 'Cargo.toml.orig'), sourceManifest)
   await writeFile(join(crateRoot, '.cargo_vcs_info.json'), `${JSON.stringify({ git: options.omitDirty ? { sha1: sourceCommit } : { sha1: sourceCommit, dirty: false }, path_in_vcs: 'packages/rust' })}\n`)
@@ -3099,12 +3102,21 @@ test('Rust 0.11 archive control rejects changed licence bytes, links, missing Su
 const currentArchiveEvidence = async (fixture, expectedVersion = CURRENT_RUST_VERSION) => inspectRust011Archive({ filePath: fixture.archive, expectedVersion, expectedCommit: fixture.sourceCommit })
 const readTreeFile = path => readFile(new URL(`../${path}`, import.meta.url))
 
-test('a current-profile archive built from this tree passes and records the current licence hashes', async t => {
+test('the published 0.13.0 to 0.14.0 rows bind the notice their crates carry, and this source binds its own', async () => {
+  const published = sha256Hex(await readTreeFile('scripts/tests/fixtures/erpc-sdk-0.14.0.THIRD_PARTY_NOTICES.md'))
+  for (const version of ['0.13.0', '0.13.1', '0.13.2', '0.14.0']) {
+    assert.equal(RUST_ARCHIVE_PROFILES[version].licenseHashes['THIRD_PARTY_NOTICES.md'], published, version)
+  }
+  for (const [path, hash] of Object.entries(RUST_SOURCE_LICENSE_HASHES)) {
+    assert.equal(hash, sha256Hex(await readTreeFile(`packages/rust/${path}`)), path)
+  }
+})
+
+test('a current-profile archive with the published notice passes and records its licence hashes', async t => {
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   const evidence = await currentArchiveEvidence(fixture)
   assert.equal(evidence.version, CURRENT_RUST_VERSION)
   assert.deepEqual(evidence.licenseHashes, RUST_ARCHIVE_PROFILES[CURRENT_RUST_VERSION].licenseHashes)
-  assert.equal(evidence.licenseHashes['THIRD_PARTY_NOTICES.md'], sha256Hex(await readTreeFile('packages/rust/THIRD_PARTY_NOTICES.md')))
   assert.equal(evidence.licenseHashes['src/swqos/cert.rs'], sha256Hex(await readTreeFile('packages/rust/src/swqos/cert.rs')))
   for (const member of ['src/swqos/client.rs', 'src/generated/swqos.rs', 'examples/swqos_quickstart.rs', 'tests/swqos.rs', 'tests/support/swqos_entry.rs']) assert.ok(evidence.members.includes(`${fixture.rootName}/${member}`), member)
 })
@@ -3151,10 +3163,11 @@ test('a published-profile archive rejects the current manifest and notice', asyn
   }
 })
 
-test('a current-profile archive rejects the published manifest and notice', async t => {
+test('a current-profile archive rejects an older manifest and any other notice', async t => {
   for (const [label, member, mutate, expected] of [
     ['published Prost pin', 'Cargo.toml', text => text.replaceAll('=0.14.6', '=0.14.4'), /Prost version is not exact/],
-    ['published notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('scripts/tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
+    ['0.12.0 notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('scripts/tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
+    ['unreleased notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('packages/rust/THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
   ]) {
     const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
     const path = join(fixture.crateRoot, member)

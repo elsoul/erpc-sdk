@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import tracemalloc
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -87,7 +88,7 @@ async def _client(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         client = ErpcClient(
-            config or ErpcClientConfig("sui-key", headers={"x-tenant": "tenant-secret"}),
+            config or ErpcClientConfig("sui-key", headers={"x-tenant": " tenant-secret "}),
             http_client=http,
         )
         try:
@@ -140,7 +141,9 @@ def _nested_lists(depth: int) -> dict[str, Any]:
     [
         pytest.param("FieldMask", "0aff", id="truncated length"),
         pytest.param("FieldMask", "0801", id="wrong wire type"),
+        pytest.param("Struct", "0a021001", id="wrong wire type in a map entry"),
         pytest.param("FieldMask", "0a01ff", id="not UTF-8"),
+        pytest.param("ListValue", "0a00" * (2**20 + 1), id="more than 1,048,576 messages"),
         pytest.param("Value", "1100", id="truncated double"),
     ],
 )
@@ -159,6 +162,22 @@ def test_messages_nest_at_most_100_deep_in_both_directions() -> None:
         decode_message(
             "ListValue", b"\x0a" + bytes([len(deepest) & 0x7F | 0x80, len(deepest) >> 7]) + deepest
         )
+
+
+def test_nested_messages_are_read_without_copying_the_response() -> None:
+    payload = encode_message("Value", {"string_value": "x" * 2**20})
+    for _ in range(49):
+        for field in (1, 6):
+            size = len(payload)
+            length = bytes([size & 127 | 128, size >> 7 & 127 | 128, size >> 14])
+            payload = bytes([field << 3 | 2]) + length + payload
+    tracemalloc.start()
+    try:
+        decode_message("Value", payload)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 4 * len(payload)
 
 
 @pytest.mark.parametrize("method", _METHODS, ids=[item["publicOperation"] for item in _METHODS])

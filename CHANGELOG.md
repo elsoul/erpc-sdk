@@ -26,6 +26,9 @@
   before. The new methods take a request message and return the whole response
   message, typed from the public Sui RPC v2 schema. When the server refuses such
   a call, the error carries its gRPC status and message.
+  - `SUI_GRPC_WEB_METHODS` lists all 19 paths. The three released ones stay first.
+  - Rust: the message types in `sui_rpc_v2` implement `prost::Message`, so `prost`
+    and `prost-types` 0.14 are part of the public API.
 - Fix `eth_call` on these EVM chains and TRON when the block is omitted and a
   state override is given: the override was sent in the position of the block.
   The block is now sent as `null`.

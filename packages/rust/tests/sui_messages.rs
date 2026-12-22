@@ -8,8 +8,9 @@ use erpc_sdk::{
     sui_rpc_v2::{
         AllowedProposers, Bcs, CheckpointCommitmentKind, CleverError, ExecuteTransactionRequest,
         FieldMask, GetCheckpointRequest, GetCheckpointResponse, GetEpochResponse,
-        GetFunctionRequest, GetTransactionRequest, SignatureScheme, Transaction, UserSignature,
-        VerifySignatureRequest, clever_error, get_checkpoint_request,
+        GetFunctionRequest, GetTransactionRequest, Input, ListValue, ProgrammableTransaction,
+        SignatureScheme, Transaction, TransactionKind, UserSignature, Value as ProtoValue,
+        VerifySignatureRequest, clever_error, get_checkpoint_request, transaction_kind, value,
     },
 };
 use prost::Message;
@@ -66,7 +67,7 @@ async fn answer_message(payload: &[u8]) -> MockServer {
 
 fn hosted(server: &MockServer) -> SuiGrpcWebClient {
     let config = ErpcClientConfig::new("sui-key")
-        .with_header("x-tenant", "tenant-secret")
+        .with_header("x-tenant", " tenant-secret ")
         .with_sui_endpoint(server.uri());
     ErpcClient::new(config).unwrap().sui.grpc
 }
@@ -250,6 +251,18 @@ async fn malformed_and_too_deep_messages_are_invalid_responses() {
 }
 
 #[tokio::test]
+async fn a_response_that_would_fill_more_than_256_mib_is_refused_before_decoding() {
+    // 200,000 empty transactions: 400 kB on the wire.
+    let transactions = [0x32, 0x00].repeat(200_000);
+    let mut payload = Vec::new();
+    prost::encoding::bytes::encode(1, &transactions, &mut payload);
+    let server = answer_message(&payload).await;
+    let pending = hosted(&server).get_checkpoint(&GetCheckpointRequest::default());
+    let error = pending.unwrap().send().await.unwrap_err();
+    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
+}
+
+#[tokio::test]
 async fn a_request_over_1_mib_is_refused_before_sending() {
     let server = answer_message(&[]).await;
     let request = ExecuteTransactionRequest {
@@ -265,6 +278,42 @@ async fn a_request_over_1_mib_is_refused_before_sending() {
     let error = hosted(&server).execute_transaction(&request).err().unwrap();
     assert_eq!(error.code(), ErpcErrorCode::Config);
     assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_request_nested_over_100_levels_is_refused_before_sending() {
+    let server = answer_message(&[]).await;
+    let request = |lists: usize| {
+        let literal = (0..lists).fold(ProtoValue::default(), |inner, _| ProtoValue {
+            kind: Some(value::Kind::ListValue(ListValue {
+                values: vec![inner],
+            })),
+        });
+        let input = Input {
+            literal: Some(literal),
+            ..Default::default()
+        };
+        // The literal is five levels down, and every list adds two.
+        let transaction = ProgrammableTransaction {
+            inputs: vec![input],
+            ..Default::default()
+        };
+        let kind = transaction_kind::Data::ProgrammableTransaction(transaction);
+        ExecuteTransactionRequest {
+            transaction: Some(Transaction {
+                kind: Some(TransactionKind {
+                    data: Some(kind),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    };
+    let grpc = hosted(&server);
+    assert!(grpc.execute_transaction(&request(47)).is_ok());
+    let error = grpc.execute_transaction(&request(48)).err().unwrap();
+    assert_eq!(error.code(), ErpcErrorCode::Config);
 }
 
 #[tokio::test]
