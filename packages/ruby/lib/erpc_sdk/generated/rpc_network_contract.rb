@@ -2,13 +2,20 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
+  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
   "methodSets": [
+    {
+      "methodSetId": "avalanche-asset",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_getAssetBalance"
+      ]
+    },
     {
       "methodSetId": "bitcoin-extended",
       "kind": "catalog",
@@ -653,6 +660,26 @@ module ERPC
       ]
     },
     {
+      "methodSetId": "evm-debug-bundle",
+      "kind": "catalog",
+      "wireOperations": [
+        "debug_traceCallMany"
+      ]
+    },
+    {
+      "methodSetId": "evm-debug-node",
+      "kind": "catalog",
+      "wireOperations": [
+        "debug_gcStats",
+        "debug_getBadBlocks",
+        "debug_getBlockReceipts",
+        "debug_getRawReceipts",
+        "debug_getTrieFlushInterval",
+        "debug_storageRangeAt",
+        "debug_traceBlock"
+      ]
+    },
+    {
       "methodSetId": "evm-debug-trace",
       "kind": "catalog",
       "wireOperations": [
@@ -732,6 +759,19 @@ module ERPC
       "wireOperations": [
         "net_listening",
         "net_peerCount"
+      ]
+    },
+    {
+      "methodSetId": "evm-trace",
+      "kind": "catalog",
+      "wireOperations": [
+        "trace_call",
+        "trace_callMany",
+        "trace_filter",
+        "trace_get",
+        "trace_rawTransaction",
+        "trace_replayBlockTransactions",
+        "trace_replayTransaction"
       ]
     },
     {
@@ -1253,6 +1293,11 @@ module ERPC
       "surfaceClass": "legacy-reference",
       "protocolFamily": "avalanche-jsonrpc",
       "methodSetId": "legacy-avalanche-current",
+      "extraMethodSetIds": [
+        "avalanche-asset",
+        "evm-debug-bundle",
+        "evm-debug-trace"
+      ],
       "endpointModes": [
         {
           "mode": "unconfigured",
@@ -1472,6 +1517,13 @@ module ERPC
       "surfaceClass": "legacy-reference",
       "protocolFamily": "evm-jsonrpc",
       "methodSetId": "legacy-ethereum-current",
+      "extraMethodSetIds": [
+        "evm-block-trace",
+        "evm-debug-bundle",
+        "evm-debug-node",
+        "evm-debug-trace",
+        "evm-trace"
+      ],
       "endpointModes": [
         {
           "mode": "unconfigured",

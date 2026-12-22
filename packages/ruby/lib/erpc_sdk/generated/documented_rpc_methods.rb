@@ -473,6 +473,106 @@ module ERPC
       end
     end
 
+    module AvalancheAsset
+      METHOD_RESULTS = {
+        "eth_getAssetBalance" => :hex
+      }.freeze
+
+      def eth_get_asset_balance(address, block, asset_id)
+        request("eth_getAssetBalance", [address, block, asset_id])
+      end
+    end
+
+    module EvmDebugBundle
+      METHOD_RESULTS = {
+        "debug_traceCallMany" => :json
+      }.freeze
+
+      def debug_trace_call_many(bundles, simulation_context = nil, options = nil)
+        request("debug_traceCallMany", [bundles] + optional(simulation_context, options))
+      end
+    end
+
+    module EvmDebugNode
+      METHOD_RESULTS = {
+        "debug_gcStats" => :json,
+        "debug_getBadBlocks" => :json,
+        "debug_getBlockReceipts" => :json,
+        "debug_getRawReceipts" => :json,
+        "debug_getTrieFlushInterval" => :string,
+        "debug_storageRangeAt" => :json,
+        "debug_traceBlock" => :json
+      }.freeze
+
+      def debug_gc_stats
+        request("debug_gcStats", [])
+      end
+
+      def debug_get_bad_blocks
+        request("debug_getBadBlocks", [])
+      end
+
+      def debug_get_block_receipts(*params)
+        request("debug_getBlockReceipts", params)
+      end
+
+      def debug_get_raw_receipts(block)
+        request("debug_getRawReceipts", [block])
+      end
+
+      def debug_get_trie_flush_interval
+        request("debug_getTrieFlushInterval", [])
+      end
+
+      def debug_storage_range_at(block_hash, transaction_index, address, key_start, max_results)
+        request("debug_storageRangeAt", [block_hash, transaction_index, address, key_start, max_results])
+      end
+
+      def debug_trace_block(block, options = nil)
+        request("debug_traceBlock", [block] + optional(options))
+      end
+    end
+
+    module EvmTrace
+      METHOD_RESULTS = {
+        "trace_call" => :json,
+        "trace_callMany" => :json,
+        "trace_filter" => :json,
+        "trace_get" => :nullable_json,
+        "trace_rawTransaction" => :json,
+        "trace_replayBlockTransactions" => :nullable_json,
+        "trace_replayTransaction" => :nullable_json
+      }.freeze
+
+      def trace_call(transaction, trace_types, block = nil)
+        request("trace_call", [transaction, trace_types] + optional(block))
+      end
+
+      def trace_call_many(calls, block = nil)
+        request("trace_callMany", [calls] + optional(block))
+      end
+
+      def trace_filter(filter)
+        request("trace_filter", [filter])
+      end
+
+      def trace_get(hash, path)
+        request("trace_get", [hash, path])
+      end
+
+      def trace_raw_transaction(transaction, trace_types)
+        request("trace_rawTransaction", [transaction, trace_types])
+      end
+
+      def trace_replay_block_transactions(block, trace_types)
+        request("trace_replayBlockTransactions", [block, trace_types])
+      end
+
+      def trace_replay_transaction(hash, trace_types)
+        request("trace_replayTransaction", [hash, trace_types])
+      end
+    end
+
     module Arbitrum
       include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
 
@@ -614,6 +714,26 @@ module ERPC
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
         EvmPeer::METHOD_RESULTS
+      ).sort.to_h.freeze
+    end
+
+    module AvalancheExtra
+      include AvalancheAsset, EvmDebugBundle, EvmDebugTrace
+
+      METHOD_RESULTS = AvalancheAsset::METHOD_RESULTS.merge(
+        EvmDebugBundle::METHOD_RESULTS,
+        EvmDebugTrace::METHOD_RESULTS
+      ).sort.to_h.freeze
+    end
+
+    module EthereumExtra
+      include EvmBlockTrace, EvmDebugBundle, EvmDebugNode, EvmDebugTrace, EvmTrace
+
+      METHOD_RESULTS = EvmBlockTrace::METHOD_RESULTS.merge(
+        EvmDebugBundle::METHOD_RESULTS,
+        EvmDebugNode::METHOD_RESULTS,
+        EvmDebugTrace::METHOD_RESULTS,
+        EvmTrace::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 

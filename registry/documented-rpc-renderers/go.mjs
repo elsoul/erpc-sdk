@@ -12,6 +12,7 @@ const PARAMETERS = Object.freeze({
   "hex-list": "[]string",
   "number-list": "[]float64",
   "object-list": "any",
+  "trace-calls": "any",
   string: "string",
   integer: "uint64",
   "string-list": "[]string",
@@ -50,7 +51,7 @@ const VARIADIC_METHODS = Object.freeze(["eth_call", "eth_getBalance"]);
 const EITHER_TYPES = Object.freeze(["block-or-number", "string-or-integer", "string-or-number"]);
 
 const pascal = (value) => value.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join("");
-const catalogType = (methodSetId) => `evm${pascal(methodSetId.replace(/^evm-/u, ""))}RPC`;
+const catalogType = (methodSetId) => (methodSetId.startsWith("evm-") ? `evm${pascal(methodSetId.slice(4))}RPC` : `${methodSetId.split("-")[0]}${pascal(methodSetId.slice(methodSetId.indexOf("-") + 1))}RPC`);
 const clientType = (stem) => `${pascal(stem)}RPCClient`;
 const serviceType = ({ methodSetId, batchLimit }) => {
   const name = pascal(methodSetId);
@@ -151,7 +152,7 @@ function renderService(service) {
   ];
 }
 
-export function renderGo({ notice, catalogs, clients, services }) {
+export function renderGo({ notice, catalogs, clients, extras, services }) {
   return [
     `// ${notice}`,
     "",
@@ -191,6 +192,14 @@ export function renderGo({ notice, catalogs, clients, services }) {
         "}",
       ];
     }),
+    ...extras.flatMap(({ stem, methods }) => [
+      "",
+      `// ${pascal(stem)}ExtraRPCMethods is what the ${pascal(stem)} RPC client offers besides`,
+      "// EthereumRPCMethods.",
+      `var ${pascal(stem)}ExtraRPCMethods = []string{`,
+      ...methods.map((method) => `\t"${method.wireOperation}",`),
+      "}",
+    ]),
     ...services.flatMap(renderService),
     "",
   ].join("\n");

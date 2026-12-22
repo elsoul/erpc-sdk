@@ -52,6 +52,9 @@ func NewClient(config Config) (*Client, error) {
 	solanaHTTP := rpcHTTPTransport(resolved, resolved.solanaRPC, resolved.endpoint, "solana.rpc")
 	ethereumHTTP := rpcHTTPTransport(resolved, resolved.ethereumRPC, endpointPath(resolved.endpoint, "/eth"), "ethereum.rpc")
 	avalancheHTTP := rpcHTTPTransport(resolved, resolved.avalancheCRPC, endpointPath(resolved.avalancheEndpoint, "/ava"), "avalanche.rpc")
+	if resolved.avalancheCRPC == nil {
+		avalancheHTTP.evmPath = "/ext/bc/C/rpc"
+	}
 	avalancheNativeHTTP := legacyOrUnavailableHTTPTransport(resolved, endpointPath(resolved.avalancheEndpoint, "/ava"), "avalanche.avax")
 	avalancheIndex := &AvalancheIndexClient{
 		CChainBlocks: newAvalancheRPCNamespace(
@@ -271,13 +274,46 @@ type EthereumClient struct {
 
 func newEthereumClient(transport *httpRPCTransport, ws *webSocketTransport) *EthereumClient {
 	return &EthereumClient{
-		RPC:           &EthereumRPCClient{RPCNamespace: &RPCNamespace{transport: transport, policy: batchAny}},
+		RPC:           newEthereumRPCClient(transport),
 		Subscriptions: &EthereumSubscriptions{transport: ws},
 	}
 }
 
-// EthereumRPCClient provides Ethereum JSON-RPC and typed common methods.
-type EthereumRPCClient struct{ *RPCNamespace }
+// EthereumRPCClient provides Ethereum JSON-RPC with a typed method for every
+// documented call. Avalanche has the same client; it offers the calls of
+// EthereumRPCMethods and AvalancheExtraRPCMethods.
+type EthereumRPCClient struct {
+	*RPCNamespace
+	evmCoreRPC
+	evmAccountRPC
+	evmExtendedRPC
+	evmPeerRPC
+	evmTxpoolRPC
+	evmBlockTraceRPC
+	evmDebugBundleRPC
+	evmDebugNodeRPC
+	evmDebugTraceRPC
+	evmTraceRPC
+	avalancheAssetRPC
+}
+
+func newEthereumRPCClient(transport rpcTransport) *EthereumRPCClient {
+	namespace := &RPCNamespace{transport: transport, policy: batchAny}
+	return &EthereumRPCClient{
+		RPCNamespace:      namespace,
+		evmCoreRPC:        evmCoreRPC{namespace},
+		evmAccountRPC:     evmAccountRPC{namespace},
+		evmExtendedRPC:    evmExtendedRPC{namespace},
+		evmPeerRPC:        evmPeerRPC{namespace},
+		evmTxpoolRPC:      evmTxpoolRPC{namespace},
+		evmBlockTraceRPC:  evmBlockTraceRPC{namespace},
+		evmDebugBundleRPC: evmDebugBundleRPC{namespace},
+		evmDebugNodeRPC:   evmDebugNodeRPC{namespace},
+		evmDebugTraceRPC:  evmDebugTraceRPC{namespace},
+		evmTraceRPC:       evmTraceRPC{namespace},
+		avalancheAssetRPC: avalancheAssetRPC{namespace},
+	}
+}
 
 func (c *EthereumRPCClient) ChainID(ctx context.Context) (string, error) {
 	return NewRequest[string](c.RPCNamespace, "eth_chainId", []any{}).Send(ctx)

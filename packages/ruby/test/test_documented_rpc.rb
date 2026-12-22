@@ -9,6 +9,7 @@ class DocumentedRpcTest < Minitest::Test
 
   def setup
     @sent = []
+    @paths = []
     @clients = []
   end
 
@@ -21,6 +22,7 @@ class DocumentedRpcTest < Minitest::Test
     adapter = FakeHttpAdapter.new do |request|
       body = JSON.parse(request.fetch(:body))
       @sent << body
+      @paths << URI.parse(request.fetch(:url)).path
       reply = ->(call) { { "jsonrpc" => "2.0", "id" => call.fetch("id"), **respond.call(call) } }
       answer = body.is_a?(Array) ? body.map(&reply).reverse : reply.call(body)
       ERPC::HttpResponse.new(status: 200, body: JSON.generate(answer))
@@ -51,6 +53,35 @@ class DocumentedRpcTest < Minitest::Test
         end
       end
     end
+  end
+
+  def test_ethereum_and_avalanche_send_their_other_methods_once_to_their_chain
+    erpc = client { |call| { "result" => JSON.parse(METHODS.fetch(call.fetch("method")).fetch("resultJson")) } }
+    paths = { "avalanche" => "/ava/ext/bc/C/rpc", "ethereum" => "/eth" }
+    VECTORS.fetch("extras").each do |entry|
+      chain = entry.fetch("namespace").delete_suffix(".rpc")
+      wire_operations = entry.fetch("wireOperations")
+      assert_equal wire_operations, ERPC.const_get("#{chain.upcase}_EXTRA_RPC_METHODS")
+      METHODS.values_at(*wire_operations).each do |method|
+        [method.fetch("params"), method.fetch("params").first(method.fetch("requiredCount"))].each do |params|
+          @sent.clear
+          rpc = erpc.public_send(chain).rpc
+          assert_equal JSON.parse(method.fetch("resultJson")), rpc.public_send(method.dig("publicNames", "ruby"), *params).send
+          assert_equal [[method.fetch("wireOperation"), params]], @sent.map { |call| call.values_at("method", "params") }
+          assert_equal paths.fetch(chain), @paths.last
+        end
+      end
+    end
+    refute_respond_to erpc.avalanche.rpc, :trace_call
+    refute_respond_to erpc.ethereum.rpc, :eth_get_asset_balance
+  end
+
+  def test_avalanche_sends_a_native_raw_call_to_the_shared_path
+    erpc = client { { "result" => "0x1" } }
+    erpc.avalanche.rpc.batch([{ method: "eth_chainId" }, { method: "eth_accounts" }]).send
+    erpc.avalanche.rpc.raw("platform.getHeight", {}).send
+    erpc.avalanche.p_chain.get_height.send
+    assert_equal ["/ava/ext/bc/C/rpc", "/ava", "/ava"], @paths
   end
 
   def test_the_clients_that_were_base_rpc_objects_still_are

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import contract from "./rpc-network-contract.json" with { type: "json" };
-import { APPROVED_CATALOGS, APPROVED_COMPOSITES, findMethod, resolveMethodSet, validateCatalogSet, validateCompositeSet } from "./rpc-method-catalog.mjs";
+import { APPROVED_CATALOGS, APPROVED_COMPOSITES, APPROVED_EXTRA_SETS, findMethod, resolveMethodSet, validateCatalogSet, validateCompositeSet } from "./rpc-method-catalog.mjs";
 
 export const LANGUAGES = Object.freeze(["typescript", "rust", "python", "go", "ruby"]);
 export const COHORTS = Object.freeze([0, 1, 2, 3, 4, 5]);
@@ -57,6 +57,7 @@ export const CLIENT_KEYS = Object.freeze([
   "surfaceClass",
   "protocolFamily",
   "methodSetId",
+  "extraMethodSetIds",
   "batchLimit",
   "httpPathMethodSetIds",
   "subscriptionOperations",
@@ -68,6 +69,7 @@ export const CLIENT_KEYS = Object.freeze([
   "responsePolicy",
   "nativeBindingStatus",
 ]);
+const OPTIONAL_CLIENT_KEYS = Object.freeze(["extraMethodSetIds", "batchLimit", "httpPathMethodSetIds", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"]);
 export const ENDPOINT_MODE_KEYS = Object.freeze(["mode", "transportProfileId", "publicDefault", "defaultTarget", "edgeOverride", "routeRule"]);
 export const NETWORK_KEYS = Object.freeze([
   "networkId",
@@ -716,7 +718,7 @@ function validateClients(value, methodSetIds, profileIds) {
   const namespaces = new Set();
   const capabilities = new Set(["raw", "request", "batch", "transport", "websocket", "subscription", "sign", "send", "approve", "broadcast", "swap", "bridge"]);
   for (const client of value) {
-    exactKeys(client, CLIENT_KEYS.filter((key) => !["batchLimit", "httpPathMethodSetIds", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"].includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, ["batchLimit", "httpPathMethodSetIds", "subscriptionOperations", "responsePolicy", "nativeBindingStatus"]);
+    exactKeys(client, CLIENT_KEYS.filter((key) => !OPTIONAL_CLIENT_KEYS.includes(key)), `clientContracts.${client?.clientContractId ?? "?"}`, OPTIONAL_CLIENT_KEYS);
     idValue(client.clientContractId, "clientContractId");
     idValue(client.chainKey, `${client.clientContractId}.chainKey`);
     if (ids.has(client.clientContractId)) fail(`duplicate client contract ${client.clientContractId}`);
@@ -767,6 +769,7 @@ function validateClients(value, methodSetIds, profileIds) {
     const documented = client.surfaceClass === "documented-rpc";
     if (client.batchLimit !== (documented ? EXPECTED_BATCH_LIMITS[client.clientContractId] ?? DOCUMENTED_BATCH_LIMIT : undefined)) fail(`${client.clientContractId}.batchLimit differs from the approved limit`);
     if (JSON.stringify(client.httpPathMethodSetIds) !== JSON.stringify(EXPECTED_HTTP_PATH_SETS[client.clientContractId])) fail(`${client.clientContractId}.httpPathMethodSetIds differ from the approved set`);
+    if (JSON.stringify(client.extraMethodSetIds) !== JSON.stringify(APPROVED_EXTRA_SETS[client.clientContractId])) fail(`${client.clientContractId}.extraMethodSetIds differ from the approved set`);
     const subscriptions = EXPECTED_SUBSCRIPTIONS[client.clientContractId];
     if (JSON.stringify(client.subscriptionOperations) !== JSON.stringify(subscriptions)) fail(`${client.clientContractId}.subscriptionOperations differ from the approved set`);
     const expectedForbidden = client.surfaceClass === "legacy-reference" ? [] : documented ? DOCUMENTED_CLIENT_FORBIDDEN.filter((capability) => subscriptions === undefined || !["websocket", "subscription"].includes(capability)) : BINARY_CLIENT_FORBIDDEN;

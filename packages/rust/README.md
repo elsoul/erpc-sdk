@@ -504,8 +504,9 @@ raw/request/batch escape hatch. Sui is a separate gRPC-Web namespace with typed
 unary calls and no JSON-RPC or generic protobuf escape
 hatch.
 Avalanche uses the Ethereum-compatible
-typed catalog and defaults to `https://ava-rpc.erpc.global`; the SDK uses its
-`/ava` HTTP route and `/ava-ws` WebSocket route. Native namespaces provide
+typed catalog and defaults to `https://ava-rpc.erpc.global`.
+C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`, native calls `/ava`, and
+subscriptions the WebSocket route `/ava-ws`. Native namespaces provide
 snake_case convenience methods with named parameters, while Index calls use
 explicit chain/container paths. Override the base URL with
 `ErpcClientConfig::with_avalanche_endpoint` when needed.

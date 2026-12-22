@@ -69,7 +69,11 @@ pub const ETHEREUM_RPC_METHODS: &[&str] = &[
 /// Ethereum WebSocket subscription methods represented by this release.
 pub const ETHEREUM_SUBSCRIPTION_METHODS: &[&str] = &["eth_subscribe", "eth_unsubscribe"];
 
-/// Standard Ethereum JSON-RPC namespace.
+/// Ethereum JSON-RPC namespace, which `client.avalanche.rpc` has too.
+///
+/// Ethereum offers [`ETHEREUM_RPC_METHODS`] and
+/// [`crate::ETHEREUM_EXTRA_RPC_METHODS`]. Of the methods in the second list,
+/// Avalanche offers those in [`crate::AVALANCHE_EXTRA_RPC_METHODS`].
 #[derive(Clone)]
 pub struct EthereumRpcClient {
     namespace: RpcNamespace,

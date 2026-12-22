@@ -130,7 +130,7 @@ describe('ERPC client', () => {
       'https://edge.erpc.global/eth?api-key=test-secret',
     )
     expect(requests[3]?.url).toBe(
-      'https://ava-rpc.erpc.global/ava?api-key=test-secret',
+      'https://ava-rpc.erpc.global/ava/ext/bc/C/rpc?api-key=test-secret',
     )
     expect(client.solana.rpc.endpoint).not.toContain('test-secret')
     expect(client.ethereum.rpc.endpoint).not.toContain('test-secret')

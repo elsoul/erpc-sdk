@@ -75,7 +75,7 @@
                 "required": ["name", "type"],
                 "properties": {
                   "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-                  "type": { "enum": ["address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list", "string", "integer", "string-list", "string-or-integer", "string-or-number", "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until", "message"] },
+                  "type": { "enum": ["address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list", "string", "integer", "string-list", "string-or-integer", "string-or-number", "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until", "message", "trace-calls"] },
                   "wireName": { "type": "string", "pattern": "^[a-z_]+$" },
                   "optional": { "const": true }
                 }
@@ -196,6 +196,7 @@
         "surfaceClass": { "enum": ["legacy-reference", "documented-binary", "documented-rpc"] },
         "protocolFamily": { "enum": ["evm-jsonrpc", "solana-jsonrpc", "avalanche-jsonrpc", "bitcoin-jsonrpc", "near-jsonrpc", "tron-evm-compatible-jsonrpc", "sui-grpc-web"] },
         "methodSetId": { "$ref": "#/$defs/id" },
+        "extraMethodSetIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
         "batchLimit": { "type": "integer", "minimum": 1 },
         "httpPathMethodSetIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
         "subscriptionOperations": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },

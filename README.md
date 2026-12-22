@@ -906,8 +906,8 @@ const balance = await erpc.ethereum.rpc
 
 ## Avalanche examples
 
-Avalanche C-Chain EVM calls continue to use the Ethereum-compatible catalog.
-Native AVAX, X-Chain, P-Chain, proposer VM, and information methods use named
+Avalanche C-Chain EVM calls continue to use the Ethereum-compatible catalog, on
+`/ava/ext/bc/C/rpc`. Native AVAX, X-Chain, P-Chain, proposer VM, and information methods use named
 parameters on `/ava`. Index calls use their required explicit C/P/X routes.
 
 ```ts

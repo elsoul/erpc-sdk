@@ -125,9 +125,15 @@ class HttpJsonRpcTransport:
         max_batch_size: int = 256,
         direct: bool = False,
         redactions: Iterable[str] = (),
+        evm_path: str | None = None,
     ) -> None:
         self._api_key = api_key
         self._endpoint = endpoint
+        # Avalanche: the C-Chain path below `endpoint`. A native method, which
+        # has a dot in its name, is sent to `endpoint` itself.
+        self._evm_endpoint = (
+            endpoint if evm_path is None else endpoint_with_path(endpoint, evm_path)
+        )
         self._headers = dict(headers)
         self._timeout = timeout
         self._client = client
@@ -162,7 +168,8 @@ class HttpJsonRpcTransport:
         }
         if params is not None:
             body["params"] = params
-        response = await self._post(body, options)
+        endpoint = self._endpoint if "." in method else self._evm_endpoint
+        response = await self._post(endpoint, body, options)
         return self._unwrap(response, request_id)
 
     async def batch(
@@ -186,7 +193,7 @@ class HttpJsonRpcTransport:
             if "params" in call:
                 item["params"] = call["params"]
             requests.append(item)
-        response = await self._post(requests, options)
+        response = await self._post(self._evm_endpoint, requests, options)
         if not isinstance(response, list):
             if isinstance(response, dict) and isinstance(response.get("error"), dict):
                 self._raise_rpc(cast(dict[str, object], response["error"]))
@@ -210,12 +217,12 @@ class HttpJsonRpcTransport:
             raise ErpcInvalidResponseError("ERPC returned an unexpected batch response id")
         return results
 
-    async def _post(self, body: object, options: RequestOptions) -> object:
+    async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
         transport_error: ErpcTransportError | None = None
         try:
             if self._direct:
                 request = _direct_request(
-                    self._endpoint,
+                    endpoint,
                     _direct_headers(self._headers),
                     body,
                 )
@@ -233,7 +240,7 @@ class HttpJsonRpcTransport:
                     raise ErpcNotConfiguredError("rpc")
                 response = await _wait(
                     self._client.post(
-                        self._endpoint,
+                        endpoint,
                         params={"api-key": self._api_key},
                         headers=self._headers,
                         json=body,

@@ -5,6 +5,7 @@ from ._bridge_capabilities_data import (
     BRIDGE_CAPABILITIES_CONTENT_DIGEST,
     BRIDGE_CAPABILITIES_JSON,
 )
+from ._documented_rpc_methods import AVALANCHE_EXTRA_RPC_METHODS, ETHEREUM_EXTRA_RPC_METHODS
 from ._swap_execution_capabilities_data import (
     SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE,
     SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST,
@@ -143,6 +144,7 @@ from .errors import (
     ErpcTimeoutError,
     ErpcTransportError,
 )
+from .ethereum import AvalancheRpcNamespace, EthereumRpcNamespace
 from .hyperliquid import HYPERLIQUID_RPC_METHODS, HyperliquidClient, HyperliquidRpcClient
 from .kaia import KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient
 from .monad import MONAD_RPC_METHODS, MonadClient, MonadRpcClient
@@ -298,6 +300,7 @@ __version__ = "0.14.1"
 
 __all__ = [
     "AVALANCHE_AVAX_METHODS",
+    "AVALANCHE_EXTRA_RPC_METHODS",
     "AVALANCHE_INDEX_METHODS",
     "AVALANCHE_INFO_METHODS",
     "AVALANCHE_P_CHAIN_METHODS",
@@ -334,6 +337,7 @@ __all__ = [
     "DEX_CHAIN_IDS",
     "DEX_DEPLOYMENTS",
     "DEXES",
+    "ETHEREUM_EXTRA_RPC_METHODS",
     "ETHEREUM_RPC_METHODS",
     "ETHEREUM_SUBSCRIPTION_METHODS",
     "SOLANA_ANALYTICS_METHODS",
@@ -347,6 +351,7 @@ __all__ = [
     "ArbitrumRpcClient",
     "AvalancheClient",
     "AvalancheIndexClient",
+    "AvalancheRpcNamespace",
     "BaseClient",
     "BaseRpcClient",
     "BRIDGE_CAPABILITIES_AS_OF_DATE",
@@ -365,6 +370,7 @@ __all__ = [
     "CloudCreditClient",
     "CloudResourcesClient",
     "EthereumClient",
+    "EthereumRpcNamespace",
     "EthereumSubscriptions",
     "HYPERLIQUID_RPC_METHODS",
     "KAIA_RPC_METHODS",

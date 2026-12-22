@@ -61,14 +61,14 @@ function methodTable(clientTypes, methods) {
   ];
 }
 
+function constantList(summary, name, wireOperations) {
+  return ["", `/// ${summary}`, `pub const ${name}: &[&str] = &[`, ...wireOperations.map((wireOperation) => `    "${wireOperation}",`), "];"];
+}
+
 function clientConstants(stem, wireOperations, batchLimit) {
   const name = stem.toUpperCase();
   return [
-    "",
-    `/// Wire names of the typed methods on [\`crate::${clientType(stem)}\`].`,
-    `pub const ${name}_RPC_METHODS: &[&str] = &[`,
-    ...wireOperations.map((wireOperation) => `    "${wireOperation}",`),
-    "];",
+    ...constantList(`Wire names of the typed methods on [\`crate::${clientType(stem)}\`].`, `${name}_RPC_METHODS`, wireOperations),
     `pub(crate) const ${name}_BATCH_LIMIT: usize = ${batchLimit};`,
   ];
 }
@@ -170,7 +170,7 @@ function renderService({ stem, methodSetId, methods }) {
   ];
 }
 
-export function renderRust({ notice, catalogs, clients, services }) {
+export function renderRust({ notice, catalogs, clients, extras, services }) {
   return [
     `// ${notice}`,
     "",
@@ -186,8 +186,17 @@ export function renderRust({ notice, catalogs, clients, services }) {
     "};",
     ...clients.flatMap((client) => clientConstants(client.stem, client.methods.map((method) => method.wireOperation), client.batchLimit)),
     ...services.filter((service) => service.batchLimit !== null).flatMap((service) => clientConstants(service.stem, service.wireOperations, service.batchLimit)),
+    ...extras.flatMap(({ stem, methods }) => constantList(
+      `What \`client.${stem}.rpc\` offers besides [\`crate::ETHEREUM_RPC_METHODS\`].`,
+      `${stem.toUpperCase()}_EXTRA_RPC_METHODS`,
+      methods.map((method) => method.wireOperation),
+    )),
     ...catalogs.flatMap(({ methodSetId, methods }) => methodTable(
-      clients.filter((client) => client.memberMethodSetIds.includes(methodSetId)).map((client) => clientType(client.stem)),
+      [
+        ...clients.filter((client) => client.memberMethodSetIds.includes(methodSetId)).map((client) => clientType(client.stem)),
+        // Ethereum and Avalanche share one client type.
+        ...(extras.some((client) => client.memberMethodSetIds.includes(methodSetId)) ? ["EthereumRpcClient"] : []),
+      ],
       methods,
     )),
     ...services.flatMap(renderService),

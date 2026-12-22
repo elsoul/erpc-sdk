@@ -23,6 +23,8 @@ export const METHOD_EFFECTS = Object.freeze(["read", "broadcast", "node-state", 
 export const PARAMETER_TYPES = Object.freeze([
   "address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list",
   "string", "integer", "string-list", "string-or-integer", "string-or-number",
+  // "trace-calls" is a list of [transaction, trace types] pairs.
+  "trace-calls",
   // A "body" is the whole parameter object. A "near-*" selector adds the one
   // or two named parameters of the alternative the caller picked.
   "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until",
@@ -38,6 +40,7 @@ export const UNDOCUMENTED_PARAMETERS = "undocumented";
 
 // An entry is the wire name, or "publicOperation=wireOperation" where they differ.
 export const APPROVED_CATALOGS = Object.freeze({
+  "avalanche-asset": ["eth_getAssetBalance"],
   "bitcoin-extended": [
     "decodeRawTransaction=decoderawtransaction", "decodeScript=decodescript", "getBlockFilter=getblockfilter",
     "getBlockStats=getblockstats", "getChainTips=getchaintips", "getChainTxStats=getchaintxstats",
@@ -56,6 +59,11 @@ export const APPROVED_CATALOGS = Object.freeze({
     "eth_getTransactionReceipt", "eth_syncing", "net_version", "web3_clientVersion", "web3_sha3",
   ],
   "evm-block-trace": ["trace_block", "trace_transaction"],
+  "evm-debug-bundle": ["debug_traceCallMany"],
+  "evm-debug-node": [
+    "debug_gcStats", "debug_getBadBlocks", "debug_getBlockReceipts", "debug_getRawReceipts", "debug_getTrieFlushInterval",
+    "debug_storageRangeAt", "debug_traceBlock",
+  ],
   "evm-debug-trace": ["debug_traceBlockByHash", "debug_traceBlockByNumber", "debug_traceCall", "debug_traceTransaction"],
   "evm-extended": [
     "eth_accounts", "eth_baseFee", "eth_blobBaseFee", "eth_callMany", "eth_capabilities", "eth_createAccessList",
@@ -74,6 +82,10 @@ export const APPROVED_CATALOGS = Object.freeze({
     "kaia_syncing",
   ],
   "evm-peer": ["net_listening", "net_peerCount"],
+  "evm-trace": [
+    "trace_call", "trace_callMany", "trace_filter", "trace_get", "trace_rawTransaction", "trace_replayBlockTransactions",
+    "trace_replayTransaction",
+  ],
   "evm-txpool": ["txpool_content", "txpool_inspect", "txpool_status"],
   "near-extended": [
     "broadcastTxAsync=broadcast_tx_async", "broadcastTxCommit=broadcast_tx_commit", "callFunction=query", "chunk",
@@ -134,6 +146,12 @@ export const APPROVED_COMPOSITES = Object.freeze({
   "documented-soneium": ["evm-core", "evm-account", "evm-debug-trace", "evm-peer"],
   "documented-sui": ["sui-unary3", "sui-rpc-v2"],
   "documented-tron": ["evm-core", "evm-peer"],
+});
+
+// What two clients of a legacy reference offer beyond the methods of their verifier.
+export const APPROVED_EXTRA_SETS = Object.freeze({
+  "client-ethereum-rpc": ["evm-block-trace", "evm-debug-bundle", "evm-debug-node", "evm-debug-trace", "evm-trace"],
+  "client-avalanche-rpc": ["avalanche-asset", "evm-debug-bundle", "evm-debug-trace"],
 });
 
 const byWireName = (left, right) => (left < right ? -1 : left > right ? 1 : 0);

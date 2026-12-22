@@ -12,6 +12,10 @@ const PARAMETERS = Object.freeze({
   "hex-list": "readonly Hex[]",
   "number-list": "readonly number[]",
   "object-list": "readonly EthereumObject[]",
+  string: "string",
+  integer: "number",
+  "string-list": "readonly string[]",
+  "trace-calls": "readonly (readonly [transaction: EthereumObject, traceTypes: readonly string[]])[]",
 });
 
 const RESULTS = Object.freeze({
@@ -96,7 +100,7 @@ function parameterTuple(parameters) {
   return `readonly [${parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${PARAMETERS[type]}`).join(", ")}]`;
 }
 
-export function renderTypescript({ notice, clients, methods, services }) {
+export function renderTypescript({ notice, clients, extras, methods, services }) {
   return [
     `/* ${notice} */`,
     "import type {",
@@ -150,6 +154,13 @@ export function renderTypescript({ notice, clients, methods, services }) {
         `export const ${name}_BATCH_LIMIT = ${client.batchLimit}`,
       ];
     }),
+    ...extras.flatMap(({ stem, methods: offered }) => [
+      "",
+      `/** What \`client.${stem}.rpc\` offers besides the methods of \`ETHEREUM_RPC_METHODS\`. */`,
+      `export const ${stem.toUpperCase()}_EXTRA_RPC_METHODS = [`,
+      ...offered.map((method) => `  '${method.wireOperation}',`),
+      "] as const satisfies readonly (keyof DocumentedRpcSchema)[]",
+    ]),
     ...services.flatMap(renderService),
     "",
   ].join("\n");

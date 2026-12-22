@@ -31,6 +31,7 @@ from .tron_transport import TronHttpMethods, TronJsonValue, TronPendingRequest, 
 from .types import JsonValue
 
 _RESULTS: dict[str, Callable[[JsonValue], object]] = {
+    "debug_getTrieFlushInterval": string_result,
     "eth_accounts": string_list_result,
     "eth_baseFee": string_result,
     "eth_blobBaseFee": string_result,
@@ -39,6 +40,7 @@ _RESULTS: dict[str, Callable[[JsonValue], object]] = {
     "eth_chainId": string_result,
     "eth_estimateGas": string_result,
     "eth_gasPrice": string_result,
+    "eth_getAssetBalance": string_result,
     "eth_getBalance": string_result,
     "eth_getBlockTransactionCountByHash": nullable_string_result,
     "eth_getBlockTransactionCountByNumber": nullable_string_result,
@@ -518,6 +520,121 @@ class EvmTxpoolMethods(DocumentedRpcClient):
         return self._call("txpool_status", json_result, [])
 
 
+class AvalancheAssetMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def eth_get_asset_balance(
+        self,
+        address: str,
+        block: str,
+        asset_id: str,
+    ) -> PendingRpcRequest[str]:
+        return self._call("eth_getAssetBalance", string_result, [address, block, asset_id])
+
+
+class EvmDebugBundleMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def debug_trace_call_many(
+        self,
+        bundles: Sequence[Mapping[str, Any]],
+        simulation_context: Mapping[str, Any] | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call(
+            "debug_traceCallMany",
+            json_result,
+            [bundles, simulation_context, options],
+            optional=2,
+        )
+
+
+class EvmDebugNodeMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def debug_gc_stats(self) -> PendingRpcRequest[JsonValue]:
+        return self._call("debug_gcStats", json_result, [])
+
+    def debug_get_bad_blocks(self) -> PendingRpcRequest[JsonValue]:
+        return self._call("debug_getBadBlocks", json_result, [])
+
+    def debug_get_block_receipts(self, *params: JsonValue) -> PendingRpcRequest[JsonValue]:
+        return self._call("debug_getBlockReceipts", json_result, [*params])
+
+    def debug_get_raw_receipts(self, block: str) -> PendingRpcRequest[JsonValue]:
+        return self._call("debug_getRawReceipts", json_result, [block])
+
+    def debug_get_trie_flush_interval(self) -> PendingRpcRequest[str]:
+        return self._call("debug_getTrieFlushInterval", string_result, [])
+
+    def debug_storage_range_at(
+        self,
+        block_hash: str,
+        transaction_index: int,
+        address: str,
+        key_start: str,
+        max_results: int,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call(
+            "debug_storageRangeAt",
+            json_result,
+            [block_hash, transaction_index, address, key_start, max_results],
+        )
+
+    def debug_trace_block(
+        self,
+        block: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("debug_traceBlock", json_result, [block, options], optional=1)
+
+
+class EvmTraceMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def trace_call(
+        self,
+        transaction: Mapping[str, Any],
+        trace_types: Sequence[str],
+        block: str | None = None,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_call", json_result, [transaction, trace_types, block], optional=1)
+
+    def trace_call_many(
+        self,
+        calls: Sequence[tuple[Mapping[str, Any], Sequence[str]]],
+        block: str | None = None,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_callMany", json_result, [calls, block], optional=1)
+
+    def trace_filter(self, filter: Mapping[str, Any]) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_filter", json_result, [filter])
+
+    def trace_get(self, hash: str, path: Sequence[str]) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_get", json_result, [hash, path])
+
+    def trace_raw_transaction(
+        self,
+        transaction: str,
+        trace_types: Sequence[str],
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_rawTransaction", json_result, [transaction, trace_types])
+
+    def trace_replay_block_transactions(
+        self,
+        block: str,
+        trace_types: Sequence[str],
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_replayBlockTransactions", json_result, [block, trace_types])
+
+    def trace_replay_transaction(
+        self,
+        hash: str,
+        trace_types: Sequence[str],
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("trace_replayTransaction", json_result, [hash, trace_types])
+
+
 ARBITRUM_BATCH_LIMIT = 100
 ARBITRUM_RPC_METHODS: tuple[str, ...] = (
     "debug_traceBlockByHash",
@@ -568,7 +685,7 @@ class ArbitrumRpcClient(
     """Every documented Arbitrum method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = ARBITRUM_RPC_METHODS
+    _catalog = ARBITRUM_RPC_METHODS
     _results = _RESULTS
 
 
@@ -626,7 +743,7 @@ class ArcRpcClient(
     """Every documented Arc method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = ARC_RPC_METHODS
+    _catalog = ARC_RPC_METHODS
     _results = _RESULTS
 
 
@@ -698,7 +815,7 @@ class BaseRpcClient(
     """Every documented Base method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = BASE_RPC_METHODS
+    _catalog = BASE_RPC_METHODS
     _results = _RESULTS
 
 
@@ -756,7 +873,7 @@ class BscRpcClient(
     """Every documented Bsc method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = BSC_RPC_METHODS
+    _catalog = BSC_RPC_METHODS
     _results = _RESULTS
 
 
@@ -814,7 +931,7 @@ class HyperliquidRpcClient(
     """Every documented Hyperliquid method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = HYPERLIQUID_RPC_METHODS
+    _catalog = HYPERLIQUID_RPC_METHODS
     _results = _RESULTS
 
 
@@ -895,7 +1012,7 @@ class KaiaRpcClient(
     """Every documented Kaia method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = KAIA_RPC_METHODS
+    _catalog = KAIA_RPC_METHODS
     _results = _RESULTS
 
 
@@ -942,7 +1059,7 @@ class MonadRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, Ev
     """Every documented Monad method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = MONAD_RPC_METHODS
+    _catalog = MONAD_RPC_METHODS
     _results = _RESULTS
 
 
@@ -996,7 +1113,7 @@ class OptimismRpcClient(
     """Every documented Optimism method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = OPTIMISM_RPC_METHODS
+    _catalog = OPTIMISM_RPC_METHODS
     _results = _RESULTS
 
 
@@ -1054,7 +1171,7 @@ class PolygonRpcClient(
     """Every documented Polygon method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = POLYGON_RPC_METHODS
+    _catalog = POLYGON_RPC_METHODS
     _results = _RESULTS
 
 
@@ -1105,7 +1222,7 @@ class RobinhoodRpcClient(
     """Every documented Robinhood method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = ROBINHOOD_RPC_METHODS
+    _catalog = ROBINHOOD_RPC_METHODS
     _results = _RESULTS
 
 
@@ -1151,7 +1268,7 @@ class SoneiumRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, 
     """Every documented Soneium method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = SONEIUM_RPC_METHODS
+    _catalog = SONEIUM_RPC_METHODS
     _results = _RESULTS
 
 
@@ -1188,8 +1305,61 @@ class TronRpcClient(EvmCoreMethods, EvmPeerMethods):
     """Every documented Tron method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
-    _wire_methods = TRON_RPC_METHODS
+    _catalog = TRON_RPC_METHODS
     _results = _RESULTS
+
+
+AVALANCHE_EXTRA_RPC_METHODS: tuple[str, ...] = (
+    "debug_traceBlockByHash",
+    "debug_traceBlockByNumber",
+    "debug_traceCall",
+    "debug_traceCallMany",
+    "debug_traceTransaction",
+    "eth_getAssetBalance",
+)
+
+
+class AvalancheExtraMethods(AvalancheAssetMethods, EvmDebugBundleMethods, EvmDebugTraceMethods):
+    """What ``client.avalanche.rpc`` offers besides ``ETHEREUM_RPC_METHODS``."""
+
+    __slots__ = ()
+
+
+ETHEREUM_EXTRA_RPC_METHODS: tuple[str, ...] = (
+    "debug_gcStats",
+    "debug_getBadBlocks",
+    "debug_getBlockReceipts",
+    "debug_getRawReceipts",
+    "debug_getTrieFlushInterval",
+    "debug_storageRangeAt",
+    "debug_traceBlock",
+    "debug_traceBlockByHash",
+    "debug_traceBlockByNumber",
+    "debug_traceCall",
+    "debug_traceCallMany",
+    "debug_traceTransaction",
+    "trace_block",
+    "trace_call",
+    "trace_callMany",
+    "trace_filter",
+    "trace_get",
+    "trace_rawTransaction",
+    "trace_replayBlockTransactions",
+    "trace_replayTransaction",
+    "trace_transaction",
+)
+
+
+class EthereumExtraMethods(
+    EvmBlockTraceMethods,
+    EvmDebugBundleMethods,
+    EvmDebugNodeMethods,
+    EvmDebugTraceMethods,
+    EvmTraceMethods,
+):
+    """What ``client.ethereum.rpc`` offers besides ``ETHEREUM_RPC_METHODS``."""
+
+    __slots__ = ()
 
 
 BITCOIN_BATCH_LIMIT = 100

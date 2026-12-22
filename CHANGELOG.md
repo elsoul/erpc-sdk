@@ -29,6 +29,18 @@
   - `SUI_GRPC_WEB_METHODS` lists all 19 paths. The three released ones stay first.
   - Rust: the message types in `sui_rpc_v2` implement `prost::Message`, so `prost`
     and `prost-types` 0.14 are part of the public API.
+- Add 21 debug and trace methods to Ethereum and 6 methods to Avalanche:
+  `debug_traceCall`, `debug_traceCallMany`, `debug_traceTransaction`,
+  `debug_traceBlockByHash`, `debug_traceBlockByNumber` and
+  `eth_getAssetBalance`. `ETHEREUM_EXTRA_RPC_METHODS` and
+  `AVALANCHE_EXTRA_RPC_METHODS` list them. In Rust and Go both chains share one
+  client type, so read the list of the chain you call.
+  - Go: all 53 methods of `EthereumRPCMethods` now have a typed method on
+    `Ethereum.RPC` and `Avalanche.RPC`. Until now 6 had one.
+- Fix Avalanche C-Chain calls that ERPC refused on the path the SDK used:
+  `eth_accounts`, `eth_createAccessList`, `eth_feeHistory`, `eth_getProof` and
+  `eth_getRawTransactionByHash`. C-Chain calls now go to `/ava/ext/bc/C/rpc`.
+  A native method such as `platform.getHeight` is sent to `/ava` as before.
 - Fix `eth_call` on these EVM chains and TRON when the block is omitted and a
   state override is given: the override was sent in the position of the block.
   The block is now sent as `null`.

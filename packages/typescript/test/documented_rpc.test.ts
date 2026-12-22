@@ -1,7 +1,9 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
+  AVALANCHE_EXTRA_RPC_METHODS,
   createErpcClient,
   ErpcInvalidResponseError,
+  ETHEREUM_EXTRA_RPC_METHODS,
   type BaseReadRpcClient,
   type ErpcBaseClient,
   type Hex,
@@ -56,6 +58,67 @@ describe.each(vectors.clients)('$namespace', ({ namespace, wireOperations, batch
     await expect(batch(calls(3)).send()).resolves.toEqual(['0x1', '0x2', '0x3'])
     await expect(batch(calls(batchLimit + 1)).send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
     expect(sent).toHaveLength(1)
+    client.close()
+  })
+})
+
+describe('Ethereum and the Avalanche C-Chain', () => {
+  const paths = { 'avalanche.rpc': '/ava/ext/bc/C/rpc', 'ethereum.rpc': '/eth' }
+
+  const recorded = () => {
+    const sent: { readonly call: Call; readonly path: string }[] = []
+    const client = createErpcClient({
+      apiKey: 'documented-key',
+      fetch: async (input, init) => {
+        const body = JSON.parse(String(init?.body)) as Call | Call[]
+        const reply = (call: Call) => {
+          sent.push({ call, path: new URL(String(input)).pathname })
+          return { jsonrpc: '2.0', id: call.id, result: JSON.parse(vectorByName.get(call.method)?.resultJson ?? 'null') }
+        }
+        return new Response(JSON.stringify(Array.isArray(body) ? body.map(reply) : reply(body)))
+      },
+    })
+    return { client, sent }
+  }
+
+  it.each(vectors.extras)('$namespace sends each of its other methods once to its chain', async ({ namespace, wireOperations }) => {
+    const { client, sent } = recorded()
+    const lists = { 'avalanche.rpc': AVALANCHE_EXTRA_RPC_METHODS, 'ethereum.rpc': ETHEREUM_EXTRA_RPC_METHODS }
+    expect(lists[namespace as keyof typeof lists]).toEqual(wireOperations)
+    for (const method of wireOperations) {
+      const vector = vectorByName.get(method)
+      if (vector === undefined) throw new Error(`no vector for ${method}`)
+      for (const params of [vector.params, vector.params.slice(0, vector.requiredCount)]) {
+        sent.length = 0
+        await expect(rpcOf(client, namespace)[method]?.(...params).send()).resolves.toEqual(JSON.parse(vector.resultJson))
+        expect(sent).toMatchObject([{ call: { method, params }, path: paths[namespace as keyof typeof paths] }])
+        expect(sent).toHaveLength(1)
+      }
+    }
+    client.close()
+  })
+
+  it('types the methods of each chain', () => {
+    const { client } = recorded()
+    expectTypeOf(client.ethereum.rpc.debug_getTrieFlushInterval().send()).resolves.toEqualTypeOf<string>()
+    expectTypeOf(client.avalanche.rpc.eth_getAssetBalance('0x1', 'latest', 'asset').send()).resolves.toEqualTypeOf<Hex>()
+    expectTypeOf(client.ethereum.rpc.eth_getBalance('0x1', 'latest').send()).resolves.toEqualTypeOf<Hex>()
+    expectTypeOf(client.avalanche.rpc).not.toHaveProperty('trace_call')
+    expectTypeOf(client.ethereum.rpc).not.toHaveProperty('eth_getAssetBalance')
+    client.close()
+  })
+
+  it('sends a C-Chain batch to the C-Chain and a native raw call to the shared path', async () => {
+    const { client, sent } = recorded()
+    await client.avalanche.rpc.batch([{ method: 'eth_chainId', params: [] }, { method: 'eth_accounts', params: [] }]).send()
+    await client.avalanche.rpc.raw('platform.getHeight', {}).send()
+    await client.avalanche.pChain.getHeight().send()
+    expect(sent.map(({ call, path }) => [call.method, path])).toEqual([
+      ['eth_chainId', '/ava/ext/bc/C/rpc'],
+      ['eth_accounts', '/ava/ext/bc/C/rpc'],
+      ['platform.getHeight', '/ava'],
+      ['platform.getHeight', '/ava'],
+    ])
     client.close()
   })
 })

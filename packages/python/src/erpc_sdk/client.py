@@ -38,6 +38,7 @@ from .config import (
     endpoint_with_path,
     websocket_url,
 )
+from .ethereum import AvalancheRpcNamespace, EthereumRpcNamespace
 from .hyperliquid import HyperliquidClient, create_hyperliquid_client
 from .kaia import KaiaClient, create_kaia_client
 from .monad import MonadClient, create_monad_client
@@ -60,7 +61,6 @@ from .rpc import (
     AVALANCHE_P_CHAIN_METHODS,
     AVALANCHE_PROPOSER_VM_METHODS,
     AVALANCHE_X_CHAIN_METHODS,
-    ETHEREUM_RPC_METHODS,
     SOLANA_ANALYTICS_METHODS,
     SOLANA_DAS_METHODS,
     SOLANA_HISTORY_METHODS,
@@ -99,7 +99,7 @@ class SolanaClient:
 
 @dataclass(frozen=True, slots=True)
 class EthereumClient:
-    rpc: RpcNamespace
+    rpc: EthereumRpcNamespace
     subscriptions: EthereumSubscriptions
 
 
@@ -115,7 +115,7 @@ class AvalancheIndexClient:
 class AvalancheClient:
     """Avalanche C-Chain, native-chain, and Index API client."""
 
-    rpc: RpcNamespace
+    rpc: AvalancheRpcNamespace
     avax: RpcNamespace
     x_chain: RpcNamespace
     p_chain: RpcNamespace
@@ -134,6 +134,7 @@ def _rpc_transport(
     legacy_endpoint: str,
     namespace: str,
     client: httpx.AsyncClient,
+    evm_path: str | None = None,
 ) -> HttpJsonRpcTransport:
     if override is not None:
         return HttpJsonRpcTransport(
@@ -153,6 +154,7 @@ def _rpc_transport(
         headers=config.headers,
         timeout=config.timeout,
         client=client,
+        evm_path=evm_path,
     )
 
 
@@ -384,6 +386,7 @@ class ErpcClient:
             endpoint_with_path(config.avalanche_endpoint, "/ava"),
             "avalanche.rpc",
             client,
+            "/ext/bc/C/rpc",
         )
         avalanche_legacy_transport = _legacy_rpc_transport(
             config,
@@ -469,15 +472,11 @@ class ErpcClient:
             subscriptions=SolanaSubscriptions(solana_ws),
         )
         self.ethereum = EthereumClient(
-            rpc=RpcNamespace(ethereum_transport, ETHEREUM_RPC_METHODS, parameter_mode="positional"),
+            rpc=EthereumRpcNamespace(ethereum_transport),
             subscriptions=EthereumSubscriptions(ethereum_ws),
         )
         self.avalanche = AvalancheClient(
-            rpc=RpcNamespace(
-                avalanche_transport,
-                ETHEREUM_RPC_METHODS,
-                parameter_mode="positional",
-            ),
+            rpc=AvalancheRpcNamespace(avalanche_transport),
             avax=RpcNamespace(
                 avalanche_legacy_transport,
                 AVALANCHE_AVAX_METHODS,

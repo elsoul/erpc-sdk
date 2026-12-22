@@ -1,9 +1,11 @@
 import { ErpcBatchPolicyError } from '../errors'
 import type { HttpJsonRpcTransport } from '../transport/http'
+import type { AVALANCHE_EXTRA_RPC_METHODS } from '../generated/documented_rpc_methods'
 import { createRpcNamespace, type RpcNamespace } from './client'
 import {
   createEthereumClient,
   type EthereumClient,
+  type ExtendedEthereumRpc,
 } from './ethereum'
 import type { JsonValue, RpcBatchCall, RpcMethodSpec } from './types'
 
@@ -298,7 +300,9 @@ export const createAvalancheClient = (
   transport: HttpJsonRpcTransport,
   indexTransports: AvalancheIndexTransports,
   nativeTransport: HttpJsonRpcTransport = transport,
-): AvalancheClient => ({
+): AvalancheClient & {
+  readonly rpc: ExtendedEthereumRpc<typeof AVALANCHE_EXTRA_RPC_METHODS>
+} => ({
   ...createEthereumClient(transport),
   avax: nativeNamespace<AvalancheAvaxSchema>(nativeTransport, 'avax'),
   xChain: nativeNamespace<AvalancheXChainSchema>(nativeTransport, 'avm'),
