@@ -623,9 +623,10 @@ const { value } = await erpc.solana.rpc.getSupply().sendExact()
 const total = BigInt(value.total) // exact
 ```
 
-Every JSON-RPC call and batch has it, over HTTP and WebSocket. Bitcoin, NEAR, TRON
-and Sui results are exact from `send()` already. The notifications of a subscription
-round as `send()` does.
+Every JSON-RPC call and batch has it, over HTTP and WebSocket. Bitcoin, NEAR, Sui
+and the TRON HTTP API (`erpc.tron.wallet` and `erpc.tron.walletSolidity`) are exact
+from `send()` already. `erpc.tron.rpc` is not: use `sendExact()` there too. The
+notifications of a subscription round as `send()` does.
 
 ## Raw methods
 
