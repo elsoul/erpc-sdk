@@ -64,7 +64,7 @@ class SuiBalance:
 class PendingSuiGrpcWebRequest(Generic[T]):
     """Inert Sui call that starts transport work only when ``send`` is awaited."""
 
-    __slots__ = ("_transport", "_method", "_body", "_decode", "_raises_status")
+    __slots__ = ("_transport", "_method", "_body", "_decode")
 
     def __init__(
         self,
@@ -72,19 +72,15 @@ class PendingSuiGrpcWebRequest(Generic[T]):
         method: str,
         body: bytes,
         decode: Callable[[bytes], T],
-        raises_status: bool = False,
     ) -> None:
         self._transport = transport
         self._method = method
         self._body = body
         self._decode = decode
-        self._raises_status = raises_status
 
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
         return self._decode(
-            await self._transport.execute(
-                self._method, self._body, options, raises_status=self._raises_status
-            )
+            await self._transport.execute(self._method, self._body, options)
         )
 
 
@@ -142,7 +138,6 @@ class SuiGrpcWebClient:
             f"/sui.rpc.v2.{method}",
             _frame_request(encode_message(f"{name}Request", request)),
             partial(decode_message, f"{name}Response"),
-            raises_status=True,
         )
 
     def get_checkpoint(

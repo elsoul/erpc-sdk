@@ -172,22 +172,24 @@ describe('Sui message methods', () => {
     ['the HTTP headers', [], { 'grpc-status': '5', 'grpc-message': 'no%20object for sui-key, tenant-secret%20or%20%E2%9C%93' }],
   ] as const)('raises the server error of %s once, without a credential', async (_title, body, headers) => {
     const { client, sent } = answer(body, { headers })
-    const error = await failure(call(client, 'getTransaction', { digest: 'a' }))
-    expect(error).toBeInstanceOf(ErpcJsonRpcError)
-    expect(error).toMatchObject({ rpcCode: 5, message: 'no object for [REDACTED], [REDACTED] or ✓' })
-    expect(sent).toHaveLength(1)
+    const { grpc } = client.sui
+    for (const request of [
+      grpc.getTransaction({ digest: 'a' }),
+      grpc.getServiceInfo(),
+      grpc.getObject('0x5'),
+      grpc.getBalance('0x5', '0x2::sui::SUI'),
+    ]) {
+      const error = await failure(request.send())
+      expect(error).toBeInstanceOf(ErpcJsonRpcError)
+      expect(error).toMatchObject({ rpcCode: 5, message: 'no object for [REDACTED], [REDACTED] or ✓' })
+    }
+    expect(sent).toHaveLength(4)
     client.close()
   })
 
   it('refuses a server error in the HTTP headers that is over 8 KiB', async () => {
     const { client } = answer([], { headers: { 'grpc-status': '5', 'grpc-message': 'a'.repeat(8193) } })
     await expect(client.sui.grpc.getTransaction({ digest: 'a' }).send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
-    client.close()
-  })
-
-  it('keeps the invalid-response error of the three released methods', async () => {
-    const { client } = answer([frame(0, new Uint8Array()), trailer(status)])
-    await expect(client.sui.grpc.getObject('0x5').send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
     client.close()
   })
 

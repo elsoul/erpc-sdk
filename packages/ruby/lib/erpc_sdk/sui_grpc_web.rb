@@ -124,11 +124,9 @@ module ERPC
       "#<#{self.class} endpoint=#{endpoint.inspect} header_names=#{safe_header_names.inspect}>"
     end
 
-    # A gRPC status other than 0 is an invalid response, or the server's error
-    # when `raises_status` is set.
-    def request(path, payload, decoder, raises_status: false)
+    # A gRPC status other than 0 is the server's error.
+    def request(path, payload, decoder)
       raise NotConfiguredError, @namespace unless @available
-      on_status = method(:raise_status) if raises_status
       target = join(path)
       result = nil
       Timeout.timeout(@timeout) do
@@ -138,7 +136,7 @@ module ERPC
           raise HttpError, status unless status.to_i == 200
           content_types = Array(response_headers && (response_headers["content-type"] || response_headers["Content-Type"])).flatten
           raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil unless content_types.length == 1 && content_types.first.to_s == SUI_GRPC_WEB_CONTENT_TYPE
-          result = decoder.call(SuiProto.decode_response(chunks, response_headers, &on_status))
+          result = decoder.call(SuiProto.decode_response(chunks, response_headers, &method(:raise_status)))
         end
         raise TransportError, "Unable to reach ERPC", cause: nil unless yielded
       end
@@ -226,7 +224,7 @@ module ERPC
       path, request_message, response_message = SuiRpcV2::CALLS.fetch(name)
       body = SuiProto.frame(SuiCodec.encode_message(request_message, request))
       SuiGrpcWebPendingRequest.new do
-        @transport.request(path, body, ->(payload) { SuiCodec.decode_message(response_message, payload) }, raises_status: true)
+        @transport.request(path, body, ->(payload) { SuiCodec.decode_message(response_message, payload) })
       end
     end
   end

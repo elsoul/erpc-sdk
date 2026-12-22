@@ -219,6 +219,10 @@ web3_clientVersion
 web3_sha3
 ```
 
+Create a log filter without `fromBlock`, and read earlier logs with `eth_getLogs`.
+On some Ethereum nodes `eth_getFilterChanges` returns all logs since a numeric
+`fromBlock` on every read, and with `latest` it skips the blocks between two reads.
+
 The ERPC endpoint does not serve `eth_submitWork`. On your own node you can still
 call it.
 
@@ -262,18 +266,11 @@ chains.
 
 Base (`erpc.base.rpc`) exposes 47 of the 53 methods in `ETHEREUM_RPC_METHODS`. The
 six it leaves out are `eth_newPendingTransactionFilter`, `eth_submitWork` and the
-four `txpool_*` methods. `eth_getFilterChanges` and `eth_getFilterLogs` can fail on
-the ERPC endpoint; use `eth_getLogs` or a subscription. `erpc.base.subscriptions`
-(`erpc.base.subscriptions()` in Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
+four `txpool_*` methods. `erpc.base.subscriptions` (`erpc.base.subscriptions()` in
+Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. A chain leaves out a method that its
 ERPC endpoint does not serve. On your own node, `raw` can still call it.
-
-Hyperliquid serves nine of its 34 methods only on the `/nanoreth` path: the four
-debug trace methods, the two block trace methods, `net_listening`, `net_peerCount`
-and `web3_sha3`. On the default endpoint they return an RPC error. To call them,
-set the Hyperliquid endpoint of the client to
-`https://hyperliquid.erpc.global/nanoreth` (`hyperliquidEndpoint` in TypeScript).
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |
@@ -577,8 +574,8 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
   package `suirpcv2` in Go. In Ruby a message is a Hash with string keys.
 - A field the server did not send is absent. Many methods return only a few
   fields unless the request has a read mask.
-- When the server refuses a call, the 17 message methods raise the error that
-  JSON-RPC errors raise, with the gRPC status number as its code.
+- When the server refuses a call, every method raises the error that JSON-RPC
+  errors raise, with the gRPC status number as its code.
 - `executeTransaction` takes a transaction you have already signed and sends it
   once.
 

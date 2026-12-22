@@ -178,7 +178,6 @@ impl SuiGrpcWebClient {
             method,
             body,
             decoder: decode_measured,
-            returns_status: true,
             marker: PhantomData,
         })
     }
@@ -197,7 +196,6 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[0],
             body: vec![0, 0, 0, 0, 0],
             decoder: decode_service_info,
-            returns_status: false,
             marker: PhantomData,
         }
     }
@@ -219,7 +217,6 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[1],
             body,
             decoder: decode_object,
-            returns_status: false,
             marker: PhantomData,
         })
     }
@@ -243,7 +240,6 @@ impl SuiGrpcWebClient {
             method: SUI_GRPC_WEB_METHODS[2],
             body,
             decoder: decode_balance,
-            returns_status: false,
             marker: PhantomData,
         })
     }
@@ -274,7 +270,6 @@ pub struct PendingSuiGrpcWebRequest<T> {
     method: &'static str,
     body: Vec<u8>,
     decoder: fn(&[u8]) -> Result<T>,
-    returns_status: bool,
     marker: PhantomData<fn() -> T>,
 }
 
@@ -288,7 +283,7 @@ impl<T> PendingSuiGrpcWebRequest<T> {
     pub async fn send_with(self, options: RequestOptions) -> Result<T> {
         let bytes = self
             .transport
-            .execute(self.method, &self.body, &options, self.returns_status)
+            .execute(self.method, &self.body, &options)
             .await?;
         (self.decoder)(&bytes)
     }

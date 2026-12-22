@@ -65,7 +65,8 @@ func (c *SolanaRPCClient) GetEpochSchedule(ctx context.Context) (json.RawMessage
 
 // GetFeeForMessage calls getFeeForMessage.
 // Options, in order: config.
-// The value is nil when the blockhash of the message has expired.
+// The value can be nil on older endpoints, for example when the blockhash of the
+// message has expired.
 func (c *SolanaRPCClient) GetFeeForMessage(ctx context.Context, message string, options ...any) (SolanaContextResult[*uint64], error) {
 	return requestValue[SolanaContextResult[*uint64]](ctx, c.RPCNamespace, "getFeeForMessage", append([]any{message}, options...))
 }

@@ -350,34 +350,42 @@ async fn a_refused_call_raises_the_server_error_once_without_a_credential() {
             ok(),
             [frame(0, &[]), trailer.clone()].concat(),
         ),
-        ("trailer alone", ok(), trailer.clone()),
+        ("trailer alone", ok(), trailer),
         ("HTTP headers", headers, Vec::new()),
     ] {
         let server = answer(response, body).await;
-        let pending = hosted(&server)
-            .get_transaction(&transaction_request())
-            .unwrap();
-        let error = pending.send().await.unwrap_err();
-        let ErpcError::JsonRpc {
-            code,
-            message,
-            data,
-        } = error
-        else {
-            panic!("{name}: {error:?}");
-        };
-        assert_eq!((code, data), (5, None), "{name}");
-        assert_eq!(
-            message, "no object for [REDACTED], [REDACTED] or ✓",
-            "{name}"
-        );
-        assert_eq!(server.received_requests().await.unwrap().len(), 1, "{name}");
+        let grpc = hosted(&server);
+        let transaction = grpc.get_transaction(&transaction_request()).unwrap();
+        for error in [
+            transaction.send().await.unwrap_err(),
+            grpc.get_service_info().send().await.unwrap_err(),
+            grpc.get_object("0x5", None)
+                .unwrap()
+                .send()
+                .await
+                .unwrap_err(),
+            grpc.get_balance("0x5", "0x2::sui::SUI")
+                .unwrap()
+                .send()
+                .await
+                .unwrap_err(),
+        ] {
+            let ErpcError::JsonRpc {
+                code,
+                message,
+                data,
+            } = error
+            else {
+                panic!("{name}: {error:?}");
+            };
+            assert_eq!((code, data), (5, None), "{name}");
+            assert_eq!(
+                message, "no object for [REDACTED], [REDACTED] or ✓",
+                "{name}"
+            );
+        }
+        assert_eq!(server.received_requests().await.unwrap().len(), 4, "{name}");
     }
-
-    let server = answer(ok(), [frame(0, &[]), trailer].concat()).await;
-    let released = hosted(&server).get_object("0x5", None).unwrap();
-    let error = released.send().await.unwrap_err();
-    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
 }
 
 #[tokio::test]
