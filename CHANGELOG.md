@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.16.1
+
+- The five packages move from 0.16.0 to 0.16.1, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - Sui: `getBalance` now works for an address whose balance is only in coins, only
   in the address balance, or zero. Sui leaves out a part that is zero, and the
   five packages rejected that answer with the invalid-response error. A part that
@@ -18,8 +22,10 @@
   object that contains itself, fails with `ErpcConfigError` instead of a transport
   error.
 - Docs: `llms.txt` at the root of the repository tells an AI agent how to write code
-  with the SDK. `docs/METHODS.md` says how a method is named in each language.
-  The Rust guide names the two other crates that its first example uses.
+  with the SDK. `docs/METHODS.md` says how a method is named in each language, how to
+  call `rawSubscribe` for another Solana subscription, which types the NEAR results
+  have, and which form a Sui message has in Python and Go. The Rust guide names the
+  two other crates that its first example uses.
 
 ## 0.16.0 — 2026-12-22
 
