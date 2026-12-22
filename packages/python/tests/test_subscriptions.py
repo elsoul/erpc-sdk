@@ -149,6 +149,27 @@ async def test_a_subscription_of_your_own_ends_after_unsubscribe() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_transport_subclass_without_the_base_init_subscribes() -> None:
+    class OwnTransport(WebSocketJsonRpcTransport):
+        def __init__(self) -> None:
+            self._listeners = set()
+
+        async def request(
+            self,
+            method: str,
+            params: JsonRpcParams | None = None,
+            options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+        ) -> JsonValue:
+            del params, options
+            return True if method == "eth_unsubscribe" else "own"
+
+    transport = OwnTransport()
+    subscription = await EthereumSubscriptions(transport).subscribe("newHeads")
+    assert await subscription.unsubscribe() is True
+    assert transport._listeners == set()
+
+
+@pytest.mark.asyncio
 async def test_a_cancelled_subscribe_keeps_no_listener() -> None:
     class SilentTransport(FakeWebSocketTransport):
         async def request(

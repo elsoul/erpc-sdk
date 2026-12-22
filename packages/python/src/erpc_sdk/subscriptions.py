@@ -68,6 +68,9 @@ def _notify(listener: NotificationListener, notification: Notification) -> None:
 class WebSocketJsonRpcTransport:
     """Lazy persistent WebSocket transport; the credential URL is never exposed."""
 
+    # On the class, because a subclass of yours may not call ``super().__init__``.
+    _end_listeners: frozenset[EndListener] = frozenset()
+
     def __init__(
         self,
         connection_url: str,
@@ -88,7 +91,6 @@ class WebSocketJsonRpcTransport:
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[JsonRpcId, asyncio.Future[object]] = {}
         self._listeners: set[NotificationListener] = set()
-        self._end_listeners: set[EndListener] = set()
         self._closed = False
 
     @property
@@ -204,7 +206,7 @@ class WebSocketJsonRpcTransport:
                 self._end_subscriptions(lost=not self._closed)
 
     def _end_subscriptions(self, *, lost: bool) -> None:
-        ended, self._end_listeners = self._end_listeners, set()
+        ended, self._end_listeners = self._end_listeners, frozenset()
         for listener in ended:
             listener(lost)
 
@@ -218,10 +220,10 @@ class WebSocketJsonRpcTransport:
 
     def on_end(self, listener: EndListener) -> Callable[[], None]:
         """Call the listener once when the connection ends."""
-        self._end_listeners.add(listener)
+        self._end_listeners |= {listener}
 
         def remove() -> None:
-            self._end_listeners.discard(listener)
+            self._end_listeners -= {listener}
 
         return remove
 
@@ -252,7 +254,6 @@ class UnavailableWebSocketJsonRpcTransport(WebSocketJsonRpcTransport):
     def __init__(self, namespace: str) -> None:
         self._namespace = namespace
         self._listeners: set[NotificationListener] = set()
-        self._end_listeners: set[EndListener] = set()
 
     @property
     def endpoint(self) -> str:
