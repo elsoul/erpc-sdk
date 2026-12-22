@@ -516,8 +516,9 @@ continue to use configured RPC and local logic.
 | `erpc.usage` | Masked monthly API-key usage |
 
 `avalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
-overridden independently from the shared `endpoint` option. The SDK uses its
-`/ava` HTTP route and `/ava-ws` WebSocket route. Native C/P/X methods use named
+overridden independently from the shared `endpoint` option. C-Chain calls
+use the HTTP route `/ava/ext/bc/C/rpc`, native calls `/ava`, and subscriptions the
+WebSocket route `/ava-ws`. Native C/P/X methods use named
 parameters; Index calls are routed to the required explicit chain/container
 path. Native and Index batches are rejected locally. Use `raw` with an exact
 wire method name for forward compatibility.

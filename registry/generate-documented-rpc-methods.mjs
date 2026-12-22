@@ -42,11 +42,21 @@ export function documentedModel(contract = CONTRACT) {
       methods: resolveMethodSet(contract, client.methodSetId),
     }))
     .sort((left, right) => (left.stem < right.stem ? -1 : 1));
-  const shared = new Set(clients.flatMap((client) => client.memberMethodSetIds));
+  // Ethereum and Avalanche list their other methods by hand.
+  const extras = contract.clientContracts
+    .filter((client) => client.extraMethodSetIds !== undefined)
+    .map((client) => ({
+      clientContractId: client.clientContractId,
+      stem: client.namespace.split(".")[0],
+      memberMethodSetIds: client.extraMethodSetIds,
+      methods: client.extraMethodSetIds.flatMap((id) => resolveMethodSet(contract, id)).sort((left, right) => (left.wireOperation < right.wireOperation ? -1 : 1)),
+    }))
+    .sort((left, right) => (left.stem < right.stem ? -1 : 1));
+  const shared = new Set([...clients, ...extras].flatMap((client) => client.memberMethodSetIds));
   const catalogs = contract.methodSets
     .filter((entry) => shared.has(entry.methodSetId))
     .map((entry) => ({ methodSetId: entry.methodSetId, methods: resolveMethodSet(contract, entry.methodSetId) }));
-  const methods = [...new Map(clients.flatMap((client) => client.methods).map((method) => [method.wireOperation, method])).values()]
+  const methods = [...new Map([...clients, ...extras].flatMap((client) => client.methods).map((method) => [method.wireOperation, method])).values()]
     .sort((left, right) => (left.wireOperation < right.wireOperation ? -1 : 1));
   const service = (client, methodSetId, batchLimit) => ({
     clientContractId: client.clientContractId,
@@ -71,7 +81,7 @@ export function documentedModel(contract = CONTRACT) {
         return { operation, publicNames: Object.fromEntries(LANGUAGES.map((language) => [language, method.publicNames?.[language] ?? operation])) };
       }),
     }));
-  return { notice: GENERATED_NOTICE, catalogs, clients, methods, services, surfaces };
+  return { notice: GENERATED_NOTICE, catalogs, clients, extras, methods, services, surfaces };
 }
 
 const SAMPLE_ARGUMENTS = Object.freeze({
@@ -91,6 +101,7 @@ const SAMPLE_ARGUMENTS = Object.freeze({
   "string-list": ["first", "second"],
   "string-or-integer": 840000,
   "string-or-number": 0.1,
+  "trace-calls": [[{ to: "0x00000000000000000000000000000000000000b2" }, ["trace"]]],
   body: { owner_address: "41", call_value: 9007199254740991, visible: false },
 });
 
@@ -156,7 +167,7 @@ const SAMPLE_RESULTS = Object.freeze({
 });
 
 export function renderVectors(contract = CONTRACT) {
-  const { clients, methods, services, surfaces } = documentedModel(contract);
+  const { clients, extras, methods, services, surfaces } = documentedModel(contract);
   const vectors = {
     generatedBy: "registry/generate-documented-rpc-methods.mjs",
     contractDigest: contract.contentDigest,
@@ -165,6 +176,11 @@ export function renderVectors(contract = CONTRACT) {
       namespace: `${client.stem}.rpc`,
       batchLimit: client.batchLimit,
       subscriptionOperations: client.subscriptionOperations,
+      wireOperations: client.methods.map((method) => method.wireOperation),
+    })),
+    extras: extras.map((client) => ({
+      clientContractId: client.clientContractId,
+      namespace: `${client.stem}.rpc`,
       wireOperations: client.methods.map((method) => method.wireOperation),
     })),
     methods: methods.map((method) => {

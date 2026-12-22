@@ -53,11 +53,11 @@ class DocumentedRpcClient(metaclass=ABCMeta):  # noqa: B024 - only for `register
     """Base of the generated chain clients."""
 
     __slots__ = ("_namespace",)
-    _wire_methods: ClassVar[tuple[str, ...]] = ()
+    _catalog: ClassVar[tuple[str, ...]] = ()
     _results: ClassVar[Mapping[str, Callable[[JsonValue], object]]] = {}
 
     def __init__(self, transport: HttpJsonRpcTransport) -> None:
-        self._namespace = RpcNamespace(transport, self._wire_methods, parameter_mode="positional")
+        self._namespace = RpcNamespace(transport, self._catalog, parameter_mode="positional")
 
     @property
     def endpoint(self) -> str:

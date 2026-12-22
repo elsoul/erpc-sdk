@@ -448,8 +448,9 @@ For Solana transaction-version options and response handling, see the
 | `erpc.usage` | Masked monthly API-key usage |
 
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
-overridden independently. The SDK uses its `/ava` HTTP route and `/ava-ws`
-WebSocket route. Native methods use named mappings and Index calls use explicit
+overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
+native calls `/ava`, and subscriptions the WebSocket route `/ava-ws`.
+Native methods use named mappings and Index calls use explicit
 chain/container paths. Native and Index batches are rejected locally; use
 `raw()` with an exact wire method name for forward compatibility.
 

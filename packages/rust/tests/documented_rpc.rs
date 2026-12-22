@@ -1,7 +1,7 @@
 #![allow(missing_docs)]
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     ops::Deref,
     sync::{
         Arc,
@@ -10,11 +10,11 @@ use std::{
 };
 
 use erpc_sdk::{
-    ARBITRUM_RPC_METHODS, ARC_RPC_METHODS, BASE_RPC_METHODS, BSC_RPC_METHODS, ErpcClient,
-    ErpcClientConfig, ErpcError, ErpcErrorCode, HYPERLIQUID_RPC_METHODS, KAIA_RPC_METHODS,
-    MONAD_RPC_METHODS, OPTIMISM_RPC_METHODS, POLYGON_RPC_METHODS, PendingRpcRequest,
-    ROBINHOOD_RPC_METHODS, Result, RpcBatchCall, RpcEndpointConfig, RpcNamespace,
-    SONEIUM_RPC_METHODS, TRON_RPC_METHODS,
+    ARBITRUM_RPC_METHODS, ARC_RPC_METHODS, AVALANCHE_EXTRA_RPC_METHODS, BASE_RPC_METHODS,
+    BSC_RPC_METHODS, ETHEREUM_EXTRA_RPC_METHODS, ErpcClient, ErpcClientConfig, ErpcError,
+    ErpcErrorCode, HYPERLIQUID_RPC_METHODS, KAIA_RPC_METHODS, MONAD_RPC_METHODS,
+    OPTIMISM_RPC_METHODS, POLYGON_RPC_METHODS, PendingRpcRequest, ROBINHOOD_RPC_METHODS, Result,
+    RpcBatchCall, RpcEndpointConfig, RpcNamespace, SONEIUM_RPC_METHODS, TRON_RPC_METHODS,
 };
 use futures_util::{FutureExt, SinkExt, StreamExt, future::BoxFuture};
 use serde::{Serialize, de::DeserializeOwned};
@@ -101,6 +101,22 @@ macro_rules! catalog {
             debug_trace_transaction
         ]);
     };
+    (ethereum_extra $calls:ident $rpc:ident) => {
+        catalog!(block_trace $calls $rpc);
+        catalog!(debug_trace $calls $rpc);
+        add!($calls $rpc [
+            debug_gc_stats debug_get_bad_blocks debug_get_trie_flush_interval
+        ] [
+            debug_get_block_receipts debug_get_raw_receipts debug_storage_range_at
+            debug_trace_block debug_trace_call_many trace_call trace_call_many trace_filter
+            trace_get trace_raw_transaction trace_replay_block_transactions
+            trace_replay_transaction
+        ]);
+    };
+    (avalanche_extra $calls:ident $rpc:ident) => {
+        catalog!(debug_trace $calls $rpc);
+        add!($calls $rpc [] [debug_trace_call_many eth_get_asset_balance]);
+    };
     (peer $calls:ident $rpc:ident) => {
         add!($calls $rpc [net_listening net_peer_count] []);
     };
@@ -160,6 +176,8 @@ fn chains(client: &ErpcClient) -> Vec<Chain> {
 fn hosted_client(endpoint: &str) -> ErpcClient {
     ErpcClient::new(
         ErpcClientConfig::new("documented-key")
+            .with_endpoint(endpoint)
+            .with_avalanche_endpoint(endpoint)
             .with_arbitrum_endpoint(endpoint)
             .with_arc_endpoint(endpoint)
             .with_base_endpoint(endpoint)
@@ -222,13 +240,55 @@ fn result(vector: &Value) -> Value {
 
 #[tokio::test]
 async fn every_chain_offers_its_documented_methods_and_sends_each_once() {
+    assert_sends_each_once(chains, "clients").await;
+}
+
+#[tokio::test]
+async fn ethereum_and_avalanche_send_each_of_their_other_methods_once_to_their_chain() {
+    let paths = assert_sends_each_once(
+        |client| {
+            vec![
+                chain!(client.avalanche AVALANCHE_EXTRA_RPC_METHODS [avalanche_extra]),
+                chain!(client.ethereum ETHEREUM_EXTRA_RPC_METHODS [ethereum_extra]),
+            ]
+        },
+        "extras",
+    )
+    .await;
+    assert_eq!(paths, ["/ava/ext/bc/C/rpc", "/eth"]);
+}
+
+#[tokio::test]
+async fn avalanche_sends_a_native_raw_call_to_the_shared_path() {
+    let server = answer(|_| json!("0x1")).await;
+    let rpc = hosted_client(&server.uri()).avalanche.rpc;
+    let calls = ["eth_chainId", "eth_accounts"].map(RpcBatchCall::without_params);
+    rpc.batch(calls.to_vec()).unwrap().send().await.unwrap();
+    rpc.raw::<Value>("platform.getHeight", Some(json!({})))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(paths(&server).await, ["/ava", "/ava/ext/bc/C/rpc"]);
+}
+
+/// The paths the server has seen, each once and sorted.
+async fn paths(server: &MockServer) -> Vec<String> {
+    let requests = server.received_requests().await.unwrap();
+    let paths: BTreeSet<_> = requests
+        .iter()
+        .map(|request| request.url.path().to_owned())
+        .collect();
+    paths.into_iter().collect()
+}
+
+async fn assert_sends_each_once(chains: fn(&ErpcClient) -> Vec<Chain>, list: &str) -> Vec<String> {
     let vectors = vectors();
     let by_wire = by_name(&vectors, |method| &method["wireOperation"]);
     let by_rust = by_name(&vectors, |method| &method["publicNames"]["rust"]);
     let server = answer(move |call| result(&by_wire[call["method"].as_str().unwrap()])).await;
     let client = hosted_client(&server.uri());
     let chains = chains(&client);
-    let expected = vectors["clients"].as_array().unwrap();
+    let expected = vectors[list].as_array().unwrap();
     assert_eq!(chains.len(), expected.len());
     let mut seen = 0;
     for (chain, expected) in chains.iter().zip(expected) {
@@ -251,6 +311,7 @@ async fn every_chain_offers_its_documented_methods_and_sends_each_once() {
         wires.sort_unstable();
         assert_eq!(wires, chain.methods, "{}", chain.namespace);
     }
+    paths(&server).await
 }
 
 #[tokio::test]

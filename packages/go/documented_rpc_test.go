@@ -61,6 +61,7 @@ type serviceVector struct {
 
 type documentedVectorFile struct {
 	Clients       []documentedClientVector `json:"clients"`
+	Extras        []documentedClientVector `json:"extras"`
 	Methods       []documentedMethodVector `json:"methods"`
 	Services      []serviceVector          `json:"services"`
 	NearSelectors map[string][]struct {
@@ -277,6 +278,75 @@ func TestDocumentedClientsSendExactlyTheDocumentedMethods(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestEthereumAndAvalancheSendEachDocumentedMethodOnceToTheirChain(t *testing.T) {
+	var sent, paths []string
+	client := documentedTestClient(t, Config{APIKey: "documented-key"}, &sent, func(call documentedCall) string {
+		return `"result":` + documentedVectors.method(call.Method).ResultJSON
+	})
+	defer client.Close()
+	recordPaths(client.Avalanche.RPC.transport, &paths)
+	recordPaths(client.Ethereum.RPC.transport, &paths)
+	lists := map[string][]string{"avalanche.rpc": AvalancheExtraRPCMethods, "ethereum.rpc": EthereumExtraRPCMethods}
+	chainPaths := map[string]string{"avalanche.rpc": "/ava/ext/bc/C/rpc", "ethereum.rpc": "/eth"}
+	for _, vector := range documentedVectors.Extras {
+		if !reflect.DeepEqual(lists[vector.Namespace], vector.WireOperations) {
+			t.Fatalf("%s methods = %q", vector.Namespace, lists[vector.Namespace])
+		}
+		rpc, _ := vector.rpc(client)
+		for _, wire := range append(slices.Clone(EthereumRPCMethods), vector.WireOperations...) {
+			method := documentedVectors.method(wire)
+			for _, params := range [][]json.RawMessage{method.Params, method.Params[:method.RequiredCount]} {
+				sent, paths = nil, nil
+				result, err := callDocumented(t, rpc, method.PublicNames.Go, params)
+				if err != nil {
+					t.Fatalf("%s %s: %v", vector.Namespace, wire, err)
+				}
+				encoded, _ := json.Marshal(result)
+				if !sameJSON(t, encoded, []byte(method.ResultJSON)) {
+					t.Errorf("%s = %s, want %s", wire, encoded, method.ResultJSON)
+				}
+				var call documentedCall
+				if len(sent) != 1 || json.Unmarshal([]byte(sent[0]), &call) != nil || call.Method != wire {
+					t.Fatalf("%s sent %q", wire, sent)
+				}
+				if want, _ := json.Marshal(params); !sameJSON(t, call.Params, want) {
+					t.Errorf("%s params = %s, want %s", wire, call.Params, want)
+				}
+				if !reflect.DeepEqual(paths, []string{chainPaths[vector.Namespace]}) {
+					t.Errorf("%s %s paths = %q", vector.Namespace, wire, paths)
+				}
+			}
+		}
+	}
+}
+
+func recordPaths(transport rpcTransport, paths *[]string) {
+	client := *transport.(*httpRPCTransport).client
+	next := client.Transport
+	client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		*paths = append(*paths, request.URL.Path)
+		return next.RoundTrip(request)
+	})
+	transport.(*httpRPCTransport).client = &client
+}
+
+func TestAvalancheSendsANativeRawCallToTheSharedPath(t *testing.T) {
+	var sent, paths []string
+	client := documentedTestClient(t, Config{APIKey: "documented-key"}, &sent, func(documentedCall) string { return `"result":"0x1"` })
+	defer client.Close()
+	recordPaths(client.Avalanche.RPC.transport, &paths)
+	ctx := context.Background()
+	if _, err := client.Avalanche.RPC.Batch(ctx, []BatchCall{{Method: "eth_chainId"}, {Method: "eth_accounts"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Avalanche.RPC.Raw(ctx, "platform.getHeight", map[string]any{}, new(any)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/ava/ext/bc/C/rpc", "/ava"}; !reflect.DeepEqual(paths, want) {
+		t.Fatalf("paths = %q, want %q", paths, want)
 	}
 }
 

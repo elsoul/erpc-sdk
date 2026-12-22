@@ -38,7 +38,7 @@ module ERPC
           unavailable_namespace: namespace
         )
       end
-      legacy_http = lambda do |endpoint, namespace|
+      legacy_http = lambda do |endpoint, namespace, evm_path = ""|
         if config.api_key.nil?
           unavailable_http.call(namespace)
         else
@@ -47,7 +47,8 @@ module ERPC
             endpoint: endpoint,
             headers: config.headers,
             timeout: config.timeout,
-            adapter: adapter
+            adapter: adapter,
+            evm_path: evm_path
           )
         end
       end
@@ -65,8 +66,8 @@ module ERPC
           )
         )
       end
-      selected_http = lambda do |override, endpoint, namespace|
-        override.nil? ? legacy_http.call(endpoint, namespace) : direct_http.call(override)
+      selected_http = lambda do |override, endpoint, namespace, evm_path = ""|
+        override.nil? ? legacy_http.call(endpoint, namespace, evm_path) : direct_http.call(override)
       end
 
       unavailable_websocket = lambda do |namespace|
@@ -156,7 +157,8 @@ module ERPC
       avalanche_transport = selected_http.call(
         config.avalanche_c_rpc,
         URLs.with_path(config.avalanche_endpoint, "/ava"),
-        "avalanche.rpc"
+        "avalanche.rpc",
+        "/ext/bc/C/rpc"
       )
       avalanche_avax_transport = legacy_http.call(
         URLs.with_path(config.avalanche_endpoint, "/ava"),
@@ -231,11 +233,11 @@ module ERPC
         subscriptions: SolanaSubscriptions.new(solana_ws)
       )
       @ethereum = EthereumClient.new(
-        rpc: RpcNamespace.new(ethereum_transport, ETHEREUM_RPC_METHODS, parameter_mode: :positional),
+        rpc: EthereumRpcNamespace.new(ethereum_transport),
         subscriptions: EthereumSubscriptions.new(ethereum_ws)
       )
       @avalanche = AvalancheClient.new(
-        rpc: RpcNamespace.new(avalanche_transport, ETHEREUM_RPC_METHODS, parameter_mode: :positional),
+        rpc: AvalancheRpcNamespace.new(avalanche_transport),
         avax: avalanche_namespace(avalanche_avax_transport, AVALANCHE_AVAX_METHODS, "avax"),
         x_chain: avalanche_namespace(avalanche_x_chain_transport, AVALANCHE_X_CHAIN_METHODS, "avm"),
         p_chain: avalanche_namespace(avalanche_p_chain_transport, AVALANCHE_P_CHAIN_METHODS, "platform"),

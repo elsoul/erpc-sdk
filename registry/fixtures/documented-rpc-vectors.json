@@ -1,6 +1,6 @@
 {
   "generatedBy": "registry/generate-documented-rpc-methods.mjs",
-  "contractDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
+  "contractDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
   "clients": [
     {
       "clientContractId": "client-arbitrum-rpc",
@@ -561,7 +561,192 @@
       ]
     }
   ],
+  "extras": [
+    {
+      "clientContractId": "client-avalanche-rpc",
+      "namespace": "avalanche.rpc",
+      "wireOperations": [
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceCallMany",
+        "debug_traceTransaction",
+        "eth_getAssetBalance"
+      ]
+    },
+    {
+      "clientContractId": "client-ethereum-rpc",
+      "namespace": "ethereum.rpc",
+      "wireOperations": [
+        "debug_gcStats",
+        "debug_getBadBlocks",
+        "debug_getBlockReceipts",
+        "debug_getRawReceipts",
+        "debug_getTrieFlushInterval",
+        "debug_storageRangeAt",
+        "debug_traceBlock",
+        "debug_traceBlockByHash",
+        "debug_traceBlockByNumber",
+        "debug_traceCall",
+        "debug_traceCallMany",
+        "debug_traceTransaction",
+        "trace_block",
+        "trace_call",
+        "trace_callMany",
+        "trace_filter",
+        "trace_get",
+        "trace_rawTransaction",
+        "trace_replayBlockTransactions",
+        "trace_replayTransaction",
+        "trace_transaction"
+      ]
+    }
+  ],
   "methods": [
+    {
+      "wireOperation": "debug_gcStats",
+      "publicNames": {
+        "typescript": "debug_gcStats",
+        "rust": "debug_gc_stats",
+        "python": "debug_gc_stats",
+        "go": "DebugGcStats",
+        "ruby": "debug_gc_stats"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_getBadBlocks",
+      "publicNames": {
+        "typescript": "debug_getBadBlocks",
+        "rust": "debug_get_bad_blocks",
+        "python": "debug_get_bad_blocks",
+        "go": "DebugGetBadBlocks",
+        "ruby": "debug_get_bad_blocks"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_getBlockReceipts",
+      "publicNames": {
+        "typescript": "debug_getBlockReceipts",
+        "rust": "debug_get_block_receipts",
+        "python": "debug_get_block_receipts",
+        "go": "DebugGetBlockReceipts",
+        "ruby": "debug_get_block_receipts"
+      },
+      "effect": "read",
+      "documentedParameters": false,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_getRawReceipts",
+      "publicNames": {
+        "typescript": "debug_getRawReceipts",
+        "rust": "debug_get_raw_receipts",
+        "python": "debug_get_raw_receipts",
+        "go": "DebugGetRawReceipts",
+        "ruby": "debug_get_raw_receipts"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_getTrieFlushInterval",
+      "publicNames": {
+        "typescript": "debug_getTrieFlushInterval",
+        "rust": "debug_get_trie_flush_interval",
+        "python": "debug_get_trie_flush_interval",
+        "go": "DebugGetTrieFlushInterval",
+        "ruby": "debug_get_trie_flush_interval"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [],
+      "requiredCount": 0,
+      "params": [],
+      "result": "string",
+      "resultJson": "\"sample/v1\""
+    },
+    {
+      "wireOperation": "debug_storageRangeAt",
+      "publicNames": {
+        "typescript": "debug_storageRangeAt",
+        "rust": "debug_storage_range_at",
+        "python": "debug_storage_range_at",
+        "go": "DebugStorageRangeAt",
+        "ruby": "debug_storage_range_at"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "blockHash",
+        "transactionIndex",
+        "address",
+        "keyStart",
+        "maxResults"
+      ],
+      "requiredCount": 5,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        7,
+        "0x00000000000000000000000000000000000000a1",
+        "0x2a",
+        7
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_traceBlock",
+      "publicNames": {
+        "typescript": "debug_traceBlock",
+        "rust": "debug_trace_block",
+        "python": "debug_trace_block",
+        "go": "DebugTraceBlock",
+        "ruby": "debug_trace_block"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "options"
+      ],
+      "requiredCount": 1,
+      "params": [
+        "0x2a",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
     {
       "wireOperation": "debug_traceBlockByHash",
       "publicNames": {
@@ -637,6 +822,41 @@
           "data": "0x"
         },
         "latest",
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "debug_traceCallMany",
+      "publicNames": {
+        "typescript": "debug_traceCallMany",
+        "rust": "debug_trace_call_many",
+        "python": "debug_trace_call_many",
+        "go": "DebugTraceCallMany",
+        "ruby": "debug_trace_call_many"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "bundles",
+        "simulationContext",
+        "options"
+      ],
+      "requiredCount": 1,
+      "params": [
+        [
+          {
+            "transactions": []
+          }
+        ],
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
         {
           "to": "0x00000000000000000000000000000000000000b2",
           "data": "0x"
@@ -965,6 +1185,31 @@
       ],
       "result": "json",
       "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "eth_getAssetBalance",
+      "publicNames": {
+        "typescript": "eth_getAssetBalance",
+        "rust": "eth_get_asset_balance",
+        "python": "eth_get_asset_balance",
+        "go": "EthGetAssetBalance",
+        "ruby": "eth_get_asset_balance"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "address",
+        "block",
+        "assetId"
+      ],
+      "requiredCount": 3,
+      "params": [
+        "0x00000000000000000000000000000000000000a1",
+        "latest",
+        "sample"
+      ],
+      "result": "hex",
+      "resultJson": "\"0x2105\""
     },
     {
       "wireOperation": "eth_getBalance",
@@ -2249,6 +2494,197 @@
       "requiredCount": 1,
       "params": [
         "latest"
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_call",
+      "publicNames": {
+        "typescript": "trace_call",
+        "rust": "trace_call",
+        "python": "trace_call",
+        "go": "TraceCall",
+        "ruby": "trace_call"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "traceTypes",
+        "block"
+      ],
+      "requiredCount": 2,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        },
+        [
+          "first",
+          "second"
+        ],
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_callMany",
+      "publicNames": {
+        "typescript": "trace_callMany",
+        "rust": "trace_call_many",
+        "python": "trace_call_many",
+        "go": "TraceCallMany",
+        "ruby": "trace_call_many"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "calls",
+        "block"
+      ],
+      "requiredCount": 1,
+      "params": [
+        [
+          [
+            {
+              "to": "0x00000000000000000000000000000000000000b2"
+            },
+            [
+              "trace"
+            ]
+          ]
+        ],
+        "latest"
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_filter",
+      "publicNames": {
+        "typescript": "trace_filter",
+        "rust": "trace_filter",
+        "python": "trace_filter",
+        "go": "TraceFilter",
+        "ruby": "trace_filter"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "filter"
+      ],
+      "requiredCount": 1,
+      "params": [
+        {
+          "to": "0x00000000000000000000000000000000000000b2",
+          "data": "0x"
+        }
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_get",
+      "publicNames": {
+        "typescript": "trace_get",
+        "rust": "trace_get",
+        "python": "trace_get",
+        "go": "TraceGet",
+        "ruby": "trace_get"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "path"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        [
+          "0x0",
+          "0x1"
+        ]
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_rawTransaction",
+      "publicNames": {
+        "typescript": "trace_rawTransaction",
+        "rust": "trace_raw_transaction",
+        "python": "trace_raw_transaction",
+        "go": "TraceRawTransaction",
+        "ruby": "trace_raw_transaction"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "transaction",
+        "traceTypes"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0x2a",
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "result": "json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_replayBlockTransactions",
+      "publicNames": {
+        "typescript": "trace_replayBlockTransactions",
+        "rust": "trace_replay_block_transactions",
+        "python": "trace_replay_block_transactions",
+        "go": "TraceReplayBlockTransactions",
+        "ruby": "trace_replay_block_transactions"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "block",
+        "traceTypes"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "latest",
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "result": "nullable-json",
+      "resultJson": "{\"height\":9007199254740993,\"items\":[]}"
+    },
+    {
+      "wireOperation": "trace_replayTransaction",
+      "publicNames": {
+        "typescript": "trace_replayTransaction",
+        "rust": "trace_replay_transaction",
+        "python": "trace_replay_transaction",
+        "go": "TraceReplayTransaction",
+        "ruby": "trace_replay_transaction"
+      },
+      "effect": "read",
+      "documentedParameters": true,
+      "parameterNames": [
+        "hash",
+        "traceTypes"
+      ],
+      "requiredCount": 2,
+      "params": [
+        "0xabababababababababababababababababababababababababababababababab",
+        [
+          "first",
+          "second"
+        ]
       ],
       "result": "nullable-json",
       "resultJson": "{\"height\":9007199254740993,\"items\":[]}"

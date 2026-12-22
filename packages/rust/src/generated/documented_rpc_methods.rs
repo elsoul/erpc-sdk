@@ -591,6 +591,41 @@ pub const NEAR_RPC_METHODS: &[&str] = &[
 ];
 pub(crate) const NEAR_BATCH_LIMIT: usize = 100;
 
+/// What `client.avalanche.rpc` offers besides [`crate::ETHEREUM_RPC_METHODS`].
+pub const AVALANCHE_EXTRA_RPC_METHODS: &[&str] = &[
+    "debug_traceBlockByHash",
+    "debug_traceBlockByNumber",
+    "debug_traceCall",
+    "debug_traceCallMany",
+    "debug_traceTransaction",
+    "eth_getAssetBalance",
+];
+
+/// What `client.ethereum.rpc` offers besides [`crate::ETHEREUM_RPC_METHODS`].
+pub const ETHEREUM_EXTRA_RPC_METHODS: &[&str] = &[
+    "debug_gcStats",
+    "debug_getBadBlocks",
+    "debug_getBlockReceipts",
+    "debug_getRawReceipts",
+    "debug_getTrieFlushInterval",
+    "debug_storageRangeAt",
+    "debug_traceBlock",
+    "debug_traceBlockByHash",
+    "debug_traceBlockByNumber",
+    "debug_traceCall",
+    "debug_traceCallMany",
+    "debug_traceTransaction",
+    "trace_block",
+    "trace_call",
+    "trace_callMany",
+    "trace_filter",
+    "trace_get",
+    "trace_rawTransaction",
+    "trace_replayBlockTransactions",
+    "trace_replayTransaction",
+    "trace_transaction",
+];
+
 documented_rpc_methods! {
     ArbitrumRpcClient
     ArcRpcClient
@@ -701,6 +736,7 @@ documented_rpc_methods! {
     OptimismRpcClient
     PolygonRpcClient
     RobinhoodRpcClient
+    EthereumRpcClient
     => {
         without_params {
         }
@@ -724,6 +760,7 @@ documented_rpc_methods! {
     PolygonRpcClient
     RobinhoodRpcClient
     SoneiumRpcClient
+    EthereumRpcClient
     => {
         without_params {
         }
@@ -908,6 +945,80 @@ documented_rpc_methods! {
             txpool_status "txpool_status" Value;
         }
         with_params {
+        }
+    }
+}
+
+documented_rpc_methods! {
+    EthereumRpcClient
+    => {
+        without_params {
+        }
+        with_params {
+            /// Creates a pending `eth_getAssetBalance` request from `[address, block, assetId]`.
+            eth_get_asset_balance "eth_getAssetBalance" String;
+        }
+    }
+}
+
+documented_rpc_methods! {
+    EthereumRpcClient
+    => {
+        without_params {
+        }
+        with_params {
+            /// Creates a pending `debug_traceCallMany` request from `[bundles, simulationContext?, options?]`.
+            ///
+            /// Send [`Value::Null`] for a skipped parameter when a later one follows.
+            debug_trace_call_many "debug_traceCallMany" Value;
+        }
+    }
+}
+
+documented_rpc_methods! {
+    EthereumRpcClient
+    => {
+        without_params {
+            /// Creates a pending `debug_gcStats` request.
+            debug_gc_stats "debug_gcStats" Value;
+            /// Creates a pending `debug_getBadBlocks` request.
+            debug_get_bad_blocks "debug_getBadBlocks" Value;
+            /// Creates a pending `debug_getTrieFlushInterval` request.
+            debug_get_trie_flush_interval "debug_getTrieFlushInterval" String;
+        }
+        with_params {
+            /// Creates a pending `debug_getBlockReceipts` request. The chain documents no parameters for it.
+            debug_get_block_receipts "debug_getBlockReceipts" Value;
+            /// Creates a pending `debug_getRawReceipts` request from `[block]`.
+            debug_get_raw_receipts "debug_getRawReceipts" Value;
+            /// Creates a pending `debug_storageRangeAt` request from `[blockHash, transactionIndex, address, keyStart, maxResults]`.
+            debug_storage_range_at "debug_storageRangeAt" Value;
+            /// Creates a pending `debug_traceBlock` request from `[block, options?]`.
+            debug_trace_block "debug_traceBlock" Value;
+        }
+    }
+}
+
+documented_rpc_methods! {
+    EthereumRpcClient
+    => {
+        without_params {
+        }
+        with_params {
+            /// Creates a pending `trace_call` request from `[transaction, traceTypes, block?]`.
+            trace_call "trace_call" Value;
+            /// Creates a pending `trace_callMany` request from `[calls, block?]`.
+            trace_call_many "trace_callMany" Value;
+            /// Creates a pending `trace_filter` request from `[filter]`.
+            trace_filter "trace_filter" Value;
+            /// Creates a pending `trace_get` request from `[hash, path]`.
+            trace_get "trace_get" Option<Value>;
+            /// Creates a pending `trace_rawTransaction` request from `[transaction, traceTypes]`.
+            trace_raw_transaction "trace_rawTransaction" Value;
+            /// Creates a pending `trace_replayBlockTransactions` request from `[block, traceTypes]`.
+            trace_replay_block_transactions "trace_replayBlockTransactions" Option<Value>;
+            /// Creates a pending `trace_replayTransaction` request from `[hash, traceTypes]`.
+            trace_replay_transaction "trace_replayTransaction" Option<Value>;
         }
     }
 }

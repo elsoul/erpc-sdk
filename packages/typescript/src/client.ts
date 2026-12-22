@@ -1,8 +1,10 @@
 import {
   ARBITRUM_BATCH_LIMIT,
   ARC_BATCH_LIMIT,
+  type AVALANCHE_EXTRA_RPC_METHODS,
   BASE_BATCH_LIMIT,
   BSC_BATCH_LIMIT,
+  type ETHEREUM_EXTRA_RPC_METHODS,
   HYPERLIQUID_BATCH_LIMIT,
   KAIA_BATCH_LIMIT,
   MONAD_BATCH_LIMIT,
@@ -41,6 +43,7 @@ import { createMonadClient, type ErpcMonadClient } from './rpc/monad'
 import {
   createEthereumClient,
   type EthereumClient,
+  type ExtendedEthereumRpc,
 } from './rpc/ethereum'
 import { createSolanaClient, type SolanaClient } from './rpc/solana'
 import {
@@ -84,10 +87,12 @@ export interface ErpcSolanaClient extends SolanaClient {
 }
 
 export interface ErpcEthereumClient extends EthereumClient {
+  readonly rpc: ExtendedEthereumRpc<typeof ETHEREUM_EXTRA_RPC_METHODS>
   readonly subscriptions: EthereumSubscriptions
 }
 
 export interface ErpcAvalancheClient extends AvalancheClient {
+  readonly rpc: ExtendedEthereumRpc<typeof AVALANCHE_EXTRA_RPC_METHODS>
   readonly subscriptions: EthereumSubscriptions
 }
 
@@ -118,7 +123,7 @@ export interface ErpcClient {
 
 type HttpPolicy = Pick<
   HttpTransportConfig,
-  'maxBatchSize' | 'strictResponse'
+  'evmPath' | 'maxBatchSize' | 'strictResponse'
 >
 
 const BASE_HTTP: HttpPolicy = { maxBatchSize: BASE_BATCH_LIMIT }
@@ -285,7 +290,11 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const avalancheTransport = resolved.avalancheCRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('avalanche.rpc')
-      : createLegacyHttp(endpointWithPath(resolved.avalancheEndpoint, '/ava'))
+      : createLegacyHttp(
+          endpointWithPath(resolved.avalancheEndpoint, '/ava'),
+          undefined,
+          { evmPath: '/ext/bc/C/rpc' },
+        )
     : createDirectHttp(resolved.avalancheCRpc)
 
   const baseTransport = resolved.baseRpc === undefined
@@ -541,7 +550,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
     subscriptions: new SolanaSubscriptions(solanaWebSocket),
   }
   const ethereum: ErpcEthereumClient = {
-    ...createEthereumClient(ethereumTransport),
+    ...createEthereumClient<typeof ETHEREUM_EXTRA_RPC_METHODS>(ethereumTransport),
     subscriptions: new EthereumSubscriptions(ethereumWebSocket),
   }
   const base = createBaseClient(

@@ -110,6 +110,67 @@ async def test_sends_one_batch_in_call_order_and_refuses_one_above_the_limit(cha
         assert len(sent) == 1
 
 
+async def _answer_with_paths(sent: list[Any]) -> ErpcClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        calls = body if isinstance(body, list) else [body]
+        sent.extend((request.url.path, call["method"], call.get("params")) for call in calls)
+        replies = [
+            {"jsonrpc": "2.0", "id": call["id"], "result": _result(call["method"])}
+            for call in calls
+        ]
+        return httpx.Response(200, json=replies if isinstance(body, list) else replies[0])
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return ErpcClient(ErpcClientConfig("documented-key"), http_client=http)
+
+
+def _result(method: str) -> Any:
+    return json.loads(_METHODS[method]["resultJson"]) if method in _METHODS else None
+
+
+@pytest.mark.parametrize("chain", _VECTORS["extras"], ids=lambda chain: chain["namespace"])
+async def test_ethereum_and_avalanche_send_their_other_methods_once(chain: Any) -> None:
+    sent: list[Any] = []
+    client = await _answer_with_paths(sent)
+    name = chain["namespace"].removesuffix(".rpc")
+    path = {"avalanche": "/ava/ext/bc/C/rpc", "ethereum": "/eth"}[name]
+    offered = tuple(chain["wireOperations"])
+    assert getattr(erpc_sdk, f"{name.upper()}_EXTRA_RPC_METHODS") == offered
+    rpc = _rpc(client, chain["namespace"])
+    for wire in offered:
+        vector = _METHODS[wire]
+        method = getattr(rpc, vector["publicNames"]["python"])
+        keywords = map(_snake, vector["parameterNames"])
+        required = vector["params"][: vector["requiredCount"]]
+        sent.clear()
+        for pending in (
+            method(**dict(zip(keywords, vector["params"], strict=True))),
+            method(*required),
+        ):
+            assert await pending.send() == _result(wire)
+        assert sent == [(path, wire, vector["params"]), (path, wire, required)]
+    other = {"avalanche": "trace_call", "ethereum": "eth_get_asset_balance"}[name]
+    assert not hasattr(rpc, other)
+    await client.close()
+
+
+async def test_avalanche_sends_a_native_raw_call_to_the_shared_path() -> None:
+    sent: list[Any] = []
+    client = await _answer_with_paths(sent)
+    calls: list[Any] = [{"method": "eth_chainId"}, {"method": "eth_accounts"}]
+    await client.avalanche.rpc.batch(calls).send()
+    await client.avalanche.rpc.raw("platform.getHeight", {}).send()
+    await client.avalanche.p_chain.request("getHeight").send()
+    assert [(method, path) for path, method, _ in sent] == [
+        ("eth_chainId", "/ava/ext/bc/C/rpc"),
+        ("eth_accounts", "/ava/ext/bc/C/rpc"),
+        ("platform.getHeight", "/ava"),
+        ("platform.getHeight", "/ava"),
+    ]
+    await client.close()
+
+
 async def test_undocumented_parameters_are_sent_as_given() -> None:
     async with _answering(lambda _: "{}") as (client, sent):
         await client.hyperliquid.rpc.hl_get_block("0x1", {"full": True}, None).send()

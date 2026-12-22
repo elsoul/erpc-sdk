@@ -331,7 +331,7 @@ class ClientTest < Minitest::Test
     assert_equal "0xa86a", erpc.avalanche.rpc.eth_chain_id.send
     request_url = URI.parse(adapter.requests.first.fetch(:url))
     assert_equal "ava-rpc.erpc.global", request_url.host
-    assert_equal "/ava", request_url.path
+    assert_equal "/ava/ext/bc/C/rpc", request_url.path
     assert_equal "api key", URI.decode_www_form(request_url.query).to_h["api-key"]
     refute_includes erpc.avalanche.rpc.endpoint, "api-key"
   ensure
