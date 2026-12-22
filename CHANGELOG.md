@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.0
+
+- The TypeScript, Python, Go and Ruby packages move from 0.14.1 and the Rust crate
+  from 0.14.0 to 0.15.0, so the five packages are at the same version again. The
+  Node.js addon `@elsoul/erpc-sdk-swqos` stays at 0.14.0: nothing in it changed.
 - Add the documented JSON-RPC methods of eleven EVM chains to all five
   packages: Base (47 methods), Kaia (56), BNB Smart Chain (38), Polygon, Arc and
   OP Mainnet (35 each), Hyperliquid (34), Soneium (33), Arbitrum and Robinhood

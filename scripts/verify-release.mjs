@@ -13,7 +13,7 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.14.0'
+export const CURRENT_RUST_VERSION = '0.15.0'
 const RUST_011_VERSION = '0.11.0'
 // Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
 // must be inspected from the raw .crate bytes.
@@ -116,12 +116,13 @@ const RUST_0140_LICENSE_HASHES = Object.freeze({
   'THIRD_PARTY_NOTICES.md': '7348f2e9fa205396ab347e7967ee0f0d980f9a3477b95fb3b3f1640aec973506',
   'src/swqos/cert.rs': 'f43bc5599bf244c7f55f4fc602b0fdf97cf9a2326c1bf067cb764daed0c042ae',
 })
-// The hashes of this source tree. The notice changed after 0.14.0 was published,
-// so a crate of this tree needs a new version, whose row binds these hashes.
-export const RUST_SOURCE_LICENSE_HASHES = Object.freeze({
+// The notice names the generated Sui messages from 0.15.0 on.
+const RUST_0150_LICENSE_HASHES = Object.freeze({
   ...RUST_0140_LICENSE_HASHES,
   'THIRD_PARTY_NOTICES.md': 'd94125c7c06832a24e4a2e69ac404d97482fbdf79d18b6a9e3195f2daad62ba2',
 })
+// The hashes of this source tree, which are those of the newest row.
+export const RUST_SOURCE_LICENSE_HASHES = RUST_0150_LICENSE_HASHES
 export const RUST_011_CLIENT_MODULES = Object.freeze([
   'solana',
   'ethereum',
@@ -244,10 +245,10 @@ const RUST_SUI_NOTICE_MARKERS = Object.freeze([
   'proto/sui/rpc/v2/object.proto',
 ])
 
-// What each Rust archive must be, per version. Every row up to 0.14.0 describes a
-// crate already on crates.io and never changes. Each row is keyed by its literal
-// version, so raising CURRENT_RUST_VERSION cannot drop a row; a
-// new release adds its own row and keeps the earlier rows' values fixed.
+// What each Rust archive must be, per version. A row whose version is on
+// crates.io never changes. Each row is keyed by its literal version, so raising
+// CURRENT_RUST_VERSION cannot drop a row; a new release adds its own row and
+// keeps the earlier rows' values fixed.
 export const RUST_ARCHIVE_PROFILES = Object.freeze({
   [RUST_011_VERSION]: Object.freeze({
     prost: '=0.14.4',
@@ -326,6 +327,34 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
       ...RUST_011_REQUIRED_SOURCE_FILES.filter(relativePath => relativePath !== 'src/price.rs'),
       ...RUST_SWQOS_SOURCE_FILES,
       'src/swqos/tip.rs',
+    ]),
+    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+  }),
+  // The first row with the documented methods and the generated Sui messages.
+  '0.15.0': Object.freeze({
+    prost: '=0.14.6',
+    licenseHashes: RUST_0150_LICENSE_HASHES,
+    noticeMarkers: Object.freeze([
+      ...RUST_SUI_NOTICE_MARKERS,
+      'prost 0.14.6',
+      'prost-types 0.14.6',
+      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+      'tls-utils/src/tls_certificates.rs',
+      'new_dummy_x509_certificate',
+      '79485a8328e2f58fa047e4ce1327704b412e958a',
+      'src/generated/sui_rpc_v2.rs',
+    ]),
+    requiredSourceFiles: Object.freeze([
+      ...RUST_011_REQUIRED_SOURCE_FILES.filter(relativePath => relativePath !== 'src/price.rs'),
+      ...RUST_SWQOS_SOURCE_FILES,
+      'src/swqos/tip.rs',
+      'src/documented.rs',
+      'src/generated/documented_rpc_methods.rs',
+      'src/generated/sui_rpc_v2.rs',
+      'src/service.rs',
+      'src/subscriptions.rs',
+      'src/sui_grpc_web.rs',
     ]),
     examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
     tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
@@ -4123,7 +4152,7 @@ print(json.dumps(verified[0], sort_keys=True))
 `
 
 const pypiStrictInput = input => {
-  releaseSetKeys(input, ['descriptors', 'planSha256', 'preparation', 'publishers', 'observer', 'workDir', 'outputFile', 'toolPaths', 'recoveryContext', 'publisherSources'], 'PyPI observer input')
+  releaseSetKeys(input, ['descriptors', 'planSha256', 'preparation', 'publishers', 'observer', 'workDir', 'outputFile', 'toolPaths', 'recoveryContext', 'publisherSources', 'waitForAllFiles'], 'PyPI observer input')
   releaseSetKeys(input.descriptors, ['pypi-wheel', 'pypi-sdist'], 'PyPI observer descriptors')
   for (const kind of pypiExpectedKinds) {
     const descriptor = input.descriptors[kind]
@@ -4198,7 +4227,22 @@ export async function observePyPIRelease(input, adapters = {}) {
   }
   const version = input.descriptors['pypi-wheel'].version; const metadataUrl = pypiMetadataUrl(version)
   let metadataResponse
-  while (true) { metadataResponse = await get(metadataUrl, 20_000); if (metadataResponse.status === 200) break; if (metadataResponse.status !== 404) fail(`pypi-observe-metadata-http-${metadataResponse.status}`); await sleep(Math.min(30_000, npmDeadlineRemaining(now, deadline))); npmCheckDeadline(now, deadline) }
+  // PyPI lists the two files of an upload one after the other. After an upload,
+  // wait for both, and report what is visible after five minutes.
+  const filesDeadline = now() + 300_000
+  const allFilesListed = () => {
+    let payload
+    try { payload = JSON.parse(npmResponseBody(metadataResponse).toString('utf8')) } catch { return true } // reported below
+    return pypiExpectedKinds.every(kind => payload.urls?.some(file => file?.filename === input.descriptors[kind].filename))
+  }
+  while (true) {
+    metadataResponse = await get(metadataUrl, 20_000)
+    if (metadataResponse.status === 200) {
+      if (input.waitForAllFiles !== true || allFilesListed() || now() >= filesDeadline) break
+    } else if (metadataResponse.status !== 404) fail(`pypi-observe-metadata-http-${metadataResponse.status}`)
+    await sleep(Math.min(30_000, npmDeadlineRemaining(now, deadline)))
+    npmCheckDeadline(now, deadline)
+  }
   let metadata; try { metadata = JSON.parse(npmResponseBody(metadataResponse).toString('utf8')) } catch { fail('pypi-observe-metadata-json-invalid') }
   if (metadata.info?.name !== 'erpc-sdk' || metadata.info?.version !== version || !Array.isArray(metadata.urls)) fail('pypi-observe-metadata-identity-failed')
   const expected = Object.fromEntries(pypiExpectedKinds.map(kind => [input.descriptors[kind].filename, { kind, descriptor: input.descriptors[kind] }]))
@@ -6877,7 +6921,7 @@ const run = async arguments_ => {
     const preparation = await verifyReleaseSetPreparation({ plan, context, run: JSON.parse(await readFile(env('RELEASE_SET_RUN_FILE'), 'utf8')), artifact: JSON.parse(await readFile(env('RELEASE_SET_ARTIFACT_METADATA_FILE'), 'utf8')), bindingArtifact: JSON.parse(await readFile(env('RELEASE_SET_BINDING_METADATA_FILE'), 'utf8')), binding, bundleZip: env('RELEASE_SET_BUNDLE_ZIP_FILE'), bindingZip: env('RELEASE_SET_BINDING_ZIP_FILE'), artifactDirectory: env('RELEASE_SET_ARTIFACT_DIR'), bindingDirectory: env('RELEASE_SET_BINDING_DIR'), expected: preparedExpected })
     const observerSource = env('RELEASE_SET_PYPI_OBSERVER_SOURCE'); requireEqual(observerSource, context.eventSha, 'PyPI observer source must bind to execution context')
     const publishers = JSON.parse(await readFile(env('RELEASE_SET_PYPI_PUBLISHERS_FILE'), 'utf8'))
-    const receipt = await observePyPIRelease({ descriptors: { 'pypi-wheel': plan.artifacts.find(artifact => artifact.kind === 'pypi-wheel'), 'pypi-sdist': plan.artifacts.find(artifact => artifact.kind === 'pypi-sdist') }, planSha256, preparation: { sourceCommit: preparation.context.sourceCommit, runId: binding.runId, runAttempt: binding.runAttempt, artifactId: binding.artifactId, bindingArtifactId: preparation.metadata.bindingArtifactId, planSha256: binding.planSha256 }, publishers, observer: { runId: env('RELEASE_SET_PYPI_OBSERVER_RUN_ID'), runAttempt: env('RELEASE_SET_PYPI_OBSERVER_ATTEMPT'), workflowPath: env('RELEASE_SET_PYPI_OBSERVER_WORKFLOW'), sourceCommit: observerSource }, workDir: env('RELEASE_SET_PYPI_WORK_DIR'), outputFile, toolPaths: { python: env('RELEASE_SET_PYPI_PYTHON') } })
+    const receipt = await observePyPIRelease({ descriptors: { 'pypi-wheel': plan.artifacts.find(artifact => artifact.kind === 'pypi-wheel'), 'pypi-sdist': plan.artifacts.find(artifact => artifact.kind === 'pypi-sdist') }, planSha256, preparation: { sourceCommit: preparation.context.sourceCommit, runId: binding.runId, runAttempt: binding.runAttempt, artifactId: binding.artifactId, bindingArtifactId: preparation.metadata.bindingArtifactId, planSha256: binding.planSha256 }, publishers, observer: { runId: env('RELEASE_SET_PYPI_OBSERVER_RUN_ID'), runAttempt: env('RELEASE_SET_PYPI_OBSERVER_ATTEMPT'), workflowPath: env('RELEASE_SET_PYPI_OBSERVER_WORKFLOW'), sourceCommit: observerSource }, workDir: env('RELEASE_SET_PYPI_WORK_DIR'), outputFile, toolPaths: { python: env('RELEASE_SET_PYPI_PYTHON') }, waitForAllFiles: optionalReleaseSetEnv('RELEASE_SET_PYPI_PREFLIGHT_ONLY') !== 'true' })
     if (receipt.state === 'partial' && optionalReleaseSetEnv('RELEASE_SET_PYPI_PREFLIGHT_ONLY') === 'true') {
       await writeFile(outputFile, `${canonicalJson(receipt)}\n`)
       console.log(`pypi-public-observation-partial=${sha256Hex(canonicalJson(receipt))}`)

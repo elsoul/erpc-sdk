@@ -8,10 +8,10 @@ usage, and Cloud APIs.
 ## Install
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.14.1
+go get github.com/elsoul/erpc-sdk/packages/go@v0.15.0
 ```
 
-This guide covers `v0.14.1`, which requires Go 1.26 or later. Check the
+This guide covers `v0.15.0`, which requires Go 1.26 or later. Check the
 [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
 before installing. Use `@latest` to select the latest available module.
 The historical `v0.11.0` module supports Go 1.22.
@@ -243,8 +243,8 @@ _, err = heads.Unsubscribe(ctx)
 | `client.Usage` | Masked monthly API-key usage |
 
 The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
-lists the methods of each chain. The counts from Bitcoin to TRON are those of the
-release after `v0.14.1`. Methods that submit a transaction take one you have
+lists the methods of each chain. The counts from Bitcoin to TRON are new in
+`v0.15.0`. Methods that submit a transaction take one you have
 already signed and send it once.
 
 The Sui codec is handwritten and dependency-free. Its adapted source carries

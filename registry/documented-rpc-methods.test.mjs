@@ -52,3 +52,12 @@ test("resolved methods are in wire-name order without duplicates", () => {
     ...services.map((service) => [service.methodSetId, service.wireOperations]),
   ]) assert.deepEqual(wires, [...new Set(wires)].sort(), name);
 });
+
+test("every method set is used by a client, except the catalog of Ethereum and Avalanche", () => {
+  const used = new Set([
+    ...CONTRACT.methodSets.flatMap((set) => set.memberMethodSetIds ?? []),
+    ...CONTRACT.clientContracts.flatMap((client) => [client.methodSetId, ...(client.extraMethodSetIds ?? []), ...(client.httpPathMethodSetIds ?? [])]),
+  ]);
+  // Go generates the typed methods of those two chains from it.
+  assert.deepEqual(CONTRACT.methodSets.map((set) => set.methodSetId).filter((id) => !used.has(id)), ["evm-ethereum"]);
+});

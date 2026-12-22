@@ -6,15 +6,15 @@ TRON, and Sui. It also has indexed data, analytics, WebSocket subscriptions,
 account usage, and scoped Cloud reads.
 
 ```bash
-# Install the 0.14.1 gem:
-gem install erpc-sdk -v 0.14.1
+# Install the 0.15.0 gem:
+gem install erpc-sdk -v 0.15.0
 # Historical public 0.9.0 remains available for compatibility checks.
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
 approved native `digest-keccak` 0.0.7 runtime dependency.
 
-This guide documents version `0.14.1`. Check the [RubyGems release
+This guide documents version `0.15.0`. Check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 
@@ -74,7 +74,7 @@ info = erpc.sui.grpc.get_service_info.send
 | `erpc.tron.rpc`, `.wallet`, `.wallet_solidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
 
-These lists are in the release after `0.14.1`. Earlier releases have three to
+These lists are new in `0.15.0`. Earlier releases have three to
 twelve reads for each of these chains.
 
 - A call is sent when you call `.send`. The JSON-RPC namespaces also have
@@ -309,7 +309,7 @@ See the [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/
 
 `MayanSwiftV2BridgeClient` is an explicit standalone adapter for the reviewed issued EURC
 routes between Ethereum mainnet and Solana mainnet. The public `0.9.0` gem contains
-the native USDC and local-builder additions alongside EURC. This `0.14.1` guide
+the native USDC and local-builder additions alongside EURC. This `0.15.0` guide
 documents these APIs; check the [RubyGems release metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json)
 for available versions.
 
@@ -371,7 +371,7 @@ quotes = bridge.quote_exact_input(
 ```
 
 The public `0.9.0` gem supports the EURC bridge, native USDC, and local-builder
-support. This `0.14.1` guide documents these APIs; check the [RubyGems release
+support. This `0.15.0` guide documents these APIs; check the [RubyGems release
 metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
 versions.
 

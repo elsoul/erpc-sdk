@@ -2,7 +2,7 @@
 
 Async Rust client for ERPC.
 
-This guide documents the Rust 0.14 API. See
+This guide documents the Rust 0.15 API. See
 [crates.io](https://crates.io/crates/erpc-sdk) for available versions. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
@@ -15,14 +15,14 @@ transactions over QUIC, go to
 The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. They differ by chain, and so does support for
 subscriptions, swaps, and bridges. The full lists for Bitcoin, Base, the other
-EVM chains, NEAR, TRON, and Sui are in the release after `0.14.0`. Avalanche
+EVM chains, NEAR, TRON, and Sui are new in `0.15.0`. Avalanche
 C/P/X are capabilities within Avalanche, not separate chain entries. Solana
 direct-RPC devnet/testnet use remains a caller-selected configuration with the
 same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.14.0"
+erpc-sdk = "0.15.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

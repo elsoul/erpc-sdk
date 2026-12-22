@@ -303,7 +303,7 @@ test('Rust verification binds the unique source-free local lock entry and MSRV',
     }, { scope: 'rust', expectedVersion: version }), /Rust source Cargo\.toml MSRV mismatch|Unexpected Rust MSRV/)
     await assert.rejects(() => findLocalCargoPackage(`[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n\n[[package]]\nname = "erpc-sdk"\nversion = "${version}"\n`), /exactly one source-free erpc-sdk/)
   }
-  const unsupportedTransition = '0.15.0'
+  const unsupportedTransition = '9.9.9'
   assert.equal(currentRustVersions.has(unsupportedTransition), false)
   await assert.rejects(
     () => findLocalCargoPackage('[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n\n[[package]]\nname = "erpc-sdk"\nversion = "0.10.0"\n'),
@@ -350,12 +350,12 @@ test('current Rust reader uses parsed manifest and lock identities and rejects m
     assert.ok(originalManifest.includes(currentPin))
     assert.throws(await validate(originalManifest.replace(currentPin, `${name} = { version = "=0.14.4"`)), /version is not exact/)
   }
-  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', 'description = """\nversion = "0.14.0"\n"""').replace('version = "0.14.0"\nedition', 'version = "0.15.0"\nedition')
-  assert.throws(await validate(decoyVersion), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.14.0/)
-  const mixedManifest = originalManifest.replace('version = "0.14.0"', 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
-  const mixedLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.14\.0"/, '$10.10.0"')
-  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), /Rust source Cargo\.toml package version mismatch|Current Rust source must be 0.14.0/)
-  const fakeLock = originalLock.replace(/(name = "erpc-sdk"\nversion = ")0\.14\.0"/, '$10.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', 'name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "0.14.0"\n"""\nversion = "0.10.0"')
+  const decoyVersion = originalManifest.replace('description = "Async multi-network Rust SDK for ERPC"', `description = """\nversion = "${CURRENT_RUST_VERSION}"\n"""`).replace(`version = "${CURRENT_RUST_VERSION}"\nedition`, 'version = "9.9.9"\nedition')
+  assert.throws(await validate(decoyVersion), new RegExp(`Rust source Cargo\\.toml package version mismatch|Current Rust source must be ${CURRENT_RUST_VERSION}`))
+  const mixedManifest = originalManifest.replace(`version = "${CURRENT_RUST_VERSION}"`, 'version = "0.10.0"').replace('license = "MIT AND Apache-2.0"', 'license = "MIT"')
+  const mixedLock = originalLock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, 'name = "erpc-sdk"\nversion = "0.10.0"')
+  assert.throws(await validate(mixedManifest, mixedLock, '0.10.0'), new RegExp(`Rust source Cargo\\.toml package version mismatch|Current Rust source must be ${CURRENT_RUST_VERSION}`))
+  const fakeLock = originalLock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, 'name = "erpc-sdk"\nversion = "0.10.0"').replace('name = "erpc-sdk"\nversion = "0.10.0"', `name = "other"\nextra = """\nname = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"\n"""\nversion = "0.10.0"`)
   await assert.rejects(() => validate(originalManifest, fakeLock), /Cargo\.lock must contain exactly one source-free erpc-sdk/)
   await writeFile(manifestPath, originalManifest)
   await writeFile(lockPath, originalLock)
@@ -2077,6 +2077,8 @@ test('B2 PyPI observer executes wheel/sdist byte, attestation, partial, and cons
   sdistOnly = true; await mkdir(join(directory, 'sdist-only-work')); const sdistPartial = await observePyPIRelease(makeInput('sdist-only'), { request, run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }); assert.equal(sdistPartial.state, 'partial'); assert.equal(sdistPartial.consumers.sdist.exitCode, 0)
   sdistOnly = false; partialMode = false; await mkdir(join(directory, 'missing-publisher-work')); await assert.rejects(() => observePyPIRelease({ ...makeInput('missing-publisher'), publishers: { [sdistDescriptor.filename]: publisher } }, { request, run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }), /publisher-context-missing/)
   retryDownload = true; retryStatuses.length = 0; let retrySleeps = 0; await mkdir(join(directory, 'retry-work')); const retryReceipt = await observePyPIRelease(makeInput('retry'), { request, run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => { retrySleeps += 1 } }); assert.equal(retryReceipt.state, 'observed'); assert.deepEqual(retryStatuses, [404, 200]); assert.equal(retrySleeps >= 1, true)
+  partialMode = true; let fileSleeps = 0; await mkdir(join(directory, 'second-file-work')); const waited = await observePyPIRelease({ ...makeInput('second-file'), waitForAllFiles: true }, { request, run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => { fileSleeps += 1; partialMode = fileSleeps < 2 } }); assert.equal(waited.state, 'observed'); assert.equal(fileSleeps, 2)
+  partialMode = true; let clock = 0; await mkdir(join(directory, 'no-second-file-work')); const gaveUp = await observePyPIRelease({ ...makeInput('no-second-file'), waitForAllFiles: true }, { request, run, now: () => clock, sleep: async milliseconds => { clock += milliseconds } }); assert.equal(gaveUp.state, 'partial'); assert.equal(clock, 300_000); partialMode = false
   claims.claims['1.3.6.1.4.1.57264.1.23'] = 'npm'; await mkdir(join(directory, 'wrong-environment-work')); await assert.rejects(() => observePyPIRelease(makeInput('wrong-environment'), { request, run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} }), /environment claim/)
 })
 
@@ -2916,8 +2918,6 @@ const makeRust011ArchiveFixture = async (t, options = {}) => {
     await writeFile(join(crateRoot, 'Cargo.lock'), lock.replace(`name = "erpc-sdk"\nversion = "${CURRENT_RUST_VERSION}"`, `name = "erpc-sdk"\nversion = "${version}"`))
   } else {
     sourceManifest = await readFile(join(crateRoot, 'Cargo.toml'), 'utf8')
-    // The notice of this tree is newer than the one 0.14.0 was published with.
-    await cp(new URL('./tests/fixtures/erpc-sdk-0.14.0.THIRD_PARTY_NOTICES.md', import.meta.url), join(crateRoot, 'THIRD_PARTY_NOTICES.md'))
   }
   await writeFile(join(crateRoot, 'Cargo.toml.orig'), sourceManifest)
   await writeFile(join(crateRoot, '.cargo_vcs_info.json'), `${JSON.stringify({ git: options.omitDirty ? { sha1: sourceCommit } : { sha1: sourceCommit, dirty: false }, path_in_vcs: 'packages/rust' })}\n`)
@@ -3112,7 +3112,7 @@ test('the published 0.13.0 to 0.14.0 rows bind the notice their crates carry, an
   }
 })
 
-test('a current-profile archive with the published notice passes and records its licence hashes', async t => {
+test('a current-profile archive passes and records its licence hashes', async t => {
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   const evidence = await currentArchiveEvidence(fixture)
   assert.equal(evidence.version, CURRENT_RUST_VERSION)
@@ -3167,7 +3167,7 @@ test('a current-profile archive rejects an older manifest and any other notice',
   for (const [label, member, mutate, expected] of [
     ['published Prost pin', 'Cargo.toml', text => text.replaceAll('=0.14.6', '=0.14.4'), /Prost version is not exact/],
     ['0.12.0 notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('scripts/tests/fixtures/erpc-sdk-0.12.0.THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
-    ['unreleased notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('packages/rust/THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
+    ['0.14.0 notice', 'THIRD_PARTY_NOTICES.md', () => readTreeFile('scripts/tests/fixtures/erpc-sdk-0.14.0.THIRD_PARTY_NOTICES.md'), /hash mismatch for THIRD_PARTY_NOTICES\.md/],
   ]) {
     const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
     const path = join(fixture.crateRoot, member)
@@ -3181,14 +3181,14 @@ test('a current-profile archive without a swqos member is rejected as missing', 
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   await rm(join(fixture.crateRoot, 'src', 'swqos', 'client.rs'))
   await fixture.writeArchive()
-  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.14\.0\/src\/swqos\/client\.rs/)
+  await assert.rejects(() => currentArchiveEvidence(fixture), new RegExp(`archive is missing erpc-sdk-${CURRENT_RUST_VERSION}/src/swqos/client\\.rs`))
 })
 
 test('a current-profile archive without the tip recipients module is rejected as missing', async t => {
   const fixture = await makeRust011ArchiveFixture(t, { version: CURRENT_RUST_VERSION })
   await rm(join(fixture.crateRoot, 'src', 'swqos', 'tip.rs'))
   await fixture.writeArchive()
-  await assert.rejects(() => currentArchiveEvidence(fixture), /archive is missing erpc-sdk-0\.14\.0\/src\/swqos\/tip\.rs/)
+  await assert.rejects(() => currentArchiveEvidence(fixture), new RegExp(`archive is missing erpc-sdk-${CURRENT_RUST_VERSION}/src/swqos/tip\\.rs`))
 })
 
 test('Rust source verification binds the cert.rs hash and the swqos files', async t => {
@@ -3587,6 +3587,28 @@ process.exit(99)
   await assert.rejects(runAssetBlock(JSON.stringify([{ name: 'approved.txt' }])))
   const conflictCalls = (await readFile(assetLog, 'utf8')).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
   assert.equal(conflictCalls.filter(arguments_ => arguments_[0] === 'release' && arguments_[1] === 'upload').length, 0)
+})
+
+test('a publish run that finds its npm version already public reads the original publisher from the audit', async t => {
+  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-npm-reuse-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const [auditFile, output, planFile] = ['audit.json', 'publisher.json', 'plan.json'].map(name => join(directory, name))
+  await writeFile(planFile, JSON.stringify({ sourceCommit: sha, versions: { nonRustVersion: '1.2.3' } }))
+  const payload = Buffer.from(JSON.stringify({ predicate: { runDetails: { metadata: { invocationId: 'https://github.com/elsoul/erpc-sdk/actions/runs/51/attempts/2' } }, buildDefinition: { resolvedDependencies: [{ digest: { gitCommit: sha } }] } } })).toString('base64')
+  for (const marker of ['- "$BARRIER_DIR/npm-audit.json" "$BARRIER_DIR/npm-publisher.json" "$PLAN_FILE" <<\'NODE\'', '- "$RUNNER_TEMP/npm-publisher-audit.json" "$PUBLISHER_FILE" "$PLAN_FILE" <<\'NODE\'']) {
+    const codeFile = join(directory, 'code.mjs')
+    await writeFile(codeFile, extractWorkflowHeredoc(workflow, marker, 'NODE'))
+    const publisherFor = async registry => {
+      await writeFile(auditFile, JSON.stringify({ invalid: [], missing: [], verified: [{ name: '@elsoul/erpc-sdk', version: '1.2.3', registry, attestationBundles: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload } } }] }] }))
+      await execFileAsync(process.execPath, [codeFile, auditFile, output, planFile])
+      return JSON.parse(await readFile(output, 'utf8'))
+    }
+    // npm prints the registry with a trailing slash.
+    const publisher = await publisherFor('https://registry.npmjs.org/')
+    assert.deepEqual([publisher.publisherRunId, publisher.publisherAttempt, publisher.sourceCommit], ['51', '2', sha])
+    await assert.rejects(publisherFor('https://registry.npmjs.org.evil/'), /attestation is not unique/)
+  }
 })
 
 test('actual npm Fulcio claim decoder accepts legacy raw issuer OIDs and rejects issuer/source mismatches', async t => {
