@@ -8,6 +8,22 @@ Availability depends on the configured endpoint, its indexes and its RPC
 configuration. Check the [ERPC API reference](https://erpc.global/en/api-doc/)
 for the service you use.
 
+## How a method is named in each language
+
+The name follows the wire name, in the style of the language. A wire name that is
+one word, such as `getbestblockhash`, is split into its words.
+
+| Language | `eth_getLogs` on Base | `getbestblockhash` on Bitcoin |
+| --- | --- | --- |
+| TypeScript | `erpc.base.rpc.eth_getLogs(filter).send()` | `erpc.bitcoin.rpc.getBestBlockHash().send()` |
+| Rust | `erpc.base.rpc.eth_get_logs(json!([filter]))?.send().await?` | `erpc.bitcoin.rpc.get_best_block_hash().send().await?` |
+| Python | `await erpc.base.rpc.eth_get_logs(filter).send()` | `await erpc.bitcoin.rpc.get_best_block_hash().send()` |
+| Go | `client.Base.RPC.EthGetLogs(ctx, filter)` | `client.Bitcoin.RPC.GetBestBlockHash(ctx)` |
+| Ruby | `erpc.base.rpc.eth_get_logs(filter).send` | `erpc.bitcoin.rpc.get_best_block_hash.send` |
+
+In Rust, a Solana or EVM method that can take arguments takes them as one JSON
+array. Pass `json!([])` to leave them all out.
+
 ## Solana account reads on Agave v4.5
 
 If you already know the addresses, use `getAccountInfo` for one or

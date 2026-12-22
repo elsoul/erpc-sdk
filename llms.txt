@@ -1,0 +1,63 @@
+# ERPC SDK
+
+> The official client for ERPC endpoints. One API key reads and writes 18 chains, with the same methods in TypeScript, Rust, Python, Go, and Ruby.
+
+This file is for an AI agent that writes code with ERPC SDK. To change the SDK itself, read [AGENTS.md](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/AGENTS.md).
+
+## Rules
+
+- Read the API key from the environment variable `ERPC_API_KEY`. Do not write it in code, and do not use it in code that runs in a browser.
+- Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain. Set a URL only for the user's own node.
+- In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
+- Close the client when the program ends.
+- Each call is sent once. The SDK never repeats it. Repeat a read yourself, after a wait, and only after a timeout, a lost connection, HTTP `429`, or HTTP `5xx`. Before you send a transaction again, look for the first one by its hash.
+- No package takes a wallet's private key. Sign with the user's own wallet library and pass the signed transaction.
+- When a call fails on an EVM chain, NEAR, or Bitcoin, branch on `data.reason` of the JSON-RPC error, not on the words of its message. The reason can be missing, so handle that case too: read `rpcCode` and the message.
+- In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
+- On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches.
+- In TypeScript, use `sendExact()` when an integer can be over 2^53 - 1.
+- Call only methods in the method list. `raw` sends a method that has no typed call.
+
+## Install and first call
+
+| Language | Install | Client | Read the Solana slot |
+| --- | --- | --- | --- |
+| TypeScript | `npm install @elsoul/erpc-sdk` | `createErpcClient({ apiKey })` | `await erpc.solana.rpc.getSlot().send()` |
+| Rust | `cargo add erpc-sdk` | `ErpcClient::new(ErpcClientConfig::new(api_key))?` | `erpc.solana.rpc.get_slot(json!([]))?.send().await?` |
+| Python | `python -m pip install erpc-sdk` | `async with ErpcClient(ErpcClientConfig(api_key)) as erpc:` | `await erpc.solana.rpc.get_slot().send()` |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go` | `erpc.NewClient(erpc.Config{APIKey: apiKey})` | `client.Solana.RPC.GetSlot(ctx)` |
+| Ruby | `gem install erpc-sdk` | `ERPC::Client.new(ERPC::ClientConfig.new(api_key: api_key))` | `erpc.solana.rpc.get_slot.send` |
+
+The name of a method follows its name on the wire, in the style of the language. The method list has a table. `eth_getLogs` on Base is `erpc.base.rpc.eth_getLogs(filter)` in TypeScript, `eth_get_logs` in Rust, Python, and Ruby, and `client.Base.RPC.EthGetLogs(ctx, filter)` in Go. A name that is one word on the wire is split into its words: `getbestblockhash` on Bitcoin is `getBestBlockHash`, `get_best_block_hash`, or `GetBestBlockHash`.
+
+In Rust, a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana. A result without a type of its own is a `serde_json::Value`. In Go, such a result is a `json.RawMessage`. The fields of a Sui result follow the style of the language: `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`.
+
+A NEAR call needs a block: `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby.
+
+Namespaces: `solana`, `ethereum`, `avalanche`, `base`, `arbitrum`, `polygon`, `bsc`, `optimism`, `kaia`, `soneium`, `monad`, `hyperliquid`, `arc`, `robinhood`, `bitcoin`, `near`, `tron`, `sui`. JSON-RPC methods are under `rpc`, Sui under `sui.grpc`, the TRON HTTP API under `tron.wallet`, and WebSocket subscriptions of Solana, Ethereum, Avalanche, and Base under `subscriptions`.
+
+## Methods
+
+- [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits and exceptions
+
+## Guides
+
+- [Quickstart](https://erpc.global/en/doc/erpc-sdk/quickstart.md): a complete first program in each language
+- [Common tasks](https://erpc.global/en/doc/erpc-sdk/common-tasks.md): balances, logs, subscriptions, batches, retries, and sending a signed transaction
+- [Errors, retries & signing](https://erpc.global/en/doc/erpc-sdk/errors-and-retries.md): how to read the reason in each language, and what to do for each reason
+- [5-language reference](https://erpc.global/en/doc/erpc-sdk/languages.md): names, clients, and numbers in each language
+- [Multichain & authentication](https://erpc.global/en/doc/erpc-sdk/multichain-and-auth.md): each chain's namespace, batch limit, and authentication
+- [FAQ](https://erpc.global/en/faq/erpc-sdk/general.md): short answers to common questions
+
+## Package guides
+
+- [TypeScript](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/packages/typescript/README.md)
+- [Rust](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/packages/rust/README.md)
+- [Python](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/packages/python/README.md)
+- [Go](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/packages/go/README.md)
+- [Ruby](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/packages/ruby/README.md)
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/CHANGELOG.md): what each version added and changed
+- [ERPC llms.txt](https://erpc.global/llms.txt): plans, limits, streams, and the other ERPC products
