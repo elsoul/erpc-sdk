@@ -37,25 +37,13 @@ import type { JsonValue, RpcMethodSpec } from '../rpc/types'
 
 /** Every method the documented EVM chains offer, with its parameters and result. */
 export interface DocumentedRpcSchema {
-  readonly debug_gcStats: RpcMethodSpec<
-    readonly [],
-    JsonValue
-  >
   readonly debug_getBadBlocks: RpcMethodSpec<
     readonly [],
-    JsonValue
-  >
-  readonly debug_getBlockReceipts: RpcMethodSpec<
-    readonly unknown[],
     JsonValue
   >
   readonly debug_getRawReceipts: RpcMethodSpec<
     readonly [block: EthereumBlockTag],
     JsonValue
-  >
-  readonly debug_getTrieFlushInterval: RpcMethodSpec<
-    readonly [],
-    string
   >
   readonly debug_storageRangeAt: RpcMethodSpec<
     readonly [blockHash: Hex, transactionIndex: number, address: EthereumAddress, keyStart: Hex, maxResults: number],
@@ -136,10 +124,6 @@ export interface DocumentedRpcSchema {
   readonly eth_getAccount: RpcMethodSpec<
     readonly [address: EthereumAddress, block: EthereumBlockTag],
     JsonValue
-  >
-  readonly eth_getAssetBalance: RpcMethodSpec<
-    readonly [address: EthereumAddress, block: EthereumBlockTag, assetId: string],
-    Hex
   >
   readonly eth_getBalance: RpcMethodSpec<
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
@@ -264,18 +248,6 @@ export interface DocumentedRpcSchema {
   readonly eth_uninstallFilter: RpcMethodSpec<
     readonly [filterId: Hex],
     boolean
-  >
-  readonly hl_getBlock: RpcMethodSpec<
-    readonly unknown[],
-    JsonValue
-  >
-  readonly hl_getLatestBlockNumber: RpcMethodSpec<
-    readonly unknown[],
-    JsonValue
-  >
-  readonly hl_portfolioState: RpcMethodSpec<
-    readonly unknown[],
-    JsonValue
   >
   readonly kaia_blockNumber: RpcMethodSpec<
     readonly [],
@@ -452,11 +424,8 @@ export type DocumentedResultKind =
 export const DOCUMENTED_RPC_RESULTS: Readonly<
   Record<keyof DocumentedRpcSchema, DocumentedResultKind>
 > = {
-  debug_gcStats: 'json',
   debug_getBadBlocks: 'json',
-  debug_getBlockReceipts: 'json',
   debug_getRawReceipts: 'json',
-  debug_getTrieFlushInterval: 'string',
   debug_storageRangeAt: 'json',
   debug_traceBlock: 'json',
   debug_traceBlockByHash: 'json',
@@ -477,7 +446,6 @@ export const DOCUMENTED_RPC_RESULTS: Readonly<
   eth_feeHistory: 'json',
   eth_gasPrice: 'hex',
   eth_getAccount: 'json',
-  eth_getAssetBalance: 'hex',
   eth_getBalance: 'hex',
   eth_getBlockByHash: 'nullable-json',
   eth_getBlockByNumber: 'nullable-json',
@@ -509,9 +477,6 @@ export const DOCUMENTED_RPC_RESULTS: Readonly<
   eth_submitWork: 'boolean',
   eth_syncing: 'json',
   eth_uninstallFilter: 'boolean',
-  hl_getBlock: 'json',
-  hl_getLatestBlockNumber: 'json',
-  hl_portfolioState: 'json',
   kaia_blockNumber: 'hex',
   kaia_call: 'hex',
   kaia_chainId: 'hex',
@@ -583,11 +548,7 @@ export const ARBITRUM_DOCUMENTED_METHODS = [
   'eth_maxPriorityFeePerGas',
   'eth_sendRawTransaction',
   'eth_syncing',
-  'net_listening',
-  'net_peerCount',
   'net_version',
-  'trace_block',
-  'trace_transaction',
   'web3_clientVersion',
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
@@ -627,9 +588,6 @@ export const ARC_DOCUMENTED_METHODS = [
   'net_version',
   'trace_block',
   'trace_transaction',
-  'txpool_content',
-  'txpool_inspect',
-  'txpool_status',
   'web3_clientVersion',
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
@@ -673,20 +631,14 @@ export const BASE_DOCUMENTED_METHODS = [
   'eth_maxPriorityFeePerGas',
   'eth_newBlockFilter',
   'eth_newFilter',
-  'eth_newPendingTransactionFilter',
   'eth_sendRawTransaction',
   'eth_signTransaction',
   'eth_simulateV1',
-  'eth_submitWork',
   'eth_syncing',
   'eth_uninstallFilter',
   'net_listening',
   'net_peerCount',
   'net_version',
-  'txpool_content',
-  'txpool_contentFrom',
-  'txpool_inspect',
-  'txpool_status',
   'web3_clientVersion',
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
@@ -753,7 +705,6 @@ export const HYPERLIQUID_DOCUMENTED_METHODS = [
   'eth_getBlockTransactionCountByNumber',
   'eth_getCode',
   'eth_getLogs',
-  'eth_getProof',
   'eth_getStorageAt',
   'eth_getTransactionByBlockHashAndIndex',
   'eth_getTransactionByBlockNumberAndIndex',
@@ -763,9 +714,6 @@ export const HYPERLIQUID_DOCUMENTED_METHODS = [
   'eth_maxPriorityFeePerGas',
   'eth_sendRawTransaction',
   'eth_syncing',
-  'hl_getBlock',
-  'hl_getLatestBlockNumber',
-  'hl_portfolioState',
   'net_listening',
   'net_peerCount',
   'net_version',
@@ -830,13 +778,9 @@ export const KAIA_DOCUMENTED_METHODS = [
   'net_listening',
   'net_peerCount',
   'net_version',
-  'trace_block',
-  'trace_transaction',
   'txpool_content',
   'txpool_inspect',
   'txpool_status',
-  'web3_clientVersion',
-  'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 export const KAIA_BATCH_LIMIT = 100
 
@@ -859,7 +803,6 @@ export const MONAD_DOCUMENTED_METHODS = [
   'eth_getBlockTransactionCountByNumber',
   'eth_getCode',
   'eth_getLogs',
-  'eth_getProof',
   'eth_getStorageAt',
   'eth_getTransactionByBlockHashAndIndex',
   'eth_getTransactionByBlockNumberAndIndex',
@@ -870,11 +813,7 @@ export const MONAD_DOCUMENTED_METHODS = [
   'eth_sendRawTransaction',
   'eth_syncing',
   'net_version',
-  'txpool_content',
-  'txpool_inspect',
-  'txpool_status',
   'web3_clientVersion',
-  'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 export const MONAD_BATCH_LIMIT = 100
 
@@ -949,9 +888,6 @@ export const POLYGON_DOCUMENTED_METHODS = [
   'net_listening',
   'net_peerCount',
   'net_version',
-  'trace_block',
-  'trace_transaction',
-  'txpool_content',
   'txpool_inspect',
   'txpool_status',
   'web3_clientVersion',
@@ -989,8 +925,6 @@ export const ROBINHOOD_DOCUMENTED_METHODS = [
   'eth_sendRawTransaction',
   'eth_syncing',
   'net_version',
-  'trace_block',
-  'trace_transaction',
   'web3_clientVersion',
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
@@ -1066,18 +1000,13 @@ export const AVALANCHE_EXTRA_RPC_METHODS = [
   'debug_traceBlockByHash',
   'debug_traceBlockByNumber',
   'debug_traceCall',
-  'debug_traceCallMany',
   'debug_traceTransaction',
-  'eth_getAssetBalance',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 
 /** What `client.ethereum.rpc` offers besides the methods of `ETHEREUM_RPC_METHODS`. */
 export const ETHEREUM_EXTRA_RPC_METHODS = [
-  'debug_gcStats',
   'debug_getBadBlocks',
-  'debug_getBlockReceipts',
   'debug_getRawReceipts',
-  'debug_getTrieFlushInterval',
   'debug_storageRangeAt',
   'debug_traceBlock',
   'debug_traceBlockByHash',
@@ -1105,11 +1034,6 @@ export interface BitcoinExtendedMethods {
   /** Calls decodescript. */
   decodeScript(
     hex: string,
-  ): PendingRpcRequest<BitcoinJsonValue>
-  /** Calls getblockfilter. */
-  getBlockFilter(
-    blockHash: string,
-    filterType?: string,
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls getblockstats. */
   getBlockStats(
@@ -1143,12 +1067,6 @@ export interface BitcoinExtendedMethods {
   /** Calls getmininginfo. */
   getMiningInfo(
   ): PendingRpcRequest<BitcoinJsonValue>
-  /** Calls gettransaction. */
-  getTransaction(
-    transactionId: string,
-    includeWatchOnly?: boolean,
-    verbose?: boolean,
-  ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls gettxoutproof. */
   getTxOutProof(
     transactionIds: readonly string[],
@@ -1175,11 +1093,6 @@ export interface BitcoinExtendedMethods {
   validateAddress(
     address: string,
   ): PendingRpcRequest<BitcoinJsonValue>
-  /** Calls verifychain. */
-  verifyChain(
-    checkLevel?: number,
-    blockCount?: number,
-  ): PendingRpcRequest<boolean>
   /** Calls verifymessage. */
   verifyMessage(
     address: string,
@@ -1201,11 +1114,6 @@ export const BITCOIN_EXTENDED_CALLS = {
   decodeScript: {
     wire: 'decodescript',
     parameters: [['hex', 'string']],
-    result: 'json',
-  },
-  getBlockFilter: {
-    wire: 'getblockfilter',
-    parameters: [['block_hash', 'string'], ['filter_type', 'string']],
     result: 'json',
   },
   getBlockStats: {
@@ -1248,11 +1156,6 @@ export const BITCOIN_EXTENDED_CALLS = {
     parameters: [],
     result: 'json',
   },
-  getTransaction: {
-    wire: 'gettransaction',
-    parameters: [['transaction_id', 'string'], ['include_watch_only', 'boolean'], ['verbose', 'boolean']],
-    result: 'json',
-  },
   getTxOutProof: {
     wire: 'gettxoutproof',
     parameters: [['transaction_ids', 'string-list'], ['block_hash', 'string']],
@@ -1278,11 +1181,6 @@ export const BITCOIN_EXTENDED_CALLS = {
     parameters: [['address', 'string']],
     result: 'json',
   },
-  verifyChain: {
-    wire: 'verifychain',
-    parameters: [['check_level', 'integer'], ['block_count', 'integer']],
-    result: 'boolean',
-  },
   verifyMessage: {
     wire: 'verifymessage',
     parameters: [['address', 'string'], ['signature', 'string'], ['message', 'string']],
@@ -1303,7 +1201,6 @@ export const BITCOIN_DOCUMENTED_METHODS = [
   'getblock',
   'getblockchaininfo',
   'getblockcount',
-  'getblockfilter',
   'getblockhash',
   'getblockheader',
   'getblockstats',
@@ -1318,14 +1215,12 @@ export const BITCOIN_DOCUMENTED_METHODS = [
   'getnetworkinfo',
   'getrawmempool',
   'getrawtransaction',
-  'gettransaction',
   'gettxout',
   'gettxoutproof',
   'gettxoutsetinfo',
   'sendrawtransaction',
   'testmempoolaccept',
   'validateaddress',
-  'verifychain',
   'verifymessage',
   'verifytxoutproof',
 ] as const

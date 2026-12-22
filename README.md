@@ -219,18 +219,18 @@ Avalanche family.
 | Solana mainnet | `erpc.solana.rpc`, `.das`, `.history`, `.leaders`, `.analytics`, `.subscriptions` | Standard JSON-RPC, indexed/history/leader/analytics reads, and the existing subscription surfaces; devnet/testnet use explicit direct `with_solana_rpc` configuration |
 | Ethereum mainnet | `erpc.ethereum.rpc`, `.subscriptions` | Standard Ethereum JSON-RPC and WebSocket subscriptions |
 | Avalanche mainnet | `erpc.avalanche.rpc`, `.subscriptions`, `.avax`, `.x_chain`, `.p_chain`, `.proposer_vm`, `.info`, `.index` | C-Chain EVM JSON-RPC plus native C/P/X, proposer VM, info, and index APIs |
-| Bitcoin mainnet | `erpc.bitcoin.rpc` | 32 methods, `request`, `raw`, and `batch` |
-| Base mainnet | `erpc.base.rpc` | 53 methods and `.subscriptions`, `request`, `raw`, and `batch` |
-| Arbitrum One mainnet | `erpc.arbitrum.rpc` | 35 methods, `request`, `raw`, and `batch` |
-| Polygon PoS mainnet | `erpc.polygon.rpc` | 38 methods, `request`, `raw`, and `batch` |
+| Bitcoin mainnet | `erpc.bitcoin.rpc` | 29 methods, `request`, `raw`, and `batch` |
+| Base mainnet | `erpc.base.rpc` | 47 methods and `.subscriptions`, `request`, `raw`, and `batch` |
+| Arbitrum One mainnet | `erpc.arbitrum.rpc` | 31 methods, `request`, `raw`, and `batch` |
+| Polygon PoS mainnet | `erpc.polygon.rpc` | 35 methods, `request`, `raw`, and `batch` |
 | BNB Smart Chain mainnet | `erpc.bsc.rpc` | 38 methods, `request`, `raw`, and `batch` |
 | OP Mainnet | `erpc.optimism.rpc` | 35 methods, `request`, `raw`, and `batch` |
-| Kaia mainnet | `erpc.kaia.rpc` | 60 methods, `request`, `raw`, and `batch` |
+| Kaia mainnet | `erpc.kaia.rpc` | 56 methods, `request`, `raw`, and `batch` |
 | Soneium mainnet | `erpc.soneium.rpc` | 33 methods, `request`, `raw`, and `batch` |
-| Monad mainnet | `erpc.monad.rpc` | 34 methods, `request`, `raw`, and `batch` |
-| Hyperliquid HyperEVM mainnet | `erpc.hyperliquid.rpc` | 38 methods, `request`, `raw`, and `batch` |
-| Arc mainnet | `erpc.arc.rpc` | 38 methods, `request`, `raw`, and `batch` |
-| Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | 33 methods, `request`, `raw`, and `batch` |
+| Monad mainnet | `erpc.monad.rpc` | 29 methods, `request`, `raw`, and `batch` |
+| Hyperliquid HyperEVM mainnet | `erpc.hyperliquid.rpc` | 34 methods, `request`, `raw`, and `batch` |
+| Arc mainnet | `erpc.arc.rpc` | 35 methods, `request`, `raw`, and `batch` |
+| Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | 31 methods, `request`, `raw`, and `batch` |
 | NEAR mainnet | `erpc.near.rpc` | 19 wire methods as 28 typed calls, `request`, `raw`, and `batch` |
 | TRON mainnet | `erpc.tron.rpc`, `.wallet()`, `.wallet_solidity()` | 24 JSON-RPC methods with `request`, `raw`, and `batch`, and 14 HTTP API methods |
 | Sui mainnet | `erpc.sui.grpc` | 19 gRPC-Web methods as 20 typed calls |

@@ -141,9 +141,9 @@ erpc.close()
 
 | Namespace | Methods |
 | --- | --- |
-| `erpc.base.rpc`, `erpc.base.subscriptions` | [The 53 Ethereum methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) and WebSocket subscriptions |
-| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | [33 to 60 methods for each chain](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) |
-| `erpc.bitcoin.rpc` | [32 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | [47 of the 53 Ethereum methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) and WebSocket subscriptions |
+| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | [29 to 56 methods for each chain](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) |
+| `erpc.bitcoin.rpc` | [29 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.near.rpc` | [19 wire methods as 28 typed calls](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.tron.rpc`, `.wallet`, `.walletSolidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
 | `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |

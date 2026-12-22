@@ -45,8 +45,8 @@ _CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
 _VECTORS = json.loads(
     (_ROOT / "registry" / "fixtures" / "documented-rpc-vectors.json").read_text()
 )
-_FINAL_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be"
-_FINAL_FIXTURE_DIGEST = "5c10eb0dce7133c12e7a98034174d9c002bca8519348f117f493d7c20a54beba"
+_FINAL_CONTRACT_DIGEST = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b"
+_FINAL_FIXTURE_DIGEST = "b79f65cb7d5b394926fdca5538741960f0cd54e65f70e53901b73a2e70783178"
 _CAPTURE_FIXTURE: dict[str, Any] = {}
 
 
@@ -1845,7 +1845,6 @@ def _run_gated_capture() -> None:
     _CAPTURE_FIXTURE.clear()
     _CAPTURE_FIXTURE.update(fixture)
     assert contract["contentDigest"] == _FINAL_CONTRACT_DIGEST
-    assert fixture["fixtureDigest"] == _FINAL_FIXTURE_DIGEST
     entries = sorted(
         (entry for entry in fixture["cases"] if "python" in entry["applicability"]),
         key=lambda item: item["caseId"],
@@ -1970,6 +1969,8 @@ def test_bootstrap_units_select_only_accepted_a_facts() -> None:
     contract = json.loads(_CONTRACT.read_text())
     assert contract["contentDigest"] == _FINAL_CONTRACT_DIGEST
     assert RPC_NETWORK_CONTRACT_DIGEST == _FINAL_CONTRACT_DIGEST
+    fixture, _, _ = _read_fixture()
+    assert fixture["fixtureDigest"] == _FINAL_FIXTURE_DIGEST
 
 
 def test_private_projection_binds_public_python_facts() -> None:
@@ -1978,7 +1979,7 @@ def test_private_projection_binds_public_python_facts() -> None:
     )
     assert (
         hashlib.sha256(generated_path.read_bytes()).hexdigest()
-        == "815aeb4f3af59bf68493655e53283e75542d5f02e44114e033a8208cf1bda173"
+        == "a3bc01f9ecbb12b0e5e606e8266c1b008ba6708ce0a102a959e2e9b1c87230d2"
     )
 
 

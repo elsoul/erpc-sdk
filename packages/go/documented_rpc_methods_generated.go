@@ -15,11 +15,6 @@ func (c evmAccountRPC) EthFeeHistory(ctx context.Context, blockCount string, new
 	return requestJSON(ctx, c.namespace, "eth_feeHistory", []any{blockCount, newestBlock, listOrEmpty(rewardPercentiles)})
 }
 
-// EthGetProof calls eth_getProof.
-func (c evmAccountRPC) EthGetProof(ctx context.Context, address string, storageKeys []string, block string) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "eth_getProof", []any{address, listOrEmpty(storageKeys), block})
-}
-
 // EthGetTransactionCount calls eth_getTransactionCount.
 // Options, in order: block.
 func (c evmAccountRPC) EthGetTransactionCount(ctx context.Context, address string, options ...any) (string, error) {
@@ -35,6 +30,14 @@ func (c evmAccountRPC) EthMaxPriorityFeePerGas(ctx context.Context) (string, err
 // It is sent exactly once; the SDK never retries it.
 func (c evmAccountRPC) EthSendRawTransaction(ctx context.Context, transaction string) (string, error) {
 	return requestValue[string](ctx, c.namespace, "eth_sendRawTransaction", []any{transaction})
+}
+
+// evmProofRPC is the evm-proof part of a chain's RPC client.
+type evmProofRPC struct{ namespace *RPCNamespace }
+
+// EthGetProof calls eth_getProof.
+func (c evmProofRPC) EthGetProof(ctx context.Context, address string, storageKeys []string, block string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "eth_getProof", []any{address, listOrEmpty(storageKeys), block})
 }
 
 // evmCoreRPC is the evm-core part of a chain's RPC client.
@@ -150,13 +153,19 @@ func (c evmCoreRPC) NetVersion(ctx context.Context) (string, error) {
 	return requestValue[string](ctx, c.namespace, "net_version", []any{})
 }
 
+// evmClientVersionRPC is the evm-client-version part of a chain's RPC client.
+type evmClientVersionRPC struct{ namespace *RPCNamespace }
+
 // Web3ClientVersion calls web3_clientVersion.
-func (c evmCoreRPC) Web3ClientVersion(ctx context.Context) (string, error) {
+func (c evmClientVersionRPC) Web3ClientVersion(ctx context.Context) (string, error) {
 	return requestValue[string](ctx, c.namespace, "web3_clientVersion", []any{})
 }
 
+// evmHashRPC is the evm-hash part of a chain's RPC client.
+type evmHashRPC struct{ namespace *RPCNamespace }
+
 // Web3Sha3 calls web3_sha3.
-func (c evmCoreRPC) Web3Sha3(ctx context.Context, data string) (string, error) {
+func (c evmHashRPC) Web3Sha3(ctx context.Context, data string) (string, error) {
 	return requestValue[string](ctx, c.namespace, "web3_sha3", []any{data})
 }
 
@@ -283,11 +292,6 @@ func (c evmExtendedRPC) EthNewFilter(ctx context.Context, options ...any) (strin
 	return requestValue[string](ctx, c.namespace, "eth_newFilter", positional(options))
 }
 
-// EthNewPendingTransactionFilter calls eth_newPendingTransactionFilter.
-func (c evmExtendedRPC) EthNewPendingTransactionFilter(ctx context.Context) (string, error) {
-	return requestValue[string](ctx, c.namespace, "eth_newPendingTransactionFilter", []any{})
-}
-
 // EthSignTransaction calls eth_signTransaction.
 // The node signs with an account it holds; the SDK never handles a key.
 func (c evmExtendedRPC) EthSignTransaction(ctx context.Context, transaction any) (string, error) {
@@ -300,37 +304,9 @@ func (c evmExtendedRPC) EthSimulateV1(ctx context.Context, simulation any, optio
 	return requestJSON(ctx, c.namespace, "eth_simulateV1", append([]any{simulation}, options...))
 }
 
-// EthSubmitWork calls eth_submitWork.
-func (c evmExtendedRPC) EthSubmitWork(ctx context.Context, nonce string, proofOfWorkHash string, digest string) (bool, error) {
-	return requestValue[bool](ctx, c.namespace, "eth_submitWork", []any{nonce, proofOfWorkHash, digest})
-}
-
 // EthUninstallFilter calls eth_uninstallFilter.
 func (c evmExtendedRPC) EthUninstallFilter(ctx context.Context, filterID string) (bool, error) {
 	return requestValue[bool](ctx, c.namespace, "eth_uninstallFilter", []any{filterID})
-}
-
-// TxpoolContentFrom calls txpool_contentFrom.
-func (c evmExtendedRPC) TxpoolContentFrom(ctx context.Context, address string) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "txpool_contentFrom", []any{address})
-}
-
-// evmHyperliquidRPC is the evm-hyperliquid part of a chain's RPC client.
-type evmHyperliquidRPC struct{ namespace *RPCNamespace }
-
-// HlGetBlock calls hl_getBlock.
-func (c evmHyperliquidRPC) HlGetBlock(ctx context.Context, params ...any) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "hl_getBlock", positional(params))
-}
-
-// HlGetLatestBlockNumber calls hl_getLatestBlockNumber.
-func (c evmHyperliquidRPC) HlGetLatestBlockNumber(ctx context.Context, params ...any) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "hl_getLatestBlockNumber", positional(params))
-}
-
-// HlPortfolioState calls hl_portfolioState.
-func (c evmHyperliquidRPC) HlPortfolioState(ctx context.Context, params ...any) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "hl_portfolioState", positional(params))
 }
 
 // evmKaiaRPC is the evm-kaia part of a chain's RPC client.
@@ -476,11 +452,6 @@ func (c evmPeerRPC) NetPeerCount(ctx context.Context) (string, error) {
 // evmTxpoolRPC is the evm-txpool part of a chain's RPC client.
 type evmTxpoolRPC struct{ namespace *RPCNamespace }
 
-// TxpoolContent calls txpool_content.
-func (c evmTxpoolRPC) TxpoolContent(ctx context.Context) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "txpool_content", []any{})
-}
-
 // TxpoolInspect calls txpool_inspect.
 func (c evmTxpoolRPC) TxpoolInspect(ctx context.Context) (json.RawMessage, error) {
 	return requestJSON(ctx, c.namespace, "txpool_inspect", []any{})
@@ -491,12 +462,12 @@ func (c evmTxpoolRPC) TxpoolStatus(ctx context.Context) (json.RawMessage, error)
 	return requestJSON(ctx, c.namespace, "txpool_status", []any{})
 }
 
-// avalancheAssetRPC is the avalanche-asset part of a chain's RPC client.
-type avalancheAssetRPC struct{ namespace *RPCNamespace }
+// evmTxpoolContentRPC is the evm-txpool-content part of a chain's RPC client.
+type evmTxpoolContentRPC struct{ namespace *RPCNamespace }
 
-// EthGetAssetBalance calls eth_getAssetBalance.
-func (c avalancheAssetRPC) EthGetAssetBalance(ctx context.Context, address string, block string, assetID string) (string, error) {
-	return requestValue[string](ctx, c.namespace, "eth_getAssetBalance", []any{address, block, assetID})
+// TxpoolContent calls txpool_content.
+func (c evmTxpoolContentRPC) TxpoolContent(ctx context.Context) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "txpool_content", []any{})
 }
 
 // evmDebugBundleRPC is the evm-debug-bundle part of a chain's RPC client.
@@ -512,29 +483,14 @@ func (c evmDebugBundleRPC) DebugTraceCallMany(ctx context.Context, bundles any, 
 // evmDebugNodeRPC is the evm-debug-node part of a chain's RPC client.
 type evmDebugNodeRPC struct{ namespace *RPCNamespace }
 
-// DebugGcStats calls debug_gcStats.
-func (c evmDebugNodeRPC) DebugGcStats(ctx context.Context) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "debug_gcStats", []any{})
-}
-
 // DebugGetBadBlocks calls debug_getBadBlocks.
 func (c evmDebugNodeRPC) DebugGetBadBlocks(ctx context.Context) (json.RawMessage, error) {
 	return requestJSON(ctx, c.namespace, "debug_getBadBlocks", []any{})
 }
 
-// DebugGetBlockReceipts calls debug_getBlockReceipts.
-func (c evmDebugNodeRPC) DebugGetBlockReceipts(ctx context.Context, params ...any) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "debug_getBlockReceipts", positional(params))
-}
-
 // DebugGetRawReceipts calls debug_getRawReceipts.
 func (c evmDebugNodeRPC) DebugGetRawReceipts(ctx context.Context, block string) (json.RawMessage, error) {
 	return requestJSON(ctx, c.namespace, "debug_getRawReceipts", []any{block})
-}
-
-// DebugGetTrieFlushInterval calls debug_getTrieFlushInterval.
-func (c evmDebugNodeRPC) DebugGetTrieFlushInterval(ctx context.Context) (string, error) {
-	return requestValue[string](ctx, c.namespace, "debug_getTrieFlushInterval", []any{})
 }
 
 // DebugStorageRangeAt calls debug_storageRangeAt.
@@ -588,15 +544,34 @@ func (c evmTraceRPC) TraceReplayTransaction(ctx context.Context, hash string, tr
 	return requestJSON(ctx, c.namespace, "trace_replayTransaction", []any{hash, listOrEmpty(traceTypes)})
 }
 
+// evmEthereumRPC is the evm-ethereum part of a chain's RPC client.
+type evmEthereumRPC struct{ namespace *RPCNamespace }
+
+// EthNewPendingTransactionFilter calls eth_newPendingTransactionFilter.
+func (c evmEthereumRPC) EthNewPendingTransactionFilter(ctx context.Context) (string, error) {
+	return requestValue[string](ctx, c.namespace, "eth_newPendingTransactionFilter", []any{})
+}
+
+// EthSubmitWork calls eth_submitWork.
+func (c evmEthereumRPC) EthSubmitWork(ctx context.Context, nonce string, proofOfWorkHash string, digest string) (bool, error) {
+	return requestValue[bool](ctx, c.namespace, "eth_submitWork", []any{nonce, proofOfWorkHash, digest})
+}
+
+// TxpoolContentFrom calls txpool_contentFrom.
+func (c evmEthereumRPC) TxpoolContentFrom(ctx context.Context, address string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "txpool_contentFrom", []any{address})
+}
+
 // ArbitrumRPCClient offers every documented Arbitrum JSON-RPC method, plus
 // Request, Raw and Batch. One batch holds at most 100 calls.
 type ArbitrumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
-	evmBlockTraceRPC
+	evmProofRPC
 	evmDebugTraceRPC
-	evmPeerRPC
 }
 
 func newArbitrumRPCClient(transport *c1HTTPTransport) *ArbitrumRPCClient {
@@ -604,10 +579,11 @@ func newArbitrumRPCClient(transport *c1HTTPTransport) *ArbitrumRPCClient {
 	return &ArbitrumRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
-		evmBlockTraceRPC{namespace},
+		evmProofRPC{namespace},
 		evmDebugTraceRPC{namespace},
-		evmPeerRPC{namespace},
 	}
 }
 
@@ -616,11 +592,13 @@ func newArbitrumRPCClient(transport *c1HTTPTransport) *ArbitrumRPCClient {
 type ArcRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
-	evmTxpoolRPC
 }
 
 func newArcRPCClient(transport *c1HTTPTransport) *ArcRPCClient {
@@ -628,11 +606,13 @@ func newArcRPCClient(transport *c1HTTPTransport) *ArcRPCClient {
 	return &ArcRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
+		evmProofRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
-		evmTxpoolRPC{namespace},
 	}
 }
 
@@ -641,10 +621,12 @@ func newArcRPCClient(transport *c1HTTPTransport) *ArcRPCClient {
 type BaseRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmExtendedRPC
 	evmPeerRPC
-	evmTxpoolRPC
 }
 
 func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
@@ -652,10 +634,12 @@ func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
 	return &BaseRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
+		evmProofRPC{namespace},
 		evmExtendedRPC{namespace},
 		evmPeerRPC{namespace},
-		evmTxpoolRPC{namespace},
 	}
 }
 
@@ -664,11 +648,15 @@ func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
 type BscRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
 	evmTxpoolRPC
+	evmTxpoolContentRPC
 }
 
 func newBscRPCClient(transport *c1HTTPTransport) *BscRPCClient {
@@ -676,11 +664,15 @@ func newBscRPCClient(transport *c1HTTPTransport) *BscRPCClient {
 	return &BscRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
+		evmProofRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
 		evmTxpoolRPC{namespace},
+		evmTxpoolContentRPC{namespace},
 	}
 }
 
@@ -689,10 +681,11 @@ func newBscRPCClient(transport *c1HTTPTransport) *BscRPCClient {
 type HyperliquidRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
-	evmHyperliquidRPC
 	evmPeerRPC
 }
 
@@ -701,10 +694,11 @@ func newHyperliquidRPCClient(transport *c1HTTPTransport) *HyperliquidRPCClient {
 	return &HyperliquidRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
-		evmHyperliquidRPC{namespace},
 		evmPeerRPC{namespace},
 	}
 }
@@ -715,11 +709,12 @@ type KaiaRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
 	evmAccountRPC
-	evmBlockTraceRPC
+	evmProofRPC
 	evmDebugTraceRPC
 	evmKaiaRPC
 	evmPeerRPC
 	evmTxpoolRPC
+	evmTxpoolContentRPC
 }
 
 func newKaiaRPCClient(transport *c1HTTPTransport) *KaiaRPCClient {
@@ -728,11 +723,12 @@ func newKaiaRPCClient(transport *c1HTTPTransport) *KaiaRPCClient {
 		namespace,
 		evmCoreRPC{namespace},
 		evmAccountRPC{namespace},
-		evmBlockTraceRPC{namespace},
+		evmProofRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmKaiaRPC{namespace},
 		evmPeerRPC{namespace},
 		evmTxpoolRPC{namespace},
+		evmTxpoolContentRPC{namespace},
 	}
 }
 
@@ -741,9 +737,9 @@ func newKaiaRPCClient(transport *c1HTTPTransport) *KaiaRPCClient {
 type MonadRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
 	evmAccountRPC
 	evmDebugTraceRPC
-	evmTxpoolRPC
 }
 
 func newMonadRPCClient(transport *c1HTTPTransport) *MonadRPCClient {
@@ -751,9 +747,9 @@ func newMonadRPCClient(transport *c1HTTPTransport) *MonadRPCClient {
 	return &MonadRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
 		evmAccountRPC{namespace},
 		evmDebugTraceRPC{namespace},
-		evmTxpoolRPC{namespace},
 	}
 }
 
@@ -762,7 +758,10 @@ func newMonadRPCClient(transport *c1HTTPTransport) *MonadRPCClient {
 type OptimismRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmBlockTraceRPC
 	evmDebugTraceRPC
 	evmPeerRPC
@@ -773,7 +772,10 @@ func newOptimismRPCClient(transport *c1HTTPTransport) *OptimismRPCClient {
 	return &OptimismRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
+		evmProofRPC{namespace},
 		evmBlockTraceRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
@@ -785,8 +787,10 @@ func newOptimismRPCClient(transport *c1HTTPTransport) *OptimismRPCClient {
 type PolygonRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
-	evmBlockTraceRPC
+	evmProofRPC
 	evmDebugTraceRPC
 	evmPeerRPC
 	evmTxpoolRPC
@@ -797,8 +801,10 @@ func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
 	return &PolygonRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
-		evmBlockTraceRPC{namespace},
+		evmProofRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
 		evmTxpoolRPC{namespace},
@@ -810,8 +816,10 @@ func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
 type RobinhoodRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
-	evmBlockTraceRPC
+	evmProofRPC
 	evmDebugTraceRPC
 }
 
@@ -820,8 +828,10 @@ func newRobinhoodRPCClient(transport *c1HTTPTransport) *RobinhoodRPCClient {
 	return &RobinhoodRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
-		evmBlockTraceRPC{namespace},
+		evmProofRPC{namespace},
 		evmDebugTraceRPC{namespace},
 	}
 }
@@ -831,7 +841,10 @@ func newRobinhoodRPCClient(transport *c1HTTPTransport) *RobinhoodRPCClient {
 type SoneiumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmDebugTraceRPC
 	evmPeerRPC
 }
@@ -841,7 +854,10 @@ func newSoneiumRPCClient(transport *c1HTTPTransport) *SoneiumRPCClient {
 	return &SoneiumRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmAccountRPC{namespace},
+		evmProofRPC{namespace},
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
 	}
@@ -852,6 +868,8 @@ func newSoneiumRPCClient(transport *c1HTTPTransport) *SoneiumRPCClient {
 type TronRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmPeerRPC
 }
 
@@ -860,6 +878,8 @@ func newTronRPCClient(transport *c1HTTPTransport) *TronRPCClient {
 	return &TronRPCClient{
 		namespace,
 		evmCoreRPC{namespace},
+		evmClientVersionRPC{namespace},
+		evmHashRPC{namespace},
 		evmPeerRPC{namespace},
 	}
 }
@@ -870,19 +890,14 @@ var AvalancheExtraRPCMethods = []string{
 	"debug_traceBlockByHash",
 	"debug_traceBlockByNumber",
 	"debug_traceCall",
-	"debug_traceCallMany",
 	"debug_traceTransaction",
-	"eth_getAssetBalance",
 }
 
 // EthereumExtraRPCMethods is what the Ethereum RPC client offers besides
 // EthereumRPCMethods.
 var EthereumExtraRPCMethods = []string{
-	"debug_gcStats",
 	"debug_getBadBlocks",
-	"debug_getBlockReceipts",
 	"debug_getRawReceipts",
-	"debug_getTrieFlushInterval",
 	"debug_storageRangeAt",
 	"debug_traceBlock",
 	"debug_traceBlockByHash",
@@ -915,12 +930,6 @@ func (c bitcoinExtendedRPC) DecodeRawTransaction(ctx context.Context, hex string
 // DecodeScript calls decodescript.
 func (c bitcoinExtendedRPC) DecodeScript(ctx context.Context, hex string) (any, error) {
 	return requestExact(ctx, c.namespace, "decodescript", []any{hex})
-}
-
-// GetBlockFilter calls getblockfilter.
-// Options, in order: filterType.
-func (c bitcoinExtendedRPC) GetBlockFilter(ctx context.Context, blockHash string, options ...any) (any, error) {
-	return requestExact(ctx, c.namespace, "getblockfilter", append([]any{blockHash}, options...))
 }
 
 // GetBlockStats calls getblockstats.
@@ -969,13 +978,6 @@ func (c bitcoinExtendedRPC) GetMiningInfo(ctx context.Context) (any, error) {
 	return requestExact(ctx, c.namespace, "getmininginfo", []any{})
 }
 
-// GetTransaction calls gettransaction.
-// Options, in order: includeWatchOnly, verbose.
-// Pass nil to skip one before a later one.
-func (c bitcoinExtendedRPC) GetTransaction(ctx context.Context, transactionID string, options ...any) (any, error) {
-	return requestExact(ctx, c.namespace, "gettransaction", append([]any{transactionID}, options...))
-}
-
 // GetTxOutProof calls gettxoutproof.
 // Options, in order: blockHash.
 func (c bitcoinExtendedRPC) GetTxOutProof(ctx context.Context, transactionIDs []string, options ...any) (string, error) {
@@ -1006,13 +1008,6 @@ func (c bitcoinExtendedRPC) TestMempoolAccept(ctx context.Context, transactions 
 // ValidateAddress calls validateaddress.
 func (c bitcoinExtendedRPC) ValidateAddress(ctx context.Context, address string) (any, error) {
 	return requestExact(ctx, c.namespace, "validateaddress", []any{address})
-}
-
-// VerifyChain calls verifychain.
-// Options, in order: checkLevel, blockCount.
-// Pass nil to skip one before a later one.
-func (c bitcoinExtendedRPC) VerifyChain(ctx context.Context, options ...any) (bool, error) {
-	return requestValue[bool](ctx, c.namespace, "verifychain", positional(options))
 }
 
 // VerifyMessage calls verifymessage.

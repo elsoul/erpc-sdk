@@ -206,19 +206,19 @@ _, err = heads.Unsubscribe(ctx)
 
 | Namespace | Purpose |
 | --- | --- |
-| `client.Bitcoin.RPC` | Bitcoin JSON-RPC, 32 methods |
-| `client.Base.RPC` | Base JSON-RPC, 53 methods |
+| `client.Bitcoin.RPC` | Bitcoin JSON-RPC, 29 methods |
+| `client.Base.RPC` | Base JSON-RPC, 47 methods |
 | `client.Base.Subscriptions` | Base WebSocket subscriptions |
-| `client.Arbitrum.RPC` | Arbitrum One JSON-RPC, 35 methods |
-| `client.Polygon.RPC` | Polygon PoS JSON-RPC, 38 methods |
+| `client.Arbitrum.RPC` | Arbitrum One JSON-RPC, 31 methods |
+| `client.Polygon.RPC` | Polygon PoS JSON-RPC, 35 methods |
 | `client.Bsc.RPC` | BNB Smart Chain JSON-RPC, 38 methods |
 | `client.Optimism.RPC` | OP Mainnet JSON-RPC, 35 methods |
-| `client.Kaia.RPC` | Kaia JSON-RPC, 60 methods |
+| `client.Kaia.RPC` | Kaia JSON-RPC, 56 methods |
 | `client.Soneium.RPC` | Soneium JSON-RPC, 33 methods |
-| `client.Monad.RPC` | Monad JSON-RPC, 34 methods |
-| `client.Hyperliquid.RPC` | HyperEVM JSON-RPC, 38 methods |
-| `client.Arc.RPC` | Arc JSON-RPC, 38 methods |
-| `client.Robinhood.RPC` | Robinhood Chain JSON-RPC, 33 methods |
+| `client.Monad.RPC` | Monad JSON-RPC, 29 methods |
+| `client.Hyperliquid.RPC` | HyperEVM JSON-RPC, 34 methods |
+| `client.Arc.RPC` | Arc JSON-RPC, 35 methods |
+| `client.Robinhood.RPC` | Robinhood Chain JSON-RPC, 31 methods |
 | `client.Near.RPC` | NEAR JSON-RPC, 19 wire methods as 28 typed calls |
 | `client.Tron.RPC` | TRON JSON-RPC, 24 methods |
 | `client.Tron.Wallet`, `client.Tron.WalletSolidity` | TRON HTTP API, 14 methods |

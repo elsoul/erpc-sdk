@@ -31,7 +31,6 @@ from .tron_transport import TronHttpMethods, TronJsonValue, TronPendingRequest, 
 from .types import JsonValue
 
 _RESULTS: dict[str, Callable[[JsonValue], object]] = {
-    "debug_getTrieFlushInterval": string_result,
     "eth_accounts": string_list_result,
     "eth_baseFee": string_result,
     "eth_blobBaseFee": string_result,
@@ -40,7 +39,6 @@ _RESULTS: dict[str, Callable[[JsonValue], object]] = {
     "eth_chainId": string_result,
     "eth_estimateGas": string_result,
     "eth_gasPrice": string_result,
-    "eth_getAssetBalance": string_result,
     "eth_getBalance": string_result,
     "eth_getBlockTransactionCountByHash": nullable_string_result,
     "eth_getBlockTransactionCountByNumber": nullable_string_result,
@@ -94,14 +92,6 @@ class EvmAccountMethods(DocumentedRpcClient):
             [block_count, newest_block, reward_percentiles],
         )
 
-    def eth_get_proof(
-        self,
-        address: str,
-        storage_keys: Sequence[str],
-        block: str,
-    ) -> PendingRpcRequest[JsonValue]:
-        return self._call("eth_getProof", json_result, [address, storage_keys, block])
-
     def eth_get_transaction_count(
         self,
         address: str,
@@ -114,6 +104,18 @@ class EvmAccountMethods(DocumentedRpcClient):
 
     def eth_send_raw_transaction(self, transaction: str) -> PendingRpcRequest[str]:
         return self._call("eth_sendRawTransaction", string_result, [transaction])
+
+
+class EvmProofMethods(DocumentedRpcClient):
+    __slots__ = ()
+
+    def eth_get_proof(
+        self,
+        address: str,
+        storage_keys: Sequence[str],
+        block: str,
+    ) -> PendingRpcRequest[JsonValue]:
+        return self._call("eth_getProof", json_result, [address, storage_keys, block])
 
 
 class EvmCoreMethods(DocumentedRpcClient):
@@ -223,8 +225,16 @@ class EvmCoreMethods(DocumentedRpcClient):
     def net_version(self) -> PendingRpcRequest[str]:
         return self._call("net_version", string_result, [])
 
+
+class EvmClientVersionMethods(DocumentedRpcClient):
+    __slots__ = ()
+
     def web3_client_version(self) -> PendingRpcRequest[str]:
         return self._call("web3_clientVersion", string_result, [])
+
+
+class EvmHashMethods(DocumentedRpcClient):
+    __slots__ = ()
 
     def web3_sha3(self, data: str) -> PendingRpcRequest[str]:
         return self._call("web3_sha3", string_result, [data])
@@ -340,9 +350,6 @@ class EvmExtendedMethods(DocumentedRpcClient):
     def eth_new_filter(self, filter: Mapping[str, Any] | None = None) -> PendingRpcRequest[str]:
         return self._call("eth_newFilter", string_result, [filter], optional=1)
 
-    def eth_new_pending_transaction_filter(self) -> PendingRpcRequest[str]:
-        return self._call("eth_newPendingTransactionFilter", string_result, [])
-
     def eth_sign_transaction(self, transaction: Mapping[str, Any]) -> PendingRpcRequest[str]:
         return self._call("eth_signTransaction", string_result, [transaction])
 
@@ -353,32 +360,8 @@ class EvmExtendedMethods(DocumentedRpcClient):
     ) -> PendingRpcRequest[JsonValue]:
         return self._call("eth_simulateV1", json_result, [simulation, block], optional=1)
 
-    def eth_submit_work(
-        self,
-        nonce: str,
-        proof_of_work_hash: str,
-        digest: str,
-    ) -> PendingRpcRequest[bool]:
-        return self._call("eth_submitWork", boolean_result, [nonce, proof_of_work_hash, digest])
-
     def eth_uninstall_filter(self, filter_id: str) -> PendingRpcRequest[bool]:
         return self._call("eth_uninstallFilter", boolean_result, [filter_id])
-
-    def txpool_content_from(self, address: str) -> PendingRpcRequest[JsonValue]:
-        return self._call("txpool_contentFrom", json_result, [address])
-
-
-class EvmHyperliquidMethods(DocumentedRpcClient):
-    __slots__ = ()
-
-    def hl_get_block(self, *params: JsonValue) -> PendingRpcRequest[JsonValue]:
-        return self._call("hl_getBlock", json_result, [*params])
-
-    def hl_get_latest_block_number(self, *params: JsonValue) -> PendingRpcRequest[JsonValue]:
-        return self._call("hl_getLatestBlockNumber", json_result, [*params])
-
-    def hl_portfolio_state(self, *params: JsonValue) -> PendingRpcRequest[JsonValue]:
-        return self._call("hl_portfolioState", json_result, [*params])
 
 
 class EvmKaiaMethods(DocumentedRpcClient):
@@ -510,9 +493,6 @@ class EvmPeerMethods(DocumentedRpcClient):
 class EvmTxpoolMethods(DocumentedRpcClient):
     __slots__ = ()
 
-    def txpool_content(self) -> PendingRpcRequest[JsonValue]:
-        return self._call("txpool_content", json_result, [])
-
     def txpool_inspect(self) -> PendingRpcRequest[JsonValue]:
         return self._call("txpool_inspect", json_result, [])
 
@@ -520,16 +500,11 @@ class EvmTxpoolMethods(DocumentedRpcClient):
         return self._call("txpool_status", json_result, [])
 
 
-class AvalancheAssetMethods(DocumentedRpcClient):
+class EvmTxpoolContentMethods(DocumentedRpcClient):
     __slots__ = ()
 
-    def eth_get_asset_balance(
-        self,
-        address: str,
-        block: str,
-        asset_id: str,
-    ) -> PendingRpcRequest[str]:
-        return self._call("eth_getAssetBalance", string_result, [address, block, asset_id])
+    def txpool_content(self) -> PendingRpcRequest[JsonValue]:
+        return self._call("txpool_content", json_result, [])
 
 
 class EvmDebugBundleMethods(DocumentedRpcClient):
@@ -552,20 +527,11 @@ class EvmDebugBundleMethods(DocumentedRpcClient):
 class EvmDebugNodeMethods(DocumentedRpcClient):
     __slots__ = ()
 
-    def debug_gc_stats(self) -> PendingRpcRequest[JsonValue]:
-        return self._call("debug_gcStats", json_result, [])
-
     def debug_get_bad_blocks(self) -> PendingRpcRequest[JsonValue]:
         return self._call("debug_getBadBlocks", json_result, [])
 
-    def debug_get_block_receipts(self, *params: JsonValue) -> PendingRpcRequest[JsonValue]:
-        return self._call("debug_getBlockReceipts", json_result, [*params])
-
     def debug_get_raw_receipts(self, block: str) -> PendingRpcRequest[JsonValue]:
         return self._call("debug_getRawReceipts", json_result, [block])
-
-    def debug_get_trie_flush_interval(self) -> PendingRpcRequest[str]:
-        return self._call("debug_getTrieFlushInterval", string_result, [])
 
     def debug_storage_range_at(
         self,
@@ -665,11 +631,7 @@ ARBITRUM_RPC_METHODS: tuple[str, ...] = (
     "eth_maxPriorityFeePerGas",
     "eth_sendRawTransaction",
     "eth_syncing",
-    "net_listening",
-    "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "web3_clientVersion",
     "web3_sha3",
 )
@@ -677,10 +639,11 @@ ARBITRUM_RPC_METHODS: tuple[str, ...] = (
 
 class ArbitrumRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
-    EvmBlockTraceMethods,
+    EvmProofMethods,
     EvmDebugTraceMethods,
-    EvmPeerMethods,
 ):
     """Every documented Arbitrum method, plus ``request``, ``raw``, and ``batch``."""
 
@@ -724,9 +687,6 @@ ARC_RPC_METHODS: tuple[str, ...] = (
     "net_version",
     "trace_block",
     "trace_transaction",
-    "txpool_content",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 )
@@ -734,11 +694,13 @@ ARC_RPC_METHODS: tuple[str, ...] = (
 
 class ArcRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
+    EvmProofMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
-    EvmTxpoolMethods,
 ):
     """Every documented Arc method, plus ``request``, ``raw``, and ``batch``."""
 
@@ -786,20 +748,14 @@ BASE_RPC_METHODS: tuple[str, ...] = (
     "eth_maxPriorityFeePerGas",
     "eth_newBlockFilter",
     "eth_newFilter",
-    "eth_newPendingTransactionFilter",
     "eth_sendRawTransaction",
     "eth_signTransaction",
     "eth_simulateV1",
-    "eth_submitWork",
     "eth_syncing",
     "eth_uninstallFilter",
     "net_listening",
     "net_peerCount",
     "net_version",
-    "txpool_content",
-    "txpool_contentFrom",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 )
@@ -807,10 +763,12 @@ BASE_RPC_METHODS: tuple[str, ...] = (
 
 class BaseRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
+    EvmProofMethods,
     EvmExtendedMethods,
     EvmPeerMethods,
-    EvmTxpoolMethods,
 ):
     """Every documented Base method, plus ``request``, ``raw``, and ``batch``."""
 
@@ -864,11 +822,15 @@ BSC_RPC_METHODS: tuple[str, ...] = (
 
 class BscRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
+    EvmProofMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
     EvmTxpoolMethods,
+    EvmTxpoolContentMethods,
 ):
     """Every documented Bsc method, plus ``request``, ``raw``, and ``batch``."""
 
@@ -897,7 +859,6 @@ HYPERLIQUID_RPC_METHODS: tuple[str, ...] = (
     "eth_getBlockTransactionCountByNumber",
     "eth_getCode",
     "eth_getLogs",
-    "eth_getProof",
     "eth_getStorageAt",
     "eth_getTransactionByBlockHashAndIndex",
     "eth_getTransactionByBlockNumberAndIndex",
@@ -907,9 +868,6 @@ HYPERLIQUID_RPC_METHODS: tuple[str, ...] = (
     "eth_maxPriorityFeePerGas",
     "eth_sendRawTransaction",
     "eth_syncing",
-    "hl_getBlock",
-    "hl_getLatestBlockNumber",
-    "hl_portfolioState",
     "net_listening",
     "net_peerCount",
     "net_version",
@@ -922,10 +880,11 @@ HYPERLIQUID_RPC_METHODS: tuple[str, ...] = (
 
 class HyperliquidRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
-    EvmHyperliquidMethods,
     EvmPeerMethods,
 ):
     """Every documented Hyperliquid method, plus ``request``, ``raw``, and ``batch``."""
@@ -990,24 +949,21 @@ KAIA_RPC_METHODS: tuple[str, ...] = (
     "net_listening",
     "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "txpool_content",
     "txpool_inspect",
     "txpool_status",
-    "web3_clientVersion",
-    "web3_sha3",
 )
 
 
 class KaiaRpcClient(
     EvmCoreMethods,
     EvmAccountMethods,
-    EvmBlockTraceMethods,
+    EvmProofMethods,
     EvmDebugTraceMethods,
     EvmKaiaMethods,
     EvmPeerMethods,
     EvmTxpoolMethods,
+    EvmTxpoolContentMethods,
 ):
     """Every documented Kaia method, plus ``request``, ``raw``, and ``batch``."""
 
@@ -1036,7 +992,6 @@ MONAD_RPC_METHODS: tuple[str, ...] = (
     "eth_getBlockTransactionCountByNumber",
     "eth_getCode",
     "eth_getLogs",
-    "eth_getProof",
     "eth_getStorageAt",
     "eth_getTransactionByBlockHashAndIndex",
     "eth_getTransactionByBlockNumberAndIndex",
@@ -1047,15 +1002,16 @@ MONAD_RPC_METHODS: tuple[str, ...] = (
     "eth_sendRawTransaction",
     "eth_syncing",
     "net_version",
-    "txpool_content",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
-    "web3_sha3",
 )
 
 
-class MonadRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, EvmTxpoolMethods):
+class MonadRpcClient(
+    EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmAccountMethods,
+    EvmDebugTraceMethods,
+):
     """Every documented Monad method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
@@ -1105,7 +1061,10 @@ OPTIMISM_RPC_METHODS: tuple[str, ...] = (
 
 class OptimismRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
+    EvmProofMethods,
     EvmBlockTraceMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
@@ -1150,9 +1109,6 @@ POLYGON_RPC_METHODS: tuple[str, ...] = (
     "net_listening",
     "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
-    "txpool_content",
     "txpool_inspect",
     "txpool_status",
     "web3_clientVersion",
@@ -1162,8 +1118,10 @@ POLYGON_RPC_METHODS: tuple[str, ...] = (
 
 class PolygonRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
-    EvmBlockTraceMethods,
+    EvmProofMethods,
     EvmDebugTraceMethods,
     EvmPeerMethods,
     EvmTxpoolMethods,
@@ -1206,8 +1164,6 @@ ROBINHOOD_RPC_METHODS: tuple[str, ...] = (
     "eth_sendRawTransaction",
     "eth_syncing",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "web3_clientVersion",
     "web3_sha3",
 )
@@ -1215,8 +1171,10 @@ ROBINHOOD_RPC_METHODS: tuple[str, ...] = (
 
 class RobinhoodRpcClient(
     EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
     EvmAccountMethods,
-    EvmBlockTraceMethods,
+    EvmProofMethods,
     EvmDebugTraceMethods,
 ):
     """Every documented Robinhood method, plus ``request``, ``raw``, and ``batch``."""
@@ -1264,7 +1222,15 @@ SONEIUM_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class SoneiumRpcClient(EvmCoreMethods, EvmAccountMethods, EvmDebugTraceMethods, EvmPeerMethods):
+class SoneiumRpcClient(
+    EvmCoreMethods,
+    EvmClientVersionMethods,
+    EvmHashMethods,
+    EvmAccountMethods,
+    EvmProofMethods,
+    EvmDebugTraceMethods,
+    EvmPeerMethods,
+):
     """Every documented Soneium method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
@@ -1301,7 +1267,7 @@ TRON_RPC_METHODS: tuple[str, ...] = (
 )
 
 
-class TronRpcClient(EvmCoreMethods, EvmPeerMethods):
+class TronRpcClient(EvmCoreMethods, EvmClientVersionMethods, EvmHashMethods, EvmPeerMethods):
     """Every documented Tron method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()
@@ -1313,24 +1279,19 @@ AVALANCHE_EXTRA_RPC_METHODS: tuple[str, ...] = (
     "debug_traceBlockByHash",
     "debug_traceBlockByNumber",
     "debug_traceCall",
-    "debug_traceCallMany",
     "debug_traceTransaction",
-    "eth_getAssetBalance",
 )
 
 
-class AvalancheExtraMethods(AvalancheAssetMethods, EvmDebugBundleMethods, EvmDebugTraceMethods):
+class AvalancheExtraMethods(EvmDebugTraceMethods):
     """What ``client.avalanche.rpc`` offers besides ``ETHEREUM_RPC_METHODS``."""
 
     __slots__ = ()
 
 
 ETHEREUM_EXTRA_RPC_METHODS: tuple[str, ...] = (
-    "debug_gcStats",
     "debug_getBadBlocks",
-    "debug_getBlockReceipts",
     "debug_getRawReceipts",
-    "debug_getTrieFlushInterval",
     "debug_storageRangeAt",
     "debug_traceBlock",
     "debug_traceBlockByHash",
@@ -1384,17 +1345,6 @@ class BitcoinExtendedMethods(BitcoinServiceMethods):
             "decodescript",
             as_bitcoin_json,
             [("hex", "string", hex)],
-        )
-
-    def get_block_filter(
-        self,
-        block_hash: str,
-        filter_type: str | None = None,
-    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
-        return self._call(
-            "getblockfilter",
-            as_bitcoin_json,
-            [("block_hash", "string", block_hash), ("filter_type", "string", filter_type)],
         )
 
     def get_block_stats(
@@ -1455,22 +1405,6 @@ class BitcoinExtendedMethods(BitcoinServiceMethods):
 
     def get_mining_info(self) -> BitcoinPendingRequest[BitcoinJsonValue]:
         return self._call("getmininginfo", as_bitcoin_json)
-
-    def get_transaction(
-        self,
-        transaction_id: str,
-        include_watch_only: bool | None = None,
-        verbose: bool | None = None,
-    ) -> BitcoinPendingRequest[BitcoinJsonValue]:
-        return self._call(
-            "gettransaction",
-            as_bitcoin_json,
-            [
-                ("transaction_id", "string", transaction_id),
-                ("include_watch_only", "boolean", include_watch_only),
-                ("verbose", "boolean", verbose),
-            ],
-        )
 
     def get_tx_out_proof(
         self,
@@ -1537,17 +1471,6 @@ class BitcoinExtendedMethods(BitcoinServiceMethods):
             "validateaddress",
             as_bitcoin_json,
             [("address", "string", address)],
-        )
-
-    def verify_chain(
-        self,
-        check_level: int | None = None,
-        block_count: int | None = None,
-    ) -> BitcoinPendingRequest[bool]:
-        return self._call(
-            "verifychain",
-            boolean_result,
-            [("check_level", "integer", check_level), ("block_count", "integer", block_count)],
         )
 
     def verify_message(

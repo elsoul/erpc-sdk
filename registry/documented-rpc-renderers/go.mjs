@@ -1,4 +1,4 @@
-import { snakeName, UNDOCUMENTED_PARAMETERS } from "../rpc-method-catalog.mjs";
+import { snakeName } from "../rpc-method-catalog.mjs";
 
 const PARAMETERS = Object.freeze({
   address: "string",
@@ -86,9 +86,8 @@ function split(parameters) {
 const typedArguments = (required) => required.map(({ name, type }) => `${argumentName(name)} ${PARAMETERS[type]}`);
 
 function positionalMethod(type, entry, results) {
-  const documented = entry.parameters !== UNDOCUMENTED_PARAMETERS;
-  const { required, optional } = split(documented ? entry.parameters : []);
-  const variadic = !documented || VARIADIC_METHODS.includes(entry.wireOperation);
+  const { required, optional } = split(entry.parameters);
+  const variadic = VARIADIC_METHODS.includes(entry.wireOperation);
   const [result, request] = results[entry.result];
 
   const signature = ["ctx context.Context"];
@@ -108,7 +107,7 @@ function positionalMethod(type, entry, results) {
   }
   return [
     "",
-    ...documentation(entry, required, optional, documented && variadic),
+    ...documentation(entry, required, optional, variadic),
     `func (c ${type}) ${entry.publicNames.go}(${signature.join(", ")}) (${result}, error) {`,
     `\treturn ${request}(ctx, c.namespace, "${entry.wireOperation}", ${sent})`,
     "}",
@@ -152,7 +151,7 @@ function renderService(service) {
   ];
 }
 
-export function renderGo({ notice, catalogs, clients, extras, services }) {
+export function renderGo({ notice, catalogs, clients, ethereumCatalogs, extras, services }) {
   return [
     `// ${notice}`,
     "",
@@ -162,7 +161,7 @@ export function renderGo({ notice, catalogs, clients, extras, services }) {
     '\t"context"',
     '\t"encoding/json"',
     ")",
-    ...catalogs.flatMap(({ methodSetId, methods }) => {
+    ...[...catalogs, ...ethereumCatalogs].flatMap(({ methodSetId, methods }) => {
       const type = catalogType(methodSetId);
       return [
         "",

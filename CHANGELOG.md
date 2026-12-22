@@ -3,9 +3,9 @@
 ## Unreleased
 
 - Add the documented JSON-RPC methods of eleven EVM chains to all five
-  packages: Base (53 methods), Kaia (60), Polygon, BNB Smart Chain, Arc and
-  Hyperliquid (38 each), Arbitrum and OP Mainnet (35 each), Monad (34),
-  Robinhood Chain and Soneium (33 each). Until now each offered `eth_chainId`,
+  packages: Base (47 methods), Kaia (56), BNB Smart Chain (38), Polygon, Arc and
+  OP Mainnet (35 each), Hyperliquid (34), Soneium (33), Arbitrum and Robinhood
+  Chain (31 each) and Monad (29). Until now each offered `eth_chainId`,
   `eth_getBalance` and `eth_call`. `docs/METHODS.md` lists every method.
   - Each of these namespaces also gets `request`, `raw` and `batch`, as the
     Ethereum namespace has. A batch holds at most 100 calls (256 on Base).
@@ -15,7 +15,7 @@
   - The names, parameters and return types of the three existing methods are
     unchanged. A transaction is sent once and never retried.
 - Add the documented Bitcoin, NEAR and TRON methods to all five packages.
-  - Bitcoin: 32 methods, 12 before. NEAR: 19 methods, 3 before. `query` and
+  - Bitcoin: 29 methods, 12 before. NEAR: 19 methods, 3 before. `query` and
     `EXPERIMENTAL_changes` have one typed call for each kind of question.
   - TRON: 24 JSON-RPC methods, 3 before, and 14 methods of the TRON HTTP API in
     the new `wallet` and `walletSolidity` namespaces. To use your own node for
@@ -29,10 +29,9 @@
   - `SUI_GRPC_WEB_METHODS` lists all 19 paths. The three released ones stay first.
   - Rust: the message types in `sui_rpc_v2` implement `prost::Message`, so `prost`
     and `prost-types` 0.14 are part of the public API.
-- Add 21 debug and trace methods to Ethereum and 6 methods to Avalanche:
-  `debug_traceCall`, `debug_traceCallMany`, `debug_traceTransaction`,
-  `debug_traceBlockByHash`, `debug_traceBlockByNumber` and
-  `eth_getAssetBalance`. `ETHEREUM_EXTRA_RPC_METHODS` and
+- Add 18 debug and trace methods to Ethereum and 4 methods to Avalanche:
+  `debug_traceCall`, `debug_traceTransaction`, `debug_traceBlockByHash` and
+  `debug_traceBlockByNumber`. `ETHEREUM_EXTRA_RPC_METHODS` and
   `AVALANCHE_EXTRA_RPC_METHODS` list them. In Rust and Go both chains share one
   client type, so read the list of the chain you call.
   - Go: all 53 methods of `EthereumRPCMethods` now have a typed method on

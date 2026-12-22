@@ -41,11 +41,7 @@ pub const ARBITRUM_RPC_METHODS: &[&str] = &[
     "eth_maxPriorityFeePerGas",
     "eth_sendRawTransaction",
     "eth_syncing",
-    "net_listening",
-    "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "web3_clientVersion",
     "web3_sha3",
 ];
@@ -86,9 +82,6 @@ pub const ARC_RPC_METHODS: &[&str] = &[
     "net_version",
     "trace_block",
     "trace_transaction",
-    "txpool_content",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 ];
@@ -133,20 +126,14 @@ pub const BASE_RPC_METHODS: &[&str] = &[
     "eth_maxPriorityFeePerGas",
     "eth_newBlockFilter",
     "eth_newFilter",
-    "eth_newPendingTransactionFilter",
     "eth_sendRawTransaction",
     "eth_signTransaction",
     "eth_simulateV1",
-    "eth_submitWork",
     "eth_syncing",
     "eth_uninstallFilter",
     "net_listening",
     "net_peerCount",
     "net_version",
-    "txpool_content",
-    "txpool_contentFrom",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 ];
@@ -215,7 +202,6 @@ pub const HYPERLIQUID_RPC_METHODS: &[&str] = &[
     "eth_getBlockTransactionCountByNumber",
     "eth_getCode",
     "eth_getLogs",
-    "eth_getProof",
     "eth_getStorageAt",
     "eth_getTransactionByBlockHashAndIndex",
     "eth_getTransactionByBlockNumberAndIndex",
@@ -225,9 +211,6 @@ pub const HYPERLIQUID_RPC_METHODS: &[&str] = &[
     "eth_maxPriorityFeePerGas",
     "eth_sendRawTransaction",
     "eth_syncing",
-    "hl_getBlock",
-    "hl_getLatestBlockNumber",
-    "hl_portfolioState",
     "net_listening",
     "net_peerCount",
     "net_version",
@@ -293,13 +276,9 @@ pub const KAIA_RPC_METHODS: &[&str] = &[
     "net_listening",
     "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "txpool_content",
     "txpool_inspect",
     "txpool_status",
-    "web3_clientVersion",
-    "web3_sha3",
 ];
 pub(crate) const KAIA_BATCH_LIMIT: usize = 100;
 
@@ -323,7 +302,6 @@ pub const MONAD_RPC_METHODS: &[&str] = &[
     "eth_getBlockTransactionCountByNumber",
     "eth_getCode",
     "eth_getLogs",
-    "eth_getProof",
     "eth_getStorageAt",
     "eth_getTransactionByBlockHashAndIndex",
     "eth_getTransactionByBlockNumberAndIndex",
@@ -334,11 +312,7 @@ pub const MONAD_RPC_METHODS: &[&str] = &[
     "eth_sendRawTransaction",
     "eth_syncing",
     "net_version",
-    "txpool_content",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
-    "web3_sha3",
 ];
 pub(crate) const MONAD_BATCH_LIMIT: usize = 100;
 
@@ -415,9 +389,6 @@ pub const POLYGON_RPC_METHODS: &[&str] = &[
     "net_listening",
     "net_peerCount",
     "net_version",
-    "trace_block",
-    "trace_transaction",
-    "txpool_content",
     "txpool_inspect",
     "txpool_status",
     "web3_clientVersion",
@@ -456,8 +427,6 @@ pub const ROBINHOOD_RPC_METHODS: &[&str] = &[
     "eth_sendRawTransaction",
     "eth_syncing",
     "net_version",
-    "trace_block",
-    "trace_transaction",
     "web3_clientVersion",
     "web3_sha3",
 ];
@@ -539,7 +508,6 @@ pub const BITCOIN_RPC_METHODS: &[&str] = &[
     "getblock",
     "getblockchaininfo",
     "getblockcount",
-    "getblockfilter",
     "getblockhash",
     "getblockheader",
     "getblockstats",
@@ -554,14 +522,12 @@ pub const BITCOIN_RPC_METHODS: &[&str] = &[
     "getnetworkinfo",
     "getrawmempool",
     "getrawtransaction",
-    "gettransaction",
     "gettxout",
     "gettxoutproof",
     "gettxoutsetinfo",
     "sendrawtransaction",
     "testmempoolaccept",
     "validateaddress",
-    "verifychain",
     "verifymessage",
     "verifytxoutproof",
 ];
@@ -596,18 +562,13 @@ pub const AVALANCHE_EXTRA_RPC_METHODS: &[&str] = &[
     "debug_traceBlockByHash",
     "debug_traceBlockByNumber",
     "debug_traceCall",
-    "debug_traceCallMany",
     "debug_traceTransaction",
-    "eth_getAssetBalance",
 ];
 
 /// What `client.ethereum.rpc` offers besides [`crate::ETHEREUM_RPC_METHODS`].
 pub const ETHEREUM_EXTRA_RPC_METHODS: &[&str] = &[
-    "debug_gcStats",
     "debug_getBadBlocks",
-    "debug_getBlockReceipts",
     "debug_getRawReceipts",
-    "debug_getTrieFlushInterval",
     "debug_storageRangeAt",
     "debug_traceBlock",
     "debug_traceBlockByHash",
@@ -646,14 +607,32 @@ documented_rpc_methods! {
         with_params {
             /// Creates a pending `eth_feeHistory` request from `[blockCount, newestBlock, rewardPercentiles]`.
             eth_fee_history "eth_feeHistory" Value;
-            /// Creates a pending `eth_getProof` request from `[address, storageKeys, block]`.
-            eth_get_proof "eth_getProof" Value;
             /// Creates a pending `eth_getTransactionCount` request from `[address, block?]`.
             eth_get_transaction_count "eth_getTransactionCount" String;
             /// Creates a pending `eth_sendRawTransaction` request from `[transaction]`.
             ///
             /// The transaction must already be signed. It is sent once and never retried.
             eth_send_raw_transaction "eth_sendRawTransaction" String;
+        }
+    }
+}
+
+documented_rpc_methods! {
+    ArbitrumRpcClient
+    ArcRpcClient
+    BaseRpcClient
+    BscRpcClient
+    KaiaRpcClient
+    OptimismRpcClient
+    PolygonRpcClient
+    RobinhoodRpcClient
+    SoneiumRpcClient
+    => {
+        without_params {
+        }
+        with_params {
+            /// Creates a pending `eth_getProof` request from `[address, storageKeys, block]`.
+            eth_get_proof "eth_getProof" Value;
         }
     }
 }
@@ -683,8 +662,6 @@ documented_rpc_methods! {
             eth_syncing "eth_syncing" Value;
             /// Creates a pending `net_version` request.
             net_version "net_version" String;
-            /// Creates a pending `web3_clientVersion` request.
-            web3_client_version "web3_clientVersion" String;
         }
         with_params {
             /// Creates a pending `eth_call` request from `[transaction, block?, stateOverride?]`.
@@ -721,8 +698,6 @@ documented_rpc_methods! {
             eth_get_transaction_by_hash "eth_getTransactionByHash" Option<Value>;
             /// Creates a pending `eth_getTransactionReceipt` request from `[hash]`.
             eth_get_transaction_receipt "eth_getTransactionReceipt" Option<Value>;
-            /// Creates a pending `web3_sha3` request from `[data]`.
-            web3_sha3 "web3_sha3" String;
         }
     }
 }
@@ -730,12 +705,51 @@ documented_rpc_methods! {
 documented_rpc_methods! {
     ArbitrumRpcClient
     ArcRpcClient
+    BaseRpcClient
     BscRpcClient
     HyperliquidRpcClient
-    KaiaRpcClient
+    MonadRpcClient
     OptimismRpcClient
     PolygonRpcClient
     RobinhoodRpcClient
+    SoneiumRpcClient
+    TronRpcClient
+    => {
+        without_params {
+            /// Creates a pending `web3_clientVersion` request.
+            web3_client_version "web3_clientVersion" String;
+        }
+        with_params {
+        }
+    }
+}
+
+documented_rpc_methods! {
+    ArbitrumRpcClient
+    ArcRpcClient
+    BaseRpcClient
+    BscRpcClient
+    HyperliquidRpcClient
+    OptimismRpcClient
+    PolygonRpcClient
+    RobinhoodRpcClient
+    SoneiumRpcClient
+    TronRpcClient
+    => {
+        without_params {
+        }
+        with_params {
+            /// Creates a pending `web3_sha3` request from `[data]`.
+            web3_sha3 "web3_sha3" String;
+        }
+    }
+}
+
+documented_rpc_methods! {
+    ArcRpcClient
+    BscRpcClient
+    HyperliquidRpcClient
+    OptimismRpcClient
     EthereumRpcClient
     => {
         without_params {
@@ -791,8 +805,6 @@ documented_rpc_methods! {
             eth_capabilities "eth_capabilities" Value;
             /// Creates a pending `eth_newBlockFilter` request.
             eth_new_block_filter "eth_newBlockFilter" String;
-            /// Creates a pending `eth_newPendingTransactionFilter` request.
-            eth_new_pending_transaction_filter "eth_newPendingTransactionFilter" String;
         }
         with_params {
             /// Creates a pending `eth_callMany` request from `[calls, simulationContext?, stateOverride?, timeout?]`.
@@ -823,28 +835,8 @@ documented_rpc_methods! {
             eth_sign_transaction "eth_signTransaction" String;
             /// Creates a pending `eth_simulateV1` request from `[simulation, block?]`.
             eth_simulate_v1 "eth_simulateV1" Value;
-            /// Creates a pending `eth_submitWork` request from `[nonce, proofOfWorkHash, digest]`.
-            eth_submit_work "eth_submitWork" bool;
             /// Creates a pending `eth_uninstallFilter` request from `[filterId]`.
             eth_uninstall_filter "eth_uninstallFilter" bool;
-            /// Creates a pending `txpool_contentFrom` request from `[address]`.
-            txpool_content_from "txpool_contentFrom" Value;
-        }
-    }
-}
-
-documented_rpc_methods! {
-    HyperliquidRpcClient
-    => {
-        without_params {
-        }
-        with_params {
-            /// Creates a pending `hl_getBlock` request. The chain documents no parameters for it.
-            hl_get_block "hl_getBlock" Value;
-            /// Creates a pending `hl_getLatestBlockNumber` request. The chain documents no parameters for it.
-            hl_get_latest_block_number "hl_getLatestBlockNumber" Value;
-            /// Creates a pending `hl_portfolioState` request. The chain documents no parameters for it.
-            hl_portfolio_state "hl_portfolioState" Value;
         }
     }
 }
@@ -906,7 +898,6 @@ documented_rpc_methods! {
 }
 
 documented_rpc_methods! {
-    ArbitrumRpcClient
     ArcRpcClient
     BaseRpcClient
     BscRpcClient
@@ -929,16 +920,11 @@ documented_rpc_methods! {
 }
 
 documented_rpc_methods! {
-    ArcRpcClient
-    BaseRpcClient
     BscRpcClient
     KaiaRpcClient
-    MonadRpcClient
     PolygonRpcClient
     => {
         without_params {
-            /// Creates a pending `txpool_content` request.
-            txpool_content "txpool_content" Value;
             /// Creates a pending `txpool_inspect` request.
             txpool_inspect "txpool_inspect" Value;
             /// Creates a pending `txpool_status` request.
@@ -950,13 +936,14 @@ documented_rpc_methods! {
 }
 
 documented_rpc_methods! {
-    EthereumRpcClient
+    BscRpcClient
+    KaiaRpcClient
     => {
         without_params {
+            /// Creates a pending `txpool_content` request.
+            txpool_content "txpool_content" Value;
         }
         with_params {
-            /// Creates a pending `eth_getAssetBalance` request from `[address, block, assetId]`.
-            eth_get_asset_balance "eth_getAssetBalance" String;
         }
     }
 }
@@ -979,16 +966,10 @@ documented_rpc_methods! {
     EthereumRpcClient
     => {
         without_params {
-            /// Creates a pending `debug_gcStats` request.
-            debug_gc_stats "debug_gcStats" Value;
             /// Creates a pending `debug_getBadBlocks` request.
             debug_get_bad_blocks "debug_getBadBlocks" Value;
-            /// Creates a pending `debug_getTrieFlushInterval` request.
-            debug_get_trie_flush_interval "debug_getTrieFlushInterval" String;
         }
         with_params {
-            /// Creates a pending `debug_getBlockReceipts` request. The chain documents no parameters for it.
-            debug_get_block_receipts "debug_getBlockReceipts" Value;
             /// Creates a pending `debug_getRawReceipts` request from `[block]`.
             debug_get_raw_receipts "debug_getRawReceipts" Value;
             /// Creates a pending `debug_storageRangeAt` request from `[blockHash, transactionIndex, address, keyStart, maxResults]`.
@@ -1041,8 +1022,6 @@ documented_rpc_methods! {
             decode_raw_transaction "decoderawtransaction" Value;
             /// Creates a pending `decodescript` request from `[hex]`.
             decode_script "decodescript" Value;
-            /// Creates a pending `getblockfilter` request from `[blockHash, filterType?]`.
-            get_block_filter "getblockfilter" Value;
             /// Creates a pending `getblockstats` request from `[hashOrHeight, stats?]`.
             get_block_stats "getblockstats" Value;
             /// Creates a pending `getchaintxstats` request from `[blockCount?, blockHash?]`.
@@ -1053,10 +1032,6 @@ documented_rpc_methods! {
             get_mempool_ancestors "getmempoolancestors" Value;
             /// Creates a pending `getmempooldescendants` request from `[transactionId, verbose?]`.
             get_mempool_descendants "getmempooldescendants" Value;
-            /// Creates a pending `gettransaction` request from `[transactionId, includeWatchOnly?, verbose?]`.
-            ///
-            /// Send [`Value::Null`] for a skipped parameter when a later one follows.
-            get_transaction "gettransaction" Value;
             /// Creates a pending `gettxoutproof` request from `[transactionIds, blockHash?]`.
             get_tx_out_proof "gettxoutproof" String;
             /// Creates a pending `gettxoutsetinfo` request from `[hashType?, hashOrHeight?, useIndex?]`.
@@ -1073,10 +1048,6 @@ documented_rpc_methods! {
             test_mempool_accept "testmempoolaccept" Value;
             /// Creates a pending `validateaddress` request from `[address]`.
             validate_address "validateaddress" Value;
-            /// Creates a pending `verifychain` request from `[checkLevel?, blockCount?]`.
-            ///
-            /// Send [`Value::Null`] for a skipped parameter when a later one follows.
-            verify_chain "verifychain" bool;
             /// Creates a pending `verifymessage` request from `[address, signature, message]`.
             verify_message "verifymessage" bool;
             /// Creates a pending `verifytxoutproof` request from `[proof]`.

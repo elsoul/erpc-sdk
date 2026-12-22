@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
+  "contentDigest": "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -692,23 +692,6 @@
           "result": "json"
         },
         {
-          "publicOperation": "getBlockFilter",
-          "wireOperation": "getblockfilter",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "blockHash",
-              "type": "string"
-            },
-            {
-              "name": "filterType",
-              "type": "string",
-              "optional": true
-            }
-          ],
-          "result": "json"
-        },
-        {
           "publicOperation": "getBlockStats",
           "wireOperation": "getblockstats",
           "effect": "read",
@@ -806,28 +789,6 @@
           "result": "json"
         },
         {
-          "publicOperation": "getTransaction",
-          "wireOperation": "gettransaction",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "transactionId",
-              "type": "string"
-            },
-            {
-              "name": "includeWatchOnly",
-              "type": "boolean",
-              "optional": true
-            },
-            {
-              "name": "verbose",
-              "type": "boolean",
-              "optional": true
-            }
-          ],
-          "result": "json"
-        },
-        {
           "publicOperation": "getTxOutProof",
           "wireOperation": "gettxoutproof",
           "effect": "read",
@@ -919,24 +880,6 @@
           "result": "json"
         },
         {
-          "publicOperation": "verifyChain",
-          "wireOperation": "verifychain",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "checkLevel",
-              "type": "integer",
-              "optional": true
-            },
-            {
-              "name": "blockCount",
-              "type": "integer",
-              "optional": true
-            }
-          ],
-          "result": "boolean"
-        },
-        {
           "publicOperation": "verifyMessage",
           "wireOperation": "verifymessage",
           "effect": "read",
@@ -994,25 +937,6 @@
           "result": "json"
         },
         {
-          "wireOperation": "eth_getProof",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            },
-            {
-              "name": "storageKeys",
-              "type": "hex-list"
-            },
-            {
-              "name": "block",
-              "type": "block"
-            }
-          ],
-          "result": "json"
-        },
-        {
           "wireOperation": "eth_getTransactionCount",
           "effect": "read",
           "parameters": [
@@ -1044,6 +968,31 @@
             }
           ],
           "result": "hex"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-proof",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_getProof",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "storageKeys",
+              "type": "hex-list"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "json"
         }
       ]
     },
@@ -1301,13 +1250,25 @@
           "effect": "read",
           "parameters": [],
           "result": "string"
-        },
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-client-version",
+      "kind": "catalog",
+      "methods": [
         {
           "wireOperation": "web3_clientVersion",
           "effect": "read",
           "parameters": [],
           "result": "string"
-        },
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-hash",
+      "kind": "catalog",
+      "methods": [
         {
           "wireOperation": "web3_sha3",
           "effect": "read",
@@ -1417,6 +1378,48 @@
               "name": "options",
               "type": "object",
               "optional": true
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-ethereum",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_newPendingTransactionFilter",
+          "effect": "node-state",
+          "parameters": [],
+          "result": "hex"
+        },
+        {
+          "wireOperation": "eth_submitWork",
+          "effect": "node-state",
+          "parameters": [
+            {
+              "name": "nonce",
+              "type": "hex"
+            },
+            {
+              "name": "proofOfWorkHash",
+              "type": "hex"
+            },
+            {
+              "name": "digest",
+              "type": "hex"
+            }
+          ],
+          "result": "boolean"
+        },
+        {
+          "wireOperation": "txpool_contentFrom",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
             }
           ],
           "result": "json"
@@ -1597,12 +1600,6 @@
           "result": "hex"
         },
         {
-          "wireOperation": "eth_newPendingTransactionFilter",
-          "effect": "node-state",
-          "parameters": [],
-          "result": "hex"
-        },
-        {
           "wireOperation": "eth_signTransaction",
           "effect": "node-signing",
           "parameters": [
@@ -1630,25 +1627,6 @@
           "result": "json"
         },
         {
-          "wireOperation": "eth_submitWork",
-          "effect": "node-state",
-          "parameters": [
-            {
-              "name": "nonce",
-              "type": "hex"
-            },
-            {
-              "name": "proofOfWorkHash",
-              "type": "hex"
-            },
-            {
-              "name": "digest",
-              "type": "hex"
-            }
-          ],
-          "result": "boolean"
-        },
-        {
           "wireOperation": "eth_uninstallFilter",
           "effect": "node-state",
           "parameters": [
@@ -1658,41 +1636,6 @@
             }
           ],
           "result": "boolean"
-        },
-        {
-          "wireOperation": "txpool_contentFrom",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            }
-          ],
-          "result": "json"
-        }
-      ]
-    },
-    {
-      "methodSetId": "evm-hyperliquid",
-      "kind": "catalog",
-      "methods": [
-        {
-          "wireOperation": "hl_getBlock",
-          "effect": "read",
-          "parameters": "undocumented",
-          "result": "json"
-        },
-        {
-          "wireOperation": "hl_getLatestBlockNumber",
-          "effect": "read",
-          "parameters": "undocumented",
-          "result": "json"
-        },
-        {
-          "wireOperation": "hl_portfolioState",
-          "effect": "read",
-          "parameters": "undocumented",
-          "result": "json"
         }
       ]
     },
@@ -2003,12 +1946,6 @@
       "kind": "catalog",
       "methods": [
         {
-          "wireOperation": "txpool_content",
-          "effect": "read",
-          "parameters": [],
-          "result": "json"
-        },
-        {
           "wireOperation": "txpool_inspect",
           "effect": "read",
           "parameters": [],
@@ -2016,6 +1953,18 @@
         },
         {
           "wireOperation": "txpool_status",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool-content",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "txpool_content",
           "effect": "read",
           "parameters": [],
           "result": "json"
@@ -2921,31 +2870,6 @@
       ]
     },
     {
-      "methodSetId": "avalanche-asset",
-      "kind": "catalog",
-      "methods": [
-        {
-          "wireOperation": "eth_getAssetBalance",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            },
-            {
-              "name": "block",
-              "type": "block"
-            },
-            {
-              "name": "assetId",
-              "type": "string"
-            }
-          ],
-          "result": "hex"
-        }
-      ]
-    },
-    {
       "methodSetId": "evm-debug-bundle",
       "kind": "catalog",
       "methods": [
@@ -2977,21 +2901,9 @@
       "kind": "catalog",
       "methods": [
         {
-          "wireOperation": "debug_gcStats",
-          "effect": "read",
-          "parameters": [],
-          "result": "json"
-        },
-        {
           "wireOperation": "debug_getBadBlocks",
           "effect": "read",
           "parameters": [],
-          "result": "json"
-        },
-        {
-          "wireOperation": "debug_getBlockReceipts",
-          "effect": "read",
-          "parameters": "undocumented",
           "result": "json"
         },
         {
@@ -3004,12 +2916,6 @@
             }
           ],
           "result": "json"
-        },
-        {
-          "wireOperation": "debug_getTrieFlushInterval",
-          "effect": "read",
-          "parameters": [],
-          "result": "string"
         },
         {
           "wireOperation": "debug_storageRangeAt",
@@ -3174,10 +3080,11 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
-        "evm-debug-trace",
-        "evm-peer"
+        "evm-proof",
+        "evm-debug-trace"
       ]
     },
     {
@@ -3185,11 +3092,13 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {
@@ -3197,10 +3106,12 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-extended",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {
@@ -3216,11 +3127,15 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {
@@ -3228,10 +3143,11 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
-        "evm-hyperliquid",
         "evm-peer"
       ]
     },
@@ -3241,11 +3157,12 @@
       "memberMethodSetIds": [
         "evm-core",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace",
         "evm-kaia",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {
@@ -3253,9 +3170,9 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
         "evm-account",
-        "evm-debug-trace",
-        "evm-txpool"
+        "evm-debug-trace"
       ]
     },
     {
@@ -3271,7 +3188,10 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -3282,8 +3202,10 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace",
         "evm-peer",
         "evm-txpool"
@@ -3294,8 +3216,10 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace"
       ]
     },
@@ -3304,7 +3228,10 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-debug-trace",
         "evm-peer"
       ]
@@ -3322,6 +3249,8 @@
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-peer"
       ]
     }
@@ -3480,8 +3409,6 @@
       "protocolFamily": "avalanche-jsonrpc",
       "methodSetId": "legacy-avalanche-current",
       "extraMethodSetIds": [
-        "avalanche-asset",
-        "evm-debug-bundle",
         "evm-debug-trace"
       ],
       "endpointModes": [

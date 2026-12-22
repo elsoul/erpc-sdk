@@ -1,4 +1,4 @@
-import { UNDOCUMENTED_PARAMETERS, snakeName } from "../rpc-method-catalog.mjs";
+import { snakeName } from "../rpc-method-catalog.mjs";
 
 const RESULTS = Object.freeze({
   hex: "String",
@@ -21,9 +21,7 @@ const takesParams = (method) => method.parameterShape !== "none";
 
 function documentation({ wireOperation, parameters, effect }) {
   const lines = [];
-  if (parameters === UNDOCUMENTED_PARAMETERS) {
-    lines.push(`Creates a pending \`${wireOperation}\` request. The chain documents no parameters for it.`);
-  } else if (parameters.length === 0) {
+  if (parameters.length === 0) {
     lines.push(`Creates a pending \`${wireOperation}\` request.`);
   } else {
     const names = parameters.map(({ name, optional }) => `${name}${optional ? "?" : ""}`).join(", ");
