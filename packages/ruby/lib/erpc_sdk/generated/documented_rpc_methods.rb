@@ -11,7 +11,6 @@ module ERPC
     module EvmAccount
       METHOD_RESULTS = {
         "eth_feeHistory" => :json,
-        "eth_getProof" => :json,
         "eth_getTransactionCount" => :hex,
         "eth_maxPriorityFeePerGas" => :hex,
         "eth_sendRawTransaction" => :hex
@@ -19,10 +18,6 @@ module ERPC
 
       def eth_fee_history(block_count, newest_block, reward_percentiles)
         request("eth_feeHistory", [block_count, newest_block, reward_percentiles])
-      end
-
-      def eth_get_proof(address, storage_keys, block)
-        request("eth_getProof", [address, storage_keys, block])
       end
 
       def eth_get_transaction_count(address, block = nil)
@@ -35,6 +30,16 @@ module ERPC
 
       def eth_send_raw_transaction(transaction)
         request("eth_sendRawTransaction", [transaction])
+      end
+    end
+
+    module EvmProof
+      METHOD_RESULTS = {
+        "eth_getProof" => :json
+      }.freeze
+
+      def eth_get_proof(address, storage_keys, block)
+        request("eth_getProof", [address, storage_keys, block])
       end
     end
 
@@ -59,9 +64,7 @@ module ERPC
         "eth_getTransactionByHash" => :nullable_json,
         "eth_getTransactionReceipt" => :nullable_json,
         "eth_syncing" => :json,
-        "net_version" => :string,
-        "web3_clientVersion" => :string,
-        "web3_sha3" => :hex
+        "net_version" => :string
       }.freeze
 
       def eth_block_number
@@ -143,10 +146,22 @@ module ERPC
       def net_version
         request("net_version", [])
       end
+    end
+
+    module EvmClientVersion
+      METHOD_RESULTS = {
+        "web3_clientVersion" => :string
+      }.freeze
 
       def web3_client_version
         request("web3_clientVersion", [])
       end
+    end
+
+    module EvmHash
+      METHOD_RESULTS = {
+        "web3_sha3" => :hex
+      }.freeze
 
       def web3_sha3(data)
         request("web3_sha3", [data])
@@ -210,12 +225,9 @@ module ERPC
         "eth_getUncleCountByBlockNumber" => :hex,
         "eth_newBlockFilter" => :hex,
         "eth_newFilter" => :hex,
-        "eth_newPendingTransactionFilter" => :hex,
         "eth_signTransaction" => :hex,
         "eth_simulateV1" => :json,
-        "eth_submitWork" => :boolean,
-        "eth_uninstallFilter" => :boolean,
-        "txpool_contentFrom" => :json
+        "eth_uninstallFilter" => :boolean
       }.freeze
 
       def eth_accounts
@@ -278,10 +290,6 @@ module ERPC
         request("eth_newFilter", optional(filter))
       end
 
-      def eth_new_pending_transaction_filter
-        request("eth_newPendingTransactionFilter", [])
-      end
-
       def eth_sign_transaction(transaction)
         request("eth_signTransaction", [transaction])
       end
@@ -290,36 +298,8 @@ module ERPC
         request("eth_simulateV1", [simulation] + optional(block))
       end
 
-      def eth_submit_work(nonce, proof_of_work_hash, digest)
-        request("eth_submitWork", [nonce, proof_of_work_hash, digest])
-      end
-
       def eth_uninstall_filter(filter_id)
         request("eth_uninstallFilter", [filter_id])
-      end
-
-      def txpool_content_from(address)
-        request("txpool_contentFrom", [address])
-      end
-    end
-
-    module EvmHyperliquid
-      METHOD_RESULTS = {
-        "hl_getBlock" => :json,
-        "hl_getLatestBlockNumber" => :json,
-        "hl_portfolioState" => :json
-      }.freeze
-
-      def hl_get_block(*params)
-        request("hl_getBlock", params)
-      end
-
-      def hl_get_latest_block_number(*params)
-        request("hl_getLatestBlockNumber", params)
-      end
-
-      def hl_portfolio_state(*params)
-        request("hl_portfolioState", params)
       end
     end
 
@@ -455,14 +435,9 @@ module ERPC
 
     module EvmTxpool
       METHOD_RESULTS = {
-        "txpool_content" => :json,
         "txpool_inspect" => :json,
         "txpool_status" => :json
       }.freeze
-
-      def txpool_content
-        request("txpool_content", [])
-      end
 
       def txpool_inspect
         request("txpool_inspect", [])
@@ -473,13 +448,13 @@ module ERPC
       end
     end
 
-    module AvalancheAsset
+    module EvmTxpoolContent
       METHOD_RESULTS = {
-        "eth_getAssetBalance" => :hex
+        "txpool_content" => :json
       }.freeze
 
-      def eth_get_asset_balance(address, block, asset_id)
-        request("eth_getAssetBalance", [address, block, asset_id])
+      def txpool_content
+        request("txpool_content", [])
       end
     end
 
@@ -495,33 +470,18 @@ module ERPC
 
     module EvmDebugNode
       METHOD_RESULTS = {
-        "debug_gcStats" => :json,
         "debug_getBadBlocks" => :json,
-        "debug_getBlockReceipts" => :json,
         "debug_getRawReceipts" => :json,
-        "debug_getTrieFlushInterval" => :string,
         "debug_storageRangeAt" => :json,
         "debug_traceBlock" => :json
       }.freeze
-
-      def debug_gc_stats
-        request("debug_gcStats", [])
-      end
 
       def debug_get_bad_blocks
         request("debug_getBadBlocks", [])
       end
 
-      def debug_get_block_receipts(*params)
-        request("debug_getBlockReceipts", params)
-      end
-
       def debug_get_raw_receipts(block)
         request("debug_getRawReceipts", [block])
-      end
-
-      def debug_get_trie_flush_interval
-        request("debug_getTrieFlushInterval", [])
       end
 
       def debug_storage_range_at(block_hash, transaction_index, address, key_start, max_results)
@@ -574,99 +534,113 @@ module ERPC
     end
 
     module Arbitrum
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
+        EvmDebugTrace::METHOD_RESULTS
+      ).sort.to_h.freeze
+    end
+
+    module Arc
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmBlockTrace, EvmDebugTrace, EvmPeer
+
+      BATCH_LIMIT = 100
+      METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
+        EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
-    module Arc
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
-
-      BATCH_LIMIT = 100
-      METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
-        EvmAccount::METHOD_RESULTS,
-        EvmBlockTrace::METHOD_RESULTS,
-        EvmDebugTrace::METHOD_RESULTS,
-        EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
-      ).sort.to_h.freeze
-    end
-
     module Base
-      include EvmCore, EvmAccount, EvmExtended, EvmPeer, EvmTxpool
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmExtended, EvmPeer
 
       BATCH_LIMIT = 256
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmExtended::METHOD_RESULTS,
-        EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Bsc
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool, EvmTxpoolContent
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmTxpool::METHOD_RESULTS,
+        EvmTxpoolContent::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Hyperliquid
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmHyperliquid, EvmPeer
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
-        EvmHyperliquid::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Kaia
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmKaia, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmProof, EvmDebugTrace, EvmKaia, EvmPeer, EvmTxpool, EvmTxpoolContent
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
         EvmAccount::METHOD_RESULTS,
-        EvmBlockTrace::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmKaia::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmTxpool::METHOD_RESULTS,
+        EvmTxpoolContent::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Monad
-      include EvmCore, EvmAccount, EvmDebugTrace, EvmTxpool
+      include EvmCore, EvmClientVersion, EvmAccount, EvmDebugTrace
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
-        EvmDebugTrace::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmDebugTrace::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Optimism
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmBlockTrace, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmBlockTrace::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
@@ -674,12 +648,14 @@ module ERPC
     end
 
     module Polygon
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace, EvmPeer, EvmTxpool
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
-        EvmBlockTrace::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
         EvmTxpool::METHOD_RESULTS
@@ -687,42 +663,48 @@ module ERPC
     end
 
     module Robinhood
-      include EvmCore, EvmAccount, EvmBlockTrace, EvmDebugTrace
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
-        EvmBlockTrace::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Soneium
-      include EvmCore, EvmAccount, EvmDebugTrace, EvmPeer
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmAccount::METHOD_RESULTS,
+        EvmProof::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module Tron
-      include EvmCore, EvmPeer
+      include EvmCore, EvmClientVersion, EvmHash, EvmPeer
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
+        EvmClientVersion::METHOD_RESULTS,
+        EvmHash::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 
     module AvalancheExtra
-      include AvalancheAsset, EvmDebugBundle, EvmDebugTrace
+      include EvmDebugTrace
 
-      METHOD_RESULTS = AvalancheAsset::METHOD_RESULTS.merge(
-        EvmDebugBundle::METHOD_RESULTS,
-        EvmDebugTrace::METHOD_RESULTS
+      METHOD_RESULTS = EvmDebugTrace::METHOD_RESULTS.merge(
+
       ).sort.to_h.freeze
     end
 
@@ -747,7 +729,6 @@ module ERPC
         "getblock",
         "getblockchaininfo",
         "getblockcount",
-        "getblockfilter",
         "getblockhash",
         "getblockheader",
         "getblockstats",
@@ -762,14 +743,12 @@ module ERPC
         "getnetworkinfo",
         "getrawmempool",
         "getrawtransaction",
-        "gettransaction",
         "gettxout",
         "gettxoutproof",
         "gettxoutsetinfo",
         "sendrawtransaction",
         "testmempoolaccept",
         "validateaddress",
-        "verifychain",
         "verifymessage",
         "verifytxoutproof"
       ].freeze
@@ -781,10 +760,6 @@ module ERPC
         decode_script: {
           wire: "decodescript", result: :json, named: nil,
           required: 1, parameters: [["hex", :string]]
-        },
-        get_block_filter: {
-          wire: "getblockfilter", result: :json, named: nil,
-          required: 1, parameters: [["block_hash", :string], ["filter_type", :string]]
         },
         get_block_stats: {
           wire: "getblockstats", result: :json, named: nil,
@@ -818,10 +793,6 @@ module ERPC
           wire: "getmininginfo", result: :json, named: nil,
           required: 0, parameters: []
         },
-        get_transaction: {
-          wire: "gettransaction", result: :json, named: nil,
-          required: 1, parameters: [["transaction_id", :string], ["include_watch_only", :boolean], ["verbose", :boolean]]
-        },
         get_tx_out_proof: {
           wire: "gettxoutproof", result: :string, named: nil,
           required: 1, parameters: [["transaction_ids", :string_list], ["block_hash", :string]]
@@ -842,10 +813,6 @@ module ERPC
           wire: "validateaddress", result: :json, named: nil,
           required: 1, parameters: [["address", :string]]
         },
-        verify_chain: {
-          wire: "verifychain", result: :boolean, named: nil,
-          required: 0, parameters: [["check_level", :integer], ["block_count", :integer]]
-        },
         verify_message: {
           wire: "verifymessage", result: :boolean, named: nil,
           required: 3, parameters: [["address", :string], ["signature", :string], ["message", :string]]
@@ -862,10 +829,6 @@ module ERPC
 
       def decode_script(hex)
         invoke(:decode_script, hex)
-      end
-
-      def get_block_filter(block_hash, filter_type = nil)
-        invoke(:get_block_filter, block_hash, filter_type)
       end
 
       def get_block_stats(hash_or_height, stats = nil)
@@ -900,10 +863,6 @@ module ERPC
         invoke(:get_mining_info)
       end
 
-      def get_transaction(transaction_id, include_watch_only = nil, verbose = nil)
-        invoke(:get_transaction, transaction_id, include_watch_only, verbose)
-      end
-
       def get_tx_out_proof(transaction_ids, block_hash = nil)
         invoke(:get_tx_out_proof, transaction_ids, block_hash)
       end
@@ -923,10 +882,6 @@ module ERPC
 
       def validate_address(address)
         invoke(:validate_address, address)
-      end
-
-      def verify_chain(check_level = nil, block_count = nil)
-        invoke(:verify_chain, check_level, block_count)
       end
 
       def verify_message(address, signature, message)

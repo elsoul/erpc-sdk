@@ -73,7 +73,6 @@ class DocumentedRpcTest < Minitest::Test
       end
     end
     refute_respond_to erpc.avalanche.rpc, :trace_call
-    refute_respond_to erpc.ethereum.rpc, :eth_get_asset_balance
   end
 
   def test_avalanche_sends_a_native_raw_call_to_the_shared_path
@@ -90,12 +89,6 @@ class DocumentedRpcTest < Minitest::Test
     others.each { |chain| assert_kind_of ERPC::BaseRpc, erpc.public_send(chain).rpc, chain }
     refute_respond_to erpc.tron.rpc, :eth_send_raw_transaction
     refute_respond_to erpc.polygon.rpc, :eth_simulate_v1
-  end
-
-  def test_undocumented_parameters_are_sent_as_given
-    erpc = client { { "result" => nil } }
-    erpc.hyperliquid.rpc.hl_get_block("latest", { "full" => true }).send
-    assert_equal ["latest", { "full" => true }], @sent.first.fetch("params")
   end
 
   def test_an_unknown_method_name_is_a_no_method_error

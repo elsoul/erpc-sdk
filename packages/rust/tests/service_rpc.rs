@@ -57,9 +57,9 @@ fn bitcoin(client: &ErpcClient, method: &str, params: &Value) -> Sent {
     call!([
         get_chain_tips get_connection_count get_difficulty get_mining_info
     ] [
-        decode_raw_transaction decode_script get_block_filter get_block_stats get_chain_tx_stats
-        get_mempool_ancestors get_mempool_descendants get_transaction get_tx_out_proof
-        get_tx_out_set_info send_raw_transaction test_mempool_accept validate_address verify_chain
+        decode_raw_transaction decode_script get_block_stats get_chain_tx_stats
+        get_mempool_ancestors get_mempool_descendants get_tx_out_proof
+        get_tx_out_set_info send_raw_transaction test_mempool_accept validate_address
         verify_message verify_tx_out_proof
     ])
 }

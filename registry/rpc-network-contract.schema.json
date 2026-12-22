@@ -65,23 +65,18 @@
         "fixedParameters": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/text" } },
         "effect": { "enum": ["read", "broadcast", "node-state", "node-signing"] },
         "parameters": {
-          "oneOf": [
-            { "const": "undocumented" },
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["name", "type"],
-                "properties": {
-                  "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-                  "type": { "enum": ["address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list", "string", "integer", "string-list", "string-or-integer", "string-or-number", "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until", "message", "trace-calls"] },
-                  "wireName": { "type": "string", "pattern": "^[a-z_]+$" },
-                  "optional": { "const": true }
-                }
-              }
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+              "type": { "enum": ["address", "hash", "hex", "block", "block-or-number", "object", "boolean", "number", "hex-list", "number-list", "object-list", "string", "integer", "string-list", "string-or-integer", "string-or-number", "body", "near-access-keys", "near-block", "near-block-id", "near-chunk", "near-epoch", "near-transaction", "near-wait-until", "message", "trace-calls"] },
+              "wireName": { "type": "string", "pattern": "^[a-z_]+$" },
+              "optional": { "const": true }
             }
-          ]
+          }
         },
         "result": { "enum": ["hex", "nullable-hex", "string", "boolean", "integer", "address-list", "json", "nullable-json", "message"] }
       }

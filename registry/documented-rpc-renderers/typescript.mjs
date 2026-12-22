@@ -1,4 +1,4 @@
-import { UNDOCUMENTED_PARAMETERS, snakeName } from "../rpc-method-catalog.mjs";
+import { snakeName } from "../rpc-method-catalog.mjs";
 
 const PARAMETERS = Object.freeze({
   address: "EthereumAddress",
@@ -123,7 +123,6 @@ function renderService({ stem, methodSetId, batchLimit, wireOperations, methods 
 }
 
 function parameterTuple(parameters) {
-  if (parameters === UNDOCUMENTED_PARAMETERS) return "readonly unknown[]";
   return `readonly [${parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${PARAMETERS[type]}`).join(", ")}]`;
 }
 

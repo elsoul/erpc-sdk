@@ -285,33 +285,41 @@ func newEthereumClient(transport *httpRPCTransport, ws *webSocketTransport) *Eth
 type EthereumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
+	evmClientVersionRPC
+	evmHashRPC
 	evmAccountRPC
+	evmProofRPC
 	evmExtendedRPC
+	evmEthereumRPC
 	evmPeerRPC
 	evmTxpoolRPC
+	evmTxpoolContentRPC
 	evmBlockTraceRPC
 	evmDebugBundleRPC
 	evmDebugNodeRPC
 	evmDebugTraceRPC
 	evmTraceRPC
-	avalancheAssetRPC
 }
 
 func newEthereumRPCClient(transport rpcTransport) *EthereumRPCClient {
 	namespace := &RPCNamespace{transport: transport, policy: batchAny}
 	return &EthereumRPCClient{
-		RPCNamespace:      namespace,
-		evmCoreRPC:        evmCoreRPC{namespace},
-		evmAccountRPC:     evmAccountRPC{namespace},
-		evmExtendedRPC:    evmExtendedRPC{namespace},
-		evmPeerRPC:        evmPeerRPC{namespace},
-		evmTxpoolRPC:      evmTxpoolRPC{namespace},
-		evmBlockTraceRPC:  evmBlockTraceRPC{namespace},
-		evmDebugBundleRPC: evmDebugBundleRPC{namespace},
-		evmDebugNodeRPC:   evmDebugNodeRPC{namespace},
-		evmDebugTraceRPC:  evmDebugTraceRPC{namespace},
-		evmTraceRPC:       evmTraceRPC{namespace},
-		avalancheAssetRPC: avalancheAssetRPC{namespace},
+		RPCNamespace:        namespace,
+		evmCoreRPC:          evmCoreRPC{namespace},
+		evmClientVersionRPC: evmClientVersionRPC{namespace},
+		evmHashRPC:          evmHashRPC{namespace},
+		evmAccountRPC:       evmAccountRPC{namespace},
+		evmProofRPC:         evmProofRPC{namespace},
+		evmExtendedRPC:      evmExtendedRPC{namespace},
+		evmEthereumRPC:      evmEthereumRPC{namespace},
+		evmPeerRPC:          evmPeerRPC{namespace},
+		evmTxpoolRPC:        evmTxpoolRPC{namespace},
+		evmTxpoolContentRPC: evmTxpoolContentRPC{namespace},
+		evmBlockTraceRPC:    evmBlockTraceRPC{namespace},
+		evmDebugBundleRPC:   evmDebugBundleRPC{namespace},
+		evmDebugNodeRPC:     evmDebugNodeRPC{namespace},
+		evmDebugTraceRPC:    evmDebugTraceRPC{namespace},
+		evmTraceRPC:         evmTraceRPC{namespace},
 	}
 }
 

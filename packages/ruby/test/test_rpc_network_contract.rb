@@ -13,8 +13,8 @@ require "timeout"
 require "uri"
 
 class RpcNetworkContractTest < Minitest::Test
-  FINAL_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be"
-  FINAL_FIXTURE_DIGEST = "5c10eb0dce7133c12e7a98034174d9c002bca8519348f117f493d7c20a54beba"
+  FINAL_CONTRACT_DIGEST = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b"
+  FINAL_FIXTURE_DIGEST = "b79f65cb7d5b394926fdca5538741960f0cd54e65f70e53901b73a2e70783178"
 
   class NativeCaptureServer
     attr_reader :port, :requests
@@ -1429,11 +1429,12 @@ class RpcNetworkContractTest < Minitest::Test
     generated = ERPC.const_get(:RPC_NETWORK_CONTRACT, true)
     assert_equal contract.fetch("contentDigest"), digest
     assert_equal contract.fetch("contentDigest"), generated.fetch("contentDigest")
+    assert_equal FINAL_FIXTURE_DIGEST, fixture.fetch("fixtureDigest")
     assert_equal 20, generated.fetch("networks").length
     assert_equal 18, generated.fetch("clientContracts").length
     generated_path = File.expand_path("../lib/erpc_sdk/generated/rpc_network_contract.rb", __dir__)
-    assert_equal 92_656, File.binread(generated_path).bytesize
-    assert_equal "e6e09ea2da5602be5b102dff26c18664457783250f822c2e33a191f7d147ba79", Digest::SHA256.file(generated_path).hexdigest
+    assert_equal 93_192, File.binread(generated_path).bytesize
+    assert_equal "c068c37ea45c903033577a397dd0f5b006072ec86cac6f18b0b0ca69010a40be", Digest::SHA256.file(generated_path).hexdigest
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT, false)
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT_DIGEST, false)
     assert_raises(NameError) { ERPC::RPC_NETWORK_CONTRACT }
@@ -1444,7 +1445,6 @@ class RpcNetworkContractTest < Minitest::Test
     skip "native capture is gated; set ERPC_SDK_RPC_NETWORK_PARITY_OUTPUT" if output_path.to_s.empty?
     manifest_path = ENV.fetch("ERPC_SDK_RPC_NETWORK_SOURCE_MANIFEST")
     assert_equal FINAL_CONTRACT_DIGEST, contract.fetch("contentDigest")
-    assert_equal FINAL_FIXTURE_DIGEST, fixture.fetch("fixtureDigest")
 
     entries = fixture.fetch("cases").select { |entry| entry.fetch("applicability", []).include?("ruby") }.sort_by { |entry| entry.fetch("caseId") }
     assert_equal 135, entries.length

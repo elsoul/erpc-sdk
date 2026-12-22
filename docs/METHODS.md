@@ -161,7 +161,7 @@ transactionUnsubscribe
 
 ### Ethereum JSON-RPC
 
-HTTP methods (`erpc.ethereum.rpc`, 74). These 53 are in `ETHEREUM_RPC_METHODS`:
+HTTP methods (`erpc.ethereum.rpc`, 71). These 53 are in `ETHEREUM_RPC_METHODS`:
 
 ```text
 eth_accounts
@@ -219,15 +219,12 @@ web3_clientVersion
 web3_sha3
 ```
 
-The release after `0.14.1` (`0.14.0` for the Rust crate) adds 21 debug and trace
+The release after `0.14.1` (`0.14.0` for the Rust crate) adds 18 debug and trace
 methods, which are in `ETHEREUM_EXTRA_RPC_METHODS`:
 
 ```text
-debug_gcStats
 debug_getBadBlocks
-debug_getBlockReceipts
 debug_getRawReceipts
-debug_getTrieFlushInterval
 debug_storageRangeAt
 debug_traceBlock
 debug_traceBlockByHash
@@ -246,8 +243,7 @@ trace_replayTransaction
 trace_transaction
 ```
 
-`debug_gcStats`, `debug_getTrieFlushInterval` and the `trace_*` methods belong to
-particular execution clients. A node that lacks one answers with a JSON-RPC error.
+The `trace_*` methods belong to particular execution clients. A node that lacks one answers with a JSON-RPC error.
 
 WebSocket methods (`erpc.ethereum.subscriptions`, 2):
 
@@ -262,24 +258,25 @@ These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
 Earlier releases offer `eth_chainId`, `eth_getBalance` and `eth_call` on these
 chains.
 
-Base (`erpc.base.rpc`) exposes the same 53 HTTP methods listed for Ethereum above,
-and `erpc.base.subscriptions` (`erpc.base.subscriptions()` in Rust) exposes
-`eth_subscribe` and `eth_unsubscribe`.
+Base (`erpc.base.rpc`) exposes 47 of the 53 methods in `ETHEREUM_RPC_METHODS`. The
+six it leaves out are `eth_newPendingTransactionFilter`, `eth_submitWork` and the
+four `txpool_*` methods. `erpc.base.subscriptions` (`erpc.base.subscriptions()` in
+Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
 
-The ten chains below combine these groups. Each one offers exactly the methods the
-ERPC API reference lists for it.
+The ten chains below combine these groups. A chain leaves out a method that its
+ERPC endpoint does not serve. On your own node, `raw` can still call it.
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |
-| Arbitrum One | `erpc.arbitrum.rpc` | 35 | Core, Block trace, Debug trace, Network |
-| Arc | `erpc.arc.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
+| Arbitrum One | `erpc.arbitrum.rpc` | 31 | Core, Debug trace |
+| Arc | `erpc.arc.rpc` | 35 | Core, Block trace, Debug trace, Network |
 | BNB Smart Chain | `erpc.bsc.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
-| Hyperliquid HyperEVM | `erpc.hyperliquid.rpc` | 38 | Core, Block trace, Debug trace, Hyperliquid, Network |
-| Kaia | `erpc.kaia.rpc` | 60 | Core, Block trace, Debug trace, Kaia, Network, Transaction pool |
-| Monad | `erpc.monad.rpc` | 34 | Core, Debug trace, Transaction pool |
+| Hyperliquid HyperEVM | `erpc.hyperliquid.rpc` | 34 | Core without `eth_getProof`, Block trace, Debug trace, Network |
+| Kaia | `erpc.kaia.rpc` | 56 | Core without `web3_clientVersion` and `web3_sha3`, Debug trace, Kaia, Network, Transaction pool |
+| Monad | `erpc.monad.rpc` | 29 | Core without `eth_getProof` and `web3_sha3`, Debug trace |
 | OP Mainnet | `erpc.optimism.rpc` | 35 | Core, Block trace, Debug trace, Network |
-| Polygon PoS | `erpc.polygon.rpc` | 38 | Core, Block trace, Debug trace, Network, Transaction pool |
-| Robinhood Chain | `erpc.robinhood.rpc` | 33 | Core, Block trace, Debug trace |
+| Polygon PoS | `erpc.polygon.rpc` | 35 | Core, Debug trace, Network, Transaction pool without `txpool_content` |
+| Robinhood Chain | `erpc.robinhood.rpc` | 31 | Core, Debug trace |
 | Soneium | `erpc.soneium.rpc` | 33 | Core, Debug trace, Network |
 
 Core (27):
@@ -345,14 +342,6 @@ txpool_inspect
 txpool_status
 ```
 
-Hyperliquid (3):
-
-```text
-hl_getBlock
-hl_getLatestBlockNumber
-hl_portfolioState
-```
-
 Kaia (22):
 
 ```text
@@ -386,8 +375,6 @@ before anything is sent.
 
 - Omitted trailing arguments are left out. An optional argument skipped in the
   middle is sent as `null`, so the ones after it keep their position.
-- The `hl_*` methods take any positional arguments and return JSON, because their
-  parameters are not documented.
 - `eth_sendRawTransaction` and `kaia_sendRawTransaction` take a transaction you
   have already signed and send it once. The SDK never asks for a wallet key.
 - `eth_signTransaction` on Base asks the node to sign with an account the node
@@ -398,7 +385,7 @@ before anything is sent.
 These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
 Earlier releases offer 12 Bitcoin reads, three NEAR reads and three TRON reads.
 
-Bitcoin (`erpc.bitcoin.rpc`, 32):
+Bitcoin (`erpc.bitcoin.rpc`, 29):
 
 ```text
 decoderawtransaction
@@ -408,7 +395,6 @@ getbestblockhash
 getblock
 getblockchaininfo
 getblockcount
-getblockfilter
 getblockhash
 getblockheader
 getblockstats
@@ -423,14 +409,12 @@ getmininginfo
 getnetworkinfo
 getrawmempool
 getrawtransaction
-gettransaction
 gettxout
 gettxoutproof
 gettxoutsetinfo
 sendrawtransaction
 testmempoolaccept
 validateaddress
-verifychain
 verifymessage
 verifytxoutproof
 ```
@@ -594,15 +578,13 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)
 (`erpc.avalanche.rpc`) exposes the same 53 typed EVM-compatible HTTP methods
 listed for Ethereum above. The release after `0.14.1` (`0.14.0` for the Rust
-crate) adds 6, which are in `AVALANCHE_EXTRA_RPC_METHODS`:
+crate) adds 4, which are in `AVALANCHE_EXTRA_RPC_METHODS`:
 
 ```text
 debug_traceBlockByHash
 debug_traceBlockByNumber
 debug_traceCall
-debug_traceCallMany
 debug_traceTransaction
-eth_getAssetBalance
 ```
 
 These calls go to the C-Chain path `/ava/ext/bc/C/rpc`. The WebSocket namespace

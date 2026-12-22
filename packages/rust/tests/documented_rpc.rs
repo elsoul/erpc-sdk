@@ -65,31 +65,39 @@ macro_rules! add {
 macro_rules! catalog {
     (core $calls:ident $rpc:ident) => {
         add!($calls $rpc [
-            eth_block_number eth_chain_id eth_gas_price eth_syncing net_version web3_client_version
+            eth_block_number eth_chain_id eth_gas_price eth_syncing net_version
         ] [
             eth_call eth_estimate_gas eth_get_balance eth_get_block_by_hash
             eth_get_block_by_number eth_get_block_receipts eth_get_block_transaction_count_by_hash
             eth_get_block_transaction_count_by_number eth_get_code eth_get_logs
             eth_get_storage_at eth_get_transaction_by_block_hash_and_index
             eth_get_transaction_by_block_number_and_index eth_get_transaction_by_hash
-            eth_get_transaction_receipt web3_sha3
+            eth_get_transaction_receipt
         ]);
+    };
+    (client_version $calls:ident $rpc:ident) => {
+        add!($calls $rpc [web3_client_version] []);
+    };
+    (hash $calls:ident $rpc:ident) => {
+        add!($calls $rpc [] [web3_sha3]);
+    };
+    (proof $calls:ident $rpc:ident) => {
+        add!($calls $rpc [] [eth_get_proof]);
     };
     (account $calls:ident $rpc:ident) => {
         add!($calls $rpc [eth_max_priority_fee_per_gas] [
-            eth_fee_history eth_get_proof eth_get_transaction_count eth_send_raw_transaction
+            eth_fee_history eth_get_transaction_count eth_send_raw_transaction
         ]);
     };
     (extended $calls:ident $rpc:ident) => {
         add!($calls $rpc [
             eth_accounts eth_base_fee eth_blob_base_fee eth_capabilities eth_new_block_filter
-            eth_new_pending_transaction_filter
         ] [
             eth_call_many eth_create_access_list eth_get_account eth_get_filter_changes
             eth_get_filter_logs eth_get_raw_transaction_by_hash
             eth_get_transaction_by_sender_and_nonce eth_get_uncle_count_by_block_hash
             eth_get_uncle_count_by_block_number eth_new_filter eth_sign_transaction eth_simulate_v1
-            eth_submit_work eth_uninstall_filter txpool_content_from
+            eth_uninstall_filter
         ]);
     };
     (block_trace $calls:ident $rpc:ident) => {
@@ -104,10 +112,8 @@ macro_rules! catalog {
     (ethereum_extra $calls:ident $rpc:ident) => {
         catalog!(block_trace $calls $rpc);
         catalog!(debug_trace $calls $rpc);
-        add!($calls $rpc [
-            debug_gc_stats debug_get_bad_blocks debug_get_trie_flush_interval
-        ] [
-            debug_get_block_receipts debug_get_raw_receipts debug_storage_range_at
+        add!($calls $rpc [debug_get_bad_blocks] [
+            debug_get_raw_receipts debug_storage_range_at
             debug_trace_block debug_trace_call_many trace_call trace_call_many trace_filter
             trace_get trace_raw_transaction trace_replay_block_transactions
             trace_replay_transaction
@@ -115,16 +121,15 @@ macro_rules! catalog {
     };
     (avalanche_extra $calls:ident $rpc:ident) => {
         catalog!(debug_trace $calls $rpc);
-        add!($calls $rpc [] [debug_trace_call_many eth_get_asset_balance]);
     };
     (peer $calls:ident $rpc:ident) => {
         add!($calls $rpc [net_listening net_peer_count] []);
     };
     (txpool $calls:ident $rpc:ident) => {
-        add!($calls $rpc [txpool_content txpool_inspect txpool_status] []);
+        add!($calls $rpc [txpool_inspect txpool_status] []);
     };
-    (hyperliquid $calls:ident $rpc:ident) => {
-        add!($calls $rpc [] [hl_get_block hl_get_latest_block_number hl_portfolio_state]);
+    (txpool_content $calls:ident $rpc:ident) => {
+        add!($calls $rpc [txpool_content] []);
     };
     (kaia $calls:ident $rpc:ident) => {
         add!($calls $rpc [
@@ -158,18 +163,18 @@ macro_rules! chain {
 #[rustfmt::skip]
 fn chains(client: &ErpcClient) -> Vec<Chain> {
     vec![
-        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core account block_trace debug_trace peer]),
-        chain!(client.arc ARC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
-        chain!(client.base BASE_RPC_METHODS [core account extended peer txpool]),
-        chain!(client.bsc BSC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
-        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core account block_trace debug_trace hyperliquid peer]),
-        chain!(client.kaia KAIA_RPC_METHODS [core account block_trace debug_trace kaia peer txpool]),
-        chain!(client.monad MONAD_RPC_METHODS [core account debug_trace txpool]),
-        chain!(client.optimism OPTIMISM_RPC_METHODS [core account block_trace debug_trace peer]),
-        chain!(client.polygon POLYGON_RPC_METHODS [core account block_trace debug_trace peer txpool]),
-        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core account block_trace debug_trace]),
-        chain!(client.soneium SONEIUM_RPC_METHODS [core account debug_trace peer]),
-        chain!(client.tron TRON_RPC_METHODS [core peer]),
+        chain!(client.arbitrum ARBITRUM_RPC_METHODS [core client_version hash account proof debug_trace]),
+        chain!(client.arc ARC_RPC_METHODS [core client_version hash account proof block_trace debug_trace peer]),
+        chain!(client.base BASE_RPC_METHODS [core client_version hash account proof extended peer]),
+        chain!(client.bsc BSC_RPC_METHODS [core client_version hash account proof block_trace debug_trace peer txpool txpool_content]),
+        chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core client_version hash account block_trace debug_trace peer]),
+        chain!(client.kaia KAIA_RPC_METHODS [core account proof debug_trace kaia peer txpool txpool_content]),
+        chain!(client.monad MONAD_RPC_METHODS [core client_version account debug_trace]),
+        chain!(client.optimism OPTIMISM_RPC_METHODS [core client_version hash account proof block_trace debug_trace peer]),
+        chain!(client.polygon POLYGON_RPC_METHODS [core client_version hash account proof debug_trace peer txpool]),
+        chain!(client.robinhood ROBINHOOD_RPC_METHODS [core client_version hash account proof debug_trace]),
+        chain!(client.soneium SONEIUM_RPC_METHODS [core client_version hash account proof debug_trace peer]),
+        chain!(client.tron TRON_RPC_METHODS [core client_version hash peer]),
     ]
 }
 

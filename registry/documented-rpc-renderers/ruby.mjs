@@ -1,4 +1,4 @@
-import { UNDOCUMENTED_PARAMETERS, snakeName } from "../rpc-method-catalog.mjs";
+import { snakeName } from "../rpc-method-catalog.mjs";
 
 const moduleName = (id) => id.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join("");
 
@@ -10,9 +10,6 @@ const signature = (parameters) => {
 };
 
 function renderMethod({ wireOperation, publicNames, parameters }) {
-  if (parameters === UNDOCUMENTED_PARAMETERS) {
-    return [`      def ${publicNames.ruby}(*params)`, `        request("${wireOperation}", params)`, "      end"];
-  }
   const names = (optional) => parameters.filter((parameter) => (parameter.optional === true) === optional).map(({ name }) => snakeName(name));
   const required = names(false);
   const optional = names(true);

@@ -7,6 +7,7 @@ import {
   type BaseReadRpcClient,
   type ErpcBaseClient,
   type Hex,
+  type JsonValue,
 } from '../src'
 import { DOCUMENTED_RPC_RESULTS, type DocumentedRpcSchema } from '../src/generated/documented_rpc_methods'
 import type { EthereumRpcSchema } from '../src/rpc/ethereum'
@@ -100,11 +101,10 @@ describe('Ethereum and the Avalanche C-Chain', () => {
 
   it('types the methods of each chain', () => {
     const { client } = recorded()
-    expectTypeOf(client.ethereum.rpc.debug_getTrieFlushInterval().send()).resolves.toEqualTypeOf<string>()
-    expectTypeOf(client.avalanche.rpc.eth_getAssetBalance('0x1', 'latest', 'asset').send()).resolves.toEqualTypeOf<Hex>()
+    expectTypeOf(client.ethereum.rpc.debug_traceTransaction('0x1').send()).resolves.toEqualTypeOf<JsonValue>()
+    expectTypeOf(client.avalanche.rpc.debug_traceTransaction('0x1').send()).resolves.toEqualTypeOf<JsonValue>()
     expectTypeOf(client.ethereum.rpc.eth_getBalance('0x1', 'latest').send()).resolves.toEqualTypeOf<Hex>()
     expectTypeOf(client.avalanche.rpc).not.toHaveProperty('trace_call')
-    expectTypeOf(client.ethereum.rpc).not.toHaveProperty('eth_getAssetBalance')
     client.close()
   })
 

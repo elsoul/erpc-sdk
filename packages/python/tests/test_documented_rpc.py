@@ -150,8 +150,8 @@ async def test_ethereum_and_avalanche_send_their_other_methods_once(chain: Any) 
         ):
             assert await pending.send() == _result(wire)
         assert sent == [(path, wire, vector["params"]), (path, wire, required)]
-    other = {"avalanche": "trace_call", "ethereum": "eth_get_asset_balance"}[name]
-    assert not hasattr(rpc, other)
+    if name == "avalanche":
+        assert not hasattr(rpc, "trace_call")
     await client.close()
 
 
@@ -169,12 +169,6 @@ async def test_avalanche_sends_a_native_raw_call_to_the_shared_path() -> None:
         ("platform.getHeight", "/ava"),
     ]
     await client.close()
-
-
-async def test_undocumented_parameters_are_sent_as_given() -> None:
-    async with _answering(lambda _: "{}") as (client, sent):
-        await client.hyperliquid.rpc.hl_get_block("0x1", {"full": True}, None).send()
-        assert sent[0]["params"] == ["0x1", {"full": True}, None]
 
 
 async def test_a_skipped_middle_argument_is_sent_as_null() -> None:

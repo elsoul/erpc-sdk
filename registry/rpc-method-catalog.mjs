@@ -34,45 +34,41 @@ export const PARAMETER_TYPES = Object.freeze([
 
 export const RESULT_TYPES = Object.freeze(["hex", "nullable-hex", "string", "boolean", "integer", "address-list", "json", "nullable-json", "message"]);
 
-// The chain publishes no parameter list for these methods, so the catalog does
-// not invent one.
-export const UNDOCUMENTED_PARAMETERS = "undocumented";
-
 // An entry is the wire name, or "publicOperation=wireOperation" where they differ.
 export const APPROVED_CATALOGS = Object.freeze({
-  "avalanche-asset": ["eth_getAssetBalance"],
   "bitcoin-extended": [
-    "decodeRawTransaction=decoderawtransaction", "decodeScript=decodescript", "getBlockFilter=getblockfilter",
+    "decodeRawTransaction=decoderawtransaction", "decodeScript=decodescript",
     "getBlockStats=getblockstats", "getChainTips=getchaintips", "getChainTxStats=getchaintxstats",
     "getConnectionCount=getconnectioncount", "getDifficulty=getdifficulty", "getMempoolAncestors=getmempoolancestors",
-    "getMempoolDescendants=getmempooldescendants", "getMiningInfo=getmininginfo", "getTransaction=gettransaction",
+    "getMempoolDescendants=getmempooldescendants", "getMiningInfo=getmininginfo",
     "getTxOutProof=gettxoutproof", "getTxOutSetInfo=gettxoutsetinfo", "sendRawTransaction=sendrawtransaction",
-    "testMempoolAccept=testmempoolaccept", "validateAddress=validateaddress", "verifyChain=verifychain",
+    "testMempoolAccept=testmempoolaccept", "validateAddress=validateaddress",
     "verifyMessage=verifymessage", "verifyTxOutProof=verifytxoutproof",
   ],
-  "evm-account": ["eth_feeHistory", "eth_getProof", "eth_getTransactionCount", "eth_maxPriorityFeePerGas", "eth_sendRawTransaction"],
+  "evm-account": ["eth_feeHistory", "eth_getTransactionCount", "eth_maxPriorityFeePerGas", "eth_sendRawTransaction"],
   "evm-core": [
     "eth_blockNumber", "eth_call", "eth_chainId", "eth_estimateGas", "eth_gasPrice", "eth_getBalance",
     "eth_getBlockByHash", "eth_getBlockByNumber", "eth_getBlockReceipts", "eth_getBlockTransactionCountByHash",
     "eth_getBlockTransactionCountByNumber", "eth_getCode", "eth_getLogs", "eth_getStorageAt",
     "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex", "eth_getTransactionByHash",
-    "eth_getTransactionReceipt", "eth_syncing", "net_version", "web3_clientVersion", "web3_sha3",
+    "eth_getTransactionReceipt", "eth_syncing", "net_version",
   ],
+  "evm-client-version": ["web3_clientVersion"],
+  "evm-hash": ["web3_sha3"],
+  "evm-proof": ["eth_getProof"],
   "evm-block-trace": ["trace_block", "trace_transaction"],
   "evm-debug-bundle": ["debug_traceCallMany"],
   "evm-debug-node": [
-    "debug_gcStats", "debug_getBadBlocks", "debug_getBlockReceipts", "debug_getRawReceipts", "debug_getTrieFlushInterval",
-    "debug_storageRangeAt", "debug_traceBlock",
+    "debug_getBadBlocks", "debug_getRawReceipts", "debug_storageRangeAt", "debug_traceBlock",
   ],
   "evm-debug-trace": ["debug_traceBlockByHash", "debug_traceBlockByNumber", "debug_traceCall", "debug_traceTransaction"],
+  "evm-ethereum": ["eth_newPendingTransactionFilter", "eth_submitWork", "txpool_contentFrom"],
   "evm-extended": [
     "eth_accounts", "eth_baseFee", "eth_blobBaseFee", "eth_callMany", "eth_capabilities", "eth_createAccessList",
     "eth_getAccount", "eth_getFilterChanges", "eth_getFilterLogs", "eth_getRawTransactionByHash",
     "eth_getTransactionBySenderAndNonce", "eth_getUncleCountByBlockHash", "eth_getUncleCountByBlockNumber",
-    "eth_newBlockFilter", "eth_newFilter", "eth_newPendingTransactionFilter", "eth_signTransaction", "eth_simulateV1",
-    "eth_submitWork", "eth_uninstallFilter", "txpool_contentFrom",
+    "eth_newBlockFilter", "eth_newFilter", "eth_signTransaction", "eth_simulateV1", "eth_uninstallFilter",
   ],
-  "evm-hyperliquid": ["hl_getBlock", "hl_getLatestBlockNumber", "hl_portfolioState"],
   "evm-kaia": [
     "kaia_blockNumber", "kaia_call", "kaia_chainId", "kaia_estimateGas", "kaia_feeHistory", "kaia_gasPrice",
     "kaia_getBalance", "kaia_getBlockByHash", "kaia_getBlockByNumber", "kaia_getBlockTransactionCountByHash",
@@ -86,7 +82,8 @@ export const APPROVED_CATALOGS = Object.freeze({
     "trace_call", "trace_callMany", "trace_filter", "trace_get", "trace_rawTransaction", "trace_replayBlockTransactions",
     "trace_replayTransaction",
   ],
-  "evm-txpool": ["txpool_content", "txpool_inspect", "txpool_status"],
+  "evm-txpool": ["txpool_inspect", "txpool_status"],
+  "evm-txpool-content": ["txpool_content"],
   "near-extended": [
     "broadcastTxAsync=broadcast_tx_async", "broadcastTxCommit=broadcast_tx_commit", "callFunction=query", "chunk",
     "experimentalAccountChanges=EXPERIMENTAL_changes", "experimentalAllAccessKeyChanges=EXPERIMENTAL_changes",
@@ -131,27 +128,27 @@ export const APPROVED_CATALOGS = Object.freeze({
 });
 
 export const APPROVED_COMPOSITES = Object.freeze({
-  "documented-arbitrum": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer"],
-  "documented-arc": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
-  "documented-base": ["evm-core", "evm-account", "evm-extended", "evm-peer", "evm-txpool"],
+  "documented-arbitrum": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace"],
+  "documented-arc": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-block-trace", "evm-debug-trace", "evm-peer"],
+  "documented-base": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-extended", "evm-peer"],
   "documented-bitcoin": ["bitcoin-read12", "bitcoin-extended"],
-  "documented-bsc": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
-  "documented-hyperliquid": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-hyperliquid", "evm-peer"],
-  "documented-kaia": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-kaia", "evm-peer", "evm-txpool"],
-  "documented-monad": ["evm-core", "evm-account", "evm-debug-trace", "evm-txpool"],
+  "documented-bsc": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool", "evm-txpool-content"],
+  "documented-hyperliquid": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer"],
+  "documented-kaia": ["evm-core", "evm-account", "evm-proof", "evm-debug-trace", "evm-kaia", "evm-peer", "evm-txpool", "evm-txpool-content"],
+  "documented-monad": ["evm-core", "evm-client-version", "evm-account", "evm-debug-trace"],
   "documented-near": ["near-read3", "near-extended"],
-  "documented-optimism": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer"],
-  "documented-polygon": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
-  "documented-robinhood": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace"],
-  "documented-soneium": ["evm-core", "evm-account", "evm-debug-trace", "evm-peer"],
+  "documented-optimism": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-block-trace", "evm-debug-trace", "evm-peer"],
+  "documented-polygon": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace", "evm-peer", "evm-txpool"],
+  "documented-robinhood": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace"],
+  "documented-soneium": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace", "evm-peer"],
   "documented-sui": ["sui-unary3", "sui-rpc-v2"],
-  "documented-tron": ["evm-core", "evm-peer"],
+  "documented-tron": ["evm-core", "evm-client-version", "evm-hash", "evm-peer"],
 });
 
 // What two clients of a legacy reference offer beyond the methods of their verifier.
 export const APPROVED_EXTRA_SETS = Object.freeze({
   "client-ethereum-rpc": ["evm-block-trace", "evm-debug-bundle", "evm-debug-node", "evm-debug-trace", "evm-trace"],
-  "client-avalanche-rpc": ["avalanche-asset", "evm-debug-bundle", "evm-debug-trace"],
+  "client-avalanche-rpc": ["evm-debug-trace"],
 });
 
 const byWireName = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
@@ -192,8 +189,7 @@ export function validateCatalogSet(entry, { fail, exactKeys }) {
     if (!METHOD_EFFECTS.includes(method.effect)) fail(`${name}.effect is unsupported`);
     if (!RESULT_TYPES.includes(method.result)) fail(`${name}.result is unsupported`);
     if ((encoding === "grpc-web") !== (method.result === "message")) fail(`${name} must return a message exactly when it posts one`);
-    if (method.parameters === UNDOCUMENTED_PARAMETERS) continue;
-    if (!Array.isArray(method.parameters)) fail(`${name}.parameters must be a list or "${UNDOCUMENTED_PARAMETERS}"`);
+    if (!Array.isArray(method.parameters)) fail(`${name}.parameters must be a list`);
     let optionalSeen = false;
     const names = new Set();
     for (const parameter of method.parameters) {

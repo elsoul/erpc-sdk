@@ -1,4 +1,4 @@
-import { UNDOCUMENTED_PARAMETERS, snakeName } from "../rpc-method-catalog.mjs";
+import { snakeName } from "../rpc-method-catalog.mjs";
 
 const LINE_LENGTH = 100;
 
@@ -80,13 +80,9 @@ function bracketed(indent, head, items, tail) {
 
 function renderMethod({ wireOperation, publicNames, parameters, result }) {
   const [resultType, decoder] = RESULTS[result];
-  const documented = parameters !== UNDOCUMENTED_PARAMETERS;
-  const entries = documented ? parameters : [];
-  const signature = documented
-    ? entries.map(({ name, type, optional }) => `${snakeName(name)}: ${PARAMETERS[type]}${optional ? " | None = None" : ""}`)
-    : ["*params: JsonValue"];
-  const values = documented ? entries.map(({ name }) => snakeName(name)) : ["*params"];
-  const optionalCount = entries.filter(({ optional }) => optional).length;
+  const signature = parameters.map(({ name, type, optional }) => `${snakeName(name)}: ${PARAMETERS[type]}${optional ? " | None = None" : ""}`);
+  const values = parameters.map(({ name }) => snakeName(name));
+  const optionalCount = parameters.filter(({ optional }) => optional).length;
   return [
     "",
     ...bracketed("    ", `def ${publicNames.python}`, ["self", ...signature], ` -> PendingRpcRequest[${resultType}]:`),

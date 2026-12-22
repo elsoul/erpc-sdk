@@ -2,27 +2,19 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
+  "contentDigest": "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b",
   "methodSets": [
-    {
-      "methodSetId": "avalanche-asset",
-      "kind": "catalog",
-      "wireOperations": [
-        "eth_getAssetBalance"
-      ]
-    },
     {
       "methodSetId": "bitcoin-extended",
       "kind": "catalog",
       "wireOperations": [
         "decoderawtransaction",
         "decodescript",
-        "getblockfilter",
         "getblockstats",
         "getchaintips",
         "getchaintxstats",
@@ -31,13 +23,11 @@ module ERPC
         "getmempoolancestors",
         "getmempooldescendants",
         "getmininginfo",
-        "gettransaction",
         "gettxoutproof",
         "gettxoutsetinfo",
         "sendrawtransaction",
         "testmempoolaccept",
         "validateaddress",
-        "verifychain",
         "verifymessage",
         "verifytxoutproof"
       ]
@@ -461,10 +451,11 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
-        "evm-debug-trace",
-        "evm-peer"
+        "evm-proof",
+        "evm-debug-trace"
       ]
     },
     {
@@ -472,11 +463,13 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {
@@ -484,10 +477,12 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-extended",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {
@@ -503,11 +498,15 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {
@@ -515,10 +514,11 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
         "evm-block-trace",
         "evm-debug-trace",
-        "evm-hyperliquid",
         "evm-peer"
       ]
     },
@@ -528,11 +528,12 @@ module ERPC
       "memberMethodSetIds": [
         "evm-core",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace",
         "evm-kaia",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {
@@ -540,9 +541,9 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
         "evm-account",
-        "evm-debug-trace",
-        "evm-txpool"
+        "evm-debug-trace"
       ]
     },
     {
@@ -558,7 +559,10 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-block-trace",
         "evm-debug-trace",
         "evm-peer"
@@ -569,8 +573,10 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace",
         "evm-peer",
         "evm-txpool"
@@ -581,8 +587,10 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
-        "evm-block-trace",
+        "evm-proof",
         "evm-debug-trace"
       ]
     },
@@ -591,7 +599,10 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-account",
+        "evm-proof",
         "evm-debug-trace",
         "evm-peer"
       ]
@@ -609,6 +620,8 @@ module ERPC
       "kind": "composite",
       "memberMethodSetIds": [
         "evm-core",
+        "evm-client-version",
+        "evm-hash",
         "evm-peer"
       ]
     },
@@ -617,7 +630,6 @@ module ERPC
       "kind": "catalog",
       "wireOperations": [
         "eth_feeHistory",
-        "eth_getProof",
         "eth_getTransactionCount",
         "eth_maxPriorityFeePerGas",
         "eth_sendRawTransaction"
@@ -629,6 +641,13 @@ module ERPC
       "wireOperations": [
         "trace_block",
         "trace_transaction"
+      ]
+    },
+    {
+      "methodSetId": "evm-client-version",
+      "kind": "catalog",
+      "wireOperations": [
+        "web3_clientVersion"
       ]
     },
     {
@@ -654,9 +673,7 @@ module ERPC
         "eth_getTransactionByHash",
         "eth_getTransactionReceipt",
         "eth_syncing",
-        "net_version",
-        "web3_clientVersion",
-        "web3_sha3"
+        "net_version"
       ]
     },
     {
@@ -670,11 +687,8 @@ module ERPC
       "methodSetId": "evm-debug-node",
       "kind": "catalog",
       "wireOperations": [
-        "debug_gcStats",
         "debug_getBadBlocks",
-        "debug_getBlockReceipts",
         "debug_getRawReceipts",
-        "debug_getTrieFlushInterval",
         "debug_storageRangeAt",
         "debug_traceBlock"
       ]
@@ -687,6 +701,15 @@ module ERPC
         "debug_traceBlockByNumber",
         "debug_traceCall",
         "debug_traceTransaction"
+      ]
+    },
+    {
+      "methodSetId": "evm-ethereum",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_newPendingTransactionFilter",
+        "eth_submitWork",
+        "txpool_contentFrom"
       ]
     },
     {
@@ -708,21 +731,16 @@ module ERPC
         "eth_getUncleCountByBlockNumber",
         "eth_newBlockFilter",
         "eth_newFilter",
-        "eth_newPendingTransactionFilter",
         "eth_signTransaction",
         "eth_simulateV1",
-        "eth_submitWork",
-        "eth_uninstallFilter",
-        "txpool_contentFrom"
+        "eth_uninstallFilter"
       ]
     },
     {
-      "methodSetId": "evm-hyperliquid",
+      "methodSetId": "evm-hash",
       "kind": "catalog",
       "wireOperations": [
-        "hl_getBlock",
-        "hl_getLatestBlockNumber",
-        "hl_portfolioState"
+        "web3_sha3"
       ]
     },
     {
@@ -762,6 +780,13 @@ module ERPC
       ]
     },
     {
+      "methodSetId": "evm-proof",
+      "kind": "catalog",
+      "wireOperations": [
+        "eth_getProof"
+      ]
+    },
+    {
       "methodSetId": "evm-trace",
       "kind": "catalog",
       "wireOperations": [
@@ -778,9 +803,15 @@ module ERPC
       "methodSetId": "evm-txpool",
       "kind": "catalog",
       "wireOperations": [
-        "txpool_content",
         "txpool_inspect",
         "txpool_status"
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool-content",
+      "kind": "catalog",
+      "wireOperations": [
+        "txpool_content"
       ]
     },
     {
@@ -1294,8 +1325,6 @@ module ERPC
       "protocolFamily": "avalanche-jsonrpc",
       "methodSetId": "legacy-avalanche-current",
       "extraMethodSetIds": [
-        "avalanche-asset",
-        "evm-debug-bundle",
         "evm-debug-trace"
       ],
       "endpointModes": [
