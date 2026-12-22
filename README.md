@@ -1039,6 +1039,12 @@ try {
 }
 ```
 
+When ERPC recognizes why a call failed on an EVM chain, NEAR or Bitcoin,
+`error.message` says so and `error.data.reason` names it, such as
+`INSUFFICIENT_FUNDS` or `BLOCK_RANGE_TOO_LARGE`. For a reverted call `rpcCode` is
+`3` and `error.data` is the revert data. An error without a reason has the message
+`ERPC upstream error` or `ERPC request failed`.
+
 Error URLs redact the API key. Requests are not retried automatically, which
 avoids unexpectedly repeating state-changing calls.
 
