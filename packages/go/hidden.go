@@ -1,5 +1,10 @@
 package erpc
 
+import (
+	"fmt"
+	"io"
+)
+
 // hidden holds a value that carries a credential. The fmt package prints
 // unexported fields without calling their String method, so a client that is
 // itself a field of the caller's struct would print them. Of a func, every verb
@@ -15,4 +20,15 @@ func (h hidden[T]) get() T {
 		return zero
 	}
 	return h()
+}
+
+// formatText writes the printed form of a configuration for every fmt verb.
+// Without a Format method, a verb such as %d prints the fields instead.
+func formatText(state fmt.State, verb rune, text string) {
+	switch verb {
+	case 's', 'q', 'x', 'X':
+		_, _ = fmt.Fprintf(state, fmt.FormatString(state, verb), text)
+	default:
+		_, _ = io.WriteString(state, text)
+	}
 }

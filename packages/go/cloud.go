@@ -28,6 +28,11 @@ func (config CloudConfig) String() string {
 
 func (config CloudConfig) GoString() string { return config.String() }
 
+// Format writes the text of String for every fmt verb.
+func (config CloudConfig) Format(state fmt.State, verb rune) {
+	formatText(state, verb, config.String())
+}
+
 // CloudClient uses a scoped access token and never accepts refresh credentials.
 type CloudClient struct {
 	Catalog   *CloudCatalogClient

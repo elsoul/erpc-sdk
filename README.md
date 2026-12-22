@@ -1070,11 +1070,12 @@ const erpc = createErpcClient({
 })
 ```
 
-`apiKey` is required for default eRPC connections. The `0.8.0` direct-node
-settings above (`solanaRpc`, `ethereumRpc`, or `avalancheCRpc`) allow keyless
-selected RPC access; legacy `endpoint` and `avalancheEndpoint` remain eRPC base
-URLs, not full dedicated-node overrides. Default endpoints and timeout values
-are exported for applications that need to inspect them.
+`apiKey` is required for default eRPC connections. The direct settings of each
+chain, such as `solanaRpc`, `baseRpc`, `bitcoinRpc`, `tronHttp`, or `suiGrpcWeb`,
+need no key. `endpoint` and the `<chain>Endpoint` settings, such as
+`avalancheEndpoint`, remain eRPC base URLs, not full dedicated-node overrides.
+Default endpoints and timeout values are exported for applications that need to
+inspect them.
 
 </details>
 

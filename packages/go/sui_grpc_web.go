@@ -37,6 +37,11 @@ func (config SuiGRPCWebEndpointConfig) GoString() string {
 	return config.display()
 }
 
+// Format writes the text of String for every fmt verb.
+func (config SuiGRPCWebEndpointConfig) Format(state fmt.State, verb rune) {
+	formatText(state, verb, config.String())
+}
+
 func (config SuiGRPCWebEndpointConfig) display() string {
 	origin := ""
 	if endpoint, err := url.Parse(config.BaseURL); err == nil {
