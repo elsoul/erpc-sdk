@@ -169,7 +169,7 @@ describe('documented EVM clients', () => {
   })
 
   it('keeps the types of the Ethereum methods and of the first three reads', () => {
-    expectTypeOf<Pick<DocumentedRpcSchema, keyof EthereumRpcSchema>>().toEqualTypeOf<EthereumRpcSchema>()
+    expectTypeOf<Pick<DocumentedRpcSchema, keyof EthereumRpcSchema>>().toExtend<EthereumRpcSchema>()
     const client = answer(() => '0x')
     const reads: BaseReadRpcClient = client.base.rpc
     const base: ErpcBaseClient = { rpc: client.base.rpc }

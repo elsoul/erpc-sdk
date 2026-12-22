@@ -10,12 +10,13 @@ import {
   redactJsonRpcError,
 } from '../errors'
 import type { JsonRpcTransport } from '../rpc/client'
+import { parseExactIntegers } from './exact_json'
 import type {
   JsonRpcErrorObject,
   JsonRpcId,
   JsonRpcParams,
   RpcBatchCall,
-  RpcSendOptions,
+  RpcTransportOptions,
 } from '../rpc/types'
 
 export interface RpcNotification {
@@ -39,6 +40,7 @@ export interface WebSocketTransportConfig {
 
 interface PendingResponse {
   readonly cleanup: () => void
+  readonly exactIntegers: boolean
   readonly reject: (reason: unknown) => void
   readonly resolve: (value: unknown) => void
 }
@@ -174,7 +176,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
   async request<TResult>(
     method: string,
     params?: JsonRpcParams,
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<TResult> {
     await this.connect()
     const id = this.#id()
@@ -187,7 +189,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
 
   async batch<TResult extends readonly unknown[]>(
     calls: readonly RpcBatchCall[],
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<TResult> {
     if (this.#unavailableNamespace !== undefined) {
       throw new ErpcNotConfiguredError(this.#unavailableNamespace)
@@ -235,7 +237,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
 
   #waitFor<TResult>(
     id: JsonRpcId,
-    options: RpcSendOptions,
+    options: RpcTransportOptions,
   ): Promise<TResult> {
     return new Promise<TResult>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -258,6 +260,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
         resolve: (value) => resolve(value as TResult),
         reject,
         cleanup,
+        exactIntegers: options.exactIntegers === true,
       })
       if (options.signal?.aborted) abort()
     })
@@ -286,10 +289,13 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       return
     }
 
+    let exact: unknown
+    const parseExact = () => (exact ??= parseExactIntegers(text))
     if (Array.isArray(parsed)) {
-      for (const item of parsed) this.#dispatch(item)
+      parsed.forEach((item, index) =>
+        this.#dispatch(item, () => (parseExact() as readonly unknown[])[index]))
     } else {
-      this.#dispatch(parsed)
+      this.#dispatch(parsed, parseExact)
     }
   }
 
@@ -305,7 +311,8 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     return null
   }
 
-  #dispatch(message: unknown): void {
+  /** `readExact` reads the same message again for a call that asked for exact integers. */
+  #dispatch(message: unknown, readExact: () => unknown): void {
     if (!isObject(message)) return
     const id = message.id
     if (typeof id === 'number' || typeof id === 'string') {
@@ -324,8 +331,15 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
           ),
         )
       }
-      else if ('result' in message) pending.resolve(message.result)
-      else pending.reject(new ErpcInvalidResponseError())
+      else if (!('result' in message)) pending.reject(new ErpcInvalidResponseError())
+      else if (!pending.exactIntegers) pending.resolve(message.result)
+      else {
+        try {
+          pending.resolve((readExact() as { readonly result: unknown }).result)
+        } catch (error) {
+          pending.reject(error)
+        }
+      }
       return
     }
 

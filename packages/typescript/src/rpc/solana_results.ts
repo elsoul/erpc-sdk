@@ -19,7 +19,7 @@ export type SolanaAccount = JsonShape<{
   readonly lamports: number
   readonly owner: string
   readonly rentEpoch: number
-  readonly space?: number
+  readonly space?: number | null
 }>
 
 export type SolanaKeyedAccount = JsonShape<{
@@ -267,5 +267,44 @@ export type SolanaSimulation = JsonShape<{
   readonly logs: readonly string[] | null
   readonly replacementBlockhash?: SolanaLatestBlockhash | null
   readonly returnData?: SolanaReturnData | null
-  readonly unitsConsumed?: number
+  readonly unitsConsumed?: number | null
 }>
+
+/** The documented results by method, as `sendExact` types them. */
+export interface SolanaRpcResults {
+  readonly getAccountInfo: SolanaContextual<SolanaAccount | null>
+  readonly getBlock: SolanaBlock | null
+  readonly getBlockCommitment: SolanaBlockCommitment
+  readonly getBlockProduction: SolanaContextual<SolanaBlockProduction>
+  readonly getClusterNodes: readonly SolanaClusterNode[]
+  readonly getEpochInfo: SolanaEpochInfo
+  readonly getEpochSchedule: SolanaEpochSchedule
+  readonly getHighestSnapshotSlot: SolanaSnapshotSlots
+  readonly getIdentity: JsonShape<{ readonly identity: string }>
+  readonly getInflationGovernor: SolanaInflationGovernor
+  readonly getInflationRate: SolanaInflationRate
+  readonly getInflationReward: readonly (SolanaInflationReward | null)[]
+  readonly getLargestAccounts: SolanaContextual<readonly SolanaLargeAccount[]>
+  readonly getLatestBlockhash: SolanaContextual<SolanaLatestBlockhash>
+  readonly getLeaderSchedule: Readonly<Record<string, readonly number[]>> | null
+  readonly getMultipleAccounts: SolanaContextual<readonly (SolanaAccount | null)[]>
+  readonly getParsedTransaction: SolanaTransaction | null
+  /** The second form is the answer to a call with `withContext`. */
+  readonly getProgramAccounts:
+    | readonly SolanaKeyedAccount[]
+    | SolanaContextual<readonly SolanaKeyedAccount[]>
+  readonly getRecentPerformanceSamples: readonly SolanaPerformanceSample[]
+  readonly getRecentPrioritizationFees: readonly SolanaPrioritizationFee[]
+  readonly getSignatureStatuses: SolanaContextual<readonly (SolanaSignatureStatus | null)[]>
+  readonly getSignaturesForAddress: readonly SolanaSignatureInfo[]
+  readonly getSupply: SolanaContextual<SolanaSupply>
+  readonly getTokenAccountBalance: SolanaContextual<SolanaTokenAmount>
+  readonly getTokenAccountsByDelegate: SolanaContextual<readonly SolanaKeyedAccount[]>
+  readonly getTokenAccountsByOwner: SolanaContextual<readonly SolanaKeyedAccount[]>
+  readonly getTokenLargestAccounts: SolanaContextual<readonly SolanaTokenHolder[]>
+  readonly getTokenSupply: SolanaContextual<SolanaTokenAmount>
+  readonly getTransaction: SolanaTransaction | null
+  readonly getVersion: SolanaVersion
+  readonly getVoteAccounts: SolanaVoteAccounts
+  readonly simulateTransaction: SolanaContextual<SolanaSimulation>
+}

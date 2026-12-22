@@ -352,6 +352,8 @@ export {
 export {
   PendingRpcBatchRequest,
   PendingRpcRequest,
+  type ExactResult,
+  type ExactShape,
   type JsonRpcTransport,
   type RpcNamespace,
   type RpcNamespaceBase,
@@ -389,6 +391,7 @@ export {
   type EthereumObject,
   type EthereumRpcSchema,
   type EthereumSubscriptionSchema,
+  type EthereumRpcResults,
   type EthereumTransactionRequest,
   type Hex,
 } from './rpc/ethereum'
@@ -478,6 +481,7 @@ export type {
   SolanaPrioritizationFee,
   SolanaReturnData,
   SolanaReward,
+  SolanaRpcResults,
   SolanaSignatureInfo,
   SolanaSignatureStatus,
   SolanaSimulation,

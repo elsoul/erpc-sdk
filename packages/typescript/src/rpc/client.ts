@@ -25,6 +25,30 @@ export interface JsonRpcTransport {
   ): Promise<TResult>
 }
 
+declare const exactShape: unique symbol
+
+/**
+ * Names the result of `sendExact` where it says more than the result of `send`.
+ * It exists only in the types. It is optional, and `any` where nothing is named,
+ * so a plain `PendingRpcRequest` and a marked one can take each other's place.
+ */
+export interface ExactShape<TResult> {
+  readonly [exactShape]?: TResult
+}
+
+type NamedShape<TRequest> = typeof exactShape extends keyof TRequest
+  ? Exclude<TRequest[typeof exactShape], undefined>
+  : unknown
+
+/** What `sendExact` of a request returns. */
+export type ExactResult<TRequest> = TRequest extends {
+  send(): Promise<infer TResult>
+}
+  ? ExactIntegers<
+      unknown extends NamedShape<TRequest> ? TResult : NamedShape<TRequest>
+    >
+  : never
+
 export class PendingRpcRequest<TResult> {
   readonly #send: (options?: RpcTransportOptions) => Promise<TResult>
 
@@ -40,9 +64,12 @@ export class PendingRpcRequest<TResult> {
    * Sends the call and returns every integer over 2^53 - 1 as a `bigint`.
    * `send` rounds such an integer, for example `total` of `getSupply`.
    */
-  sendExact(options?: RpcSendOptions): Promise<ExactIntegers<TResult>> {
+  sendExact<TRequest extends PendingRpcRequest<unknown>>(
+    this: TRequest,
+    options?: RpcSendOptions,
+  ): Promise<ExactResult<TRequest>> {
     return this.#send({ ...options, exactIntegers: true }) as Promise<
-      ExactIntegers<TResult>
+      ExactResult<TRequest>
     >
   }
 }
@@ -62,9 +89,12 @@ export class PendingRpcBatchRequest<TResult extends readonly unknown[]> {
    * Sends the call and returns every integer over 2^53 - 1 as a `bigint`.
    * `send` rounds such an integer, for example `total` of `getSupply`.
    */
-  sendExact(options?: RpcSendOptions): Promise<ExactIntegers<TResult>> {
+  sendExact<TRequest extends PendingRpcBatchRequest<readonly unknown[]>>(
+    this: TRequest,
+    options?: RpcSendOptions,
+  ): Promise<ExactResult<TRequest>> {
     return this.#send({ ...options, exactIntegers: true }) as Promise<
-      ExactIntegers<TResult>
+      ExactResult<TRequest>
     >
   }
 }
@@ -78,16 +108,18 @@ type SchemaConstraint<TSchema> = {
 
 type MethodName<TSchema> = Extract<keyof TSchema, string>
 
-type MethodFunction<TSpec> = TSpec extends RpcMethodSpec<
-  infer TParams,
-  infer TResult
->
-  ? TParams extends readonly unknown[]
-    ? (...params: TParams) => PendingRpcRequest<TResult>
-    : TParams extends object
-      ? (params: TParams) => PendingRpcRequest<TResult>
-      : () => PendingRpcRequest<TResult>
-  : never
+type MethodRequest<TSchema, TNamed, TMethod extends keyof TSchema> =
+  & PendingRpcRequest<RpcResult<TSchema[TMethod]>>
+  & ExactShape<TMethod extends keyof TNamed ? TNamed[TMethod] : any>
+
+type MethodFunction<TSchema, TNamed, TMethod extends keyof TSchema> =
+  RpcParams<TSchema[TMethod]> extends infer TParams
+    ? TParams extends readonly unknown[]
+      ? (...params: TParams) => MethodRequest<TSchema, TNamed, TMethod>
+      : TParams extends object
+        ? (params: TParams) => MethodRequest<TSchema, TNamed, TMethod>
+        : () => MethodRequest<TSchema, TNamed, TMethod>
+    : never
 
 type BatchCall<TSchema> = {
   readonly [TMethod in MethodName<TSchema>]: RpcParams<
@@ -113,12 +145,35 @@ type BatchResults<
     : never
 }
 
-export interface RpcNamespaceBase<TSchema> {
+type NamedBatchResults<
+  TSchema,
+  TNamed,
+  TCalls extends readonly BatchCall<TSchema>[],
+> = {
+  readonly [TIndex in keyof TCalls]: TCalls[TIndex] extends {
+    readonly method: infer TMethod
+  }
+    ? TMethod extends keyof TNamed
+      ? TNamed[TMethod]
+      : TMethod extends MethodName<TSchema>
+        ? RpcResult<TSchema[TMethod]>
+        : never
+    : never
+}
+
+/** `TNamed` holds the result types that only `sendExact` returns, by method. */
+export interface RpcNamespaceBase<TSchema, TNamed = object> {
   readonly endpoint: string
 
   batch<const TCalls extends readonly BatchCall<TSchema>[]>(
     calls: TCalls,
-  ): PendingRpcBatchRequest<BatchResults<TSchema, TCalls>>
+  ):
+    & PendingRpcBatchRequest<BatchResults<TSchema, TCalls>>
+    & ExactShape<
+      keyof TNamed extends never
+        ? any
+        : NamedBatchResults<TSchema, TNamed, TCalls>
+    >
 
   raw<TResult = unknown>(
     method: string,
@@ -130,13 +185,15 @@ export interface RpcNamespaceBase<TSchema> {
     ...params: RpcParams<TSchema[TMethod]> extends undefined
       ? []
       : [params: RpcParams<TSchema[TMethod]>]
-  ): PendingRpcRequest<RpcResult<TSchema[TMethod]>>
+  ): MethodRequest<TSchema, TNamed, TMethod>
 }
 
-export type RpcNamespace<TSchema extends SchemaConstraint<TSchema>> =
-  RpcNamespaceBase<TSchema> & {
-    readonly [TMethod in MethodName<TSchema>]: MethodFunction<TSchema[TMethod]>
-  }
+export type RpcNamespace<
+  TSchema extends SchemaConstraint<TSchema>,
+  TNamed = object,
+> = RpcNamespaceBase<TSchema, TNamed> & {
+  readonly [TMethod in MethodName<TSchema>]: MethodFunction<TSchema, TNamed, TMethod>
+}
 
 export interface CreateRpcNamespaceConfig {
   readonly methodPrefix?: string
@@ -164,13 +221,14 @@ const methodParams = (
 
 export const createRpcNamespace = <
   TSchema extends SchemaConstraint<TSchema>,
->(config: CreateRpcNamespaceConfig): RpcNamespace<TSchema> => {
+  TNamed = object,
+>(config: CreateRpcNamespaceConfig): RpcNamespace<TSchema, TNamed> => {
   const wireMethod = (method: string) =>
     config.methodPrefix === undefined
       ? method
       : `${config.methodPrefix}.${method}`
 
-  const base: RpcNamespaceBase<TSchema> = withEndpoint({
+  const base: RpcNamespaceBase<TSchema, TNamed> = withEndpoint({
     batch: <const TCalls extends readonly BatchCall<TSchema>[]>(calls: TCalls) => {
       const wireCalls = (calls as readonly RpcBatchCall[]).map((call) => ({
         ...call,
@@ -203,7 +261,7 @@ export const createRpcNamespace = <
       ),
   }, config.transport.endpoint)
 
-  return new Proxy(base as RpcNamespace<TSchema>, {
+  return new Proxy(base as RpcNamespace<TSchema, TNamed>, {
     get(target, property, receiver) {
       if (typeof property !== 'string' || property in target) {
         return Reflect.get(target, property, receiver) as unknown

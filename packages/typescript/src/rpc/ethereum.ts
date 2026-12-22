@@ -1,20 +1,7 @@
 import type { HttpJsonRpcTransport } from '../transport/http'
 import type { DocumentedRpcSchema } from '../generated/documented_rpc_methods'
 import { createRpcNamespace, type RpcNamespace } from './client'
-import type {
-  EthereumAccessListResult,
-  EthereumBlock,
-  EthereumFeeHistory,
-  EthereumLog,
-  EthereumProof,
-  EthereumReceipt,
-  EthereumSyncStatus,
-  EthereumTransaction,
-  EthereumTxpoolContent,
-  EthereumTxpoolStatus,
-  EthereumTxpoolSummary,
-} from './ethereum_results'
-import type { JsonValue, RpcMethodSpec } from './types'
+import type { JsonValue, RpcMethodSpec, RpcResult } from './types'
 
 export type Hex = `0x${string}`
 export type EthereumAddress = Hex
@@ -59,7 +46,7 @@ export interface EthereumRpcSchema {
       transaction: EthereumTransactionRequest,
       block?: EthereumBlockTag,
     ],
-    EthereumAccessListResult
+    JsonValue
   >
   readonly eth_estimateGas: RpcMethodSpec<
     readonly [
@@ -75,7 +62,7 @@ export interface EthereumRpcSchema {
       newestBlock: EthereumBlockTag,
       rewardPercentiles: readonly number[],
     ],
-    EthereumFeeHistory
+    JsonValue
   >
   readonly eth_gasPrice: RpcMethodSpec<readonly [], Hex>
   readonly eth_getAccount: RpcMethodSpec<
@@ -88,15 +75,15 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getBlockByHash: RpcMethodSpec<
     readonly [hash: Hex, includeTransactions: boolean],
-    EthereumBlock | null
+    JsonValue | null
   >
   readonly eth_getBlockByNumber: RpcMethodSpec<
     readonly [block: EthereumBlockTag, includeTransactions: boolean],
-    EthereumBlock | null
+    JsonValue | null
   >
   readonly eth_getBlockReceipts: RpcMethodSpec<
     readonly [block: EthereumBlockTag],
-    readonly EthereumReceipt[] | null
+    JsonValue | null
   >
   readonly eth_getBlockTransactionCountByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -110,11 +97,11 @@ export interface EthereumRpcSchema {
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
     Hex
   >
-  readonly eth_getFilterChanges: RpcMethodSpec<readonly [filterId: Hex], readonly EthereumLog[] | readonly Hex[]>
-  readonly eth_getFilterLogs: RpcMethodSpec<readonly [filterId: Hex], readonly EthereumLog[]>
+  readonly eth_getFilterChanges: RpcMethodSpec<readonly [filterId: Hex], JsonValue>
+  readonly eth_getFilterLogs: RpcMethodSpec<readonly [filterId: Hex], JsonValue>
   readonly eth_getLogs: RpcMethodSpec<
     readonly [filter?: EthereumFilter],
-    readonly EthereumLog[]
+    JsonValue
   >
   readonly eth_getProof: RpcMethodSpec<
     readonly [
@@ -122,7 +109,7 @@ export interface EthereumRpcSchema {
       storageKeys: readonly Hex[],
       block: EthereumBlockTag,
     ],
-    EthereumProof
+    JsonValue
   >
   readonly eth_getRawTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -138,19 +125,19 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getTransactionByBlockHashAndIndex: RpcMethodSpec<
     readonly [blockHash: Hex, index: Hex],
-    EthereumTransaction | null
+    JsonValue | null
   >
   readonly eth_getTransactionByBlockNumberAndIndex: RpcMethodSpec<
     readonly [block: EthereumBlockTag, index: Hex],
-    EthereumTransaction | null
+    JsonValue | null
   >
   readonly eth_getTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
-    EthereumTransaction | null
+    JsonValue | null
   >
   readonly eth_getTransactionBySenderAndNonce: RpcMethodSpec<
     readonly [sender: EthereumAddress, nonce: Hex],
-    EthereumTransaction | null
+    JsonValue | null
   >
   readonly eth_getTransactionCount: RpcMethodSpec<
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
@@ -158,7 +145,7 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getTransactionReceipt: RpcMethodSpec<
     readonly [hash: Hex],
-    EthereumReceipt | null
+    JsonValue | null
   >
   readonly eth_getUncleCountByBlockHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -191,18 +178,18 @@ export interface EthereumRpcSchema {
     readonly [nonce: Hex, proofOfWorkHash: Hex, digest: Hex],
     boolean
   >
-  readonly eth_syncing: RpcMethodSpec<readonly [], boolean | EthereumSyncStatus>
+  readonly eth_syncing: RpcMethodSpec<readonly [], boolean | JsonValue>
   readonly eth_uninstallFilter: RpcMethodSpec<readonly [filterId: Hex], boolean>
   readonly net_listening: RpcMethodSpec<readonly [], boolean>
   readonly net_peerCount: RpcMethodSpec<readonly [], Hex>
   readonly net_version: RpcMethodSpec<readonly [], string>
-  readonly txpool_content: RpcMethodSpec<readonly [], EthereumTxpoolContent>
+  readonly txpool_content: RpcMethodSpec<readonly [], JsonValue>
   readonly txpool_contentFrom: RpcMethodSpec<
     readonly [address: EthereumAddress],
     JsonValue
   >
-  readonly txpool_inspect: RpcMethodSpec<readonly [], EthereumTxpoolSummary>
-  readonly txpool_status: RpcMethodSpec<readonly [], EthereumTxpoolStatus>
+  readonly txpool_inspect: RpcMethodSpec<readonly [], JsonValue>
+  readonly txpool_status: RpcMethodSpec<readonly [], JsonValue>
   readonly web3_clientVersion: RpcMethodSpec<readonly [], string>
   readonly web3_sha3: RpcMethodSpec<readonly [data: Hex], Hex>
 }
@@ -279,14 +266,22 @@ export const ETHEREUM_SUBSCRIPTION_METHODS = [
   'eth_unsubscribe',
 ] as const satisfies readonly (keyof EthereumSubscriptionSchema)[]
 
+/** The documented results by method, as `sendExact` types them. */
+export type EthereumRpcResults = {
+  readonly [TMethod in keyof DocumentedRpcSchema]: RpcResult<DocumentedRpcSchema[TMethod]>
+}
+
 export interface EthereumClient {
-  readonly rpc: RpcNamespace<EthereumRpcSchema>
+  readonly rpc: RpcNamespace<EthereumRpcSchema, EthereumRpcResults>
 }
 
 /** The methods of `ETHEREUM_RPC_METHODS` and those a chain offers besides them. */
 export type ExtendedEthereumRpc<
   TExtra extends readonly (keyof DocumentedRpcSchema)[],
-> = RpcNamespace<EthereumRpcSchema & Pick<DocumentedRpcSchema, TExtra[number]>>
+> = RpcNamespace<
+  EthereumRpcSchema & Pick<DocumentedRpcSchema, TExtra[number]>,
+  EthereumRpcResults
+>
 
 export const createEthereumClient = <
   TExtra extends readonly (keyof DocumentedRpcSchema)[],

@@ -21,26 +21,26 @@ export type ExactJsonValue =
   | { readonly [key: string]: ExactJsonValue }
 
 /**
- * `TResult` as `sendExact` returns it: an integer over 2^53 is a `bigint`. The
- * second case is a type that holds JSON of any shape.
+ * `TResult` as `sendExact` returns it: an integer over 2^53 - 1 is a `bigint`.
+ * The JSON types of Bitcoin, NEAR and TRON hold no `number` and stay as they are.
  */
 export type ExactIntegers<TResult> = unknown extends TResult
   ? TResult
-  : readonly TResult[] extends TResult
-    ? JsonValue extends TResult ? ExactJsonValue : TResult
-    : TResult extends number
-      ? TResult | bigint
-      : TResult extends
-          | bigint
-          | boolean
-          | string
-          | null
-          | undefined
-          | ((...args: never[]) => unknown)
+  : JsonValue extends TResult
+    ? Exclude<TResult, JsonValue> | ExactJsonValue
+    : JsonObject extends TResult
+      ? ExactParts<TResult>
+      : readonly TResult[] | { readonly [key: string]: TResult } extends TResult
         ? TResult
-        : TResult extends object
-          ? { readonly [TKey in keyof TResult]: ExactIntegers<TResult[TKey]> }
-          : TResult
+        : ExactParts<TResult>
+
+type ExactParts<TResult> = TResult extends number
+  ? TResult | bigint
+  : TResult extends object
+    ? TResult extends (...args: never[]) => unknown
+      ? TResult
+      : { [TKey in keyof TResult]: ExactIntegers<TResult[TKey]> }
+    : TResult
 
 export type JsonRpcId = number | string
 
