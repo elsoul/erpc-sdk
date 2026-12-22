@@ -842,7 +842,7 @@ async def test_avalanche_uses_the_c_chain_endpoint() -> None:
     erpc = ErpcClient(ErpcClientConfig("api key"), http_client=http)
     assert await erpc.avalanche.rpc.eth_chain_id().send() == "0xa86a"
     assert received[0].url.host == "ava-rpc.erpc.global"
-    assert received[0].url.path == "/ava"
+    assert received[0].url.path == "/ava/ext/bc/C/rpc"
     assert received[0].url.params["api-key"] == "api key"
     assert "api-key" not in erpc.avalanche.rpc.endpoint
     await erpc.close()

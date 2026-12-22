@@ -100,6 +100,9 @@ pub use ethereum::{
     ETHEREUM_RPC_METHODS, ETHEREUM_SUBSCRIPTION_METHODS, EthereumClient, EthereumRpcClient,
     EthereumSubscriptions,
 };
+pub use generated::documented_rpc_methods::{
+    AVALANCHE_EXTRA_RPC_METHODS, ETHEREUM_EXTRA_RPC_METHODS,
+};
 pub use generated::sui_rpc_v2;
 pub use hyperliquid::{HYPERLIQUID_RPC_METHODS, HyperliquidClient, HyperliquidRpcClient};
 pub use kaia::{KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient};
@@ -187,22 +190,28 @@ fn legacy_rpc_transport(
     client: &reqwest::Client,
     namespace: &str,
 ) -> Arc<HttpJsonRpcTransport> {
-    if let Some(api_key) = &resolved.api_key {
-        Arc::new(HttpJsonRpcTransport::new(HttpTransportConfig {
-            api_key: api_key.clone(),
-            endpoint,
-            headers: resolved.headers.clone(),
-            max_batch_size: 256,
-            timeout: resolved.timeout,
-            client: client.clone(),
-        }))
-    } else {
-        Arc::new(HttpJsonRpcTransport::unavailable(
-            namespace,
-            resolved.timeout,
-            client.clone(),
-        ))
-    }
+    Arc::new(hosted_transport(resolved, endpoint, client, namespace))
+}
+
+fn hosted_transport(
+    resolved: &ResolvedErpcClientConfig,
+    endpoint: url::Url,
+    client: &reqwest::Client,
+    namespace: &str,
+) -> HttpJsonRpcTransport {
+    resolved.api_key.as_ref().map_or_else(
+        || HttpJsonRpcTransport::unavailable(namespace, resolved.timeout, client.clone()),
+        |api_key| {
+            HttpJsonRpcTransport::new(HttpTransportConfig {
+                api_key: api_key.clone(),
+                endpoint,
+                headers: resolved.headers.clone(),
+                max_batch_size: 256,
+                timeout: resolved.timeout,
+                client: client.clone(),
+            })
+        },
+    )
 }
 
 fn direct_rpc_transport(
@@ -534,12 +543,13 @@ impl ErpcClient {
         );
         let avalanche_c_transport = resolved.avalanche_c_rpc.as_ref().map_or_else(
             || {
-                legacy_rpc_transport(
+                let transport = hosted_transport(
                     &resolved,
                     endpoint_with_path(&resolved.avalanche_endpoint, "/ava"),
                     &http,
                     "avalanche.rpc",
-                )
+                );
+                Arc::new(transport.with_evm_path("/ext/bc/C/rpc"))
             },
             |endpoint| direct_rpc_transport(endpoint, &http, "avalanche.rpc", resolved.timeout),
         );

@@ -109,6 +109,7 @@ pub struct HttpJsonRpcTransport {
     namespace: String,
     response_policy: ResponsePolicy,
     api_key_query: bool,
+    evm_path: Option<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -267,7 +268,22 @@ impl HttpJsonRpcTransport {
             namespace: namespace.into(),
             response_policy,
             api_key_query,
+            evm_path: None,
         }
+    }
+
+    /// Avalanche: sends every call to this path below the endpoint, except a
+    /// native method, which has a dot in its name.
+    pub(crate) const fn with_evm_path(mut self, path: &'static str) -> Self {
+        self.evm_path = Some(path);
+        self
+    }
+
+    fn evm_endpoint(&self) -> Url {
+        self.evm_path.map_or_else(
+            || self.endpoint.clone(),
+            |path| endpoint_with_path(&self.endpoint, path),
+        )
     }
 
     /// Public endpoint without credentials, query, or fragment.
@@ -304,7 +320,12 @@ impl HttpJsonRpcTransport {
             method,
             params,
         };
-        let response = self.post(&request, options).await?;
+        let url = if method.contains('.') {
+            self.endpoint.clone()
+        } else {
+            self.evm_endpoint()
+        };
+        let response = self.post_to(url, &request, options).await?;
         self.unwrap(&response, &id)
     }
 
@@ -333,7 +354,9 @@ impl HttpJsonRpcTransport {
                 params: call.params.clone(),
             })
             .collect();
-        let response = self.post(&requests, options).await?;
+        let response = self
+            .post_to(self.evm_endpoint(), &requests, options)
+            .await?;
         let Value::Array(responses) = response else {
             if let Ok(failure) = serde_json::from_value::<WireFailure>(response) {
                 return Err(rpc_error_with_secrets(
@@ -391,10 +414,6 @@ impl HttpJsonRpcTransport {
         self.ensure_configured()?;
         self.post_to(endpoint_with_path(&self.endpoint, path), body, options)
             .await
-    }
-
-    async fn post(&self, body: &impl Serialize, options: &RequestOptions) -> Result<Value> {
-        self.post_to(self.endpoint.clone(), body, options).await
     }
 
     async fn post_to(

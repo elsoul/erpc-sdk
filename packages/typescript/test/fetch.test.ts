@@ -47,7 +47,7 @@ const createFetch = (
       body,
     })
 
-    if (method === 'POST' && ['/','/eth','/ava'].includes(url.pathname)) {
+    if (method === 'POST' && ['/', '/eth', '/ava/ext/bc/C/rpc'].includes(url.pathname)) {
       const request = JSON.parse(body ?? '{}') as { id: number }
       return response({
         jsonrpc: '2.0',
@@ -204,7 +204,7 @@ const expectRequestMatrix = (
   expect(result.calls.map((call) => call.url)).toEqual([
     'https://rpc.example.test/?api-key=core-secret',
     'https://rpc.example.test/eth?api-key=core-secret',
-    'https://ava.example.test/ava?api-key=core-secret',
+    'https://ava.example.test/ava/ext/bc/C/rpc?api-key=core-secret',
     'https://account.example.test/v3/erpc/token-balance',
     'https://cloud.example.test/v3/user/api-keys/usage',
     'https://mayan.example.test/v3/swap/trx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',

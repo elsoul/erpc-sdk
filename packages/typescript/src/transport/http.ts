@@ -11,6 +11,7 @@ import {
   httpError,
   redactJsonRpcError,
 } from '../errors'
+import { endpointWithPath } from '../config'
 import type {
   JsonRpcFailure,
   JsonRpcId,
@@ -25,6 +26,11 @@ export interface HttpTransportConfig {
   readonly apiKey?: string
   readonly direct?: boolean
   readonly endpoint: URL
+  /**
+   * Avalanche: the C-Chain path below `endpoint`. A native method, which has a
+   * dot in its name, is sent to `endpoint` itself.
+   */
+  readonly evmPath?: string
   readonly fetch: typeof globalThis.fetch
   readonly headers: Readonly<Record<string, string>>
   readonly maxBatchSize?: number
@@ -113,6 +119,7 @@ export class HttpJsonRpcTransport {
   readonly #apiKey: string
   readonly #direct: boolean
   readonly #requestEndpoint: URL
+  readonly #evmEndpoint: URL
   readonly #fetch: typeof globalThis.fetch
   readonly #headers: Readonly<Record<string, string>>
   readonly #redactionVariants: readonly string[]
@@ -125,6 +132,9 @@ export class HttpJsonRpcTransport {
     this.#apiKey = config.apiKey ?? ''
     this.#direct = config.direct ?? false
     this.#requestEndpoint = new URL(config.endpoint)
+    this.#evmEndpoint = config.evmPath === undefined
+      ? this.#requestEndpoint
+      : endpointWithPath(this.#requestEndpoint, config.evmPath)
     this.#fetch = config.fetch
     this.#headers = config.headers
     this.#strictResponse = config.strictResponse ?? false
@@ -157,7 +167,8 @@ export class HttpJsonRpcTransport {
     this.#ensureConfigured()
     const id = this.#id()
     const request = this.#request(id, method, params)
-    const response = await this.#post(request, options)
+    const endpoint = method.includes('.') ? this.#requestEndpoint : this.#evmEndpoint
+    const response = await this.#post(endpoint, request, options)
     return this.#unwrap<TResult>(response, id)
   }
 
@@ -177,7 +188,7 @@ export class HttpJsonRpcTransport {
       const id = this.#id()
       return this.#request(id, call.method, call.params)
     })
-    const raw = await this.#post(requests, options)
+    const raw = await this.#post(this.#evmEndpoint, requests, options)
     if (!Array.isArray(raw)) {
       if (isFailure(raw)) {
         throw new ErpcJsonRpcError(
@@ -254,6 +265,7 @@ export class HttpJsonRpcTransport {
   }
 
   async #post(
+    endpoint: URL,
     body: unknown,
     options: RpcSendOptions,
   ): Promise<unknown> {
@@ -262,7 +274,7 @@ export class HttpJsonRpcTransport {
       throw new ErpcAbortedError()
     }
 
-    const url = new URL(this.#requestEndpoint)
+    const url = new URL(endpoint)
     if (!this.#direct) url.searchParams.set('api-key', this.#apiKey)
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
 

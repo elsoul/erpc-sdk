@@ -86,7 +86,7 @@ func newAvalancheClient(
 		native = nativeTransport[0]
 	}
 	return &AvalancheClient{
-		RPC:           &EthereumRPCClient{RPCNamespace: &RPCNamespace{transport: transport, policy: batchAny}},
+		RPC:           newEthereumRPCClient(transport),
 		AVAX:          newAvalancheRPCNamespace(native, "avax", AvalancheAVAXMethods),
 		XChain:        newAvalancheRPCNamespace(native, "avm", AvalancheXChainMethods),
 		PChain:        newAvalancheRPCNamespace(native, "platform", AvalanchePChainMethods),

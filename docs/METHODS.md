@@ -161,7 +161,7 @@ transactionUnsubscribe
 
 ### Ethereum JSON-RPC
 
-HTTP methods (`erpc.ethereum.rpc`, 53):
+HTTP methods (`erpc.ethereum.rpc`, 74). These 53 are in `ETHEREUM_RPC_METHODS`:
 
 ```text
 eth_accounts
@@ -218,6 +218,36 @@ txpool_status
 web3_clientVersion
 web3_sha3
 ```
+
+The release after `0.14.1` (`0.14.0` for the Rust crate) adds 21 debug and trace
+methods, which are in `ETHEREUM_EXTRA_RPC_METHODS`:
+
+```text
+debug_gcStats
+debug_getBadBlocks
+debug_getBlockReceipts
+debug_getRawReceipts
+debug_getTrieFlushInterval
+debug_storageRangeAt
+debug_traceBlock
+debug_traceBlockByHash
+debug_traceBlockByNumber
+debug_traceCall
+debug_traceCallMany
+debug_traceTransaction
+trace_block
+trace_call
+trace_callMany
+trace_filter
+trace_get
+trace_rawTransaction
+trace_replayBlockTransactions
+trace_replayTransaction
+trace_transaction
+```
+
+`debug_gcStats`, `debug_getTrieFlushInterval` and the `trace_*` methods belong to
+particular execution clients. A node that lacks one answers with a JSON-RPC error.
 
 WebSocket methods (`erpc.ethereum.subscriptions`, 2):
 
@@ -563,7 +593,19 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 
 [Avalanche C-Chain](https://build.avax.network/docs/rpcs/c-chain/api)
 (`erpc.avalanche.rpc`) exposes the same 53 typed EVM-compatible HTTP methods
-listed for Ethereum above. Its WebSocket namespace
+listed for Ethereum above. The release after `0.14.1` (`0.14.0` for the Rust
+crate) adds 6, which are in `AVALANCHE_EXTRA_RPC_METHODS`:
+
+```text
+debug_traceBlockByHash
+debug_traceBlockByNumber
+debug_traceCall
+debug_traceCallMany
+debug_traceTransaction
+eth_getAssetBalance
+```
+
+These calls go to the C-Chain path `/ava/ext/bc/C/rpc`. The WebSocket namespace
 (`erpc.avalanche.subscriptions`) exposes `eth_subscribe` and `eth_unsubscribe`.
 Avalanche-specific subscription names such as `newAcceptedTransactions` can be
 passed to `subscribe`, and additional C-Chain methods remain available through
@@ -678,7 +720,6 @@ The SDK will add typed entries after ERPC exposes and verifies each capability:
 - paginated token-account-by-owner V2 queries;
 - compressed-state and zero-knowledge RPC namespaces;
 - preconfirmation subscriptions;
-- Ethereum debug and trace namespaces;
 - Ethereum execution-client-specific namespaces;
 - Ethereum consensus-layer APIs;
 - optional add-on namespaces.

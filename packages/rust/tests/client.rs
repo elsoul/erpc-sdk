@@ -242,7 +242,7 @@ async fn avalanche_uses_its_c_chain_endpoint() {
     );
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(path("/ava"))
+        .and(path("/ava/ext/bc/C/rpc"))
         .and(query_param("api-key", "test-key"))
         .and(body_json(json!({
             "jsonrpc": "2.0",

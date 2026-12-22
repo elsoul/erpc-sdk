@@ -46,15 +46,13 @@ module ERPC
     end
   end
 
-  # The RPC client of one EVM chain. A subclass includes the chain's generated methods.
-  class DocumentedRpc < GenericRpc
-    def initialize(transport)
-      super(transport, self.class::METHOD_RESULTS.keys)
-    end
-
+  # What the generated methods of a chain call: METHOD_RESULTS is the chain's own table.
+  module CheckedRequests
     # Calls a documented method by its wire name and rejects a result of the wrong JSON type.
     def request(method, params = nil, decoder: nil)
       valid = RPC_RESULT_CHECKS[self.class::METHOD_RESULTS[method]]
+      return super if valid.nil?
+
       checked = lambda do |result|
         raise InvalidResponseError, "ERPC returned an invalid response" unless valid.call(result)
 
@@ -72,5 +70,37 @@ module ERPC
     end
   end
 
-  private_constant :RPC_RESULT_CHECKS, :GenericRpc, :DocumentedRpc
+  # The RPC client of one EVM chain. A subclass includes the chain's generated methods.
+  class DocumentedRpc < GenericRpc
+    include CheckedRequests
+
+    def initialize(transport)
+      super(transport, self.class::METHOD_RESULTS.keys)
+    end
+  end
+
+  # Ethereum: ETHEREUM_RPC_METHODS and the generated methods it offers besides them.
+  class EthereumRpcNamespace < RpcNamespace
+    include CheckedRequests
+    include DocumentedRpcMethods::EthereumExtra
+
+    def initialize(transport)
+      super(transport, ETHEREUM_RPC_METHODS + METHOD_RESULTS.keys, parameter_mode: :positional)
+    end
+  end
+
+  # The Avalanche C-Chain: ETHEREUM_RPC_METHODS and the generated methods it offers besides them.
+  class AvalancheRpcNamespace < RpcNamespace
+    include CheckedRequests
+    include DocumentedRpcMethods::AvalancheExtra
+
+    def initialize(transport)
+      super(transport, ETHEREUM_RPC_METHODS + METHOD_RESULTS.keys, parameter_mode: :positional)
+    end
+  end
+
+  ETHEREUM_EXTRA_RPC_METHODS = EthereumRpcNamespace::METHOD_RESULTS.keys.freeze
+  AVALANCHE_EXTRA_RPC_METHODS = AvalancheRpcNamespace::METHOD_RESULTS.keys.freeze
+
+  private_constant :RPC_RESULT_CHECKS, :GenericRpc, :CheckedRequests, :DocumentedRpc
 end

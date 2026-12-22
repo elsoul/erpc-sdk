@@ -1,4 +1,5 @@
 import type { HttpJsonRpcTransport } from '../transport/http'
+import type { DocumentedRpcSchema } from '../generated/documented_rpc_methods'
 import { createRpcNamespace, type RpcNamespace } from './client'
 import type { JsonValue, RpcMethodSpec } from './types'
 
@@ -269,10 +270,17 @@ export interface EthereumClient {
   readonly rpc: RpcNamespace<EthereumRpcSchema>
 }
 
-export const createEthereumClient = (
+/** The methods of `ETHEREUM_RPC_METHODS` and those a chain offers besides them. */
+export type ExtendedEthereumRpc<
+  TExtra extends readonly (keyof DocumentedRpcSchema)[],
+> = RpcNamespace<EthereumRpcSchema & Pick<DocumentedRpcSchema, TExtra[number]>>
+
+export const createEthereumClient = <
+  TExtra extends readonly (keyof DocumentedRpcSchema)[],
+>(
   transport: HttpJsonRpcTransport,
-): EthereumClient => ({
-  rpc: createRpcNamespace<EthereumRpcSchema>({
+): { readonly rpc: ExtendedEthereumRpc<TExtra> } => ({
+  rpc: createRpcNamespace({
     transport,
     parameterMode: 'positional',
   }),

@@ -376,6 +376,10 @@ export {
   type AvalancheXChainSchema,
 } from './rpc/avalanche'
 export {
+  AVALANCHE_EXTRA_RPC_METHODS,
+  ETHEREUM_EXTRA_RPC_METHODS,
+} from './generated/documented_rpc_methods'
+export {
   ETHEREUM_RPC_METHODS,
   ETHEREUM_SUBSCRIPTION_METHODS,
   type EthereumAddress,

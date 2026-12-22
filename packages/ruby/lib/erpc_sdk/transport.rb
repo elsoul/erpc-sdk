@@ -128,9 +128,12 @@ module ERPC
     attr_reader :max_batch_size
 
     def initialize(api_key: nil, endpoint:, headers: {}, timeout:, adapter:, max_batch_size: 256,
-                   direct: false, redactions: [], unavailable_namespace: nil)
+                   direct: false, redactions: [], unavailable_namespace: nil, evm_path: "")
       @api_key = api_key
       @endpoint = endpoint
+      # Avalanche: the C-Chain path below `endpoint`. A native method, which has
+      # a dot in its name, is sent to `endpoint` itself.
+      @evm_path = evm_path
       @public_endpoint = URLs.public_endpoint(endpoint)
       @headers = headers.to_h.dup.freeze
       @timeout = timeout
@@ -155,7 +158,7 @@ module ERPC
     def request(method, params = nil, &inspect_text)
       ensure_configured
       body = params.nil? ? rpc_call(method) : rpc_call(method, "params" => params)
-      unwrap(post(body, &inspect_text), body.fetch("id"))
+      unwrap(post(body, method.include?(".") ? "" : @evm_path, &inspect_text), body.fetch("id"))
     end
 
     private
@@ -175,7 +178,7 @@ module ERPC
     end
 
     # `path` is added to the path of the endpoint.
-    def post(body, path = "")
+    def post(body, path = @evm_path)
       ensure_configured
       uri = URI.parse(@endpoint)
       uri.path = "#{uri.path.sub(%r{/+\z}, "")}#{path}" unless path.empty?

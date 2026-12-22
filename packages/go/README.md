@@ -222,8 +222,9 @@ and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The package's existing
 MIT license remains applicable to the original SDK source.
 
 `Config.AvalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
-overridden independently. The SDK uses its `/ava` HTTP route and `/ava-ws`
-WebSocket route. Native calls use short catalog names with `Request`; the SDK
+overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
+native calls `/ava`, and subscriptions the WebSocket route `/ava-ws`.
+Native calls use short catalog names with `Request`; the SDK
 restores the wire prefix and routes Index calls to explicit chain/container
 paths. Native and Index batches are rejected locally. Use `Raw` with an exact
 wire method for forward compatibility.

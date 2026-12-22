@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -113,6 +114,7 @@ func (r *PendingRequest[T]) Send(ctx context.Context) (T, error) {
 type httpRPCTransport struct {
 	apiKey               string
 	endpoint             *url.URL
+	evmPath              string // Avalanche: the C-Chain path below endpoint
 	publicEndpoint       string
 	headers              http.Header
 	timeout              time.Duration
@@ -224,7 +226,7 @@ func (t *httpRPCTransport) request(ctx context.Context, method string, params, r
 	}
 	id := t.id()
 	var response wireResponse
-	if err := t.post(ctx, wireRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}, &response); err != nil {
+	if err := t.post(ctx, t.endpointFor(method), wireRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}, &response); err != nil {
 		return err
 	}
 	if response.ID != id {
@@ -266,7 +268,7 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 		return []json.RawMessage{}, nil
 	}
 	var responses []wireResponse
-	if err := t.post(ctx, requests, &responses); err != nil {
+	if err := t.post(ctx, t.endpointFor(""), requests, &responses); err != nil {
 		return nil, err
 	}
 	byID := make(map[uint64]wireResponse, len(responses))
@@ -298,7 +300,16 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 	return results, nil
 }
 
-func (t *httpRPCTransport) post(ctx context.Context, body, destination any) error {
+// endpointFor sends a native Avalanche method, which has a dot in its name, to
+// the endpoint itself and every other call to evmPath below it.
+func (t *httpRPCTransport) endpointFor(method string) *url.URL {
+	if t.evmPath == "" || strings.Contains(method, ".") {
+		return t.endpoint
+	}
+	return endpointPath(t.endpoint, t.evmPath)
+}
+
+func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, destination any) error {
 	if err := t.ensureConfigured(); err != nil {
 		return err
 	}
@@ -306,7 +317,7 @@ func (t *httpRPCTransport) post(ctx context.Context, body, destination any) erro
 	if err != nil {
 		return sdkError(ErrorConfig, "RPC parameters could not be serialized")
 	}
-	u := *t.endpoint
+	u := *endpoint
 	if !t.direct {
 		query := u.Query()
 		query.Set("api-key", t.apiKey)

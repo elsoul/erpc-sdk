@@ -23,6 +23,34 @@ import type { JsonValue, RpcMethodSpec } from '../rpc/types'
 
 /** Every method the documented EVM chains offer, with its parameters and result. */
 export interface DocumentedRpcSchema {
+  readonly debug_gcStats: RpcMethodSpec<
+    readonly [],
+    JsonValue
+  >
+  readonly debug_getBadBlocks: RpcMethodSpec<
+    readonly [],
+    JsonValue
+  >
+  readonly debug_getBlockReceipts: RpcMethodSpec<
+    readonly unknown[],
+    JsonValue
+  >
+  readonly debug_getRawReceipts: RpcMethodSpec<
+    readonly [block: EthereumBlockTag],
+    JsonValue
+  >
+  readonly debug_getTrieFlushInterval: RpcMethodSpec<
+    readonly [],
+    string
+  >
+  readonly debug_storageRangeAt: RpcMethodSpec<
+    readonly [blockHash: Hex, transactionIndex: number, address: EthereumAddress, keyStart: Hex, maxResults: number],
+    JsonValue
+  >
+  readonly debug_traceBlock: RpcMethodSpec<
+    readonly [block: Hex, options?: EthereumObject],
+    JsonValue
+  >
   readonly debug_traceBlockByHash: RpcMethodSpec<
     readonly [hash: Hex, options?: EthereumObject],
     JsonValue
@@ -33,6 +61,10 @@ export interface DocumentedRpcSchema {
   >
   readonly debug_traceCall: RpcMethodSpec<
     readonly [transaction: EthereumObject, block: EthereumBlockTag, options?: EthereumObject],
+    JsonValue
+  >
+  readonly debug_traceCallMany: RpcMethodSpec<
+    readonly [bundles: readonly EthereumObject[], simulationContext?: EthereumObject, options?: EthereumObject],
     JsonValue
   >
   readonly debug_traceTransaction: RpcMethodSpec<
@@ -90,6 +122,10 @@ export interface DocumentedRpcSchema {
   readonly eth_getAccount: RpcMethodSpec<
     readonly [address: EthereumAddress, block: EthereumBlockTag],
     JsonValue
+  >
+  readonly eth_getAssetBalance: RpcMethodSpec<
+    readonly [address: EthereumAddress, block: EthereumBlockTag, assetId: string],
+    Hex
   >
   readonly eth_getBalance: RpcMethodSpec<
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
@@ -331,6 +367,34 @@ export interface DocumentedRpcSchema {
     readonly [block: EthereumBlockTag],
     JsonValue | null
   >
+  readonly trace_call: RpcMethodSpec<
+    readonly [transaction: EthereumObject, traceTypes: readonly string[], block?: EthereumBlockTag],
+    JsonValue
+  >
+  readonly trace_callMany: RpcMethodSpec<
+    readonly [calls: readonly (readonly [transaction: EthereumObject, traceTypes: readonly string[]])[], block?: EthereumBlockTag],
+    JsonValue
+  >
+  readonly trace_filter: RpcMethodSpec<
+    readonly [filter: EthereumObject],
+    JsonValue
+  >
+  readonly trace_get: RpcMethodSpec<
+    readonly [hash: Hex, path: readonly Hex[]],
+    JsonValue | null
+  >
+  readonly trace_rawTransaction: RpcMethodSpec<
+    readonly [transaction: Hex, traceTypes: readonly string[]],
+    JsonValue
+  >
+  readonly trace_replayBlockTransactions: RpcMethodSpec<
+    readonly [block: EthereumBlockTag, traceTypes: readonly string[]],
+    JsonValue | null
+  >
+  readonly trace_replayTransaction: RpcMethodSpec<
+    readonly [hash: Hex, traceTypes: readonly string[]],
+    JsonValue | null
+  >
   readonly trace_transaction: RpcMethodSpec<
     readonly [hash: Hex],
     JsonValue | null
@@ -374,9 +438,17 @@ export type DocumentedResultKind =
 export const DOCUMENTED_RPC_RESULTS: Readonly<
   Record<keyof DocumentedRpcSchema, DocumentedResultKind>
 > = {
+  debug_gcStats: 'json',
+  debug_getBadBlocks: 'json',
+  debug_getBlockReceipts: 'json',
+  debug_getRawReceipts: 'json',
+  debug_getTrieFlushInterval: 'string',
+  debug_storageRangeAt: 'json',
+  debug_traceBlock: 'json',
   debug_traceBlockByHash: 'json',
   debug_traceBlockByNumber: 'json',
   debug_traceCall: 'json',
+  debug_traceCallMany: 'json',
   debug_traceTransaction: 'json',
   eth_accounts: 'address-list',
   eth_baseFee: 'hex',
@@ -391,6 +463,7 @@ export const DOCUMENTED_RPC_RESULTS: Readonly<
   eth_feeHistory: 'json',
   eth_gasPrice: 'hex',
   eth_getAccount: 'json',
+  eth_getAssetBalance: 'hex',
   eth_getBalance: 'hex',
   eth_getBlockByHash: 'nullable-json',
   eth_getBlockByNumber: 'nullable-json',
@@ -451,6 +524,13 @@ export const DOCUMENTED_RPC_RESULTS: Readonly<
   net_peerCount: 'hex',
   net_version: 'string',
   trace_block: 'nullable-json',
+  trace_call: 'json',
+  trace_callMany: 'json',
+  trace_filter: 'json',
+  trace_get: 'nullable-json',
+  trace_rawTransaction: 'json',
+  trace_replayBlockTransactions: 'nullable-json',
+  trace_replayTransaction: 'nullable-json',
   trace_transaction: 'nullable-json',
   txpool_content: 'json',
   txpool_contentFrom: 'json',
@@ -966,6 +1046,41 @@ export const TRON_DOCUMENTED_METHODS = [
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 export const TRON_BATCH_LIMIT = 100
+
+/** What `client.avalanche.rpc` offers besides the methods of `ETHEREUM_RPC_METHODS`. */
+export const AVALANCHE_EXTRA_RPC_METHODS = [
+  'debug_traceBlockByHash',
+  'debug_traceBlockByNumber',
+  'debug_traceCall',
+  'debug_traceCallMany',
+  'debug_traceTransaction',
+  'eth_getAssetBalance',
+] as const satisfies readonly (keyof DocumentedRpcSchema)[]
+
+/** What `client.ethereum.rpc` offers besides the methods of `ETHEREUM_RPC_METHODS`. */
+export const ETHEREUM_EXTRA_RPC_METHODS = [
+  'debug_gcStats',
+  'debug_getBadBlocks',
+  'debug_getBlockReceipts',
+  'debug_getRawReceipts',
+  'debug_getTrieFlushInterval',
+  'debug_storageRangeAt',
+  'debug_traceBlock',
+  'debug_traceBlockByHash',
+  'debug_traceBlockByNumber',
+  'debug_traceCall',
+  'debug_traceCallMany',
+  'debug_traceTransaction',
+  'trace_block',
+  'trace_call',
+  'trace_callMany',
+  'trace_filter',
+  'trace_get',
+  'trace_rawTransaction',
+  'trace_replayBlockTransactions',
+  'trace_replayTransaction',
+  'trace_transaction',
+] as const satisfies readonly (keyof DocumentedRpcSchema)[]
 
 export interface BitcoinExtendedMethods {
   /** Calls decoderawtransaction. */

@@ -491,6 +491,103 @@ func (c evmTxpoolRPC) TxpoolStatus(ctx context.Context) (json.RawMessage, error)
 	return requestJSON(ctx, c.namespace, "txpool_status", []any{})
 }
 
+// avalancheAssetRPC is the avalanche-asset part of a chain's RPC client.
+type avalancheAssetRPC struct{ namespace *RPCNamespace }
+
+// EthGetAssetBalance calls eth_getAssetBalance.
+func (c avalancheAssetRPC) EthGetAssetBalance(ctx context.Context, address string, block string, assetID string) (string, error) {
+	return requestValue[string](ctx, c.namespace, "eth_getAssetBalance", []any{address, block, assetID})
+}
+
+// evmDebugBundleRPC is the evm-debug-bundle part of a chain's RPC client.
+type evmDebugBundleRPC struct{ namespace *RPCNamespace }
+
+// DebugTraceCallMany calls debug_traceCallMany.
+// Options, in order: simulationContext, options.
+// Pass nil to skip one before a later one.
+func (c evmDebugBundleRPC) DebugTraceCallMany(ctx context.Context, bundles any, options ...any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_traceCallMany", append([]any{bundles}, options...))
+}
+
+// evmDebugNodeRPC is the evm-debug-node part of a chain's RPC client.
+type evmDebugNodeRPC struct{ namespace *RPCNamespace }
+
+// DebugGcStats calls debug_gcStats.
+func (c evmDebugNodeRPC) DebugGcStats(ctx context.Context) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_gcStats", []any{})
+}
+
+// DebugGetBadBlocks calls debug_getBadBlocks.
+func (c evmDebugNodeRPC) DebugGetBadBlocks(ctx context.Context) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_getBadBlocks", []any{})
+}
+
+// DebugGetBlockReceipts calls debug_getBlockReceipts.
+func (c evmDebugNodeRPC) DebugGetBlockReceipts(ctx context.Context, params ...any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_getBlockReceipts", positional(params))
+}
+
+// DebugGetRawReceipts calls debug_getRawReceipts.
+func (c evmDebugNodeRPC) DebugGetRawReceipts(ctx context.Context, block string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_getRawReceipts", []any{block})
+}
+
+// DebugGetTrieFlushInterval calls debug_getTrieFlushInterval.
+func (c evmDebugNodeRPC) DebugGetTrieFlushInterval(ctx context.Context) (string, error) {
+	return requestValue[string](ctx, c.namespace, "debug_getTrieFlushInterval", []any{})
+}
+
+// DebugStorageRangeAt calls debug_storageRangeAt.
+func (c evmDebugNodeRPC) DebugStorageRangeAt(ctx context.Context, blockHash string, transactionIndex uint64, address string, keyStart string, maxResults uint64) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_storageRangeAt", []any{blockHash, transactionIndex, address, keyStart, maxResults})
+}
+
+// DebugTraceBlock calls debug_traceBlock.
+// Options, in order: options.
+func (c evmDebugNodeRPC) DebugTraceBlock(ctx context.Context, block string, options ...any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "debug_traceBlock", append([]any{block}, options...))
+}
+
+// evmTraceRPC is the evm-trace part of a chain's RPC client.
+type evmTraceRPC struct{ namespace *RPCNamespace }
+
+// TraceCall calls trace_call.
+// Options, in order: block.
+func (c evmTraceRPC) TraceCall(ctx context.Context, transaction any, traceTypes []string, options ...any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_call", append([]any{transaction, listOrEmpty(traceTypes)}, options...))
+}
+
+// TraceCallMany calls trace_callMany.
+// Options, in order: block.
+func (c evmTraceRPC) TraceCallMany(ctx context.Context, calls any, options ...any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_callMany", append([]any{calls}, options...))
+}
+
+// TraceFilter calls trace_filter.
+func (c evmTraceRPC) TraceFilter(ctx context.Context, filter any) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_filter", []any{filter})
+}
+
+// TraceGet calls trace_get.
+func (c evmTraceRPC) TraceGet(ctx context.Context, hash string, path []string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_get", []any{hash, listOrEmpty(path)})
+}
+
+// TraceRawTransaction calls trace_rawTransaction.
+func (c evmTraceRPC) TraceRawTransaction(ctx context.Context, transaction string, traceTypes []string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_rawTransaction", []any{transaction, listOrEmpty(traceTypes)})
+}
+
+// TraceReplayBlockTransactions calls trace_replayBlockTransactions.
+func (c evmTraceRPC) TraceReplayBlockTransactions(ctx context.Context, block string, traceTypes []string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_replayBlockTransactions", []any{block, listOrEmpty(traceTypes)})
+}
+
+// TraceReplayTransaction calls trace_replayTransaction.
+func (c evmTraceRPC) TraceReplayTransaction(ctx context.Context, hash string, traceTypes []string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "trace_replayTransaction", []any{hash, listOrEmpty(traceTypes)})
+}
+
 // ArbitrumRPCClient offers every documented Arbitrum JSON-RPC method, plus
 // Request, Raw and Batch. One batch holds at most 100 calls.
 type ArbitrumRPCClient struct {
@@ -765,6 +862,43 @@ func newTronRPCClient(transport *c1HTTPTransport) *TronRPCClient {
 		evmCoreRPC{namespace},
 		evmPeerRPC{namespace},
 	}
+}
+
+// AvalancheExtraRPCMethods is what the Avalanche RPC client offers besides
+// EthereumRPCMethods.
+var AvalancheExtraRPCMethods = []string{
+	"debug_traceBlockByHash",
+	"debug_traceBlockByNumber",
+	"debug_traceCall",
+	"debug_traceCallMany",
+	"debug_traceTransaction",
+	"eth_getAssetBalance",
+}
+
+// EthereumExtraRPCMethods is what the Ethereum RPC client offers besides
+// EthereumRPCMethods.
+var EthereumExtraRPCMethods = []string{
+	"debug_gcStats",
+	"debug_getBadBlocks",
+	"debug_getBlockReceipts",
+	"debug_getRawReceipts",
+	"debug_getTrieFlushInterval",
+	"debug_storageRangeAt",
+	"debug_traceBlock",
+	"debug_traceBlockByHash",
+	"debug_traceBlockByNumber",
+	"debug_traceCall",
+	"debug_traceCallMany",
+	"debug_traceTransaction",
+	"trace_block",
+	"trace_call",
+	"trace_callMany",
+	"trace_filter",
+	"trace_get",
+	"trace_rawTransaction",
+	"trace_replayBlockTransactions",
+	"trace_replayTransaction",
+	"trace_transaction",
 }
 
 const bitcoinBatchLimit = 100

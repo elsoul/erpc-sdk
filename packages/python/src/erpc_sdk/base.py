@@ -135,15 +135,15 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
     def endpoint(self) -> str:
         return _origin_root(self._endpoint) if self._endpoint else ""
 
-    async def _post(self, body: object, options: RequestOptions) -> object:
-        if not self._endpoint:
+    async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
+        if not endpoint:
             raise ErpcNotConfiguredError(self._namespace)
         try:
             raw_body = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         except (TypeError, ValueError):
             raise ErpcInvalidResponseError() from None
         text = await _post_once(
-            self._client, self._endpoint, self._request_headers, raw_body, self._timeout, options
+            self._client, endpoint, self._request_headers, raw_body, self._timeout, options
         )
         parse_error: ErpcInvalidResponseError | None = None
         try:

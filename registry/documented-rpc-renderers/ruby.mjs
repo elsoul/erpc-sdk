@@ -37,14 +37,14 @@ const renderCatalog = ({ methodSetId, methods }) => [
   "",
 ];
 
-function renderClient({ stem, batchLimit, memberMethodSetIds }) {
+function renderCombined(name, memberMethodSetIds, constants = []) {
   const members = memberMethodSetIds.map(moduleName);
   const [first, ...rest] = members.map((name) => `${name}::METHOD_RESULTS`);
   return [
-    `    module ${moduleName(stem)}`,
+    `    module ${moduleName(name)}`,
     `      include ${members.join(", ")}`,
     "",
-    "      BATCH_LIMIT = " + batchLimit,
+    ...constants,
     `      METHOD_RESULTS = ${first}.merge(`,
     rest.map((name) => `        ${name}`).join(",\n"),
     "      ).sort.to_h.freeze",
@@ -52,6 +52,9 @@ function renderClient({ stem, batchLimit, memberMethodSetIds }) {
     "",
   ];
 }
+
+const renderClient = ({ stem, batchLimit, memberMethodSetIds }) =>
+  renderCombined(stem, memberMethodSetIds, [`      BATCH_LIMIT = ${batchLimit}`]);
 
 function renderServiceCall({ publicNames, wireOperation, encoding, fixedParameters = {}, parameters, result }) {
   const fixed = Object.entries(fixedParameters).map(([name, value]) => `"${name}" => "${value}"`).join(", ");
@@ -92,10 +95,11 @@ const renderService = ({ methodSetId, batchLimit, wireOperations, methods }) => 
   "",
 ];
 
-export function renderRuby({ notice, catalogs, clients, services }) {
+export function renderRuby({ notice, catalogs, clients, extras, services }) {
   const modules = [
     ...catalogs.flatMap(renderCatalog),
     ...clients.flatMap(renderClient),
+    ...extras.flatMap((client) => renderCombined(`${client.stem}-extra`, client.memberMethodSetIds)),
     ...services.flatMap(renderService),
   ].slice(0, -1);
   return [

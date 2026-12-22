@@ -14,6 +14,10 @@ const PARAMETERS = Object.freeze({
   "hex-list": "Sequence[str]",
   "number-list": "Sequence[float]",
   "object-list": "Sequence[Mapping[str, Any]]",
+  string: "str",
+  integer: "int",
+  "string-list": "Sequence[str]",
+  "trace-calls": "Sequence[tuple[Mapping[str, Any], Sequence[str]]]",
 });
 
 // Each result kind with its Python type and the decoder that checks it.
@@ -145,7 +149,7 @@ function renderResults(methods) {
   ];
 }
 
-export function renderPython({ notice, catalogs, clients, methods, services }) {
+export function renderPython({ notice, catalogs, clients, extras, methods, services }) {
   const decoders = [...new Set(Object.values(RESULTS).map(([, decoder]) => decoder))];
   return [
     `"""${notice}"""`,
@@ -198,10 +202,23 @@ export function renderPython({ notice, catalogs, clients, methods, services }) {
         `    """Every documented ${name} method, plus \`\`request\`\`, \`\`raw\`\`, and \`\`batch\`\`."""`,
         "",
         "    __slots__ = ()",
-        `    _wire_methods = ${constant}_RPC_METHODS`,
+        `    _catalog = ${constant}_RPC_METHODS`,
         "    _results = _RESULTS",
       ];
     }),
+    ...extras.flatMap(({ stem, memberMethodSetIds, methods: offered }) => [
+      "",
+      "",
+      `${stem.toUpperCase()}_EXTRA_RPC_METHODS: tuple[str, ...] = (`,
+      ...offered.map((method) => `    "${method.wireOperation}",`),
+      ")",
+      "",
+      "",
+      ...bracketed("", `class ${capitalized(stem)}ExtraMethods`, memberMethodSetIds.map(mixinName), ":"),
+      `    """What \`\`client.${stem}.rpc\`\` offers besides \`\`ETHEREUM_RPC_METHODS\`\`."""`,
+      "",
+      "    __slots__ = ()",
+    ]),
     ...services.flatMap(renderService),
     "",
   ].join("\n");

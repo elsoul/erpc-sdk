@@ -766,7 +766,7 @@ func TestAvalancheUsesCChainEndpoint(t *testing.T) {
 		t.Fatalf("default Avalanche endpoint = %q", got)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ava" {
+		if r.URL.Path != "/ava/ext/bc/C/rpc" {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		if got := r.URL.Query().Get("api-key"); got != key {

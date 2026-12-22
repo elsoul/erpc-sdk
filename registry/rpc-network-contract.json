@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
+  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -2921,6 +2921,255 @@
       ]
     },
     {
+      "methodSetId": "avalanche-asset",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "eth_getAssetBalance",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "assetId",
+              "type": "string"
+            }
+          ],
+          "result": "hex"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-debug-bundle",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "debug_traceCallMany",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "bundles",
+              "type": "object-list"
+            },
+            {
+              "name": "simulationContext",
+              "type": "object",
+              "optional": true
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-debug-node",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "debug_gcStats",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_getBadBlocks",
+          "effect": "read",
+          "parameters": [],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_getBlockReceipts",
+          "effect": "read",
+          "parameters": "undocumented",
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_getRawReceipts",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_getTrieFlushInterval",
+          "effect": "read",
+          "parameters": [],
+          "result": "string"
+        },
+        {
+          "wireOperation": "debug_storageRangeAt",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "blockHash",
+              "type": "hash"
+            },
+            {
+              "name": "transactionIndex",
+              "type": "integer"
+            },
+            {
+              "name": "address",
+              "type": "address"
+            },
+            {
+              "name": "keyStart",
+              "type": "hex"
+            },
+            {
+              "name": "maxResults",
+              "type": "integer"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "debug_traceBlock",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "hex"
+            },
+            {
+              "name": "options",
+              "type": "object",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-trace",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "trace_call",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "object"
+            },
+            {
+              "name": "traceTypes",
+              "type": "string-list"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "trace_callMany",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "calls",
+              "type": "trace-calls"
+            },
+            {
+              "name": "block",
+              "type": "block",
+              "optional": true
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "trace_filter",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "filter",
+              "type": "object"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "trace_get",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "path",
+              "type": "hex-list"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "trace_rawTransaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "transaction",
+              "type": "hex"
+            },
+            {
+              "name": "traceTypes",
+              "type": "string-list"
+            }
+          ],
+          "result": "json"
+        },
+        {
+          "wireOperation": "trace_replayBlockTransactions",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "block",
+              "type": "block"
+            },
+            {
+              "name": "traceTypes",
+              "type": "string-list"
+            }
+          ],
+          "result": "nullable-json"
+        },
+        {
+          "wireOperation": "trace_replayTransaction",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "hash",
+              "type": "hash"
+            },
+            {
+              "name": "traceTypes",
+              "type": "string-list"
+            }
+          ],
+          "result": "nullable-json"
+        }
+      ]
+    },
+    {
       "methodSetId": "documented-arbitrum",
       "kind": "composite",
       "memberMethodSetIds": [
@@ -3171,6 +3420,13 @@
       "surfaceClass": "legacy-reference",
       "protocolFamily": "evm-jsonrpc",
       "methodSetId": "legacy-ethereum-current",
+      "extraMethodSetIds": [
+        "evm-block-trace",
+        "evm-debug-bundle",
+        "evm-debug-node",
+        "evm-debug-trace",
+        "evm-trace"
+      ],
       "endpointModes": [
         {
           "mode": "unconfigured",
@@ -3223,6 +3479,11 @@
       "surfaceClass": "legacy-reference",
       "protocolFamily": "avalanche-jsonrpc",
       "methodSetId": "legacy-avalanche-current",
+      "extraMethodSetIds": [
+        "avalanche-asset",
+        "evm-debug-bundle",
+        "evm-debug-trace"
+      ],
       "endpointModes": [
         {
           "mode": "unconfigured",
