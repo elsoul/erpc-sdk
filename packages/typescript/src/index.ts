@@ -45,6 +45,7 @@ export {
 } from './catalog'
 export {
   createErpcClient,
+  createTypedErpcClient,
   type ErpcAvalancheClient,
   type ErpcClient,
   type TypedErpcClient,
