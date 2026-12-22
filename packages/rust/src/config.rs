@@ -1297,6 +1297,14 @@ fn collect_path_values(url: &Url, secrets: &mut Vec<String>) {
     }
 }
 
+/// Every header, query and path value of a caller-owned endpoint.
+pub(crate) fn redaction_secrets_for_endpoint(url: &Url, headers: &HeaderMap) -> Vec<String> {
+    let mut secrets = redaction_secrets_for_headers(headers);
+    collect_query_values(url, &mut secrets);
+    collect_path_values(url, &mut secrets);
+    secrets
+}
+
 pub(crate) fn redaction_secrets_for_headers(headers: &HeaderMap) -> Vec<String> {
     let mut secrets = Vec::new();
     for (name, value) in headers {

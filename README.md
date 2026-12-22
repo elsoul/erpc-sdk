@@ -78,7 +78,7 @@ the Rust guide.
 | Area | Available scope |
 | --- | --- |
 | RPC applications | Solana, Ethereum, and Avalanche chain APIs, with subscriptions and service APIs where documented by each package. |
-| Multichain reads | A bounded read-only matrix across **18 chain families and 20 network rows**, including Bitcoin, additional EVM families, NEAR, TRON, and three Sui gRPC-Web reads. |
+| Multichain reads | A bounded read-only matrix across **18 chain families and 20 network rows**, including Bitcoin, additional EVM families, NEAR, TRON, and Sui over gRPC-Web. |
 | Token and DEX tools | Shared offline token, DEX, pool, and ranking catalogs. |
 | Swap workflows | Reviewed Ethereum Uniswap V2 and Avalanche LFJ exact-input routes, using configured RPC reads and local quote, preparation, and simulation logic where supported. |
 | Bridge workflows | Reviewed Mayan Swift v2 native EURC and native USDC routes, with explicit provider and unsigned-build boundaries. |
@@ -260,24 +260,21 @@ Avalanche family.
 | Robinhood Chain Public Mainnet | `erpc.robinhood.rpc` | 33 methods, `request`, `raw`, and `batch` |
 | NEAR mainnet | `erpc.near.rpc` | 19 wire methods as 28 typed calls, `request`, `raw`, and `batch` |
 | TRON mainnet | `erpc.tron.rpc`, `.wallet()`, `.wallet_solidity()` | 24 JSON-RPC methods with `request`, `raw`, and `batch`, and 14 HTTP API methods |
-| Sui mainnet | `erpc.sui.grpc` | Exactly three unary binary gRPC-Web reads: `GetServiceInfo`, `GetObject`, and `GetBalance` |
+| Sui mainnet | `erpc.sui.grpc` | 19 gRPC-Web methods as 20 typed calls |
 
-The rows with a method count, Bitcoin to TRON, describe the release after
+The rows with a method count, Bitcoin to Sui, describe the release after
 `0.14.1` (`0.14.0` for the Rust crate). Earlier releases offer `eth_chainId`,
 `eth_getBalance`, and `eth_call` on the EVM chains and TRON, 12 Bitcoin reads,
-and three NEAR reads. [The method
+and three reads each on NEAR and Sui. [The method
 reference](docs/METHODS.md#base-and-other-evm-chains) lists every method. In
 Rust, Base subscriptions are `erpc.base.subscriptions()`.
 
-Sui is sealed: its exact paths are `/sui.rpc.v2.LedgerService/GetServiceInfo`,
-`/sui.rpc.v2.LedgerService/GetObject`, and
-`/sui.rpc.v2.StateService/GetBalance`, with binary
-`application/grpc-web+proto` requests. Existing Solana, Ethereum, and
+Sui requests are binary `application/grpc-web+proto`, one per call. Existing Solana, Ethereum, and
 Avalanche subscription and standard-chain behavior remains as described in the
 [Rust package guide](packages/rust/README.md). Caller-owned direct RPC endpoints
 preserve their path and query, use scoped headers, and follow no redirects.
-Sui also exposes no generic protobuf decoder, raw bytes/path escape, batch,
-stream, transaction, signing, or broadcast surface.
+Sui has no call by name, batch, stream, or signing: `executeTransaction` sends a
+transaction you have already signed.
 
 ### Rust example
 

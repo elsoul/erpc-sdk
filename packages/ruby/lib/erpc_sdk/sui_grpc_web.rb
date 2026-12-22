@@ -3,7 +3,7 @@
 require "timeout"
 require "uri"
 
-require_relative "sui_proto"
+require_relative "sui_codec"
 
 module ERPC
   class SuiGrpcWebEndpointConfig
@@ -55,9 +55,8 @@ module ERPC
 
     def facts_from_contract(contract)
       client = contract.fetch("clientContracts").find { |value| value["clientContractId"] == "client-sui-grpc" }
-      method_set_id = client.fetch("methodSetId")
       hosted = client.fetch("endpointModes").find { |value| value["mode"] == "hosted" }
-      method_set = contract.fetch("methodSets").find { |value| value["methodSetId"] == method_set_id }
+      method_set = contract.fetch("methodSets").find { |value| value["methodSetId"] == "sui-unary3" }
       capabilities = method_set.fetch("capabilities")
       selected = capabilities.each_with_object({}) do |item, result|
         public_name = case item.fetch("capabilityId")
@@ -75,7 +74,10 @@ module ERPC
   end
 
   SUI_TRANSPORT_FACTS = SuiContract.facts_from_contract(RPC_NETWORK_CONTRACT)
-  SUI_GRPC_WEB_METHODS = %w[get_service_info get_object get_balance].map { |name| SUI_TRANSPORT_FACTS.public_methods.fetch(name) }.freeze
+  SUI_GRPC_WEB_METHODS = (
+    %w[get_service_info get_object get_balance].map { |name| SUI_TRANSPORT_FACTS.public_methods.fetch(name) } |
+    SuiRpcV2::CALLS.values.map(&:first)
+  ).freeze
   private_constant :SUI_TRANSPORT_FACTS
 
   class SuiGrpcWebTransport
@@ -101,7 +103,7 @@ module ERPC
       elsif @api_key
         @target_prefix = endpoint || facts.hosted_target
         @headers = headers.to_h.dup
-        @redactions = [@api_key]
+        @redactions = [@api_key, *Redaction.direct_variants(http_url: "", headers: @headers)]
         @available = true
       else
         @target_prefix = nil
@@ -122,9 +124,11 @@ module ERPC
       "#<#{self.class} endpoint=#{endpoint.inspect} header_names=#{safe_header_names.inspect}>"
     end
 
-    def request(operation, payload, decoder)
+    # A gRPC status other than 0 is an invalid response, or the server's error
+    # when `raises_status` is set.
+    def request(path, payload, decoder, raises_status: false)
       raise NotConfiguredError, @namespace unless @available
-      path = SUI_GRPC_WEB_METHODS.fetch(operation)
+      on_status = method(:raise_status) if raises_status
       target = join(path)
       result = nil
       Timeout.timeout(@timeout) do
@@ -134,7 +138,7 @@ module ERPC
           raise HttpError, status unless status.to_i == 200
           content_types = Array(response_headers && (response_headers["content-type"] || response_headers["Content-Type"])).flatten
           raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil unless content_types.length == 1 && content_types.first.to_s == SUI_GRPC_WEB_CONTENT_TYPE
-          result = decoder.call(SuiProto.decode_response(chunks))
+          result = decoder.call(SuiProto.decode_response(chunks, response_headers, &on_status))
         end
         raise TransportError, "Unable to reach ERPC", cause: nil unless yielded
       end
@@ -149,6 +153,10 @@ module ERPC
 
     private
 
+    def raise_status(code, message)
+      raise JsonRpcError.new(code, Redaction.text(message, @redactions)), cause: nil
+    end
+
     def join(path)
       uri = URI.parse(@target_prefix)
       base = uri.path.to_s.sub(%r{/+\z}, "")
@@ -157,7 +165,7 @@ module ERPC
         uri.to_s
       else
         query = URI.decode_www_form(uri.query.to_s).reject { |key, _| key.casecmp?("api-key") }
-        uri.query = URI.encode_www_form(query)
+        uri.query = query.empty? ? nil : URI.encode_www_form(query)
         uri.fragment = nil
         uri.to_s
       end
@@ -187,6 +195,8 @@ module ERPC
   end
 
   class SuiGrpcWebClient
+    include SuiRpcV2::Methods
+
     attr_reader :endpoint
 
     def initialize(transport)
@@ -199,15 +209,25 @@ module ERPC
     end
 
     def get_service_info
-      SuiGrpcWebPendingRequest.new { @transport.request(0, SuiProto.service_info_request, SuiProto.method(:parse_service_info)) }
+      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[0], SuiProto.service_info_request, SuiProto.method(:parse_service_info)) }
     end
 
     def get_object(object_id, version = nil)
-      SuiGrpcWebPendingRequest.new { @transport.request(1, SuiProto.object_request(object_id, version), SuiProto.method(:parse_object_response)) }
+      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[1], SuiProto.object_request(object_id, version), SuiProto.method(:parse_object_response)) }
     end
 
     def get_balance(owner, coin_type)
-      SuiGrpcWebPendingRequest.new { @transport.request(2, SuiProto.balance_request(owner, coin_type), SuiProto.method(:parse_balance_response)) }
+      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[2], SuiProto.balance_request(owner, coin_type), SuiProto.method(:parse_balance_response)) }
+    end
+
+    private
+
+    def invoke(name, request)
+      path, request_message, response_message = SuiRpcV2::CALLS.fetch(name)
+      body = SuiProto.frame(SuiCodec.encode_message(request_message, request))
+      SuiGrpcWebPendingRequest.new do
+        @transport.request(path, body, ->(payload) { SuiCodec.decode_message(response_message, payload) }, raises_status: true)
+      end
     end
   end
 

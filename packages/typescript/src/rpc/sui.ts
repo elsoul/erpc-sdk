@@ -1,5 +1,7 @@
 import { ErpcConfigError } from '../errors'
+import { SUI_RPC_V2_METHODS, type SuiRpcV2Methods } from '../generated/sui_rpc_v2'
 import type { RpcSendOptions } from './types'
+import { decodeMessage, encodeMessage } from '../transport/sui-codec'
 import {
   decodeBalanceResponse,
   decodeObjectResponse,
@@ -7,6 +9,7 @@ import {
   encodeGetBalanceRequest,
   encodeGetObjectRequest,
   encodeGetServiceInfoRequest,
+  frameRequest,
   type SuiBalanceWire,
   type SuiObjectSummaryWire,
   type SuiServiceInfoWire,
@@ -54,25 +57,28 @@ export class PendingSuiGrpcWebRequest<TResult> {
   readonly #method: string
   readonly #body: Uint8Array
   readonly #decode: (payload: Uint8Array) => TResult
+  readonly #throwsStatus: boolean
 
   constructor(
     transport: SuiGrpcWebTransport,
     method: string,
     body: Uint8Array,
     decode: (payload: Uint8Array) => TResult,
+    throwsStatus = false,
   ) {
     this.#transport = transport
     this.#method = method
     this.#body = body
     this.#decode = decode
+    this.#throwsStatus = throwsStatus
   }
 
   send(options?: RpcSendOptions): Promise<TResult> {
-    return this.#transport.execute(this.#method, this.#body, options).then(this.#decode)
+    return this.#transport.execute(this.#method, this.#body, options, this.#throwsStatus).then(this.#decode)
   }
 }
 
-export interface SuiGrpcWebClient {
+export interface SuiGrpcWebClient extends SuiRpcV2Methods {
   readonly endpoint: string
   getServiceInfo(): PendingSuiGrpcWebRequest<SuiServiceInfo>
   getObject(objectId: string, version?: bigint): PendingSuiGrpcWebRequest<SuiObjectSummary>
@@ -106,8 +112,22 @@ const balance = (value: SuiBalanceWire): SuiBalance => Object.freeze({
   coinBalance: value.coinBalance,
 })
 
+const messageMethods = (transport: SuiGrpcWebTransport): SuiRpcV2Methods => Object.fromEntries(
+  SUI_RPC_V2_METHODS.map(([name, path, request, response]) => [
+    name,
+    (message: unknown) => new PendingSuiGrpcWebRequest(
+      transport,
+      path,
+      frameRequest(encodeMessage(request, message)),
+      (payload) => decodeMessage(response, payload),
+      true,
+    ),
+  ]),
+) as unknown as SuiRpcV2Methods
+
 export const createSuiClient = (transport: SuiGrpcWebTransport): ErpcSuiClient => ({
   grpc: {
+    ...messageMethods(transport),
     endpoint: transport.endpoint,
     getServiceInfo: () => new PendingSuiGrpcWebRequest(
       transport,

@@ -1,6 +1,6 @@
 {
   "generatedBy": "registry/generate-documented-rpc-methods.mjs",
-  "contractDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
+  "contractDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
   "clients": [
     {
       "clientContractId": "client-arbitrum-rpc",
@@ -9468,6 +9468,211 @@
             "python": "web3_sha3",
             "go": "Web3Sha3",
             "ruby": "web3_sha3"
+          }
+        }
+      ]
+    },
+    {
+      "clientContractId": "client-sui-grpc",
+      "methods": [
+        {
+          "operation": "getCheckpoint",
+          "publicNames": {
+            "typescript": "getCheckpoint",
+            "rust": "get_checkpoint",
+            "python": "get_checkpoint",
+            "go": "GetCheckpoint",
+            "ruby": "get_checkpoint"
+          }
+        },
+        {
+          "operation": "getEpoch",
+          "publicNames": {
+            "typescript": "getEpoch",
+            "rust": "get_epoch",
+            "python": "get_epoch",
+            "go": "GetEpoch",
+            "ruby": "get_epoch"
+          }
+        },
+        {
+          "operation": "getObject",
+          "publicNames": {
+            "typescript": "getObject",
+            "rust": "get_object",
+            "python": "get_object",
+            "go": "GetObject",
+            "ruby": "get_object"
+          }
+        },
+        {
+          "operation": "getObjectWithReadMask",
+          "publicNames": {
+            "typescript": "getObjectWithReadMask",
+            "rust": "get_object_with_read_mask",
+            "python": "get_object_with_read_mask",
+            "go": "GetObjectWithReadMask",
+            "ruby": "get_object_with_read_mask"
+          }
+        },
+        {
+          "operation": "getServiceInfo",
+          "publicNames": {
+            "typescript": "getServiceInfo",
+            "rust": "get_service_info",
+            "python": "get_service_info",
+            "go": "GetServiceInfo",
+            "ruby": "get_service_info"
+          }
+        },
+        {
+          "operation": "getTransaction",
+          "publicNames": {
+            "typescript": "getTransaction",
+            "rust": "get_transaction",
+            "python": "get_transaction",
+            "go": "GetTransaction",
+            "ruby": "get_transaction"
+          }
+        },
+        {
+          "operation": "getDatatype",
+          "publicNames": {
+            "typescript": "getDatatype",
+            "rust": "get_datatype",
+            "python": "get_datatype",
+            "go": "GetDatatype",
+            "ruby": "get_datatype"
+          }
+        },
+        {
+          "operation": "getFunction",
+          "publicNames": {
+            "typescript": "getFunction",
+            "rust": "get_function",
+            "python": "get_function",
+            "go": "GetFunction",
+            "ruby": "get_function"
+          }
+        },
+        {
+          "operation": "getPackage",
+          "publicNames": {
+            "typescript": "getPackage",
+            "rust": "get_package",
+            "python": "get_package",
+            "go": "GetPackage",
+            "ruby": "get_package"
+          }
+        },
+        {
+          "operation": "listPackageVersions",
+          "publicNames": {
+            "typescript": "listPackageVersions",
+            "rust": "list_package_versions",
+            "python": "list_package_versions",
+            "go": "ListPackageVersions",
+            "ruby": "list_package_versions"
+          }
+        },
+        {
+          "operation": "lookupName",
+          "publicNames": {
+            "typescript": "lookupName",
+            "rust": "lookup_name",
+            "python": "lookup_name",
+            "go": "LookupName",
+            "ruby": "lookup_name"
+          }
+        },
+        {
+          "operation": "reverseLookupName",
+          "publicNames": {
+            "typescript": "reverseLookupName",
+            "rust": "reverse_lookup_name",
+            "python": "reverse_lookup_name",
+            "go": "ReverseLookupName",
+            "ruby": "reverse_lookup_name"
+          }
+        },
+        {
+          "operation": "verifySignature",
+          "publicNames": {
+            "typescript": "verifySignature",
+            "rust": "verify_signature",
+            "python": "verify_signature",
+            "go": "VerifySignature",
+            "ruby": "verify_signature"
+          }
+        },
+        {
+          "operation": "getBalance",
+          "publicNames": {
+            "typescript": "getBalance",
+            "rust": "get_balance",
+            "python": "get_balance",
+            "go": "GetBalance",
+            "ruby": "get_balance"
+          }
+        },
+        {
+          "operation": "getCoinInfo",
+          "publicNames": {
+            "typescript": "getCoinInfo",
+            "rust": "get_coin_info",
+            "python": "get_coin_info",
+            "go": "GetCoinInfo",
+            "ruby": "get_coin_info"
+          }
+        },
+        {
+          "operation": "listBalances",
+          "publicNames": {
+            "typescript": "listBalances",
+            "rust": "list_balances",
+            "python": "list_balances",
+            "go": "ListBalances",
+            "ruby": "list_balances"
+          }
+        },
+        {
+          "operation": "listDynamicFields",
+          "publicNames": {
+            "typescript": "listDynamicFields",
+            "rust": "list_dynamic_fields",
+            "python": "list_dynamic_fields",
+            "go": "ListDynamicFields",
+            "ruby": "list_dynamic_fields"
+          }
+        },
+        {
+          "operation": "listOwnedObjects",
+          "publicNames": {
+            "typescript": "listOwnedObjects",
+            "rust": "list_owned_objects",
+            "python": "list_owned_objects",
+            "go": "ListOwnedObjects",
+            "ruby": "list_owned_objects"
+          }
+        },
+        {
+          "operation": "executeTransaction",
+          "publicNames": {
+            "typescript": "executeTransaction",
+            "rust": "execute_transaction",
+            "python": "execute_transaction",
+            "go": "ExecuteTransaction",
+            "ruby": "execute_transaction"
+          }
+        },
+        {
+          "operation": "simulateTransaction",
+          "publicNames": {
+            "typescript": "simulateTransaction",
+            "rust": "simulate_transaction",
+            "python": "simulate_transaction",
+            "go": "SimulateTransaction",
+            "ruby": "simulate_transaction"
           }
         }
       ]

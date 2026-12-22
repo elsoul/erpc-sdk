@@ -1610,7 +1610,8 @@ export function validateFixtures(value = fixture, contract = CONTRACT) {
     validateCase(value.cases[index], index, contract);
   }
   if (!isRecord(value.suiGrpcWeb) || value.suiGrpcWeb.contentType !== "application/grpc-web+proto" || !Array.isArray(value.suiGrpcWeb.methodPaths) || value.suiGrpcWeb.methodPaths.length !== 3) fail("suiGrpcWeb canonical wire section is incomplete");
-  const suiMethodSet = contract.methodSets.find((methodSet) => methodSet.methodSetId === contract.clientContracts.find((client) => client.clientContractId === "client-sui-grpc").methodSetId);
+  // The golden frames cover the three methods whose results are projected by hand.
+  const suiMethodSet = contract.methodSets.find((methodSet) => methodSet.methodSetId === "sui-unary3");
   const expectedSuiPaths = suiMethodSet.capabilities.map((capability) => capability.wireOperation);
   if (stableJson(value.suiGrpcWeb.methodPaths) !== stableJson(expectedSuiPaths)) fail("suiGrpcWeb methodPaths differ from the closed contract");
   if (stableJson(value.suiGrpcWeb.limits) !== stableJson({ requestBytes: 1048576, responseBytes: 8388608, trailerBytes: 8192, recursionDepth: 100 })) fail("suiGrpcWeb limits differ from the closed contract");

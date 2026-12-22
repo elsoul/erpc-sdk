@@ -132,6 +132,14 @@ type suiBalance struct {
 type suiReader struct {
 	data   []byte
 	offset int
+	// memory counts down the bytes decoding a response may still allocate. Only
+	// the suirpcv2 decoder uses it.
+	memory *int
+}
+
+func (reader *suiReader) reserve(size uintptr) bool {
+	*reader.memory -= int(size)
+	return *reader.memory >= 0
 }
 
 func (reader *suiReader) remaining() int { return len(reader.data) - reader.offset }
@@ -549,23 +557,6 @@ func decodeSuiBalanceResponse(data []byte) (SuiBalance, error) {
 	return SuiBalance{CoinType: balance.coinType, Balance: balance.balance, AddressBalance: balance.addressBalance, CoinBalance: balance.coinBalance}, nil
 }
 
-func hasSuiField(data []byte, wantedField, wantedWire int) bool {
-	reader := suiReader{data: data}
-	for reader.remaining() > 0 {
-		field, wire, err := reader.key()
-		if err != nil {
-			return false
-		}
-		if field == wantedField && wire == wantedWire {
-			return true
-		}
-		if reader.skip(field, wire, 0) != nil {
-			return false
-		}
-	}
-	return false
-}
-
 func encodeSuiVarint(value uint64, target *[]byte) {
 	for value >= 0x80 {
 		*target = append(*target, byte(value)|0x80)
@@ -596,12 +587,20 @@ func encodeSuiRequest(kind string, objectID string, version *uint64, owner strin
 	default:
 		return nil, bitcoinInvalidResponse()
 	}
+	return frameSuiRequest(payload)
+}
+
+func frameSuiRequest(payload []byte) ([]byte, error) {
 	if len(payload) > suiMaxRequestBytes-5 {
-		return nil, sdkError(ErrorConfig, "Sui request exceeds the supported size")
+		return nil, suiRequestTooLarge()
 	}
 	frame := make([]byte, 5+len(payload))
 	frame[0] = 0
 	binary.BigEndian.PutUint32(frame[1:5], uint32(len(payload)))
 	copy(frame[5:], payload)
 	return frame, nil
+}
+
+func suiRequestTooLarge() error {
+	return sdkError(ErrorConfig, "Sui request exceeds the supported size")
 }

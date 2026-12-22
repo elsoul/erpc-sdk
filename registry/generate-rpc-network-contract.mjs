@@ -135,7 +135,10 @@ function goClientFacts() {
         stem,
         methodStem,
         endpoint: hosted.publicDefault,
-        methods: wireOperations(client.clientContractId),
+        // The released Sui paths keep their positions in the exported list.
+        methods: client.chainKey === "sui"
+          ? [...new Set([...resolveMethodSet(CONTRACT, "sui-unary3").map((method) => method.wireOperation), ...wireOperations(client.clientContractId)])]
+          : wireOperations(client.clientContractId),
       };
     });
 }

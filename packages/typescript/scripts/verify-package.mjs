@@ -92,7 +92,7 @@ if (
   !Array.isArray(esm.NEAR_RPC_METHODS) ||
   esm.NEAR_RPC_METHODS.length !== 19 ||
   !Array.isArray(esm.SUI_GRPC_WEB_METHODS) ||
-  esm.SUI_GRPC_WEB_METHODS.length !== 3
+  esm.SUI_GRPC_WEB_METHODS.length !== 19
 ) {
   throw new Error('ESM export check failed')
 }
@@ -136,7 +136,7 @@ if (
   cjs.BASE_RPC_METHODS.length !== 53 ||
   typeof cjs.NearJsonNumber !== 'function' ||
   !Array.isArray(cjs.SUI_GRPC_WEB_METHODS) ||
-  cjs.SUI_GRPC_WEB_METHODS.length !== 3
+  cjs.SUI_GRPC_WEB_METHODS.length !== 19
 ) {
   throw new Error('CommonJS export check failed')
 }

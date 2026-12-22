@@ -1,30 +1,29 @@
-//! Private binary gRPC-Web transport for the bounded Sui read API.
+//! Private binary gRPC-Web transport for the bounded Sui API.
 
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use percent_encoding::percent_decode_str;
 use reqwest::{
     Client, Response,
     header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
 };
 use url::Url;
 
-use crate::{ErpcError, Result, error::invalid_response, error::timeout, rpc::RequestOptions};
+use crate::{
+    ErpcError, JsonRpcErrorObject, Result,
+    config::{redaction_secrets_for_endpoint, redaction_secrets_for_headers},
+    error::{invalid_response, rpc_error_with_secrets, timeout},
+    rpc::RequestOptions,
+};
 
 /// Binary gRPC-Web content type required by the Sui endpoint.
 pub(crate) const SUI_GRPC_WEB_CONTENT_TYPE: &str = "application/grpc-web+proto";
 
-/// Exact case-sensitive unary method paths supported by this transport.
-pub(crate) const SUI_GRPC_WEB_METHODS: &[&str] = &[
-    "/sui.rpc.v2.LedgerService/GetServiceInfo",
-    "/sui.rpc.v2.LedgerService/GetObject",
-    "/sui.rpc.v2.StateService/GetBalance",
-];
-
 const REQUEST_LIMIT: usize = 1_048_576;
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 const TRAILER_LIMIT: usize = 8 * 1024;
-const FRAME_HEADER_LEN: usize = 5;
+pub(crate) const FRAME_HEADER_LEN: usize = 5;
 
 const TRANSPORT_SEND_ERROR: &str = "Unable to reach Sui gRPC-Web endpoint";
 const TRANSPORT_READ_ERROR: &str = "Unable to read Sui gRPC-Web response";
@@ -33,6 +32,7 @@ const TRANSPORT_READ_ERROR: &str = "Unable to read Sui gRPC-Web response";
 pub(crate) struct SuiGrpcWebTransport {
     base_url: Url,
     headers: HeaderMap,
+    redaction_secrets: Vec<String>,
     timeout: Duration,
     client: Client,
     configured: bool,
@@ -52,6 +52,8 @@ impl SuiGrpcWebTransport {
                 "Sui gRPC-Web API key is invalid".to_owned(),
             ));
         }
+        let mut redaction_secrets = redaction_secrets_for_headers(&headers);
+        redaction_secrets.push(api_key.clone());
         let mut headers = headers;
         let mut bearer = Vec::with_capacity("Bearer ".len() + api_key.len());
         bearer.extend_from_slice(b"Bearer ");
@@ -63,6 +65,7 @@ impl SuiGrpcWebTransport {
         Ok(Self {
             base_url,
             headers,
+            redaction_secrets,
             timeout,
             client,
             configured: true,
@@ -76,10 +79,12 @@ impl SuiGrpcWebTransport {
         timeout: Duration,
         client: Client,
     ) -> SuiGrpcWebTransport {
+        let redaction_secrets = redaction_secrets_for_endpoint(&base_url, &headers);
         set_protocol_headers(&mut headers);
         Self {
             base_url,
             headers,
+            redaction_secrets,
             timeout,
             client,
             configured: true,
@@ -91,6 +96,7 @@ impl SuiGrpcWebTransport {
         Self {
             base_url: Url::parse("http://127.0.0.1/").expect("static unavailable URL"),
             headers: HeaderMap::new(),
+            redaction_secrets: Vec::new(),
             timeout,
             client,
             configured: false,
@@ -111,11 +117,15 @@ impl SuiGrpcWebTransport {
         endpoint.to_string()
     }
 
+    /// Posts one request and returns the response message. A gRPC status other
+    /// than 0 is an invalid response, or the server's error when
+    /// `returns_status` is set.
     pub(crate) async fn execute(
         &self,
         method: &'static str,
         body: &[u8],
         options: &RequestOptions,
+        returns_status: bool,
     ) -> Result<Vec<u8>> {
         self.ensure_configured()?;
         if let Some(cancellation) = &options.cancellation {
@@ -141,8 +151,18 @@ impl SuiGrpcWebTransport {
                 });
             }
             validate_content_type(&response)?;
+            let header_status = GrpcStatus::from_headers(response.headers());
             let body = read_bounded_body(response).await?;
-            extract_data_frame(&body)
+            // A server that fails before the first frame may send the status as HTTP headers.
+            if let Some(status) = header_status.filter(|_| returns_status && body.is_empty()) {
+                self.check_status(&status, returns_status)?;
+            }
+            let (data, trailer) = split_frames(&body)?;
+            if data.is_none() && !returns_status {
+                return Err(invalid_framing());
+            }
+            self.check_status(&read_trailer(trailer)?, returns_status)?;
+            data.map(<[u8]>::to_vec).ok_or_else(invalid_framing)
         };
         let timed = tokio::time::timeout(self.timeout, operation);
         if let Some(cancellation) = &options.cancellation {
@@ -153,6 +173,32 @@ impl SuiGrpcWebTransport {
             }
         } else {
             timed.await.map_err(|_| timeout(self.timeout))?
+        }
+    }
+
+    fn check_status(&self, status: &GrpcStatus, returns_status: bool) -> Result<()> {
+        if status.code == "0" {
+            return Ok(());
+        }
+        let code = &status.code;
+        let valid = (1..=9).contains(&code.len())
+            && !code.starts_with('0')
+            && code.bytes().all(|byte| byte.is_ascii_digit());
+        if status.message.len() > TRAILER_LIMIT {
+            return Err(invalid_response(
+                "Sui gRPC-Web response trailer is too large",
+            ));
+        }
+        match code.parse() {
+            Ok(code) if valid && returns_status => Err(rpc_error_with_secrets(
+                JsonRpcErrorObject {
+                    code,
+                    message: decode_status_message(&status.message),
+                    data: None,
+                },
+                &self.redaction_secrets,
+            )),
+            _ => Err(invalid_response("Sui gRPC-Web response status is invalid")),
         }
     }
 
@@ -170,6 +216,7 @@ impl Clone for SuiGrpcWebTransport {
         Self {
             base_url: self.base_url.clone(),
             headers: self.headers.clone(),
+            redaction_secrets: self.redaction_secrets.clone(),
             timeout: self.timeout,
             client: self.client.clone(),
             configured: self.configured,
@@ -237,63 +284,74 @@ async fn read_bounded_body(response: Response) -> Result<Vec<u8>> {
     Ok(body)
 }
 
-fn extract_data_frame(body: &[u8]) -> Result<Vec<u8>> {
-    if body.len() < FRAME_HEADER_LEN * 2 {
-        return Err(invalid_response("Sui gRPC-Web response framing is invalid"));
+fn invalid_framing() -> ErpcError {
+    invalid_response("Sui gRPC-Web response framing is invalid")
+}
+
+/// Splits a body into its data frame, if there is one, and its trailer.
+fn split_frames(body: &[u8]) -> Result<(Option<&[u8]>, &[u8])> {
+    let (data, trailer) = if body.first() == Some(&0) {
+        let end = frame_end(body)?;
+        let data = body
+            .get(FRAME_HEADER_LEN..end)
+            .ok_or_else(invalid_framing)?;
+        (Some(data), &body[end..])
+    } else {
+        (None, body)
+    };
+    if trailer.first() != Some(&0x80) {
+        return Err(invalid_framing());
     }
-    if body[0] != 0 {
-        return Err(invalid_response("Sui gRPC-Web response framing is invalid"));
-    }
-    let data_len = frame_length(body, 0)?;
-    let trailer_offset = FRAME_HEADER_LEN
-        .checked_add(data_len)
-        .ok_or_else(|| invalid_response("Sui gRPC-Web response framing is invalid"))?;
-    if trailer_offset.checked_add(FRAME_HEADER_LEN).is_none()
-        || trailer_offset + FRAME_HEADER_LEN > body.len()
-        || body[trailer_offset] != 0x80
-    {
-        return Err(invalid_response("Sui gRPC-Web response framing is invalid"));
-    }
-    let trailer_len = frame_length(body, trailer_offset)?;
-    if trailer_len > TRAILER_LIMIT {
+    let end = frame_end(trailer)?;
+    if end - FRAME_HEADER_LEN > TRAILER_LIMIT {
         return Err(invalid_response(
             "Sui gRPC-Web response trailer is too large",
         ));
     }
-    let trailer_start = trailer_offset + FRAME_HEADER_LEN;
-    let trailer_end = trailer_start
-        .checked_add(trailer_len)
-        .ok_or_else(|| invalid_response("Sui gRPC-Web response framing is invalid"))?;
-    if trailer_end != body.len() {
-        return Err(invalid_response("Sui gRPC-Web response framing is invalid"));
+    if end != trailer.len() {
+        return Err(invalid_framing());
     }
-    validate_trailer(&body[trailer_start..trailer_end])?;
-    Ok(body[FRAME_HEADER_LEN..trailer_offset].to_vec())
+    Ok((data, &trailer[FRAME_HEADER_LEN..]))
 }
 
-fn frame_length(body: &[u8], offset: usize) -> Result<usize> {
-    let end = offset
-        .checked_add(FRAME_HEADER_LEN)
-        .ok_or_else(|| invalid_response("Sui gRPC-Web response framing is invalid"))?;
-    if end > body.len() {
-        return Err(invalid_response("Sui gRPC-Web response framing is invalid"));
-    }
-    let len = u32::from_be_bytes([
-        body[offset + 1],
-        body[offset + 2],
-        body[offset + 3],
-        body[offset + 4],
-    ]);
-    usize::try_from(len).map_err(|_| invalid_response("Sui gRPC-Web response framing is invalid"))
+/// Returns where the frame at the start of `bytes` says it ends.
+fn frame_end(bytes: &[u8]) -> Result<usize> {
+    let Some(&[_, a, b, c, d]) = bytes.first_chunk::<FRAME_HEADER_LEN>() else {
+        return Err(invalid_framing());
+    };
+    usize::try_from(u32::from_be_bytes([a, b, c, d]))
+        .ok()
+        .and_then(|length| length.checked_add(FRAME_HEADER_LEN))
+        .ok_or_else(invalid_framing)
 }
 
-fn validate_trailer(trailer: &[u8]) -> Result<()> {
+struct GrpcStatus {
+    code: String,
+    message: String,
+}
+
+impl GrpcStatus {
+    fn from_headers(headers: &HeaderMap) -> Option<Self> {
+        let text = |name| {
+            let values = headers.get_all(name).iter();
+            let values = values.map(|value| String::from_utf8_lossy(value.as_bytes()));
+            values.collect::<Vec<_>>().join(", ")
+        };
+        headers.contains_key("grpc-status").then(|| Self {
+            code: text("grpc-status"),
+            message: text("grpc-message"),
+        })
+    }
+}
+
+fn read_trailer(trailer: &[u8]) -> Result<GrpcStatus> {
     let trailer = std::str::from_utf8(trailer)
         .map_err(|_| invalid_response("Sui gRPC-Web response trailer is invalid"))?;
     if !trailer.ends_with("\r\n") {
         return Err(invalid_response("Sui gRPC-Web response trailer is invalid"));
     }
-    let mut status_seen = false;
+    let mut status = None;
+    let mut message = "";
     for line in trailer.split_terminator("\r\n") {
         let Some((name, value)) = line.split_once(':') else {
             return Err(invalid_response("Sui gRPC-Web response trailer is invalid"));
@@ -307,16 +365,30 @@ fn validate_trailer(trailer: &[u8]) -> Result<()> {
         }
         let value = value.trim_matches([' ', '\t']);
         if name == "grpc-status" {
-            if status_seen || value != "0" {
+            if status.replace(value).is_some() {
                 return Err(invalid_response("Sui gRPC-Web response status is invalid"));
             }
-            status_seen = true;
+        } else if name == "grpc-message" {
+            message = value;
         }
     }
-    if !status_seen {
-        return Err(invalid_response("Sui gRPC-Web response status is missing"));
+    let code = status.ok_or_else(|| invalid_response("Sui gRPC-Web response status is missing"))?;
+    Ok(GrpcStatus {
+        code: code.to_owned(),
+        message: message.to_owned(),
+    })
+}
+
+/// Percent-decodes a `grpc-message`, or returns it as sent when it is malformed.
+fn decode_status_message(message: &str) -> String {
+    let well_formed = message.split('%').skip(1).all(|part| {
+        let hex = part.as_bytes().get(..2);
+        hex.is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+    });
+    match percent_decode_str(message).decode_utf8() {
+        Ok(decoded) if well_formed => decoded.into_owned(),
+        _ => message.to_owned(),
     }
-    Ok(())
 }
 
 fn is_header_name(name: &str) -> bool {

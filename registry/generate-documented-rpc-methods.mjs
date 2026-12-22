@@ -62,7 +62,7 @@ export function documentedModel(contract = CONTRACT) {
     ...(client.httpPathMethodSetIds ?? []).map((id) => service(client, id, null)),
   ]).sort((left, right) => (left.methodSetId < right.methodSetId ? -1 : 1));
   // Every typed method of a client, whichever file it is written in.
-  const surfaces = documented
+  const surfaces = contract.clientContracts
     .filter((client) => contract.methodSets.find((entry) => entry.methodSetId === client.methodSetId).kind === "composite")
     .map((client) => ({
       clientContractId: client.clientContractId,

@@ -1,0 +1,1283 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "https://github.com/MystenLabs/sui-apis",
+    "commit": "79485a8328e2f58fa047e4ce1327704b412e958a",
+    "package": "sui.rpc.v2",
+    "license": "Apache-2.0; the google.protobuf messages are BSD-3-Clause",
+    "copyright": [
+      "Copyright (c) Mysten Labs, Inc.",
+      "Copyright 2008 Google Inc.  All rights reserved."
+    ],
+    "changes": "Converted from .proto files to this table. Only what the listed methods reach is included."
+  },
+  "methods": [
+    {"wireOperation": "/sui.rpc.v2.LedgerService/GetCheckpoint", "publicOperation": "getCheckpoint", "effect": "read", "request": "GetCheckpointRequest", "response": "GetCheckpointResponse"},
+    {"wireOperation": "/sui.rpc.v2.LedgerService/GetEpoch", "publicOperation": "getEpoch", "effect": "read", "request": "GetEpochRequest", "response": "GetEpochResponse"},
+    {"wireOperation": "/sui.rpc.v2.LedgerService/GetObject", "publicOperation": "getObjectWithReadMask", "effect": "read", "request": "GetObjectRequest", "response": "GetObjectResponse"},
+    {"wireOperation": "/sui.rpc.v2.LedgerService/GetTransaction", "publicOperation": "getTransaction", "effect": "read", "request": "GetTransactionRequest", "response": "GetTransactionResponse"},
+    {"wireOperation": "/sui.rpc.v2.MovePackageService/GetDatatype", "publicOperation": "getDatatype", "effect": "read", "request": "GetDatatypeRequest", "response": "GetDatatypeResponse"},
+    {"wireOperation": "/sui.rpc.v2.MovePackageService/GetFunction", "publicOperation": "getFunction", "effect": "read", "request": "GetFunctionRequest", "response": "GetFunctionResponse"},
+    {"wireOperation": "/sui.rpc.v2.MovePackageService/GetPackage", "publicOperation": "getPackage", "effect": "read", "request": "GetPackageRequest", "response": "GetPackageResponse"},
+    {"wireOperation": "/sui.rpc.v2.MovePackageService/ListPackageVersions", "publicOperation": "listPackageVersions", "effect": "read", "request": "ListPackageVersionsRequest", "response": "ListPackageVersionsResponse"},
+    {"wireOperation": "/sui.rpc.v2.NameService/LookupName", "publicOperation": "lookupName", "effect": "read", "request": "LookupNameRequest", "response": "LookupNameResponse"},
+    {"wireOperation": "/sui.rpc.v2.NameService/ReverseLookupName", "publicOperation": "reverseLookupName", "effect": "read", "request": "ReverseLookupNameRequest", "response": "ReverseLookupNameResponse"},
+    {"wireOperation": "/sui.rpc.v2.SignatureVerificationService/VerifySignature", "publicOperation": "verifySignature", "effect": "read", "request": "VerifySignatureRequest", "response": "VerifySignatureResponse"},
+    {"wireOperation": "/sui.rpc.v2.StateService/GetCoinInfo", "publicOperation": "getCoinInfo", "effect": "read", "request": "GetCoinInfoRequest", "response": "GetCoinInfoResponse"},
+    {"wireOperation": "/sui.rpc.v2.StateService/ListBalances", "publicOperation": "listBalances", "effect": "read", "request": "ListBalancesRequest", "response": "ListBalancesResponse"},
+    {"wireOperation": "/sui.rpc.v2.StateService/ListDynamicFields", "publicOperation": "listDynamicFields", "effect": "read", "request": "ListDynamicFieldsRequest", "response": "ListDynamicFieldsResponse"},
+    {"wireOperation": "/sui.rpc.v2.StateService/ListOwnedObjects", "publicOperation": "listOwnedObjects", "effect": "read", "request": "ListOwnedObjectsRequest", "response": "ListOwnedObjectsResponse"},
+    {"wireOperation": "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction", "publicOperation": "executeTransaction", "effect": "broadcast", "request": "ExecuteTransactionRequest", "response": "ExecuteTransactionResponse"},
+    {"wireOperation": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction", "publicOperation": "simulateTransaction", "effect": "read", "request": "SimulateTransactionRequest", "response": "SimulateTransactionResponse"}
+  ],
+  "messages": [
+    {"name": "AccumulatorWrite", "fields": [
+      {"name": "address", "number": 1, "type": "string"},
+      {"name": "accumulator_type", "number": 2, "type": "string"},
+      {"name": "operation", "number": 3, "type": "enum", "ref": "AccumulatorOperation"},
+      {"name": "value_kind", "number": 4, "type": "enum", "ref": "AccumulatorValue"},
+      {"name": "integer_value", "number": 5, "type": "uint64"},
+      {"name": "integer_tuple", "number": 6, "type": "uint64", "repeated": true},
+      {"name": "event_digest_value", "number": 7, "type": "message", "ref": "EventDigestEntry", "repeated": true}
+    ]},
+    {"name": "ActiveJwk", "fields": [
+      {"name": "id", "number": 1, "type": "message", "ref": "JwkId"},
+      {"name": "jwk", "number": 2, "type": "message", "ref": "Jwk"},
+      {"name": "epoch", "number": 3, "type": "uint64"}
+    ]},
+    {"name": "AddressAliasesVersion", "fields": [
+      {"name": "version", "number": 1, "type": "uint64"}
+    ]},
+    {"name": "AllowedProposers", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "proposers", "number": 2, "type": "uint32", "repeated": true}
+    ]},
+    {"name": "Argument", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "ArgumentKind"},
+      {"name": "input", "number": 2, "type": "uint32"},
+      {"name": "result", "number": 3, "type": "uint32"},
+      {"name": "subresult", "number": 4, "type": "uint32"}
+    ]},
+    {"name": "AuthenticatorStateExpire", "fields": [
+      {"name": "min_epoch", "number": 1, "type": "uint64"},
+      {"name": "authenticator_object_initial_shared_version", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "AuthenticatorStateUpdate", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "round", "number": 2, "type": "uint64"},
+      {"name": "new_active_jwks", "number": 3, "type": "message", "ref": "ActiveJwk", "repeated": true},
+      {"name": "authenticator_object_initial_shared_version", "number": 4, "type": "uint64"}
+    ]},
+    {"name": "Balance", "fields": [
+      {"name": "coin_type", "number": 1, "type": "string"},
+      {"name": "balance", "number": 3, "type": "uint64"},
+      {"name": "address_balance", "number": 4, "type": "uint64"},
+      {"name": "coin_balance", "number": 5, "type": "uint64"}
+    ]},
+    {"name": "BalanceChange", "fields": [
+      {"name": "address", "number": 1, "type": "string"},
+      {"name": "coin_type", "number": 2, "type": "string"},
+      {"name": "amount", "number": 3, "type": "string"}
+    ]},
+    {"name": "Bcs", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "value", "number": 2, "type": "bytes"}
+    ]},
+    {"name": "CanceledTransaction", "fields": [
+      {"name": "digest", "number": 1, "type": "string"},
+      {"name": "version_assignments", "number": 2, "type": "message", "ref": "VersionAssignment", "repeated": true}
+    ]},
+    {"name": "ChangeEpoch", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "protocol_version", "number": 2, "type": "uint64"},
+      {"name": "storage_charge", "number": 3, "type": "uint64"},
+      {"name": "computation_charge", "number": 4, "type": "uint64"},
+      {"name": "storage_rebate", "number": 5, "type": "uint64"},
+      {"name": "non_refundable_storage_fee", "number": 6, "type": "uint64"},
+      {"name": "epoch_start_timestamp", "number": 7, "type": "message", "ref": "Timestamp"},
+      {"name": "system_packages", "number": 8, "type": "message", "ref": "SystemPackage", "repeated": true}
+    ]},
+    {"name": "ChangedObject", "fields": [
+      {"name": "object_id", "number": 1, "type": "string"},
+      {"name": "input_state", "number": 2, "type": "enum", "ref": "InputObjectState"},
+      {"name": "input_version", "number": 3, "type": "uint64"},
+      {"name": "input_digest", "number": 4, "type": "string"},
+      {"name": "input_owner", "number": 5, "type": "message", "ref": "Owner"},
+      {"name": "output_state", "number": 6, "type": "enum", "ref": "OutputObjectState"},
+      {"name": "output_version", "number": 7, "type": "uint64"},
+      {"name": "output_digest", "number": 8, "type": "string"},
+      {"name": "output_owner", "number": 9, "type": "message", "ref": "Owner"},
+      {"name": "id_operation", "number": 10, "type": "enum", "ref": "IdOperation"},
+      {"name": "object_type", "number": 11, "type": "string"},
+      {"name": "accumulator_write", "number": 12, "type": "message", "ref": "AccumulatorWrite"}
+    ]},
+    {"name": "Checkpoint", "fields": [
+      {"name": "sequence_number", "number": 1, "type": "uint64"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "summary", "number": 3, "type": "message", "ref": "CheckpointSummary"},
+      {"name": "signature", "number": 4, "type": "message", "ref": "ValidatorAggregatedSignature"},
+      {"name": "contents", "number": 5, "type": "message", "ref": "CheckpointContents"},
+      {"name": "transactions", "number": 6, "type": "message", "ref": "ExecutedTransaction", "repeated": true},
+      {"name": "objects", "number": 7, "type": "message", "ref": "ObjectSet"}
+    ]},
+    {"name": "CheckpointCommitment", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "CheckpointCommitmentKind"},
+      {"name": "digest", "number": 2, "type": "string"}
+    ]},
+    {"name": "CheckpointContents", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "int32"},
+      {"name": "transactions", "number": 4, "type": "message", "ref": "CheckpointedTransactionInfo", "repeated": true}
+    ]},
+    {"name": "CheckpointSummary", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "epoch", "number": 3, "type": "uint64"},
+      {"name": "sequence_number", "number": 4, "type": "uint64"},
+      {"name": "total_network_transactions", "number": 5, "type": "uint64"},
+      {"name": "content_digest", "number": 6, "type": "string"},
+      {"name": "previous_digest", "number": 7, "type": "string"},
+      {"name": "epoch_rolling_gas_cost_summary", "number": 8, "type": "message", "ref": "GasCostSummary"},
+      {"name": "timestamp", "number": 9, "type": "message", "ref": "Timestamp"},
+      {"name": "commitments", "number": 10, "type": "message", "ref": "CheckpointCommitment", "repeated": true},
+      {"name": "end_of_epoch_data", "number": 11, "type": "message", "ref": "EndOfEpochData"},
+      {"name": "version_specific_data", "number": 12, "type": "bytes"}
+    ]},
+    {"name": "CheckpointedTransactionInfo", "fields": [
+      {"name": "transaction", "number": 1, "type": "string"},
+      {"name": "effects", "number": 2, "type": "string"},
+      {"name": "signatures", "number": 3, "type": "message", "ref": "UserSignature", "repeated": true},
+      {"name": "address_aliases_versions", "number": 4, "type": "message", "ref": "AddressAliasesVersion", "repeated": true}
+    ]},
+    {"name": "CircomG1", "fields": [
+      {"name": "e0", "number": 1, "type": "string"},
+      {"name": "e1", "number": 2, "type": "string"},
+      {"name": "e2", "number": 3, "type": "string"}
+    ]},
+    {"name": "CircomG2", "fields": [
+      {"name": "e00", "number": 1, "type": "string"},
+      {"name": "e01", "number": 2, "type": "string"},
+      {"name": "e10", "number": 3, "type": "string"},
+      {"name": "e11", "number": 4, "type": "string"},
+      {"name": "e20", "number": 5, "type": "string"},
+      {"name": "e21", "number": 6, "type": "string"}
+    ]},
+    {"name": "CleverError", "fields": [
+      {"name": "error_code", "number": 1, "type": "uint64"},
+      {"name": "line_number", "number": 2, "type": "uint64"},
+      {"name": "constant_name", "number": 3, "type": "string"},
+      {"name": "constant_type", "number": 4, "type": "string"},
+      {"name": "rendered", "number": 5, "type": "string", "oneof": "value"},
+      {"name": "raw", "number": 6, "type": "bytes", "oneof": "value"}
+    ]},
+    {"name": "CoinDenyListError", "fields": [
+      {"name": "address", "number": 1, "type": "string"},
+      {"name": "coin_type", "number": 2, "type": "string"}
+    ]},
+    {"name": "CoinMetadata", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "decimals", "number": 2, "type": "uint32"},
+      {"name": "name", "number": 3, "type": "string"},
+      {"name": "symbol", "number": 4, "type": "string"},
+      {"name": "description", "number": 5, "type": "string"},
+      {"name": "icon_url", "number": 6, "type": "string"},
+      {"name": "metadata_cap_id", "number": 7, "type": "string"},
+      {"name": "metadata_cap_state", "number": 8, "type": "enum", "ref": "MetadataCapState"}
+    ]},
+    {"name": "CoinTreasury", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "total_supply", "number": 2, "type": "uint64"},
+      {"name": "supply_state", "number": 3, "type": "enum", "ref": "SupplyState"}
+    ]},
+    {"name": "Command", "fields": [
+      {"name": "move_call", "number": 1, "type": "message", "ref": "MoveCall", "oneof": "command"},
+      {"name": "transfer_objects", "number": 2, "type": "message", "ref": "TransferObjects", "oneof": "command"},
+      {"name": "split_coins", "number": 3, "type": "message", "ref": "SplitCoins", "oneof": "command"},
+      {"name": "merge_coins", "number": 4, "type": "message", "ref": "MergeCoins", "oneof": "command"},
+      {"name": "publish", "number": 5, "type": "message", "ref": "Publish", "oneof": "command"},
+      {"name": "make_move_vector", "number": 6, "type": "message", "ref": "MakeMoveVector", "oneof": "command"},
+      {"name": "upgrade", "number": 7, "type": "message", "ref": "Upgrade", "oneof": "command"}
+    ]},
+    {"name": "CommandArgumentError", "fields": [
+      {"name": "argument", "number": 1, "type": "uint32"},
+      {"name": "kind", "number": 2, "type": "enum", "ref": "CommandArgumentErrorKind"},
+      {"name": "index_error", "number": 3, "type": "message", "ref": "IndexError"}
+    ]},
+    {"name": "CommandOutput", "fields": [
+      {"name": "argument", "number": 1, "type": "message", "ref": "Argument"},
+      {"name": "value", "number": 2, "type": "message", "ref": "Bcs"},
+      {"name": "json", "number": 3, "type": "message", "ref": "Value"}
+    ]},
+    {"name": "CommandResult", "fields": [
+      {"name": "return_values", "number": 1, "type": "message", "ref": "CommandOutput", "repeated": true},
+      {"name": "mutated_by_ref", "number": 2, "type": "message", "ref": "CommandOutput", "repeated": true}
+    ]},
+    {"name": "CongestedObjects", "fields": [
+      {"name": "objects", "number": 1, "type": "string", "repeated": true}
+    ]},
+    {"name": "ConsensusCommitPrologue", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "round", "number": 2, "type": "uint64"},
+      {"name": "commit_timestamp", "number": 3, "type": "message", "ref": "Timestamp"},
+      {"name": "consensus_commit_digest", "number": 4, "type": "string"},
+      {"name": "sub_dag_index", "number": 5, "type": "uint64"},
+      {"name": "consensus_determined_version_assignments", "number": 6, "type": "message", "ref": "ConsensusDeterminedVersionAssignments"},
+      {"name": "additional_state_digest", "number": 7, "type": "string"}
+    ]},
+    {"name": "ConsensusDeterminedVersionAssignments", "fields": [
+      {"name": "version", "number": 1, "type": "int32"},
+      {"name": "canceled_transactions", "number": 3, "type": "message", "ref": "CanceledTransaction", "repeated": true}
+    ]},
+    {"name": "DatatypeDescriptor", "fields": [
+      {"name": "type_name", "number": 1, "type": "string"},
+      {"name": "defining_id", "number": 2, "type": "string"},
+      {"name": "module", "number": 3, "type": "string"},
+      {"name": "name", "number": 4, "type": "string"},
+      {"name": "abilities", "number": 5, "type": "enum", "ref": "Ability", "repeated": true},
+      {"name": "type_parameters", "number": 6, "type": "message", "ref": "TypeParameter", "repeated": true},
+      {"name": "kind", "number": 7, "type": "enum", "ref": "DatatypeKind"},
+      {"name": "fields", "number": 8, "type": "message", "ref": "FieldDescriptor", "repeated": true},
+      {"name": "variants", "number": 9, "type": "message", "ref": "VariantDescriptor", "repeated": true}
+    ]},
+    {"name": "Display", "fields": [
+      {"name": "output", "number": 1, "type": "message", "ref": "Value"},
+      {"name": "errors", "number": 2, "type": "message", "ref": "Value"}
+    ]},
+    {"name": "Duration", "fields": [
+      {"name": "seconds", "number": 1, "type": "int64", "implicit": true},
+      {"name": "nanos", "number": 2, "type": "int32", "implicit": true}
+    ]},
+    {"name": "DynamicField", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "DynamicFieldKind"},
+      {"name": "parent", "number": 2, "type": "string"},
+      {"name": "field_id", "number": 3, "type": "string"},
+      {"name": "field_object", "number": 4, "type": "message", "ref": "Object"},
+      {"name": "name", "number": 5, "type": "message", "ref": "Bcs"},
+      {"name": "value", "number": 6, "type": "message", "ref": "Bcs"},
+      {"name": "value_type", "number": 7, "type": "string"},
+      {"name": "child_id", "number": 8, "type": "string"},
+      {"name": "child_object", "number": 9, "type": "message", "ref": "Object"}
+    ]},
+    {"name": "EndOfEpochData", "fields": [
+      {"name": "next_epoch_committee", "number": 1, "type": "message", "ref": "ValidatorCommitteeMember", "repeated": true},
+      {"name": "next_epoch_protocol_version", "number": 2, "type": "uint64"},
+      {"name": "epoch_commitments", "number": 3, "type": "message", "ref": "CheckpointCommitment", "repeated": true}
+    ]},
+    {"name": "EndOfEpochTransaction", "fields": [
+      {"name": "transactions", "number": 1, "type": "message", "ref": "EndOfEpochTransactionKind", "repeated": true}
+    ]},
+    {"name": "EndOfEpochTransactionKind", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "EndOfEpochTransactionKindKind"},
+      {"name": "change_epoch", "number": 2, "type": "message", "ref": "ChangeEpoch", "oneof": "data"},
+      {"name": "authenticator_state_expire", "number": 3, "type": "message", "ref": "AuthenticatorStateExpire", "oneof": "data"},
+      {"name": "execution_time_observations", "number": 4, "type": "message", "ref": "ExecutionTimeObservations", "oneof": "data"},
+      {"name": "bridge_chain_id", "number": 5, "type": "string", "oneof": "data"},
+      {"name": "bridge_object_version", "number": 6, "type": "uint64", "oneof": "data"},
+      {"name": "storage_cost", "number": 7, "type": "uint64", "oneof": "data"}
+    ]},
+    {"name": "Epoch", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "committee", "number": 2, "type": "message", "ref": "ValidatorCommittee"},
+      {"name": "system_state", "number": 3, "type": "message", "ref": "SystemState"},
+      {"name": "first_checkpoint", "number": 4, "type": "uint64"},
+      {"name": "last_checkpoint", "number": 5, "type": "uint64"},
+      {"name": "start", "number": 6, "type": "message", "ref": "Timestamp"},
+      {"name": "end", "number": 7, "type": "message", "ref": "Timestamp"},
+      {"name": "reference_gas_price", "number": 8, "type": "uint64"},
+      {"name": "protocol_config", "number": 9, "type": "message", "ref": "ProtocolConfig"}
+    ]},
+    {"name": "Event", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "module", "number": 2, "type": "string"},
+      {"name": "sender", "number": 3, "type": "string"},
+      {"name": "event_type", "number": 4, "type": "string"},
+      {"name": "contents", "number": 5, "type": "message", "ref": "Bcs"},
+      {"name": "json", "number": 6, "type": "message", "ref": "Value"},
+      {"name": "checkpoint", "number": 7, "type": "uint64"},
+      {"name": "transaction_digest", "number": 8, "type": "string"},
+      {"name": "transaction_index", "number": 9, "type": "uint64"},
+      {"name": "event_index", "number": 10, "type": "uint32"}
+    ]},
+    {"name": "EventDigestEntry", "fields": [
+      {"name": "event_index", "number": 1, "type": "uint64"},
+      {"name": "digest", "number": 2, "type": "string"}
+    ]},
+    {"name": "ExecuteTransactionRequest", "fields": [
+      {"name": "transaction", "number": 1, "type": "message", "ref": "Transaction"},
+      {"name": "signatures", "number": 2, "type": "message", "ref": "UserSignature", "repeated": true},
+      {"name": "read_mask", "number": 3, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "ExecuteTransactionResponse", "fields": [
+      {"name": "transaction", "number": 1, "type": "message", "ref": "ExecutedTransaction"}
+    ]},
+    {"name": "ExecutedTransaction", "fields": [
+      {"name": "digest", "number": 1, "type": "string"},
+      {"name": "transaction", "number": 2, "type": "message", "ref": "Transaction"},
+      {"name": "signatures", "number": 3, "type": "message", "ref": "UserSignature", "repeated": true},
+      {"name": "effects", "number": 4, "type": "message", "ref": "TransactionEffects"},
+      {"name": "events", "number": 5, "type": "message", "ref": "TransactionEvents"},
+      {"name": "checkpoint", "number": 6, "type": "uint64"},
+      {"name": "timestamp", "number": 7, "type": "message", "ref": "Timestamp"},
+      {"name": "balance_changes", "number": 8, "type": "message", "ref": "BalanceChange", "repeated": true},
+      {"name": "objects", "number": 9, "type": "message", "ref": "ObjectSet"},
+      {"name": "transaction_index", "number": 10, "type": "uint64"}
+    ]},
+    {"name": "ExecutionError", "fields": [
+      {"name": "description", "number": 1, "type": "string"},
+      {"name": "command", "number": 2, "type": "uint64"},
+      {"name": "kind", "number": 3, "type": "enum", "ref": "ExecutionErrorKind"},
+      {"name": "abort", "number": 4, "type": "message", "ref": "MoveAbort", "oneof": "error_details"},
+      {"name": "size_error", "number": 5, "type": "message", "ref": "SizeError", "oneof": "error_details"},
+      {"name": "command_argument_error", "number": 6, "type": "message", "ref": "CommandArgumentError", "oneof": "error_details"},
+      {"name": "type_argument_error", "number": 7, "type": "message", "ref": "TypeArgumentError", "oneof": "error_details"},
+      {"name": "package_upgrade_error", "number": 8, "type": "message", "ref": "PackageUpgradeError", "oneof": "error_details"},
+      {"name": "index_error", "number": 9, "type": "message", "ref": "IndexError", "oneof": "error_details"},
+      {"name": "object_id", "number": 10, "type": "string", "oneof": "error_details"},
+      {"name": "coin_deny_list_error", "number": 11, "type": "message", "ref": "CoinDenyListError", "oneof": "error_details"},
+      {"name": "congested_objects", "number": 12, "type": "message", "ref": "CongestedObjects", "oneof": "error_details"}
+    ]},
+    {"name": "ExecutionStatus", "fields": [
+      {"name": "success", "number": 1, "type": "bool"},
+      {"name": "error", "number": 2, "type": "message", "ref": "ExecutionError"}
+    ]},
+    {"name": "ExecutionTimeObservation", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "ExecutionTimeObservationKind"},
+      {"name": "move_entry_point", "number": 2, "type": "message", "ref": "MoveCall"},
+      {"name": "validator_observations", "number": 3, "type": "message", "ref": "ValidatorExecutionTimeObservation", "repeated": true}
+    ]},
+    {"name": "ExecutionTimeObservations", "fields": [
+      {"name": "version", "number": 1, "type": "int32"},
+      {"name": "observations", "number": 2, "type": "message", "ref": "ExecutionTimeObservation", "repeated": true}
+    ]},
+    {"name": "FieldDescriptor", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "position", "number": 2, "type": "uint32"},
+      {"name": "type", "number": 3, "type": "message", "ref": "OpenSignatureBody"}
+    ]},
+    {"name": "FieldMask", "fields": [
+      {"name": "paths", "number": 1, "type": "string", "repeated": true}
+    ]},
+    {"name": "FunctionDescriptor", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "visibility", "number": 5, "type": "enum", "ref": "FunctionDescriptorVisibility"},
+      {"name": "is_entry", "number": 6, "type": "bool"},
+      {"name": "type_parameters", "number": 7, "type": "message", "ref": "TypeParameter", "repeated": true},
+      {"name": "parameters", "number": 8, "type": "message", "ref": "OpenSignature", "repeated": true},
+      {"name": "returns", "number": 9, "type": "message", "ref": "OpenSignature", "repeated": true}
+    ]},
+    {"name": "FundsWithdrawal", "fields": [
+      {"name": "amount", "number": 1, "type": "uint64"},
+      {"name": "coin_type", "number": 2, "type": "string"},
+      {"name": "source", "number": 3, "type": "enum", "ref": "FundsWithdrawalSource"},
+      {"name": "funder", "number": 4, "type": "string"},
+      {"name": "allowance", "number": 5, "type": "string"}
+    ]},
+    {"name": "GasCostSummary", "fields": [
+      {"name": "computation_cost", "number": 1, "type": "uint64"},
+      {"name": "storage_cost", "number": 2, "type": "uint64"},
+      {"name": "storage_rebate", "number": 3, "type": "uint64"},
+      {"name": "non_refundable_storage_fee", "number": 4, "type": "uint64"}
+    ]},
+    {"name": "GasPayment", "fields": [
+      {"name": "objects", "number": 1, "type": "message", "ref": "ObjectReference", "repeated": true},
+      {"name": "owner", "number": 2, "type": "string"},
+      {"name": "price", "number": 3, "type": "uint64"},
+      {"name": "budget", "number": 4, "type": "uint64"}
+    ]},
+    {"name": "GenesisTransaction", "fields": [
+      {"name": "objects", "number": 1, "type": "message", "ref": "Object", "repeated": true}
+    ]},
+    {"name": "GetCheckpointRequest", "fields": [
+      {"name": "sequence_number", "number": 1, "type": "uint64", "oneof": "checkpoint_id"},
+      {"name": "digest", "number": 2, "type": "string", "oneof": "checkpoint_id"},
+      {"name": "read_mask", "number": 3, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "GetCheckpointResponse", "fields": [
+      {"name": "checkpoint", "number": 1, "type": "message", "ref": "Checkpoint"}
+    ]},
+    {"name": "GetCoinInfoRequest", "fields": [
+      {"name": "coin_type", "number": 1, "type": "string"}
+    ]},
+    {"name": "GetCoinInfoResponse", "fields": [
+      {"name": "coin_type", "number": 1, "type": "string"},
+      {"name": "metadata", "number": 2, "type": "message", "ref": "CoinMetadata"},
+      {"name": "treasury", "number": 3, "type": "message", "ref": "CoinTreasury"},
+      {"name": "regulated_metadata", "number": 4, "type": "message", "ref": "RegulatedCoinMetadata"}
+    ]},
+    {"name": "GetDatatypeRequest", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "module_name", "number": 2, "type": "string"},
+      {"name": "name", "number": 3, "type": "string"}
+    ]},
+    {"name": "GetDatatypeResponse", "fields": [
+      {"name": "datatype", "number": 1, "type": "message", "ref": "DatatypeDescriptor"}
+    ]},
+    {"name": "GetEpochRequest", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "read_mask", "number": 2, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "GetEpochResponse", "fields": [
+      {"name": "epoch", "number": 1, "type": "message", "ref": "Epoch"}
+    ]},
+    {"name": "GetFunctionRequest", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "module_name", "number": 2, "type": "string"},
+      {"name": "name", "number": 3, "type": "string"}
+    ]},
+    {"name": "GetFunctionResponse", "fields": [
+      {"name": "function", "number": 1, "type": "message", "ref": "FunctionDescriptor"}
+    ]},
+    {"name": "GetObjectRequest", "fields": [
+      {"name": "object_id", "number": 1, "type": "string"},
+      {"name": "version", "number": 2, "type": "uint64"},
+      {"name": "read_mask", "number": 3, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "GetObjectResponse", "fields": [
+      {"name": "object", "number": 1, "type": "message", "ref": "Object"}
+    ]},
+    {"name": "GetPackageRequest", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "version", "number": 2, "type": "uint64", "oneof": "selector"},
+      {"name": "at_checkpoint", "number": 3, "type": "uint64", "oneof": "selector"}
+    ]},
+    {"name": "GetPackageResponse", "fields": [
+      {"name": "package", "number": 1, "type": "message", "ref": "Package"}
+    ]},
+    {"name": "GetTransactionRequest", "fields": [
+      {"name": "digest", "number": 1, "type": "string"},
+      {"name": "read_mask", "number": 2, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "GetTransactionResponse", "fields": [
+      {"name": "transaction", "number": 1, "type": "message", "ref": "ExecutedTransaction"}
+    ]},
+    {"name": "IndexError", "fields": [
+      {"name": "index", "number": 1, "type": "uint32"},
+      {"name": "subresult", "number": 2, "type": "uint32"}
+    ]},
+    {"name": "Input", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "InputKind"},
+      {"name": "pure", "number": 2, "type": "bytes"},
+      {"name": "object_id", "number": 3, "type": "string"},
+      {"name": "version", "number": 4, "type": "uint64"},
+      {"name": "digest", "number": 5, "type": "string"},
+      {"name": "mutable", "number": 6, "type": "bool"},
+      {"name": "mutability", "number": 7, "type": "enum", "ref": "InputMutability"},
+      {"name": "funds_withdrawal", "number": 8, "type": "message", "ref": "FundsWithdrawal"},
+      {"name": "literal", "number": 1000, "type": "message", "ref": "Value"}
+    ]},
+    {"name": "Jwk", "fields": [
+      {"name": "kty", "number": 1, "type": "string"},
+      {"name": "e", "number": 2, "type": "string"},
+      {"name": "n", "number": 3, "type": "string"},
+      {"name": "alg", "number": 4, "type": "string"}
+    ]},
+    {"name": "JwkId", "fields": [
+      {"name": "iss", "number": 1, "type": "string"},
+      {"name": "kid", "number": 2, "type": "string"}
+    ]},
+    {"name": "Linkage", "fields": [
+      {"name": "original_id", "number": 1, "type": "string"},
+      {"name": "upgraded_id", "number": 2, "type": "string"},
+      {"name": "upgraded_version", "number": 3, "type": "uint64"}
+    ]},
+    {"name": "ListBalancesRequest", "fields": [
+      {"name": "owner", "number": 1, "type": "string"},
+      {"name": "page_size", "number": 2, "type": "uint32"},
+      {"name": "page_token", "number": 3, "type": "bytes"}
+    ]},
+    {"name": "ListBalancesResponse", "fields": [
+      {"name": "balances", "number": 1, "type": "message", "ref": "Balance", "repeated": true},
+      {"name": "next_page_token", "number": 2, "type": "bytes"}
+    ]},
+    {"name": "ListDynamicFieldsRequest", "fields": [
+      {"name": "parent", "number": 1, "type": "string"},
+      {"name": "page_size", "number": 2, "type": "uint32"},
+      {"name": "page_token", "number": 3, "type": "bytes"},
+      {"name": "read_mask", "number": 4, "type": "message", "ref": "FieldMask"}
+    ]},
+    {"name": "ListDynamicFieldsResponse", "fields": [
+      {"name": "dynamic_fields", "number": 1, "type": "message", "ref": "DynamicField", "repeated": true},
+      {"name": "next_page_token", "number": 2, "type": "bytes"}
+    ]},
+    {"name": "ListOwnedObjectsRequest", "fields": [
+      {"name": "owner", "number": 1, "type": "string"},
+      {"name": "page_size", "number": 2, "type": "uint32"},
+      {"name": "page_token", "number": 3, "type": "bytes"},
+      {"name": "read_mask", "number": 4, "type": "message", "ref": "FieldMask"},
+      {"name": "object_type", "number": 5, "type": "string"}
+    ]},
+    {"name": "ListOwnedObjectsResponse", "fields": [
+      {"name": "objects", "number": 1, "type": "message", "ref": "Object", "repeated": true},
+      {"name": "next_page_token", "number": 2, "type": "bytes"}
+    ]},
+    {"name": "ListPackageVersionsRequest", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "page_size", "number": 2, "type": "uint32"},
+      {"name": "page_token", "number": 3, "type": "bytes"}
+    ]},
+    {"name": "ListPackageVersionsResponse", "fields": [
+      {"name": "versions", "number": 1, "type": "message", "ref": "PackageVersion", "repeated": true},
+      {"name": "next_page_token", "number": 2, "type": "bytes"}
+    ]},
+    {"name": "ListValue", "fields": [
+      {"name": "values", "number": 1, "type": "message", "ref": "Value", "repeated": true}
+    ]},
+    {"name": "LookupNameRequest", "fields": [
+      {"name": "name", "number": 1, "type": "string"}
+    ]},
+    {"name": "LookupNameResponse", "fields": [
+      {"name": "record", "number": 1, "type": "message", "ref": "NameRecord"}
+    ]},
+    {"name": "MakeMoveVector", "fields": [
+      {"name": "element_type", "number": 1, "type": "string"},
+      {"name": "elements", "number": 2, "type": "message", "ref": "Argument", "repeated": true}
+    ]},
+    {"name": "MergeCoins", "fields": [
+      {"name": "coin", "number": 1, "type": "message", "ref": "Argument"},
+      {"name": "coins_to_merge", "number": 2, "type": "message", "ref": "Argument", "repeated": true}
+    ]},
+    {"name": "Module", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "contents", "number": 2, "type": "bytes"},
+      {"name": "datatypes", "number": 3, "type": "message", "ref": "DatatypeDescriptor", "repeated": true},
+      {"name": "functions", "number": 4, "type": "message", "ref": "FunctionDescriptor", "repeated": true}
+    ]},
+    {"name": "MoveAbort", "fields": [
+      {"name": "abort_code", "number": 1, "type": "uint64"},
+      {"name": "location", "number": 2, "type": "message", "ref": "MoveLocation"},
+      {"name": "clever_error", "number": 3, "type": "message", "ref": "CleverError"}
+    ]},
+    {"name": "MoveCall", "fields": [
+      {"name": "package", "number": 1, "type": "string"},
+      {"name": "module", "number": 2, "type": "string"},
+      {"name": "function", "number": 3, "type": "string"},
+      {"name": "type_arguments", "number": 4, "type": "string", "repeated": true},
+      {"name": "arguments", "number": 5, "type": "message", "ref": "Argument", "repeated": true}
+    ]},
+    {"name": "MoveLocation", "fields": [
+      {"name": "package", "number": 1, "type": "string"},
+      {"name": "module", "number": 2, "type": "string"},
+      {"name": "function", "number": 3, "type": "uint32"},
+      {"name": "instruction", "number": 4, "type": "uint32"},
+      {"name": "function_name", "number": 5, "type": "string"}
+    ]},
+    {"name": "MoveTable", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "size", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "MultisigAggregatedSignature", "fields": [
+      {"name": "signatures", "number": 1, "type": "message", "ref": "MultisigMemberSignature", "repeated": true},
+      {"name": "bitmap", "number": 2, "type": "uint32"},
+      {"name": "legacy_bitmap", "number": 3, "type": "bytes"},
+      {"name": "committee", "number": 4, "type": "message", "ref": "MultisigCommittee"}
+    ]},
+    {"name": "MultisigCommittee", "fields": [
+      {"name": "members", "number": 1, "type": "message", "ref": "MultisigMember", "repeated": true},
+      {"name": "threshold", "number": 2, "type": "uint32"}
+    ]},
+    {"name": "MultisigMember", "fields": [
+      {"name": "public_key", "number": 1, "type": "message", "ref": "MultisigMemberPublicKey"},
+      {"name": "weight", "number": 2, "type": "uint32"}
+    ]},
+    {"name": "MultisigMemberPublicKey", "fields": [
+      {"name": "scheme", "number": 1, "type": "enum", "ref": "SignatureScheme"},
+      {"name": "public_key", "number": 2, "type": "bytes"},
+      {"name": "zklogin", "number": 3, "type": "message", "ref": "ZkLoginPublicIdentifier"}
+    ]},
+    {"name": "MultisigMemberSignature", "fields": [
+      {"name": "scheme", "number": 1, "type": "enum", "ref": "SignatureScheme"},
+      {"name": "signature", "number": 2, "type": "bytes"},
+      {"name": "zklogin", "number": 3, "type": "message", "ref": "ZkLoginAuthenticator"},
+      {"name": "passkey", "number": 4, "type": "message", "ref": "PasskeyAuthenticator"}
+    ]},
+    {"name": "NameRecord", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "name", "number": 2, "type": "string"},
+      {"name": "registration_nft_id", "number": 3, "type": "string"},
+      {"name": "expiration_timestamp", "number": 4, "type": "message", "ref": "Timestamp"},
+      {"name": "target_address", "number": 5, "type": "string"},
+      {"name": "data", "number": 6, "map": true, "key": "string", "type": "string"}
+    ]},
+    {"name": "Object", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "object_id", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "uint64"},
+      {"name": "digest", "number": 4, "type": "string"},
+      {"name": "owner", "number": 5, "type": "message", "ref": "Owner"},
+      {"name": "object_type", "number": 6, "type": "string"},
+      {"name": "has_public_transfer", "number": 7, "type": "bool"},
+      {"name": "contents", "number": 8, "type": "message", "ref": "Bcs"},
+      {"name": "package", "number": 9, "type": "message", "ref": "Package"},
+      {"name": "previous_transaction", "number": 10, "type": "string"},
+      {"name": "storage_rebate", "number": 11, "type": "uint64"},
+      {"name": "json", "number": 100, "type": "message", "ref": "Value"},
+      {"name": "balance", "number": 101, "type": "uint64"},
+      {"name": "display", "number": 102, "type": "message", "ref": "Display"}
+    ]},
+    {"name": "ObjectReference", "fields": [
+      {"name": "object_id", "number": 1, "type": "string"},
+      {"name": "version", "number": 2, "type": "uint64"},
+      {"name": "digest", "number": 3, "type": "string"}
+    ]},
+    {"name": "ObjectSet", "fields": [
+      {"name": "objects", "number": 1, "type": "message", "ref": "Object", "repeated": true}
+    ]},
+    {"name": "OpenSignature", "fields": [
+      {"name": "reference", "number": 1, "type": "enum", "ref": "OpenSignatureReference"},
+      {"name": "body", "number": 2, "type": "message", "ref": "OpenSignatureBody"}
+    ]},
+    {"name": "OpenSignatureBody", "fields": [
+      {"name": "type", "number": 1, "type": "enum", "ref": "OpenSignatureBodyType"},
+      {"name": "type_name", "number": 2, "type": "string"},
+      {"name": "type_parameter_instantiation", "number": 3, "type": "message", "ref": "OpenSignatureBody", "repeated": true},
+      {"name": "type_parameter", "number": 4, "type": "uint32"}
+    ]},
+    {"name": "Owner", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "OwnerKind"},
+      {"name": "address", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "uint64"}
+    ]},
+    {"name": "Package", "fields": [
+      {"name": "storage_id", "number": 1, "type": "string"},
+      {"name": "original_id", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "uint64"},
+      {"name": "modules", "number": 4, "type": "message", "ref": "Module", "repeated": true},
+      {"name": "type_origins", "number": 5, "type": "message", "ref": "TypeOrigin", "repeated": true},
+      {"name": "linkage", "number": 6, "type": "message", "ref": "Linkage", "repeated": true}
+    ]},
+    {"name": "PackageUpgradeError", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "PackageUpgradeErrorKind"},
+      {"name": "package_id", "number": 2, "type": "string"},
+      {"name": "digest", "number": 3, "type": "string"},
+      {"name": "policy", "number": 4, "type": "uint32"},
+      {"name": "ticket_id", "number": 5, "type": "string"}
+    ]},
+    {"name": "PackageVersion", "fields": [
+      {"name": "package_id", "number": 1, "type": "string"},
+      {"name": "version", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "PasskeyAuthenticator", "fields": [
+      {"name": "authenticator_data", "number": 1, "type": "bytes"},
+      {"name": "client_data_json", "number": 2, "type": "string"},
+      {"name": "signature", "number": 3, "type": "message", "ref": "SimpleSignature"}
+    ]},
+    {"name": "ProgrammableTransaction", "fields": [
+      {"name": "inputs", "number": 1, "type": "message", "ref": "Input", "repeated": true},
+      {"name": "commands", "number": 2, "type": "message", "ref": "Command", "repeated": true}
+    ]},
+    {"name": "ProtocolConfig", "fields": [
+      {"name": "protocol_version", "number": 1, "type": "uint64"},
+      {"name": "feature_flags", "number": 2, "map": true, "key": "string", "type": "bool"},
+      {"name": "attributes", "number": 3, "map": true, "key": "string", "type": "string"},
+      {"name": "configs", "number": 4, "map": true, "key": "string", "type": "message", "ref": "Value"}
+    ]},
+    {"name": "Publish", "fields": [
+      {"name": "modules", "number": 1, "type": "bytes", "repeated": true},
+      {"name": "dependencies", "number": 2, "type": "string", "repeated": true}
+    ]},
+    {"name": "RandomnessStateUpdate", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "randomness_round", "number": 2, "type": "uint64"},
+      {"name": "random_bytes", "number": 3, "type": "bytes"},
+      {"name": "randomness_object_initial_shared_version", "number": 4, "type": "uint64"}
+    ]},
+    {"name": "RegulatedCoinMetadata", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "coin_metadata_object", "number": 2, "type": "string"},
+      {"name": "deny_cap_object", "number": 3, "type": "string"},
+      {"name": "allow_global_pause", "number": 4, "type": "bool"},
+      {"name": "variant", "number": 5, "type": "uint32"},
+      {"name": "coin_regulated_state", "number": 6, "type": "enum", "ref": "CoinRegulatedState"}
+    ]},
+    {"name": "ReverseLookupNameRequest", "fields": [
+      {"name": "address", "number": 1, "type": "string"}
+    ]},
+    {"name": "ReverseLookupNameResponse", "fields": [
+      {"name": "record", "number": 1, "type": "message", "ref": "NameRecord"}
+    ]},
+    {"name": "SimpleSignature", "fields": [
+      {"name": "scheme", "number": 1, "type": "enum", "ref": "SignatureScheme"},
+      {"name": "signature", "number": 2, "type": "bytes"},
+      {"name": "public_key", "number": 3, "type": "bytes"}
+    ]},
+    {"name": "SimulateTransactionRequest", "fields": [
+      {"name": "transaction", "number": 1, "type": "message", "ref": "Transaction"},
+      {"name": "read_mask", "number": 2, "type": "message", "ref": "FieldMask"},
+      {"name": "checks", "number": 3, "type": "enum", "ref": "TransactionChecks"},
+      {"name": "do_gas_selection", "number": 4, "type": "bool"}
+    ]},
+    {"name": "SimulateTransactionResponse", "fields": [
+      {"name": "transaction", "number": 1, "type": "message", "ref": "ExecutedTransaction"},
+      {"name": "command_outputs", "number": 2, "type": "message", "ref": "CommandResult", "repeated": true},
+      {"name": "suggested_gas_price", "number": 3, "type": "uint64"}
+    ]},
+    {"name": "SizeError", "fields": [
+      {"name": "size", "number": 1, "type": "uint64"},
+      {"name": "max_size", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "SplitCoins", "fields": [
+      {"name": "coin", "number": 1, "type": "message", "ref": "Argument"},
+      {"name": "amounts", "number": 2, "type": "message", "ref": "Argument", "repeated": true}
+    ]},
+    {"name": "StakeSubsidy", "fields": [
+      {"name": "balance", "number": 1, "type": "uint64"},
+      {"name": "distribution_counter", "number": 2, "type": "uint64"},
+      {"name": "current_distribution_amount", "number": 3, "type": "uint64"},
+      {"name": "stake_subsidy_period_length", "number": 4, "type": "uint64"},
+      {"name": "stake_subsidy_decrease_rate", "number": 5, "type": "uint32"},
+      {"name": "extra_fields", "number": 6, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "StakingPool", "fields": [
+      {"name": "id", "number": 1, "type": "string"},
+      {"name": "activation_epoch", "number": 2, "type": "uint64"},
+      {"name": "deactivation_epoch", "number": 3, "type": "uint64"},
+      {"name": "sui_balance", "number": 4, "type": "uint64"},
+      {"name": "rewards_pool", "number": 5, "type": "uint64"},
+      {"name": "pool_token_balance", "number": 6, "type": "uint64"},
+      {"name": "exchange_rates", "number": 7, "type": "message", "ref": "MoveTable"},
+      {"name": "pending_stake", "number": 8, "type": "uint64"},
+      {"name": "pending_total_sui_withdraw", "number": 9, "type": "uint64"},
+      {"name": "pending_pool_token_withdraw", "number": 10, "type": "uint64"},
+      {"name": "extra_fields", "number": 11, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "StorageFund", "fields": [
+      {"name": "total_object_storage_rebates", "number": 1, "type": "uint64"},
+      {"name": "non_refundable_balance", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "Struct", "fields": [
+      {"name": "fields", "number": 1, "map": true, "key": "string", "type": "message", "ref": "Value"}
+    ]},
+    {"name": "SystemPackage", "fields": [
+      {"name": "version", "number": 1, "type": "uint64"},
+      {"name": "modules", "number": 2, "type": "bytes", "repeated": true},
+      {"name": "dependencies", "number": 3, "type": "string", "repeated": true}
+    ]},
+    {"name": "SystemParameters", "fields": [
+      {"name": "epoch_duration_ms", "number": 1, "type": "uint64"},
+      {"name": "stake_subsidy_start_epoch", "number": 2, "type": "uint64"},
+      {"name": "min_validator_count", "number": 3, "type": "uint64"},
+      {"name": "max_validator_count", "number": 4, "type": "uint64"},
+      {"name": "min_validator_joining_stake", "number": 5, "type": "uint64"},
+      {"name": "validator_low_stake_threshold", "number": 6, "type": "uint64"},
+      {"name": "validator_very_low_stake_threshold", "number": 7, "type": "uint64"},
+      {"name": "validator_low_stake_grace_period", "number": 8, "type": "uint64"},
+      {"name": "extra_fields", "number": 9, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "SystemState", "fields": [
+      {"name": "version", "number": 1, "type": "uint64"},
+      {"name": "epoch", "number": 2, "type": "uint64"},
+      {"name": "protocol_version", "number": 3, "type": "uint64"},
+      {"name": "validators", "number": 4, "type": "message", "ref": "ValidatorSet"},
+      {"name": "storage_fund", "number": 5, "type": "message", "ref": "StorageFund"},
+      {"name": "parameters", "number": 6, "type": "message", "ref": "SystemParameters"},
+      {"name": "reference_gas_price", "number": 7, "type": "uint64"},
+      {"name": "validator_report_records", "number": 8, "type": "message", "ref": "ValidatorReportRecord", "repeated": true},
+      {"name": "stake_subsidy", "number": 9, "type": "message", "ref": "StakeSubsidy"},
+      {"name": "safe_mode", "number": 10, "type": "bool"},
+      {"name": "safe_mode_storage_rewards", "number": 11, "type": "uint64"},
+      {"name": "safe_mode_computation_rewards", "number": 12, "type": "uint64"},
+      {"name": "safe_mode_storage_rebates", "number": 13, "type": "uint64"},
+      {"name": "safe_mode_non_refundable_storage_fee", "number": 14, "type": "uint64"},
+      {"name": "epoch_start_timestamp_ms", "number": 15, "type": "uint64"},
+      {"name": "extra_fields", "number": 16, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "Timestamp", "fields": [
+      {"name": "seconds", "number": 1, "type": "int64", "implicit": true},
+      {"name": "nanos", "number": 2, "type": "int32", "implicit": true}
+    ]},
+    {"name": "Transaction", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "int32"},
+      {"name": "kind", "number": 4, "type": "message", "ref": "TransactionKind"},
+      {"name": "sender", "number": 5, "type": "string"},
+      {"name": "gas_payment", "number": 6, "type": "message", "ref": "GasPayment"},
+      {"name": "expiration", "number": 7, "type": "message", "ref": "TransactionExpiration"}
+    ]},
+    {"name": "TransactionEffects", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "int32"},
+      {"name": "status", "number": 4, "type": "message", "ref": "ExecutionStatus"},
+      {"name": "epoch", "number": 5, "type": "uint64"},
+      {"name": "gas_used", "number": 6, "type": "message", "ref": "GasCostSummary"},
+      {"name": "transaction_digest", "number": 7, "type": "string"},
+      {"name": "gas_object", "number": 8, "type": "message", "ref": "ChangedObject"},
+      {"name": "events_digest", "number": 9, "type": "string"},
+      {"name": "dependencies", "number": 10, "type": "string", "repeated": true},
+      {"name": "lamport_version", "number": 11, "type": "uint64"},
+      {"name": "changed_objects", "number": 12, "type": "message", "ref": "ChangedObject", "repeated": true},
+      {"name": "unchanged_consensus_objects", "number": 13, "type": "message", "ref": "UnchangedConsensusObject", "repeated": true},
+      {"name": "auxiliary_data_digest", "number": 14, "type": "string"},
+      {"name": "unchanged_loaded_runtime_objects", "number": 15, "type": "message", "ref": "ObjectReference", "repeated": true}
+    ]},
+    {"name": "TransactionEvents", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "digest", "number": 2, "type": "string"},
+      {"name": "events", "number": 3, "type": "message", "ref": "Event", "repeated": true}
+    ]},
+    {"name": "TransactionExpiration", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "TransactionExpirationKind"},
+      {"name": "epoch", "number": 2, "type": "uint64"},
+      {"name": "min_epoch", "number": 3, "type": "uint64"},
+      {"name": "min_timestamp", "number": 4, "type": "message", "ref": "Timestamp"},
+      {"name": "max_timestamp", "number": 5, "type": "message", "ref": "Timestamp"},
+      {"name": "chain", "number": 6, "type": "string"},
+      {"name": "nonce", "number": 7, "type": "uint32"},
+      {"name": "allowed_proposers", "number": 8, "type": "message", "ref": "AllowedProposers"}
+    ]},
+    {"name": "TransactionKind", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "TransactionKindKind"},
+      {"name": "programmable_transaction", "number": 2, "type": "message", "ref": "ProgrammableTransaction", "oneof": "data"},
+      {"name": "change_epoch", "number": 3, "type": "message", "ref": "ChangeEpoch", "oneof": "data"},
+      {"name": "genesis", "number": 4, "type": "message", "ref": "GenesisTransaction", "oneof": "data"},
+      {"name": "consensus_commit_prologue", "number": 5, "type": "message", "ref": "ConsensusCommitPrologue", "oneof": "data"},
+      {"name": "authenticator_state_update", "number": 6, "type": "message", "ref": "AuthenticatorStateUpdate", "oneof": "data"},
+      {"name": "end_of_epoch", "number": 7, "type": "message", "ref": "EndOfEpochTransaction", "oneof": "data"},
+      {"name": "randomness_state_update", "number": 8, "type": "message", "ref": "RandomnessStateUpdate", "oneof": "data"}
+    ]},
+    {"name": "TransferObjects", "fields": [
+      {"name": "objects", "number": 1, "type": "message", "ref": "Argument", "repeated": true},
+      {"name": "address", "number": 2, "type": "message", "ref": "Argument"}
+    ]},
+    {"name": "TypeArgumentError", "fields": [
+      {"name": "type_argument", "number": 1, "type": "uint32"},
+      {"name": "kind", "number": 2, "type": "enum", "ref": "TypeArgumentErrorKind"}
+    ]},
+    {"name": "TypeOrigin", "fields": [
+      {"name": "module_name", "number": 1, "type": "string"},
+      {"name": "datatype_name", "number": 2, "type": "string"},
+      {"name": "package_id", "number": 3, "type": "string"}
+    ]},
+    {"name": "TypeParameter", "fields": [
+      {"name": "constraints", "number": 1, "type": "enum", "ref": "Ability", "repeated": true},
+      {"name": "is_phantom", "number": 2, "type": "bool"}
+    ]},
+    {"name": "UnchangedConsensusObject", "fields": [
+      {"name": "kind", "number": 1, "type": "enum", "ref": "UnchangedConsensusObjectKind"},
+      {"name": "object_id", "number": 2, "type": "string"},
+      {"name": "version", "number": 3, "type": "uint64"},
+      {"name": "digest", "number": 4, "type": "string"},
+      {"name": "object_type", "number": 5, "type": "string"}
+    ]},
+    {"name": "Upgrade", "fields": [
+      {"name": "modules", "number": 1, "type": "bytes", "repeated": true},
+      {"name": "dependencies", "number": 2, "type": "string", "repeated": true},
+      {"name": "package", "number": 3, "type": "string"},
+      {"name": "ticket", "number": 4, "type": "message", "ref": "Argument"}
+    ]},
+    {"name": "UserSignature", "fields": [
+      {"name": "bcs", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "scheme", "number": 2, "type": "enum", "ref": "SignatureScheme"},
+      {"name": "simple", "number": 3, "type": "message", "ref": "SimpleSignature", "oneof": "signature"},
+      {"name": "multisig", "number": 4, "type": "message", "ref": "MultisigAggregatedSignature", "oneof": "signature"},
+      {"name": "zklogin", "number": 5, "type": "message", "ref": "ZkLoginAuthenticator", "oneof": "signature"},
+      {"name": "passkey", "number": 6, "type": "message", "ref": "PasskeyAuthenticator", "oneof": "signature"}
+    ]},
+    {"name": "Validator", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "address", "number": 2, "type": "string"},
+      {"name": "description", "number": 3, "type": "string"},
+      {"name": "image_url", "number": 4, "type": "string"},
+      {"name": "project_url", "number": 5, "type": "string"},
+      {"name": "protocol_public_key", "number": 7, "type": "bytes"},
+      {"name": "proof_of_possession", "number": 8, "type": "bytes"},
+      {"name": "network_public_key", "number": 10, "type": "bytes"},
+      {"name": "worker_public_key", "number": 12, "type": "bytes"},
+      {"name": "network_address", "number": 13, "type": "string"},
+      {"name": "p2p_address", "number": 14, "type": "string"},
+      {"name": "primary_address", "number": 15, "type": "string"},
+      {"name": "worker_address", "number": 16, "type": "string"},
+      {"name": "next_epoch_protocol_public_key", "number": 18, "type": "bytes"},
+      {"name": "next_epoch_proof_of_possession", "number": 19, "type": "bytes"},
+      {"name": "next_epoch_network_public_key", "number": 21, "type": "bytes"},
+      {"name": "next_epoch_worker_public_key", "number": 23, "type": "bytes"},
+      {"name": "next_epoch_network_address", "number": 24, "type": "string"},
+      {"name": "next_epoch_p2p_address", "number": 25, "type": "string"},
+      {"name": "next_epoch_primary_address", "number": 26, "type": "string"},
+      {"name": "next_epoch_worker_address", "number": 27, "type": "string"},
+      {"name": "metadata_extra_fields", "number": 28, "type": "message", "ref": "MoveTable"},
+      {"name": "voting_power", "number": 29, "type": "uint64"},
+      {"name": "operation_cap_id", "number": 30, "type": "string"},
+      {"name": "gas_price", "number": 31, "type": "uint64"},
+      {"name": "staking_pool", "number": 32, "type": "message", "ref": "StakingPool"},
+      {"name": "commission_rate", "number": 33, "type": "uint64"},
+      {"name": "next_epoch_stake", "number": 34, "type": "uint64"},
+      {"name": "next_epoch_gas_price", "number": 35, "type": "uint64"},
+      {"name": "next_epoch_commission_rate", "number": 36, "type": "uint64"},
+      {"name": "extra_fields", "number": 37, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "ValidatorAggregatedSignature", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "signature", "number": 2, "type": "bytes"},
+      {"name": "bitmap", "number": 3, "type": "bytes"}
+    ]},
+    {"name": "ValidatorCommittee", "fields": [
+      {"name": "epoch", "number": 1, "type": "uint64"},
+      {"name": "members", "number": 2, "type": "message", "ref": "ValidatorCommitteeMember", "repeated": true}
+    ]},
+    {"name": "ValidatorCommitteeMember", "fields": [
+      {"name": "public_key", "number": 1, "type": "bytes"},
+      {"name": "weight", "number": 2, "type": "uint64"}
+    ]},
+    {"name": "ValidatorExecutionTimeObservation", "fields": [
+      {"name": "validator", "number": 1, "type": "bytes"},
+      {"name": "duration", "number": 2, "type": "message", "ref": "Duration"}
+    ]},
+    {"name": "ValidatorReportRecord", "fields": [
+      {"name": "reported", "number": 1, "type": "string"},
+      {"name": "reporters", "number": 2, "type": "string", "repeated": true}
+    ]},
+    {"name": "ValidatorSet", "fields": [
+      {"name": "total_stake", "number": 1, "type": "uint64"},
+      {"name": "active_validators", "number": 2, "type": "message", "ref": "Validator", "repeated": true},
+      {"name": "pending_active_validators", "number": 3, "type": "message", "ref": "MoveTable"},
+      {"name": "pending_removals", "number": 4, "type": "uint64", "repeated": true},
+      {"name": "staking_pool_mappings", "number": 5, "type": "message", "ref": "MoveTable"},
+      {"name": "inactive_validators", "number": 6, "type": "message", "ref": "MoveTable"},
+      {"name": "validator_candidates", "number": 7, "type": "message", "ref": "MoveTable"},
+      {"name": "at_risk_validators", "number": 8, "map": true, "key": "string", "type": "uint64"},
+      {"name": "extra_fields", "number": 9, "type": "message", "ref": "MoveTable"}
+    ]},
+    {"name": "Value", "fields": [
+      {"name": "null_value", "number": 1, "type": "enum", "ref": "NullValue", "oneof": "kind"},
+      {"name": "number_value", "number": 2, "type": "double", "oneof": "kind"},
+      {"name": "string_value", "number": 3, "type": "string", "oneof": "kind"},
+      {"name": "bool_value", "number": 4, "type": "bool", "oneof": "kind"},
+      {"name": "struct_value", "number": 5, "type": "message", "ref": "Struct", "oneof": "kind"},
+      {"name": "list_value", "number": 6, "type": "message", "ref": "ListValue", "oneof": "kind"}
+    ]},
+    {"name": "VariantDescriptor", "fields": [
+      {"name": "name", "number": 1, "type": "string"},
+      {"name": "position", "number": 2, "type": "uint32"},
+      {"name": "fields", "number": 3, "type": "message", "ref": "FieldDescriptor", "repeated": true}
+    ]},
+    {"name": "VerifySignatureRequest", "fields": [
+      {"name": "message", "number": 1, "type": "message", "ref": "Bcs"},
+      {"name": "signature", "number": 2, "type": "message", "ref": "UserSignature"},
+      {"name": "address", "number": 3, "type": "string"},
+      {"name": "jwks", "number": 4, "type": "message", "ref": "ActiveJwk", "repeated": true},
+      {"name": "check_address_aliases", "number": 6, "type": "bool"}
+    ]},
+    {"name": "VerifySignatureResponse", "fields": [
+      {"name": "is_valid", "number": 1, "type": "bool"},
+      {"name": "reason", "number": 2, "type": "string"},
+      {"name": "address_aliases_checked", "number": 3, "type": "bool"}
+    ]},
+    {"name": "VersionAssignment", "fields": [
+      {"name": "object_id", "number": 1, "type": "string"},
+      {"name": "start_version", "number": 2, "type": "uint64"},
+      {"name": "version", "number": 3, "type": "uint64"}
+    ]},
+    {"name": "ZkLoginAuthenticator", "fields": [
+      {"name": "inputs", "number": 1, "type": "message", "ref": "ZkLoginInputs"},
+      {"name": "max_epoch", "number": 2, "type": "uint64"},
+      {"name": "signature", "number": 3, "type": "message", "ref": "SimpleSignature"},
+      {"name": "public_identifier", "number": 4, "type": "message", "ref": "ZkLoginPublicIdentifier"},
+      {"name": "jwk_id", "number": 5, "type": "message", "ref": "JwkId"}
+    ]},
+    {"name": "ZkLoginClaim", "fields": [
+      {"name": "value", "number": 1, "type": "string"},
+      {"name": "index_mod_4", "number": 2, "type": "uint32"}
+    ]},
+    {"name": "ZkLoginInputs", "fields": [
+      {"name": "proof_points", "number": 1, "type": "message", "ref": "ZkLoginProof"},
+      {"name": "iss_base64_details", "number": 2, "type": "message", "ref": "ZkLoginClaim"},
+      {"name": "header_base64", "number": 3, "type": "string"},
+      {"name": "address_seed", "number": 4, "type": "string"}
+    ]},
+    {"name": "ZkLoginProof", "fields": [
+      {"name": "a", "number": 1, "type": "message", "ref": "CircomG1"},
+      {"name": "b", "number": 2, "type": "message", "ref": "CircomG2"},
+      {"name": "c", "number": 3, "type": "message", "ref": "CircomG1"}
+    ]},
+    {"name": "ZkLoginPublicIdentifier", "fields": [
+      {"name": "iss", "number": 1, "type": "string"},
+      {"name": "address_seed", "number": 2, "type": "string"}
+    ]}
+  ],
+  "enums": [
+    {"name": "Ability", "values": [
+      {"name": "ABILITY_UNKNOWN", "number": 0},
+      {"name": "COPY", "number": 1},
+      {"name": "DROP", "number": 2},
+      {"name": "STORE", "number": 3},
+      {"name": "KEY", "number": 4}
+    ]},
+    {"name": "AccumulatorOperation", "values": [
+      {"name": "ACCUMULATOR_OPERATION_UNKNOWN", "number": 0},
+      {"name": "MERGE", "number": 1},
+      {"name": "SPLIT", "number": 2}
+    ]},
+    {"name": "AccumulatorValue", "values": [
+      {"name": "ACCUMULATOR_VALUE_UNKNOWN", "number": 0},
+      {"name": "INTEGER", "number": 1},
+      {"name": "INTEGER_TUPLE", "number": 2},
+      {"name": "EVENT_DIGEST", "number": 3}
+    ]},
+    {"name": "ArgumentKind", "values": [
+      {"name": "ARGUMENT_KIND_UNKNOWN", "number": 0},
+      {"name": "GAS", "number": 1},
+      {"name": "INPUT", "number": 2},
+      {"name": "RESULT", "number": 3}
+    ]},
+    {"name": "CheckpointCommitmentKind", "values": [
+      {"name": "CHECKPOINT_COMMITMENT_KIND_UNKNOWN", "number": 0},
+      {"name": "ECMH_LIVE_OBJECT_SET", "number": 1},
+      {"name": "CHECKPOINT_ARTIFACTS", "number": 2}
+    ]},
+    {"name": "CoinRegulatedState", "values": [
+      {"name": "COIN_REGULATED_STATE_UNKNOWN", "number": 0},
+      {"name": "REGULATED", "number": 1},
+      {"name": "UNREGULATED", "number": 2}
+    ]},
+    {"name": "CommandArgumentErrorKind", "values": [
+      {"name": "COMMAND_ARGUMENT_ERROR_KIND_UNKNOWN", "number": 0},
+      {"name": "TYPE_MISMATCH", "number": 1},
+      {"name": "INVALID_BCS_BYTES", "number": 2},
+      {"name": "INVALID_USAGE_OF_PURE_ARGUMENT", "number": 3},
+      {"name": "INVALID_ARGUMENT_TO_PRIVATE_ENTRY_FUNCTION", "number": 4},
+      {"name": "INDEX_OUT_OF_BOUNDS", "number": 5},
+      {"name": "SECONDARY_INDEX_OUT_OF_BOUNDS", "number": 6},
+      {"name": "INVALID_RESULT_ARITY", "number": 7},
+      {"name": "INVALID_GAS_COIN_USAGE", "number": 8},
+      {"name": "INVALID_VALUE_USAGE", "number": 9},
+      {"name": "INVALID_OBJECT_BY_VALUE", "number": 10},
+      {"name": "INVALID_OBJECT_BY_MUT_REF", "number": 11},
+      {"name": "CONSENSUS_OBJECT_OPERATION_NOT_ALLOWED", "number": 12},
+      {"name": "INVALID_ARGUMENT_ARITY", "number": 13},
+      {"name": "INVALID_TRANSFER_OBJECT", "number": 14},
+      {"name": "INVALID_MAKE_MOVE_VEC_NON_OBJECT_ARGUMENT", "number": 15},
+      {"name": "ARGUMENT_WITHOUT_VALUE", "number": 16},
+      {"name": "CANNOT_MOVE_BORROWED_VALUE", "number": 17},
+      {"name": "CANNOT_WRITE_TO_EXTENDED_REFERENCE", "number": 18},
+      {"name": "INVALID_REFERENCE_ARGUMENT", "number": 19},
+      {"name": "INVALID_TX_CONTEXT", "number": 20}
+    ]},
+    {"name": "DatatypeKind", "values": [
+      {"name": "DATATYPE_KIND_UNKNOWN", "number": 0},
+      {"name": "STRUCT", "number": 1},
+      {"name": "ENUM", "number": 2}
+    ]},
+    {"name": "DynamicFieldKind", "values": [
+      {"name": "DYNAMIC_FIELD_KIND_UNKNOWN", "number": 0},
+      {"name": "FIELD", "number": 1},
+      {"name": "OBJECT", "number": 2}
+    ]},
+    {"name": "EndOfEpochTransactionKindKind", "values": [
+      {"name": "KIND_UNKNOWN", "number": 0},
+      {"name": "CHANGE_EPOCH", "number": 1},
+      {"name": "AUTHENTICATOR_STATE_CREATE", "number": 2},
+      {"name": "AUTHENTICATOR_STATE_EXPIRE", "number": 3},
+      {"name": "RANDOMNESS_STATE_CREATE", "number": 4},
+      {"name": "DENY_LIST_STATE_CREATE", "number": 5},
+      {"name": "BRIDGE_STATE_CREATE", "number": 6},
+      {"name": "BRIDGE_COMMITTEE_INIT", "number": 7},
+      {"name": "STORE_EXECUTION_TIME_OBSERVATIONS", "number": 8},
+      {"name": "ACCUMULATOR_ROOT_CREATE", "number": 9},
+      {"name": "COIN_REGISTRY_CREATE", "number": 10},
+      {"name": "DISPLAY_REGISTRY_CREATE", "number": 11},
+      {"name": "ADDRESS_ALIAS_STATE_CREATE", "number": 12},
+      {"name": "WRITE_ACCUMULATOR_STORAGE_COST", "number": 13},
+      {"name": "FORWARDING_ADDRESS_REGISTRY_CREATE", "number": 14}
+    ]},
+    {"name": "ExecutionErrorKind", "values": [
+      {"name": "EXECUTION_ERROR_KIND_UNKNOWN", "number": 0},
+      {"name": "INSUFFICIENT_GAS", "number": 1},
+      {"name": "INVALID_GAS_OBJECT", "number": 2},
+      {"name": "INVARIANT_VIOLATION", "number": 3},
+      {"name": "FEATURE_NOT_YET_SUPPORTED", "number": 4},
+      {"name": "OBJECT_TOO_BIG", "number": 5},
+      {"name": "PACKAGE_TOO_BIG", "number": 6},
+      {"name": "CIRCULAR_OBJECT_OWNERSHIP", "number": 7},
+      {"name": "INSUFFICIENT_COIN_BALANCE", "number": 8},
+      {"name": "COIN_BALANCE_OVERFLOW", "number": 9},
+      {"name": "PUBLISH_ERROR_NON_ZERO_ADDRESS", "number": 10},
+      {"name": "SUI_MOVE_VERIFICATION_ERROR", "number": 11},
+      {"name": "MOVE_PRIMITIVE_RUNTIME_ERROR", "number": 12},
+      {"name": "MOVE_ABORT", "number": 13},
+      {"name": "VM_VERIFICATION_OR_DESERIALIZATION_ERROR", "number": 14},
+      {"name": "VM_INVARIANT_VIOLATION", "number": 15},
+      {"name": "FUNCTION_NOT_FOUND", "number": 16},
+      {"name": "ARITY_MISMATCH", "number": 17},
+      {"name": "TYPE_ARITY_MISMATCH", "number": 18},
+      {"name": "NON_ENTRY_FUNCTION_INVOKED", "number": 19},
+      {"name": "COMMAND_ARGUMENT_ERROR", "number": 20},
+      {"name": "TYPE_ARGUMENT_ERROR", "number": 21},
+      {"name": "UNUSED_VALUE_WITHOUT_DROP", "number": 22},
+      {"name": "INVALID_PUBLIC_FUNCTION_RETURN_TYPE", "number": 23},
+      {"name": "INVALID_TRANSFER_OBJECT", "number": 24},
+      {"name": "EFFECTS_TOO_LARGE", "number": 25},
+      {"name": "PUBLISH_UPGRADE_MISSING_DEPENDENCY", "number": 26},
+      {"name": "PUBLISH_UPGRADE_DEPENDENCY_DOWNGRADE", "number": 27},
+      {"name": "PACKAGE_UPGRADE_ERROR", "number": 28},
+      {"name": "WRITTEN_OBJECTS_TOO_LARGE", "number": 29},
+      {"name": "CERTIFICATE_DENIED", "number": 30},
+      {"name": "SUI_MOVE_VERIFICATION_TIMEDOUT", "number": 31},
+      {"name": "CONSENSUS_OBJECT_OPERATION_NOT_ALLOWED", "number": 32},
+      {"name": "INPUT_OBJECT_DELETED", "number": 33},
+      {"name": "EXECUTION_CANCELED_DUE_TO_CONSENSUS_OBJECT_CONGESTION", "number": 34},
+      {"name": "ADDRESS_DENIED_FOR_COIN", "number": 35},
+      {"name": "COIN_TYPE_GLOBAL_PAUSE", "number": 36},
+      {"name": "EXECUTION_CANCELED_DUE_TO_RANDOMNESS_UNAVAILABLE", "number": 37},
+      {"name": "MOVE_VECTOR_ELEM_TOO_BIG", "number": 38},
+      {"name": "MOVE_RAW_VALUE_TOO_BIG", "number": 39},
+      {"name": "INVALID_LINKAGE", "number": 40},
+      {"name": "INSUFFICIENT_FUNDS_FOR_WITHDRAW", "number": 41},
+      {"name": "NON_EXCLUSIVE_WRITE_INPUT_OBJECT_MODIFIED", "number": 42}
+    ]},
+    {"name": "ExecutionTimeObservationKind", "values": [
+      {"name": "EXECUTION_TIME_OBSERVATION_KIND_UNKNOWN", "number": 0},
+      {"name": "MOVE_ENTRY_POINT", "number": 1},
+      {"name": "TRANSFER_OBJECTS", "number": 2},
+      {"name": "SPLIT_COINS", "number": 3},
+      {"name": "MERGE_COINS", "number": 4},
+      {"name": "PUBLISH", "number": 5},
+      {"name": "MAKE_MOVE_VECTOR", "number": 6},
+      {"name": "UPGRADE", "number": 7}
+    ]},
+    {"name": "FunctionDescriptorVisibility", "values": [
+      {"name": "VISIBILITY_UNKNOWN", "number": 0},
+      {"name": "PRIVATE", "number": 1},
+      {"name": "PUBLIC", "number": 2},
+      {"name": "FRIEND", "number": 3}
+    ]},
+    {"name": "FundsWithdrawalSource", "values": [
+      {"name": "SOURCE_UNKNOWN", "number": 0},
+      {"name": "SENDER", "number": 1},
+      {"name": "SPONSOR", "number": 2},
+      {"name": "SENDER_ALLOWANCE", "number": 3}
+    ]},
+    {"name": "IdOperation", "values": [
+      {"name": "ID_OPERATION_UNKNOWN", "number": 0},
+      {"name": "NONE", "number": 1},
+      {"name": "CREATED", "number": 2},
+      {"name": "DELETED", "number": 3}
+    ]},
+    {"name": "InputKind", "values": [
+      {"name": "INPUT_KIND_UNKNOWN", "number": 0},
+      {"name": "PURE", "number": 1},
+      {"name": "IMMUTABLE_OR_OWNED", "number": 2},
+      {"name": "SHARED", "number": 3},
+      {"name": "RECEIVING", "number": 4},
+      {"name": "FUNDS_WITHDRAWAL", "number": 5}
+    ]},
+    {"name": "InputMutability", "values": [
+      {"name": "MUTABILITY_UNKNOWN", "number": 0},
+      {"name": "IMMUTABLE", "number": 1},
+      {"name": "MUTABLE", "number": 2},
+      {"name": "NON_EXCLUSIVE_WRITE", "number": 3}
+    ]},
+    {"name": "InputObjectState", "values": [
+      {"name": "INPUT_OBJECT_STATE_UNKNOWN", "number": 0},
+      {"name": "INPUT_OBJECT_STATE_DOES_NOT_EXIST", "number": 1},
+      {"name": "INPUT_OBJECT_STATE_EXISTS", "number": 2}
+    ]},
+    {"name": "MetadataCapState", "values": [
+      {"name": "METADATA_CAP_STATE_UNKNOWN", "number": 0},
+      {"name": "CLAIMED", "number": 1},
+      {"name": "UNCLAIMED", "number": 2},
+      {"name": "DELETED", "number": 3}
+    ]},
+    {"name": "NullValue", "values": [
+      {"name": "NULL_VALUE", "number": 0}
+    ]},
+    {"name": "OpenSignatureBodyType", "values": [
+      {"name": "TYPE_UNKNOWN", "number": 0},
+      {"name": "ADDRESS", "number": 1},
+      {"name": "BOOL", "number": 2},
+      {"name": "U8", "number": 3},
+      {"name": "U16", "number": 4},
+      {"name": "U32", "number": 5},
+      {"name": "U64", "number": 6},
+      {"name": "U128", "number": 7},
+      {"name": "U256", "number": 8},
+      {"name": "VECTOR", "number": 9},
+      {"name": "DATATYPE", "number": 10},
+      {"name": "TYPE_PARAMETER", "number": 11}
+    ]},
+    {"name": "OpenSignatureReference", "values": [
+      {"name": "REFERENCE_UNKNOWN", "number": 0},
+      {"name": "IMMUTABLE", "number": 1},
+      {"name": "MUTABLE", "number": 2}
+    ]},
+    {"name": "OutputObjectState", "values": [
+      {"name": "OUTPUT_OBJECT_STATE_UNKNOWN", "number": 0},
+      {"name": "OUTPUT_OBJECT_STATE_DOES_NOT_EXIST", "number": 1},
+      {"name": "OUTPUT_OBJECT_STATE_OBJECT_WRITE", "number": 2},
+      {"name": "OUTPUT_OBJECT_STATE_PACKAGE_WRITE", "number": 3},
+      {"name": "OUTPUT_OBJECT_STATE_ACCUMULATOR_WRITE", "number": 4}
+    ]},
+    {"name": "OwnerKind", "values": [
+      {"name": "OWNER_KIND_UNKNOWN", "number": 0},
+      {"name": "ADDRESS", "number": 1},
+      {"name": "OBJECT", "number": 2},
+      {"name": "SHARED", "number": 3},
+      {"name": "IMMUTABLE", "number": 4},
+      {"name": "CONSENSUS_ADDRESS", "number": 5}
+    ]},
+    {"name": "PackageUpgradeErrorKind", "values": [
+      {"name": "PACKAGE_UPGRADE_ERROR_KIND_UNKNOWN", "number": 0},
+      {"name": "UNABLE_TO_FETCH_PACKAGE", "number": 1},
+      {"name": "NOT_A_PACKAGE", "number": 2},
+      {"name": "INCOMPATIBLE_UPGRADE", "number": 3},
+      {"name": "DIGEST_DOES_NOT_MATCH", "number": 4},
+      {"name": "UNKNOWN_UPGRADE_POLICY", "number": 5},
+      {"name": "PACKAGE_ID_DOES_NOT_MATCH", "number": 6}
+    ]},
+    {"name": "SignatureScheme", "values": [
+      {"name": "ED25519", "number": 0},
+      {"name": "SECP256K1", "number": 1},
+      {"name": "SECP256R1", "number": 2},
+      {"name": "MULTISIG", "number": 3},
+      {"name": "BLS12381", "number": 4},
+      {"name": "ZKLOGIN", "number": 5},
+      {"name": "PASSKEY", "number": 6},
+      {"name": "MLDSA65", "number": 7}
+    ]},
+    {"name": "SupplyState", "values": [
+      {"name": "SUPPLY_STATE_UNKNOWN", "number": 0},
+      {"name": "FIXED", "number": 1},
+      {"name": "BURN_ONLY", "number": 2}
+    ]},
+    {"name": "TransactionChecks", "values": [
+      {"name": "ENABLED", "number": 0},
+      {"name": "DISABLED", "number": 1}
+    ]},
+    {"name": "TransactionExpirationKind", "values": [
+      {"name": "TRANSACTION_EXPIRATION_KIND_UNKNOWN", "number": 0},
+      {"name": "NONE", "number": 1},
+      {"name": "EPOCH", "number": 2},
+      {"name": "VALID_DURING", "number": 3},
+      {"name": "VALIDITY", "number": 4}
+    ]},
+    {"name": "TransactionKindKind", "values": [
+      {"name": "KIND_UNKNOWN", "number": 0},
+      {"name": "PROGRAMMABLE_TRANSACTION", "number": 1},
+      {"name": "CHANGE_EPOCH", "number": 2},
+      {"name": "GENESIS", "number": 3},
+      {"name": "CONSENSUS_COMMIT_PROLOGUE_V1", "number": 4},
+      {"name": "AUTHENTICATOR_STATE_UPDATE", "number": 5},
+      {"name": "END_OF_EPOCH", "number": 6},
+      {"name": "RANDOMNESS_STATE_UPDATE", "number": 7},
+      {"name": "CONSENSUS_COMMIT_PROLOGUE_V2", "number": 8},
+      {"name": "CONSENSUS_COMMIT_PROLOGUE_V3", "number": 9},
+      {"name": "CONSENSUS_COMMIT_PROLOGUE_V4", "number": 10},
+      {"name": "PROGRAMMABLE_SYSTEM_TRANSACTION", "number": 11}
+    ]},
+    {"name": "TypeArgumentErrorKind", "values": [
+      {"name": "TYPE_ARGUMENT_ERROR_KIND_UNKNOWN", "number": 0},
+      {"name": "TYPE_NOT_FOUND", "number": 1},
+      {"name": "CONSTRAINT_NOT_SATISFIED", "number": 2}
+    ]},
+    {"name": "UnchangedConsensusObjectKind", "values": [
+      {"name": "UNCHANGED_CONSENSUS_OBJECT_KIND_UNKNOWN", "number": 0},
+      {"name": "READ_ONLY_ROOT", "number": 1},
+      {"name": "MUTATE_CONSENSUS_STREAM_ENDED", "number": 2},
+      {"name": "READ_CONSENSUS_STREAM_ENDED", "number": 3},
+      {"name": "CANCELED", "number": 4},
+      {"name": "PER_EPOCH_CONFIG", "number": 5}
+    ]}
+  ]
+}

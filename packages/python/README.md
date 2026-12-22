@@ -104,9 +104,11 @@ async with ErpcClient(ErpcClientConfig("erpc-key")) as erpc:
     ).send()
 ```
 
-Sui is a bounded, dependency-free gRPC-Web client with exactly
-`get_service_info`, `get_object`, and `get_balance` under `client.sui.grpc`.
-It uses streamed 1 MiB request, 8 MiB response, and 8 KiB trailer limits.
+Sui is a dependency-free gRPC-Web client under `client.sui.grpc`.
+`get_service_info`, `get_object`, and `get_balance` take plain arguments. The
+other [Sui methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui)
+take and return the messages of `erpc_sdk.sui_rpc_v2`. A request holds at most
+1 MiB, a response 8 MiB, and a trailer 8 KiB.
 
 The Sui source projection carries Apache-2.0 and Google's BSD-3-Clause terms
 alongside the original MIT package source. See

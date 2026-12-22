@@ -32,6 +32,7 @@ mod soneium;
 mod subscriptions;
 mod sui;
 mod sui_grpc_web;
+mod sui_measure;
 mod sui_proto;
 mod swap;
 #[cfg(feature = "swqos")]
@@ -99,6 +100,7 @@ pub use ethereum::{
     ETHEREUM_RPC_METHODS, ETHEREUM_SUBSCRIPTION_METHODS, EthereumClient, EthereumRpcClient,
     EthereumSubscriptions,
 };
+pub use generated::sui_rpc_v2;
 pub use hyperliquid::{HYPERLIQUID_RPC_METHODS, HyperliquidClient, HyperliquidRpcClient};
 pub use kaia::{KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient};
 pub use monad::{MONAD_RPC_METHODS, MonadClient, MonadRpcClient};
@@ -408,7 +410,7 @@ pub struct ErpcClient {
     pub near: NearClient,
     /// TRON mainnet HTTP JSON-RPC and wallet HTTP API.
     pub tron: TronClient,
-    /// Sui mainnet read-only binary gRPC-Web.
+    /// Sui mainnet binary gRPC-Web.
     pub sui: SuiClient,
 }
 

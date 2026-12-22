@@ -3,8 +3,8 @@
 //
 // This file is an adapted and modified handwritten bounded TypeScript
 // projection of the Mysten Labs Sui RPC v2 schema. It is limited to the three
-// read-only unary methods implemented by this SDK, omits unrelated schema
-// fields, and is pinned to commit aa9ba2c13b2a9348059b38110e64af39849a0377.
+// methods with a short result, omits unrelated schema fields, and is pinned to
+// commit aa9ba2c13b2a9348059b38110e64af39849a0377.
 // Adapted source paths:
 //   proto/sui/rpc/v2/ledger_service.proto
 //   proto/sui/rpc/v2/state_service.proto
@@ -51,9 +51,12 @@ export const SUI_TRAILER_LIMIT = 8 * 1024
 
 const MAX_U64 = 18_446_744_073_709_551_615n
 const MAX_I64 = (1n << 63n) - 1n
-const MAX_DEPTH = 100
+export const MAX_DEPTH = 100
+// The messages and `bytes` values of one response: an empty one is two bytes on
+// the wire and an object in memory.
+const MAX_OBJECTS = 1 << 20
 
-const invalid = (): ErpcInvalidResponseError => new ErpcInvalidResponseError('Sui protobuf response is invalid')
+export const invalidSuiResponse = (): ErpcInvalidResponseError => new ErpcInvalidResponseError('Sui protobuf response is invalid')
 
 const encodeVarint = (value: bigint): number[] => {
   if (value < 0n || value > MAX_U64) throw new ErpcConfigError('Sui integer is out of range')
@@ -66,31 +69,49 @@ const encodeVarint = (value: bigint): number[] => {
   return bytes
 }
 
-const appendKey = (output: number[], field: number, wire: number): void => {
-  output.push(...encodeVarint(BigInt((field << 3) | wire)))
-}
+/** The bytes of one message, refused as soon as they cannot fit in a request. */
+export class SuiPayload {
+  readonly #chunks: Uint8Array[] = []
+  #length = 0
 
-const appendBytes = (output: number[], field: number, bytes: Uint8Array): void => {
-  const key = encodeVarint(BigInt((field << 3) | 2))
-  const length = encodeVarint(BigInt(bytes.byteLength))
-  if (output.length + key.length + length.length + bytes.byteLength > SUI_REQUEST_LIMIT - 5) {
-    throw new ErpcConfigError('Sui request exceeds 1 MiB')
+  key(field: number, wire: number): void { this.varint(BigInt(field * 8 + wire)) }
+
+  varint(value: bigint): void { this.#append(Uint8Array.from(encodeVarint(value))) }
+
+  bytes(value: Uint8Array): void {
+    this.varint(BigInt(value.byteLength))
+    this.#append(value)
   }
-  output.push(...key, ...length)
-  for (const byte of bytes) output.push(byte)
+
+  double(value: number): void {
+    const bytes = new Uint8Array(8)
+    new DataView(bytes.buffer).setFloat64(0, value, true)
+    this.#append(bytes)
+  }
+
+  finish(): Uint8Array {
+    const result = new Uint8Array(this.#length)
+    let offset = 0
+    for (const chunk of this.#chunks) {
+      result.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return result
+  }
+
+  #append(chunk: Uint8Array): void {
+    this.#length += chunk.byteLength
+    if (this.#length > SUI_REQUEST_LIMIT - 5) throw new ErpcConfigError('Sui request exceeds 1 MiB')
+    this.#chunks.push(chunk)
+  }
 }
 
-const appendString = (output: number[], field: number, value: string): void => {
-  appendBytes(output, field, new TextEncoder().encode(value))
+const appendString = (output: SuiPayload, field: number, value: string): void => {
+  output.key(field, 2)
+  output.bytes(new TextEncoder().encode(value))
 }
 
-const appendU64 = (output: number[], field: number, value: bigint): void => {
-  if (value < 0n || value > MAX_U64) throw new ErpcConfigError('Sui integer is out of range')
-  appendKey(output, field, 0)
-  output.push(...encodeVarint(value))
-}
-
-const frameRequest = (payload: Uint8Array): Uint8Array => {
+export const frameRequest = (payload: Uint8Array): Uint8Array => {
   const frameLength = payload.byteLength + 5
   if (frameLength > SUI_REQUEST_LIMIT) throw new ErpcConfigError('Sui request exceeds 1 MiB')
   const frame = new Uint8Array(frameLength)
@@ -124,81 +145,107 @@ export const encodeGetServiceInfoRequest = (): Uint8Array => frameRequest(new Ui
 
 export const encodeGetObjectRequest = (objectId: string, version?: bigint): Uint8Array => {
   validateInput(objectId, 'object ID')
-  const payload: number[] = []
+  const payload = new SuiPayload()
   appendString(payload, 1, objectId)
-  if (version !== undefined) appendU64(payload, 2, version)
-  return frameRequest(Uint8Array.from(payload))
+  if (version !== undefined) {
+    payload.key(2, 0)
+    payload.varint(version)
+  }
+  return frameRequest(payload.finish())
 }
 
 export const encodeGetBalanceRequest = (owner: string, coinType: string): Uint8Array => {
   validateInput(owner, 'owner')
   validateInput(coinType, 'coin type')
-  const payload: number[] = []
+  const payload = new SuiPayload()
   appendString(payload, 1, owner)
   appendString(payload, 2, coinType)
-  return frameRequest(Uint8Array.from(payload))
+  return frameRequest(payload.finish())
 }
 
-class Reader {
+/** Reads one message in place: nested messages share the bytes of the response. */
+export class SuiReader {
   readonly #bytes: Uint8Array
-  #offset = 0
-  #depth = 0
+  readonly #end: number
+  readonly #budget: { objects: number }
+  #offset: number
+  #depth: number
 
-  constructor(bytes: Uint8Array, depth = 0) {
+  constructor(bytes: Uint8Array, parent?: { readonly budget: { objects: number }; readonly depth: number; readonly end: number; readonly start: number }) {
     this.#bytes = bytes
-    this.#depth = depth
+    this.#end = parent?.end ?? bytes.byteLength
+    this.#budget = parent?.budget ?? { objects: MAX_OBJECTS }
+    this.#offset = parent?.start ?? 0
+    this.#depth = parent?.depth ?? 0
   }
 
-  get done(): boolean { return this.#offset === this.#bytes.byteLength }
+  get done(): boolean { return this.#offset === this.#end }
 
   key(): { readonly field: number; readonly wire: number } {
     const key = this.varint()
     const field = Number(key >> 3n)
     const wire = Number(key & 7n)
-    if (field <= 0 || field > 0x1fffffff || wire === 6 || wire === 7) throw invalid()
+    if (field <= 0 || field > 0x1fffffff || wire === 6 || wire === 7) throw invalidSuiResponse()
     return { field, wire }
   }
 
   varint(): bigint {
     let value = 0n
     for (let index = 0; index < 10; index += 1) {
-      if (this.#offset >= this.#bytes.byteLength) throw invalid()
+      if (this.#offset >= this.#end) throw invalidSuiResponse()
       const byte = this.#bytes[this.#offset++]!
-      if (index === 9 && byte > 1) throw invalid()
+      if (index === 9 && byte > 1) throw invalidSuiResponse()
       value |= BigInt(byte & 0x7f) << BigInt(index * 7)
       if ((byte & 0x80) === 0) return value
     }
-    throw invalid()
+    throw invalidSuiResponse()
+  }
+
+  double(): number {
+    const start = this.#offset
+    this.skipBytes(8)
+    return new DataView(this.#bytes.buffer, this.#bytes.byteOffset + start, 8).getFloat64(0, true)
+  }
+
+  #skipLengthDelimited(): number {
+    const length = this.varint()
+    if (length > BigInt(this.#end - this.#offset)) throw invalidSuiResponse()
+    const start = this.#offset
+    this.#offset += Number(length)
+    return start
+  }
+
+  #countObject(): void {
+    this.#budget.objects -= 1
+    if (this.#budget.objects < 0) throw invalidSuiResponse()
   }
 
   lengthDelimited(): Uint8Array {
-    const length = this.varint()
-    if (length > BigInt(this.#bytes.byteLength - this.#offset)) throw invalid()
-    const end = this.#offset + Number(length)
-    const result = this.#bytes.slice(this.#offset, end)
-    this.#offset = end
-    return result
+    this.#countObject()
+    const start = this.#skipLengthDelimited()
+    return this.#bytes.slice(start, this.#offset)
   }
 
   string(): string {
     try {
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(this.lengthDelimited())
-    } catch { throw invalid() }
+      const start = this.#skipLengthDelimited()
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(this.#bytes.subarray(start, this.#offset))
+    } catch { throw invalidSuiResponse() }
   }
 
   skip(wire: number, field: number): void {
-    if (wire === 4) throw invalid()
+    if (wire === 4) throw invalidSuiResponse()
     if (wire === 0) { this.varint(); return }
     if (wire === 1) { this.skipBytes(8); return }
-    if (wire === 2) { this.lengthDelimited(); return }
+    if (wire === 2) { this.#skipLengthDelimited(); return }
     if (wire === 3) {
       this.#depth += 1
-      if (this.#depth > MAX_DEPTH) throw invalid()
+      if (this.#depth > MAX_DEPTH) throw invalidSuiResponse()
       try {
         while (true) {
           const key = this.key()
           if (key.wire === 4) {
-            if (key.field !== field) throw invalid()
+            if (key.field !== field) throw invalidSuiResponse()
             return
           }
           this.skip(key.wire, key.field)
@@ -206,25 +253,27 @@ class Reader {
       } finally { this.#depth -= 1 }
     }
     if (wire === 5) { this.skipBytes(4); return }
-    throw invalid()
+    throw invalidSuiResponse()
   }
 
-  nested<T>(decode: (reader: Reader) => T): T {
+  nested<T>(decode: (reader: SuiReader) => T): T {
     const depth = this.#depth + 1
-    if (depth > MAX_DEPTH) throw invalid()
-    const child = new Reader(this.lengthDelimited(), depth)
+    this.#countObject()
+    if (depth > MAX_DEPTH) throw invalidSuiResponse()
+    const start = this.#skipLengthDelimited()
+    const child = new SuiReader(this.#bytes, { budget: this.#budget, depth, end: this.#offset, start })
     const result = decode(child)
-    if (!child.done) throw invalid()
+    if (!child.done) throw invalidSuiResponse()
     return result
   }
 
   skipBytes(length: number): void {
-    if (length < 0 || this.#offset + length > this.#bytes.byteLength) throw invalid()
+    if (length < 0 || this.#offset + length > this.#end) throw invalidSuiResponse()
     this.#offset += length
   }
 }
 
-const requireWire = (actual: number, expected: number): void => { if (actual !== expected) throw invalid() }
+const requireWire = (actual: number, expected: number): void => { if (actual !== expected) throw invalidSuiResponse() }
 
 const signedI64 = (value: bigint): bigint => value > MAX_I64 ? value - (1n << 64n) : value
 const signedI32 = (value: bigint): number => {
@@ -237,7 +286,7 @@ export interface SuiServiceInfoWire { chainId: string; chain: string; epoch: big
 export interface SuiObjectSummaryWire { objectId: string; version: bigint; digest: string }
 export interface SuiBalanceWire { coinType: string; balance: bigint; addressBalance: bigint; coinBalance: bigint }
 
-const decodeTimestamp = (reader: Reader): Partial<SuiTimestampWire> => {
+const decodeTimestamp = (reader: SuiReader): Partial<SuiTimestampWire> => {
   const result: Partial<SuiTimestampWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -248,7 +297,7 @@ const decodeTimestamp = (reader: Reader): Partial<SuiTimestampWire> => {
   return result
 }
 
-const decodeServiceInfo = (reader: Reader): SuiServiceInfoWire => {
+const decodeServiceInfo = (reader: SuiReader): SuiServiceInfoWire => {
   const result: Partial<SuiServiceInfoWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -267,12 +316,12 @@ const decodeServiceInfo = (reader: Reader): SuiServiceInfoWire => {
     else if (field === 8) { requireWire(wire, 2); result.server = reader.string() }
     else reader.skip(wire, field)
   }
-  if (result.chainId === undefined || result.chain === undefined || result.epoch === undefined || result.checkpointHeight === undefined || result.timestamp === undefined || result.lowestAvailableCheckpoint === undefined || result.lowestAvailableCheckpointObjects === undefined) throw invalid()
-  if (result.timestamp.nanos < 0 || result.timestamp.nanos >= 1_000_000_000) throw invalid()
+  if (result.chainId === undefined || result.chain === undefined || result.epoch === undefined || result.checkpointHeight === undefined || result.timestamp === undefined || result.lowestAvailableCheckpoint === undefined || result.lowestAvailableCheckpointObjects === undefined) throw invalidSuiResponse()
+  if (result.timestamp.nanos < 0 || result.timestamp.nanos >= 1_000_000_000) throw invalidSuiResponse()
   return result as SuiServiceInfoWire
 }
 
-const decodeObject = (reader: Reader): Partial<SuiObjectSummaryWire> => {
+const decodeObject = (reader: SuiReader): Partial<SuiObjectSummaryWire> => {
   const result: Partial<SuiObjectSummaryWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -284,7 +333,7 @@ const decodeObject = (reader: Reader): Partial<SuiObjectSummaryWire> => {
   return result
 }
 
-const decodeObjectEnvelope = (reader: Reader): SuiObjectSummaryWire => {
+const decodeObjectEnvelope = (reader: SuiReader): SuiObjectSummaryWire => {
   let object: Partial<SuiObjectSummaryWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -294,11 +343,11 @@ const decodeObjectEnvelope = (reader: Reader): SuiObjectSummaryWire => {
       object = { ...object, ...next }
     } else reader.skip(wire, field)
   }
-  if (object.objectId === undefined || object.version === undefined || object.digest === undefined) throw invalid()
+  if (object.objectId === undefined || object.version === undefined || object.digest === undefined) throw invalidSuiResponse()
   return object as SuiObjectSummaryWire
 }
 
-const decodeBalance = (reader: Reader): Partial<SuiBalanceWire> => {
+const decodeBalance = (reader: SuiReader): Partial<SuiBalanceWire> => {
   const result: Partial<SuiBalanceWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -311,7 +360,7 @@ const decodeBalance = (reader: Reader): Partial<SuiBalanceWire> => {
   return result
 }
 
-const decodeBalanceEnvelope = (reader: Reader): SuiBalanceWire => {
+const decodeBalanceEnvelope = (reader: SuiReader): SuiBalanceWire => {
   let balance: Partial<SuiBalanceWire> = {}
   while (!reader.done) {
     const { field, wire } = reader.key()
@@ -321,11 +370,11 @@ const decodeBalanceEnvelope = (reader: Reader): SuiBalanceWire => {
       balance = { ...balance, ...next }
     } else reader.skip(wire, field)
   }
-  if (balance.coinType === undefined || balance.balance === undefined || balance.addressBalance === undefined || balance.coinBalance === undefined) throw invalid()
-  if (balance.addressBalance + balance.coinBalance !== balance.balance) throw invalid()
+  if (balance.coinType === undefined || balance.balance === undefined || balance.addressBalance === undefined || balance.coinBalance === undefined) throw invalidSuiResponse()
+  if (balance.addressBalance + balance.coinBalance !== balance.balance) throw invalidSuiResponse()
   return balance as SuiBalanceWire
 }
 
-export const decodeServiceInfoResponse = (payload: Uint8Array): SuiServiceInfoWire => decodeServiceInfo(new Reader(payload))
-export const decodeObjectResponse = (payload: Uint8Array): SuiObjectSummaryWire => decodeObjectEnvelope(new Reader(payload))
-export const decodeBalanceResponse = (payload: Uint8Array): SuiBalanceWire => decodeBalanceEnvelope(new Reader(payload))
+export const decodeServiceInfoResponse = (payload: Uint8Array): SuiServiceInfoWire => decodeServiceInfo(new SuiReader(payload))
+export const decodeObjectResponse = (payload: Uint8Array): SuiObjectSummaryWire => decodeObjectEnvelope(new SuiReader(payload))
+export const decodeBalanceResponse = (payload: Uint8Array): SuiBalanceWire => decodeBalanceEnvelope(new SuiReader(payload))

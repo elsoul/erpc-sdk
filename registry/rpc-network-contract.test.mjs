@@ -37,11 +37,11 @@ import {
 const clone = (value) => structuredClone(value);
 
 const EXPECTED_RENDER_HASHES = Object.freeze({
-  typescript: "b75aef04fa0015faddd59b09e0dead2be04caa4c4cd1dc1f09f87bc1f801e47e",
-  rust: "d8af30ae4b83cb535ea70b51a8740f7ba24f2951129f24a79b61836a13f40c09",
-  python: "206e259f2b130ba5e4669e6d4f3dbcf94308309bef67f144af8b5709d0b28903",
-  go: "de136b5b1525c6a240477c9aaa6d42a241cfba32fe360c8df1aa9d937e46fe17",
-  ruby: "647522db80d1945e1abfb4e5dd55bba1c385e7b52bcfad6e8d76274639fe87e7",
+  typescript: "856a02fa2d71f41e8aa8e83701995e7493f18515d60cdc88198ceacd2ee11fb6",
+  rust: "1c3e69addc8b22ecce776ff0c4e0723b1779fa39b45b005c0cee852dcf7d2560",
+  python: "81606b734a5923bb53b31ce5a7d9fdc0026f79aba029ecbbad136f6c6be17e2c",
+  go: "2fbe040039124f6b0f4637d7e668b29441930a66116bde966067fc190246fe3e",
+  ruby: "1027cad84648ab9b58143cbb65e69d55b1d4f3be9caf84963472f8c7c4fe8875",
 });
 
 test("canonical RPC contract is closed, exact, and claim-bounded", () => {
@@ -129,7 +129,7 @@ test("all ten R3 hostile mutations fail the intended semantic check", () => {
   const mutations = [
     value => { value.compatibilityExceptions.find(x => x.exceptionId === "rust-bitcoin-direct-diagnostic-v1").allowedDifference += " signing"; },
     value => { value.clientContracts.find(x => x.clientContractId === "client-bitcoin-rpc").compatibilityExceptionIds = []; },
-    value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").capabilityIds = ["bitcoin-getblockcount"]; },
+    value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").methodSetId = "bitcoin-read12"; },
     value => { value.languageBindings.find(x => x.bindingId === "typescript-client-bitcoin-rpc").exceptionIds.push("rust-bitcoin-direct-diagnostic-v1"); },
     value => { value.clientContracts.find(x => x.clientContractId === "client-base-rpc").forbiddenCapabilities = []; },
     value => { value.clientContracts.find(x => x.clientContractId === "client-base-rpc").endpointDiagnosticPolicyId = "leak-full-url-v1"; },

@@ -130,9 +130,18 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
             raw_value = component.split("=", 1)[1] if "=" in component else component
             if raw_value:
                 values.extend((raw_value, unquote_plus(raw_value)))
-    for name, value in endpoint.headers.items():
+    values.extend(header_redactions(endpoint.headers))
+    # Preserve order for deterministic diagnostics while removing duplicates.
+    return tuple(dict.fromkeys(values))
+
+
+def header_redactions(headers: Mapping[str, str]) -> list[str]:
+    """Collect header values, and the credentials inside an authorization header."""
+    values: list[str] = []
+    for name, value in headers.items():
         if value:
-            values.append(value)
+            # The HTTP client sends the value without the spaces around it.
+            values.append(value.strip())
             scheme, _, credential = " ".join(value.split(None, 1)).partition(" ")
             if credential and (
                 name.lower() in {"authorization", "proxy-authorization"}
@@ -150,8 +159,7 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
                         if ":" in decoded:
                             username, password = decoded.split(":", 1)
                             values.extend((username, password))
-    # Preserve order for deterministic diagnostics while removing duplicates.
-    return tuple(dict.fromkeys(values))
+    return values
 
 
 def normalize_endpoint(value: str, *, local_http_only: bool = False) -> str:

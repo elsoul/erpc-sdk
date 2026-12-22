@@ -255,8 +255,8 @@ fn direct_client(endpoint: impl Into<String>) -> ErpcClient {
 #[tokio::test]
 async fn service_info_uses_exact_path_frame_and_projects_identity() {
     assert_eq!(
-        SUI_GRPC_WEB_METHODS,
-        &[
+        SUI_GRPC_WEB_METHODS[..3],
+        [
             "/sui.rpc.v2.LedgerService/GetServiceInfo",
             "/sui.rpc.v2.LedgerService/GetObject",
             "/sui.rpc.v2.StateService/GetBalance",

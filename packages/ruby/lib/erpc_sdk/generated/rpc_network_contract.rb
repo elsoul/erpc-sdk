@@ -2,12 +2,12 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "5a57d7c4101246ac5e516e6b1a28b3893c8eb69708b239810352c8448f461e29",
+  "contentDigest": "bfe72792fe7776520e02fe933c46e0d9dbc27f8a74d1b0d7110c596700c267db",
   "methodSets": [
     {
       "methodSetId": "bitcoin-extended",
@@ -590,6 +590,14 @@ module ERPC
       ]
     },
     {
+      "methodSetId": "documented-sui",
+      "kind": "composite",
+      "memberMethodSetIds": [
+        "sui-unary3",
+        "sui-rpc-v2"
+      ]
+    },
+    {
       "methodSetId": "documented-tron",
       "kind": "composite",
       "memberMethodSetIds": [
@@ -887,6 +895,29 @@ module ERPC
             "ruby": "NearAccountView"
           }
         }
+      ]
+    },
+    {
+      "methodSetId": "sui-rpc-v2",
+      "kind": "catalog",
+      "wireOperations": [
+        "/sui.rpc.v2.LedgerService/GetCheckpoint",
+        "/sui.rpc.v2.LedgerService/GetEpoch",
+        "/sui.rpc.v2.LedgerService/GetObject",
+        "/sui.rpc.v2.LedgerService/GetTransaction",
+        "/sui.rpc.v2.MovePackageService/GetDatatype",
+        "/sui.rpc.v2.MovePackageService/GetFunction",
+        "/sui.rpc.v2.MovePackageService/GetPackage",
+        "/sui.rpc.v2.MovePackageService/ListPackageVersions",
+        "/sui.rpc.v2.NameService/LookupName",
+        "/sui.rpc.v2.NameService/ReverseLookupName",
+        "/sui.rpc.v2.SignatureVerificationService/VerifySignature",
+        "/sui.rpc.v2.StateService/GetCoinInfo",
+        "/sui.rpc.v2.StateService/ListBalances",
+        "/sui.rpc.v2.StateService/ListDynamicFields",
+        "/sui.rpc.v2.StateService/ListOwnedObjects",
+        "/sui.rpc.v2.TransactionExecutionService/ExecuteTransaction",
+        "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
       ]
     },
     {
@@ -1906,9 +1937,9 @@ module ERPC
       "clientContractId": "client-sui-grpc",
       "chainKey": "sui",
       "namespace": "sui.grpc",
-      "surfaceClass": "bounded-binary-read",
+      "surfaceClass": "documented-binary",
       "protocolFamily": "sui-grpc-web",
-      "methodSetId": "sui-unary3",
+      "methodSetId": "documented-sui",
       "endpointModes": [
         {
           "mode": "direct",
@@ -1943,10 +1974,8 @@ module ERPC
         "approve",
         "batch",
         "bridge",
-        "broadcast",
         "raw",
         "request",
-        "send",
         "sign",
         "subscription",
         "swap",
@@ -2523,11 +2552,7 @@ module ERPC
       "language": "go",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -2647,11 +2672,7 @@ module ERPC
       "language": "python",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -2797,11 +2818,7 @@ module ERPC
       "language": "ruby",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": [
         "ruby-sui-synchronous-request-v1"
       ]
@@ -2928,11 +2945,7 @@ module ERPC
       "language": "rust",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
@@ -3054,11 +3067,7 @@ module ERPC
       "language": "typescript",
       "clientContractId": "client-sui-grpc",
       "status": "approved-c5",
-      "capabilityIds": [
-        "sui-get-service-info",
-        "sui-get-object",
-        "sui-get-balance"
-      ],
+      "methodSetId": "documented-sui",
       "exceptionIds": []
     },
     {
