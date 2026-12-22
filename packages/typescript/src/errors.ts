@@ -108,6 +108,12 @@ export const directRedactionVariants = (
     .filter((value, index, all) => all.indexOf(value) === index)
     .sort((left, right) => right.length - left.length)
 
+/** The values of the caller's global headers, which hosted calls send with the API key. */
+export const headerRedactionVariants = (
+  headers: Readonly<Record<string, string>>,
+): readonly string[] =>
+  [...new Set(headerVariants(headers).flatMap((value) => credentialVariants(value)))]
+
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
@@ -256,6 +262,12 @@ export class ErpcHttpError extends ErpcError {
     this.status = status
   }
 }
+
+/** Browsers hide the status of a redirect that is not followed: it reads as 0. */
+export const httpError = ({ status }: Response): ErpcHttpError =>
+  status === 0
+    ? new ErpcHttpError(status, 'ERPC answered with a redirect, which is not followed')
+    : new ErpcHttpError(status)
 
 export class ErpcTimeoutError extends ErpcError {
   readonly timeoutMs: number

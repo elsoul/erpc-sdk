@@ -46,6 +46,10 @@ type MonthlyAPIKeyUsage struct {
 
 type UsageClient struct{ transport *restTransport }
 
+func (c UsageClient) String() string { return c.transport.printed("UsageClient") }
+
+func (c UsageClient) GoString() string { return c.String() }
+
 var yearMonthPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 
 func (c *UsageClient) GetMonthlyAPIKeyUsage(ctx context.Context, yearMonth string) (MonthlyAPIKeyUsage, error) {

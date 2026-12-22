@@ -84,7 +84,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.headers = config.headers.Clone()
 		deleteHeaderFold(transport.headers, "Authorization")
 		transport.headers.Set("Authorization", "Bearer "+transport.apiKey)
-		transport.redactions = directRedactionVariants(nil, nil, transport.headers)
+		transport.redactions = hostedRedactionVariants(transport.apiKey, config.headers)
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	} else {
 		transport.unavailableNamespace = "sui.grpc"

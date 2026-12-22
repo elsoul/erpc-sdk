@@ -325,13 +325,13 @@ impl fmt::Debug for ErpcClientConfig {
         formatter
             .debug_struct("ErpcClientConfig")
             .field("api_key", &"[REDACTED]")
-            .field("endpoint", &debug_endpoint(&self.endpoint))
+            .field("endpoint", &debug_origin(&self.endpoint))
             .field(
                 "avalanche_endpoint",
-                &debug_endpoint(&self.avalanche_endpoint),
+                &debug_origin(&self.avalanche_endpoint),
             )
-            .field("account_endpoint", &debug_endpoint(&self.account_endpoint))
-            .field("user_endpoint", &debug_endpoint(&self.user_endpoint))
+            .field("account_endpoint", &debug_origin(&self.account_endpoint))
+            .field("user_endpoint", &debug_origin(&self.user_endpoint))
             .field("solana_rpc", &self.solana_rpc)
             .field("ethereum_rpc", &self.ethereum_rpc)
             .field("avalanche_c_rpc", &self.avalanche_c_rpc)
@@ -976,17 +976,12 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
 }
 
 impl ResolvedErpcClientConfig {
+    /// The client of every request. It returns a redirect answer as it is.
     pub fn http_client() -> Result<reqwest::Client> {
-        reqwest::Client::builder()
-            .build()
-            .map_err(|_| ErpcError::Config("unable to create HTTP client".to_owned()))
-    }
-
-    pub fn direct_http_client() -> Result<reqwest::Client> {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|_| ErpcError::Config("unable to create direct HTTP client".to_owned()))
+            .map_err(|_| ErpcError::Config("unable to create HTTP client".to_owned()))
     }
 }
 
@@ -1432,18 +1427,7 @@ fn decode_base64(value: &str) -> Option<Vec<u8>> {
     Some(output)
 }
 
-fn debug_endpoint(value: &str) -> String {
-    let Ok(mut url) = Url::parse(value) else {
-        return "[REDACTED]".to_owned();
-    };
-    url.set_query(None);
-    url.set_fragment(None);
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url.to_string()
-}
-
-fn debug_origin(value: &str) -> String {
+pub(crate) fn debug_origin(value: &str) -> String {
     origin(value).unwrap_or_else(|| "[REDACTED]".to_owned())
 }
 

@@ -111,7 +111,7 @@ def _direct_url(value: object, *, websocket: bool) -> str:
 def _origin_url(value: str) -> str:
     """Return only the origin: a path can hold a credential as well as a query."""
     parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
+    return urlunsplit((parsed.scheme, parsed.netloc.rpartition("@")[2], "/", "", ""))
 
 
 def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
@@ -133,6 +133,12 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
     values.extend(header_redactions(endpoint.headers))
     # Preserve order for deterministic diagnostics while removing duplicates.
     return tuple(dict.fromkeys(values))
+
+
+def hosted_redactions(api_key: str | None, headers: Mapping[str, str]) -> tuple[str, ...]:
+    """Collect the API key and the caller's global header values for the same use."""
+    keys = (api_key,) if api_key else ()
+    return tuple(dict.fromkeys((*keys, *header_redactions(headers))))
 
 
 def header_redactions(headers: Mapping[str, str]) -> list[str]:
@@ -318,8 +324,7 @@ class SuiGrpcWebEndpointConfig:
         object.__setattr__(self, "headers", dict(self.headers))
 
     def __repr__(self) -> str:
-        parsed = urlsplit(self.base_url)
-        public = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        public = _origin_url(self.base_url)
         return f"SuiGrpcWebEndpointConfig(base_url={public!r}, header_names={list(self.headers)!r})"
 
 
@@ -486,9 +491,10 @@ class ErpcClientConfig:
         key = "[REDACTED]" if self.api_key is not None else None
         return (
             f"ErpcClientConfig(api_key={key!r}, "
-            f"endpoint={self.endpoint!r}, avalanche_endpoint={self.avalanche_endpoint!r}, "
-            f"account_endpoint={self.account_endpoint!r}, "
-            f"user_endpoint={self.user_endpoint!r}, "
+            f"endpoint={_origin_url(self.endpoint)!r}, "
+            f"avalanche_endpoint={_origin_url(self.avalanche_endpoint)!r}, "
+            f"account_endpoint={_origin_url(self.account_endpoint)!r}, "
+            f"user_endpoint={_origin_url(self.user_endpoint)!r}, "
             f"header_names={list(self.headers)!r}, timeout={self.timeout!r}, "
             f"solana_rpc={self.solana_rpc!r}, ethereum_rpc={self.ethereum_rpc!r}, "
             f"avalanche_c_rpc={self.avalanche_c_rpc!r}, "
@@ -550,6 +556,6 @@ class ErpcCloudClientConfig:
     def __repr__(self) -> str:
         return (
             "ErpcCloudClientConfig(access_token='[REDACTED]', "
-            f"endpoint={self.endpoint!r}, header_names={list(self.headers)!r}, "
+            f"endpoint={_origin_url(self.endpoint)!r}, header_names={list(self.headers)!r}, "
             f"timeout={self.timeout!r})"
         )

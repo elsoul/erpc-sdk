@@ -8,11 +8,12 @@ import itertools
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import suppress
-from typing import Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar, cast
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
+from ._log_privacy import WEBSOCKET_LOGGER
 from .errors import (
     ErpcAbortedError,
     ErpcInvalidResponseError,
@@ -45,6 +46,9 @@ class _DirectConnect(connect):
     The base class follows a handshake redirect, which would hand the caller's
     subscriptions and transactions to a host they never configured.
     """
+
+    def __init__(self, uri: str, **options: Any) -> None:
+        super().__init__(uri, logger=WEBSOCKET_LOGGER, **options)
 
     def process_redirect(self, exc: Exception) -> Exception | str:
         return exc

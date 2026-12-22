@@ -225,7 +225,6 @@ fn direct_rpc_transport(
 fn bitcoin_rpc_transport(
     resolved: &ResolvedErpcClientConfig,
     client: &reqwest::Client,
-    direct_client: &reqwest::Client,
 ) -> Result<Arc<HttpJsonRpcTransport>> {
     if let Some(endpoint) = &resolved.bitcoin_rpc {
         return Ok(Arc::new(HttpJsonRpcTransport::new_direct_bitcoin(
@@ -233,7 +232,7 @@ fn bitcoin_rpc_transport(
             endpoint.headers.clone(),
             endpoint.redaction_secrets.clone(),
             resolved.timeout,
-            direct_client.clone(),
+            client.clone(),
             "bitcoin.rpc",
         )));
     }
@@ -243,7 +242,7 @@ fn bitcoin_rpc_transport(
             endpoint_with_path(&resolved.endpoint, "/bitcoin"),
             resolved.headers.clone(),
             resolved.timeout,
-            direct_client.clone(),
+            client.clone(),
         )?));
     }
     Ok(Arc::new(HttpJsonRpcTransport::unavailable(
@@ -291,14 +290,13 @@ fn documented_rpc_transport(
 fn sui_grpc_web_transport(
     resolved: &ResolvedErpcClientConfig,
     client: &reqwest::Client,
-    direct_client: &reqwest::Client,
 ) -> Result<Arc<sui_grpc_web::SuiGrpcWebTransport>> {
     if let Some(endpoint) = &resolved.sui_grpc_web {
         return Ok(Arc::new(sui_grpc_web::SuiGrpcWebTransport::new_direct(
             endpoint.base_url.clone(),
             endpoint.headers.clone(),
             resolved.timeout,
-            direct_client.clone(),
+            client.clone(),
         )));
     }
     if let Some(api_key) = &resolved.api_key {
@@ -307,7 +305,7 @@ fn sui_grpc_web_transport(
             resolved.sui_endpoint.clone(),
             resolved.headers.clone(),
             resolved.timeout,
-            direct_client.clone(),
+            client.clone(),
         )?));
     }
     Ok(Arc::new(sui_grpc_web::SuiGrpcWebTransport::unavailable(
@@ -420,16 +418,8 @@ impl ErpcClient {
     pub fn new(config: ErpcClientConfig) -> Result<Self> {
         let resolved = ResolvedErpcClientConfig::try_from(config)?;
         let http = ResolvedErpcClientConfig::http_client()?;
-        let direct_http = ResolvedErpcClientConfig::direct_http_client()?;
         let documented = |direct: &Option<ResolvedRpcEndpoint>, hosted, namespace, limit| {
-            documented_rpc_transport(
-                &resolved,
-                direct.as_ref(),
-                hosted,
-                &direct_http,
-                namespace,
-                limit,
-            )
+            documented_rpc_transport(&resolved, direct.as_ref(), hosted, &http, namespace, limit)
         };
         let base_transport = documented(
             &resolved.base_rpc,
@@ -515,7 +505,7 @@ impl ErpcClient {
             Arc::new(HttpJsonRpcTransport::unavailable(
                 "tron.wallet",
                 resolved.timeout,
-                direct_http.clone(),
+                http.clone(),
             ))
         } else {
             documented(
@@ -525,11 +515,11 @@ impl ErpcClient {
                 TRON_BATCH_LIMIT,
             )
         };
-        let sui_transport = sui_grpc_web_transport(&resolved, &http, &direct_http)?;
-        let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http, &direct_http)?;
+        let sui_transport = sui_grpc_web_transport(&resolved, &http)?;
+        let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http)?;
         let solana_transport = resolved.solana_rpc.as_ref().map_or_else(
             || legacy_rpc_transport(&resolved, resolved.endpoint.clone(), &http, "solana.rpc"),
-            |endpoint| direct_rpc_transport(endpoint, &direct_http, "solana.rpc", resolved.timeout),
+            |endpoint| direct_rpc_transport(endpoint, &http, "solana.rpc", resolved.timeout),
         );
         let ethereum_transport = resolved.ethereum_rpc.as_ref().map_or_else(
             || {
@@ -540,9 +530,7 @@ impl ErpcClient {
                     "ethereum.rpc",
                 )
             },
-            |endpoint| {
-                direct_rpc_transport(endpoint, &direct_http, "ethereum.rpc", resolved.timeout)
-            },
+            |endpoint| direct_rpc_transport(endpoint, &http, "ethereum.rpc", resolved.timeout),
         );
         let avalanche_c_transport = resolved.avalanche_c_rpc.as_ref().map_or_else(
             || {
@@ -553,9 +541,7 @@ impl ErpcClient {
                     "avalanche.rpc",
                 )
             },
-            |endpoint| {
-                direct_rpc_transport(endpoint, &direct_http, "avalanche.rpc", resolved.timeout)
-            },
+            |endpoint| direct_rpc_transport(endpoint, &http, "avalanche.rpc", resolved.timeout),
         );
         let avalanche_native_transport = legacy_rpc_transport(
             &resolved,

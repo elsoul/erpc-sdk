@@ -2,7 +2,8 @@
 
 use erpc_sdk::{
     BridgeErrorCode, MayanSwiftV2BridgeClient, MayanSwiftV2BridgeConfig, MayanSwiftV2BuildRequest,
-    MayanSwiftV2QuoteRequest, MayanSwiftV2StatusRequest, MayanSwiftV2UnsignedTransaction,
+    MayanSwiftV2LocalBuildConfig, MayanSwiftV2QuoteRequest, MayanSwiftV2StatusRequest,
+    MayanSwiftV2UnsignedTransaction,
 };
 use serde_json::Value;
 use wiremock::{
@@ -504,4 +505,17 @@ async fn builder_key_is_scoped_to_build_requests() {
             .and_then(|value| value.to_str().ok()),
         Some("synthetic-builder-key")
     );
+}
+
+#[test]
+fn printed_bridge_configuration_shows_origins_only() {
+    let secret = "https://user:url-secret@provider.example/url-secret?key=url-secret";
+    let config = MayanSwiftV2BridgeConfig::new()
+        .with_builder_endpoint(secret)
+        .with_explorer_endpoint(secret)
+        .with_builder_api_key("key-secret")
+        .with_local_build(MayanSwiftV2LocalBuildConfig::new().with_source_swap_endpoint(secret));
+    let rendered = format!("{config:?}");
+    assert_eq!(rendered.matches("https://provider.example/").count(), 3);
+    assert!(!rendered.contains("-secret"), "leaked: {rendered}");
 }

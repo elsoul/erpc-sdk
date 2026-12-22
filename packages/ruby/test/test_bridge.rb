@@ -117,10 +117,14 @@ class BridgeTest < Minitest::Test
 
   def test_configuration_and_errors_do_not_expose_provider_key
     config = ERPC::MayanSwiftV2BridgeConfig.new(
+      builder_endpoint: "https://builder.example/bridge-secret",
+      explorer_endpoint: "https://explorer.example/bridge-secret",
       builder_api_key: "bridge-secret",
       http_adapter: BridgeFixtureAdapter.new(FIXTURE.fetch("cases").first, BridgeCancellationFlag.new)
     )
-    refute_includes config.inspect, "bridge-secret"
+    printed = "#{config.inspect} #{config} #{ERPC::MayanSwiftV2BridgeClient.new(config).inspect}"
+    refute_includes printed, "bridge-secret"
+    assert_includes printed, '"https://builder.example/"'
     error = ERPC::BridgeError.new(ERPC::BridgeErrorCode::PROVIDER_HTTP, 429)
     refute_includes error.message, "bridge-secret"
   end

@@ -83,8 +83,16 @@ func (c *cancelReadCloser) Close() error {
 	return c.ReadCloser.Close()
 }
 
-func (t *restTransport) String() string {
-	return fmt.Sprintf("RESTTransport{Endpoint:%q}", publicEndpointURL(t.endpoint))
+func (t *restTransport) String() string { return t.printed("RESTTransport") }
+
+// printed is what a client that holds this transport prints. Without it, a
+// verb such as %s prints the fields of the transport, credentials included.
+func (t *restTransport) printed(name string) string {
+	endpoint := ""
+	if t != nil {
+		endpoint = c1OriginRoot(t.endpoint)
+	}
+	return fmt.Sprintf("%s{Endpoint:%q}", name, endpoint)
 }
 
 func (t *restTransport) GoString() string { return t.String() }

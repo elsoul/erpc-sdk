@@ -7,6 +7,8 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
   directRedactionVariants,
+  headerRedactionVariants,
+  httpError,
   redactJsonRpcError,
 } from '../errors'
 import type {
@@ -26,7 +28,6 @@ export interface HttpTransportConfig {
   readonly fetch: typeof globalThis.fetch
   readonly headers: Readonly<Record<string, string>>
   readonly maxBatchSize?: number
-  readonly redirect?: RequestRedirect
   readonly strictResponse?: boolean
   readonly timeoutMs: number
   readonly diagnosticEndpoint?: string
@@ -114,7 +115,6 @@ export class HttpJsonRpcTransport {
   readonly #requestEndpoint: URL
   readonly #fetch: typeof globalThis.fetch
   readonly #headers: Readonly<Record<string, string>>
-  readonly #redirect: RequestRedirect | undefined
   readonly #redactionVariants: readonly string[]
   readonly #strictResponse: boolean
   readonly #timeoutMs: number
@@ -127,11 +127,10 @@ export class HttpJsonRpcTransport {
     this.#requestEndpoint = new URL(config.endpoint)
     this.#fetch = config.fetch
     this.#headers = config.headers
-    this.#redirect = config.redirect
     this.#strictResponse = config.strictResponse ?? false
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : []
+      : headerRedactionVariants(this.#headers)
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
     this.maxBatchSize = config.maxBatchSize ?? 256
@@ -278,16 +277,11 @@ export class HttpJsonRpcTransport {
             },
         body: JSON.stringify(body),
         signal: controlled.signal,
-        ...(this.#redirect === undefined ? {} : { redirect: this.#redirect }),
-        ...(this.#direct
-          ? {
-              credentials: 'omit' as const,
-              redirect: 'manual' as const,
-            }
-          : {}),
+        redirect: 'manual',
+        ...(this.#direct ? { credentials: 'omit' as const } : {}),
       })
       const text = await response.text()
-      if (!response.ok) throw new ErpcHttpError(response.status)
+      if (!response.ok) throw httpError(response)
       return parseJson(text)
     } catch (error) {
       if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError) {

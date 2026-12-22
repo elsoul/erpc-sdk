@@ -234,7 +234,7 @@ func newC1Transport(
 		deleteHeaderFold(transport.headers, "Authorization")
 		transport.headers.Set("Authorization", "Bearer "+transport.apiKey)
 	}
-	transport.redactionVariants = credentialVariants(transport.apiKey)
+	transport.redactionVariants = hostedRedactionVariants(transport.apiKey, config.headers)
 	transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	return transport
 }

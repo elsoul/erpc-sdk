@@ -209,7 +209,7 @@ func (c MayanSwiftV2BridgeConfig) String() string {
 		local = "[configured]"
 	}
 	return fmt.Sprintf("MayanSwiftV2BridgeConfig{BuilderEndpoint:%q ExplorerEndpoint:%q BuilderAPIKey:%q AllowUnauthenticatedBuild:%t MinimumQuoteValiditySeconds:%q Timeout:%s HTTPClient:%q LocalBuild:%q}",
-		c.BuilderEndpoint, c.ExplorerEndpoint, key, c.AllowUnauthenticatedBuild,
+		printedOrigin(c.BuilderEndpoint), printedOrigin(c.ExplorerEndpoint), key, c.AllowUnauthenticatedBuild,
 		minimum, c.Timeout, client, local)
 }
 
@@ -1574,7 +1574,7 @@ func (c *MayanSwiftV2BridgeClient) String() string {
 	if c == nil {
 		return "MayanSwiftV2BridgeClient{}"
 	}
-	return fmt.Sprintf("MayanSwiftV2BridgeClient{BuilderEndpoint:%q ExplorerEndpoint:%q}", c.config.builderEndpoint.String(), c.config.explorerEndpoint.String())
+	return fmt.Sprintf("MayanSwiftV2BridgeClient{BuilderEndpoint:%q ExplorerEndpoint:%q}", c1OriginRoot(c.config.builderEndpoint), c1OriginRoot(c.config.explorerEndpoint))
 }
 
 func (c *MayanSwiftV2BridgeClient) GoString() string { return c.String() }

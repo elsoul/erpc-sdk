@@ -172,5 +172,10 @@ module ERPC
       values
     end
     private_class_method :direct_values
+
+    # Every spelling of the API key and of the caller's global header values.
+    def hosted_variants(api_key, headers)
+      variants([api_key, *direct_values(http_url: nil, websocket_url: nil, headers: headers)])
+    end
   end
 end

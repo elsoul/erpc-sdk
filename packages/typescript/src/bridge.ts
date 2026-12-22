@@ -1321,7 +1321,8 @@ const providerHttpStatus = (
   kind: 'quote' | 'build' | 'status',
 ): void => {
   if (kind === 'status' && response.status === 404) fail('BRIDGE_STATUS_NOT_FOUND')
-  if (response.status >= 300 && response.status < 400) {
+  // A browser hides the status of a redirect that is not followed: it reads as 0.
+  if (response.status === 0 || (response.status >= 300 && response.status < 400)) {
     fail('BRIDGE_PROVIDER_TRANSPORT')
   }
   if (kind === 'build' && (response.status === 401 || response.status === 403)) {

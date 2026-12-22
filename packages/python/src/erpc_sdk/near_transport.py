@@ -12,7 +12,7 @@ import httpx
 from ._exact_json import encode_exact_json, parse_exact_json
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .bitcoin_transport import _origin_root, _post_once, _validate_http_url
-from .config import RpcEndpointConfig, direct_endpoint_redactions
+from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
 from .errors import (
     ErpcConfigError,
     ErpcInvalidResponseError,
@@ -193,7 +193,7 @@ class NearHttpTransport:
                 self._api_key,
             )
             self._headers = dict(headers or {})
-            self._redactions = (self._api_key,)
+            self._redactions = hosted_redactions(self._api_key, headers or {})
             self._available = True
         else:
             self._target = ""

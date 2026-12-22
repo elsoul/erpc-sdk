@@ -2,6 +2,7 @@ package erpc
 
 import (
 	"context"
+	"fmt"
 	"unicode/utf8"
 )
 
@@ -19,6 +20,12 @@ func (client *SuiGRPCWebClient) Endpoint() string {
 	}
 	return client.transport.publicEndpoint
 }
+
+func (client SuiGRPCWebClient) String() string {
+	return fmt.Sprintf("SuiGRPCWebClient{Endpoint:%q}", client.Endpoint())
+}
+
+func (client SuiGRPCWebClient) GoString() string { return client.String() }
 
 func (client *SuiGRPCWebClient) GetServiceInfo(ctx context.Context) (SuiServiceInfo, error) {
 	frame, err := encodeSuiRequest("GetServiceInfo", "", nil, "", "")

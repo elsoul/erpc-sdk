@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::{
-    config::RpcEndpointConfig,
+    config::{RpcEndpointConfig, debug_origin},
     generated::bridge_capabilities::{
         BRIDGE_CAPABILITIES_AS_OF_DATE, BRIDGE_CAPABILITIES_CONTENT_DIGEST,
         BRIDGE_CAPABILITIES_JSON,
@@ -317,7 +317,10 @@ impl fmt::Debug for MayanSwiftV2LocalBuildConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("MayanSwiftV2LocalBuildConfig")
-            .field("source_swap_endpoint", &self.source_swap_endpoint)
+            .field(
+                "source_swap_endpoint",
+                &debug_origin(&self.source_swap_endpoint),
+            )
             .field("ethereum_rpc", &self.ethereum_rpc)
             .field("solana_rpc", &self.solana_rpc)
             .finish()
@@ -411,8 +414,8 @@ impl fmt::Debug for MayanSwiftV2BridgeConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("MayanSwiftV2BridgeConfig")
-            .field("builder_endpoint", &self.builder_endpoint)
-            .field("explorer_endpoint", &self.explorer_endpoint)
+            .field("builder_endpoint", &debug_origin(&self.builder_endpoint))
+            .field("explorer_endpoint", &debug_origin(&self.explorer_endpoint))
             .field(
                 "builder_api_key",
                 &self.builder_api_key.as_ref().map(|_| "[REDACTED]"),

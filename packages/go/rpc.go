@@ -56,7 +56,7 @@ func (n *RPCNamespace) ensureCreated() error {
 }
 
 func (n *RPCNamespace) String() string {
-	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", n.Endpoint())
+	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", printedOrigin(n.Endpoint()))
 }
 
 func (n *RPCNamespace) GoString() string { return n.String() }
@@ -148,7 +148,7 @@ func newHTTPRPCTransport(config resolvedConfig, endpoint *url.URL) *httpRPCTrans
 	t := &httpRPCTransport{
 		apiKey: config.apiKey, endpoint: cloneURL(endpoint), publicEndpoint: publicEndpointURL(endpoint),
 		headers: config.headers.Clone(), timeout: config.timeout, client: config.httpClient,
-		maxBatch: 256,
+		redactionVariants: hostedRedactionVariants(config.apiKey, config.headers), maxBatch: 256,
 	}
 	t.nextID.Store(0)
 	return t
@@ -164,23 +164,36 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return t
 }
 
-func noRedirectHTTPClient(client *http.Client) *http.Client {
+// withoutRedirects copies a client so that a redirect answer is returned as it
+// is. The supplied client is not changed.
+func withoutRedirects(client *http.Client) *http.Client {
 	if client == nil {
-		return &http.Client{
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
+		client = &http.Client{}
 	}
 	copy := *client
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	// A direct endpoint is the complete caller-selected target. Do not let a
-	// supplied jar add ambient cookies to that target or to a redirect target;
-	// explicit Cookie headers remain on the request itself.
-	copy.Jar = nil
 	return &copy
+}
+
+func noRedirectHTTPClient(client *http.Client) *http.Client {
+	client = withoutRedirects(client)
+	// A direct endpoint is the complete caller-selected target. Do not let a
+	// supplied jar add ambient cookies to that target; explicit Cookie headers
+	// remain on the request itself.
+	client.Jar = nil
+	return client
+}
+
+// hostedRedactionVariants lists the spellings of the API key and of the
+// caller's global header values.
+func hostedRedactionVariants(apiKey string, headers http.Header) []string {
+	values := make(map[string]struct{})
+	for _, variant := range append(credentialVariants(apiKey), directRedactionVariants(nil, nil, headers)...) {
+		values[variant] = struct{}{}
+	}
+	return sortedVariants(values)
 }
 
 func newUnavailableHTTPRPCTransport(config resolvedConfig, namespace string) *httpRPCTransport {
@@ -329,14 +342,10 @@ func (t *httpRPCTransport) post(ctx context.Context, body, destination any) erro
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {
-	variants := t.redactionVariants
-	if !t.direct {
-		variants = credentialVariants(t.apiKey)
-	}
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,
-		Message: redactString(value.Message, variants),
-		Data:    redactJSONWithVariants(value.Data, variants),
+		Message: redactString(value.Message, t.redactionVariants),
+		Data:    redactJSONWithVariants(value.Data, t.redactionVariants),
 	}
 }
 
@@ -348,7 +357,7 @@ func (t *httpRPCTransport) ensureConfigured() error {
 }
 
 func (t *httpRPCTransport) String() string {
-	return fmt.Sprintf("HTTPRPCTransport{Endpoint:%q}", t.publicEndpoint)
+	return fmt.Sprintf("HTTPRPCTransport{Endpoint:%q}", printedOrigin(t.publicEndpoint))
 }
 
 func (t *httpRPCTransport) GoString() string { return t.String() }

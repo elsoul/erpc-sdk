@@ -1,11 +1,13 @@
 import {
   directRedactionVariants,
+  headerRedactionVariants,
   ErpcAbortedError,
   ErpcHttpError,
   ErpcInvalidResponseError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
   ErpcTransportError,
+  httpError,
 } from '../errors'
 import { BITCOIN_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
@@ -224,7 +226,7 @@ export class BitcoinHttpTransport {
       : ''
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : []
+      : headerRedactionVariants(this.#headers)
   }
 
   async request<TResult extends BitcoinJsonValue>(
@@ -272,7 +274,7 @@ export class BitcoinHttpTransport {
   #redaction(): BitcoinRedactionConfig {
     return this.#direct
       ? { additionalCredentials: this.#redactionVariants }
-      : { credential: this.#apiKey }
+      : { credential: this.#apiKey, additionalCredentials: this.#redactionVariants }
   }
 
   #ensureConfigured(): void {
@@ -304,7 +306,7 @@ export class BitcoinHttpTransport {
         } catch {
           // Preserve the stable HTTP error category.
         }
-        throw new ErpcHttpError(response.status)
+        throw httpError(response)
       }
       const text = await readResponseBody(response, controlled.signal)
       return decodeBitcoinJson(text)

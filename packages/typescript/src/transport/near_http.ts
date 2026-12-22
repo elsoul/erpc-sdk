@@ -1,5 +1,6 @@
 import {
   directRedactionVariants,
+  headerRedactionVariants,
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
@@ -185,7 +186,7 @@ export class NearHttpTransport {
     this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : []
+      : headerRedactionVariants(this.#headers)
   }
 
   async request<TResult>(
@@ -239,7 +240,7 @@ export class NearHttpTransport {
 
   #throwError(response: NearJsonObject): void {
     if (this.#direct) throwNearError(response, undefined, this.#redactionVariants)
-    else throwNearError(response, this.#apiKey, [])
+    else throwNearError(response, this.#apiKey, this.#redactionVariants)
   }
 
   async #post(body: unknown, options: RpcSendOptions): Promise<NearJsonValue> {

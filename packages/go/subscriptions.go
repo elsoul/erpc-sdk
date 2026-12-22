@@ -100,8 +100,15 @@ func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
 
 func (t *webSocketTransport) endpoint() string { return t.publicEndpoint }
 
-func (t *webSocketTransport) String() string {
-	return fmt.Sprintf("WebSocketTransport{Endpoint:%q}", t.publicEndpoint)
+func (t *webSocketTransport) String() string { return t.printed("WebSocketTransport") }
+
+// printed is what a client that holds this transport prints.
+func (t *webSocketTransport) printed(name string) string {
+	endpoint := ""
+	if t != nil {
+		endpoint = printedOrigin(t.publicEndpoint)
+	}
+	return fmt.Sprintf("%s{Endpoint:%q}", name, endpoint)
 }
 
 func (t *webSocketTransport) GoString() string { return t.String() }
@@ -331,6 +338,10 @@ type Subscription struct {
 	closed            atomic.Bool
 }
 
+func (s *Subscription) String() string { return s.transport.printed("Subscription") }
+
+func (s *Subscription) GoString() string { return s.String() }
+
 func (s *Subscription) Next(ctx context.Context, result any) error {
 	select {
 	case value, ok := <-s.notifications:
@@ -368,6 +379,10 @@ func (s *Subscription) Unsubscribe(ctx context.Context) (bool, error) {
 
 type SolanaSubscriptions struct{ transport *webSocketTransport }
 
+func (c SolanaSubscriptions) String() string { return c.transport.printed("SolanaSubscriptions") }
+
+func (c SolanaSubscriptions) GoString() string { return c.String() }
+
 func (c *SolanaSubscriptions) Endpoint() string { return c.transport.endpoint() }
 
 func (c *SolanaSubscriptions) AccountSubscribe(ctx context.Context, address string, options ...any) (*Subscription, error) {
@@ -394,6 +409,10 @@ func (c *SolanaSubscriptions) Raw(ctx context.Context, method string, params, re
 func (c *SolanaSubscriptions) close() error { return c.transport.close() }
 
 type EthereumSubscriptions struct{ transport *webSocketTransport }
+
+func (c EthereumSubscriptions) String() string { return c.transport.printed("EthereumSubscriptions") }
+
+func (c EthereumSubscriptions) GoString() string { return c.String() }
 
 func (c *EthereumSubscriptions) Endpoint() string { return c.transport.endpoint() }
 

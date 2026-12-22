@@ -15,7 +15,7 @@ import { decodeMessage, encodeMessage, type SuiField } from '../src/transport/su
 import { SuiReader } from '../src/transport/sui-proto'
 import vectors from '../../../registry/fixtures/sui-rpc-v2-vectors.json'
 
-const bytes = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from(hex.match(/../gu) ?? [], (byte) => Number.parseInt(byte, 16))
+const bytes = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from(Buffer.from(hex, 'hex'))
 const hex = (value: Uint8Array): string => Buffer.from(value).toString('hex')
 
 /** The vector's JSON form of a message as this package returns it. */

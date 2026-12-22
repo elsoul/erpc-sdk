@@ -261,11 +261,8 @@ module ERPC
   end
 
   class RpcNamespace
-    attr_reader :endpoint
-
     def initialize(transport, methods, parameter_mode:, batch_policy: :any, method_prefix: nil)
       @transport = transport
-      @endpoint = transport.endpoint
       prefix = method_prefix.nil? ? "" : "#{method_prefix}."
       @wire_methods = methods.to_h do |method|
         public_method = method.start_with?(prefix) ? method.delete_prefix(prefix) : method
@@ -275,6 +272,10 @@ module ERPC
       @aliases = @methods.to_h { |method, _| [snake_case(method), method] }.freeze
       @parameter_mode = parameter_mode
       @batch_policy = batch_policy
+    end
+
+    def endpoint
+      @transport.endpoint
     end
 
     def request(method, params = nil, decoder: nil)

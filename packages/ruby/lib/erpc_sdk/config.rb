@@ -132,10 +132,14 @@ module ERPC
 
     # Scheme, host and port, with "/" as the path.
     def origin(endpoint)
-      uri = URI.parse(endpoint)
+      uri = URI.parse(endpoint.to_s)
       uri.path = "/"
       uri.query = nil
+      uri.fragment = nil
+      uri.user = nil if uri.respond_to?(:user=)
       uri.to_s
+    rescue URI::InvalidURIError, ArgumentError
+      "[REDACTED]"
     end
 
     def unavailable_endpoint(namespace)
@@ -312,30 +316,17 @@ module ERPC
 
     def inspect
       key = api_key.nil? ? nil : "[REDACTED]"
-      "#<#{self.class} api_key=#{key.inspect} endpoint=#{endpoint.inspect} " \
-        "avalanche_endpoint=#{avalanche_endpoint.inspect} " \
-        "account_endpoint=#{account_endpoint.inspect} user_endpoint=#{user_endpoint.inspect} " \
+      "#<#{self.class} api_key=#{key.inspect} endpoint=#{URLs.origin(endpoint).inspect} " \
+        "avalanche_endpoint=#{URLs.origin(avalanche_endpoint).inspect} " \
+        "account_endpoint=#{URLs.origin(account_endpoint).inspect} user_endpoint=#{URLs.origin(user_endpoint).inspect} " \
         "header_names=#{headers.keys.inspect} timeout=#{timeout.inspect} " \
         "solana_rpc=#{solana_rpc.inspect} ethereum_rpc=#{ethereum_rpc.inspect} " \
         "avalanche_c_rpc=#{avalanche_c_rpc.inspect} " \
-        "base_endpoint=#{new_origin(base_endpoint).inspect} " \
+        "base_endpoint=#{URLs.origin(base_endpoint).inspect} " \
         "base_rpc=#{base_rpc.inspect} " \
-        "arbitrum_endpoint=#{new_origin(arbitrum_endpoint).inspect} " \
+        "arbitrum_endpoint=#{URLs.origin(arbitrum_endpoint).inspect} " \
         "arbitrum_rpc=#{arbitrum_rpc.inspect} " \
         "bitcoin_rpc=#{bitcoin_rpc.inspect}>"
-    end
-
-    private
-
-    def new_origin(value)
-      uri = URI.parse(value.to_s)
-      uri.path = "/"
-      uri.query = nil
-      uri.fragment = nil
-      uri.user = nil if uri.respond_to?(:user=)
-      uri.to_s
-    rescue URI::InvalidURIError, ArgumentError
-      "[REDACTED]"
     end
   end
 
@@ -353,7 +344,7 @@ module ERPC
     end
 
     def inspect
-      "#<#{self.class} access_token=[REDACTED] endpoint=#{endpoint.inspect} " \
+      "#<#{self.class} access_token=[REDACTED] endpoint=#{URLs.origin(endpoint).inspect} " \
         "header_names=#{headers.keys.inspect} timeout=#{timeout.inspect}>"
     end
   end

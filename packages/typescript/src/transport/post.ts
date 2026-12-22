@@ -3,6 +3,7 @@ import {
   ErpcHttpError,
   ErpcTimeoutError,
   ErpcTransportError,
+  httpError,
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
 
@@ -41,7 +42,7 @@ export const postJson = async (
       redirect: 'manual',
     })
     const text = await response.text()
-    if (!response.ok) throw new ErpcHttpError(response.status)
+    if (!response.ok) throw httpError(response)
     return text
   } catch (error) {
     if (error instanceof ErpcHttpError) throw error

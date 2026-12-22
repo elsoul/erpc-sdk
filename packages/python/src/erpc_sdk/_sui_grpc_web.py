@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
+from ._log_privacy import private_logs
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_proto import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
 from .bitcoin_transport import _close_response, _run_with_deadline
@@ -16,7 +17,7 @@ from .config import (
     RpcEndpointConfig,
     SuiGrpcWebEndpointConfig,
     direct_endpoint_redactions,
-    header_redactions,
+    hosted_redactions,
 )
 from .errors import (
     ErpcConfigError,
@@ -218,7 +219,7 @@ class SuiGrpcWebTransport:
         elif self._api_key is not None:
             self._base_url = endpoint or "https://sui.erpc.global/"
             self._headers = dict(headers or {})
-            self._redactions = (self._api_key, *header_redactions(self._headers))
+            self._redactions = hosted_redactions(self._api_key, self._headers)
             self._available = True
         else:
             self._base_url = ""
@@ -279,6 +280,7 @@ class SuiGrpcWebTransport:
             int(status), redact_text(_decode_status_message(message), self._redactions)
         )
 
+    @private_logs
     async def _send_and_read(self, method: str, body: bytes) -> tuple[bytes, httpx.Headers]:
         response: httpx.Response | None = None
         response_bytes: bytes | None = None

@@ -10,7 +10,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from .config import endpoint_with_path
+from ._log_privacy import private_logs
+from .config import endpoint_with_path, hosted_redactions
 from .errors import (
     ErpcAbortedError,
     ErpcConfigError,
@@ -133,7 +134,8 @@ class HttpJsonRpcTransport:
         self._client = client
         self._max_batch_size = max_batch_size
         self._direct = direct
-        self._redactions = tuple(redactions)
+        # A direct target passes its own; a hosted one hides the key and the headers.
+        self._redactions = tuple(redactions) if direct else hosted_redactions(api_key, headers)
         self._ids = itertools.count(1)
 
     @property
@@ -210,6 +212,7 @@ class HttpJsonRpcTransport:
             raise ErpcInvalidResponseError("ERPC returned an unexpected batch response id")
         return results
 
+    @private_logs
     async def _post(self, body: object, options: RequestOptions) -> object:
         transport_error: ErpcTransportError | None = None
         try:
@@ -237,6 +240,7 @@ class HttpJsonRpcTransport:
                         params={"api-key": self._api_key},
                         headers=self._headers,
                         json=body,
+                        follow_redirects=False,
                     ),
                     self._timeout,
                     options,
@@ -271,11 +275,10 @@ class HttpJsonRpcTransport:
         if not isinstance(code, int) or isinstance(code, bool) or not isinstance(message, str):
             raise ErpcInvalidResponseError("ERPC returned an invalid RPC error")
         data = error.get("data")
-        credentials = self._redactions if self._direct else (self._api_key or "")
         raise ErpcJsonRpcError(
             code,
-            redact_text(message, credentials),
-            redact_value(data, credentials) if data is not None else None,
+            redact_text(message, self._redactions),
+            redact_value(data, self._redactions) if data is not None else None,
         )
 
 
@@ -371,6 +374,7 @@ class RestTransport:
             headers=headers,
         )
 
+    @private_logs
     async def get(
         self,
         path: str,
@@ -379,7 +383,9 @@ class RestTransport:
     ) -> JsonValue:
         try:
             response = await _wait(
-                self._client.send(self._request(path, query)), self._timeout, options
+                self._client.send(self._request(path, query), follow_redirects=False),
+                self._timeout,
+                options,
             )
         except (ErpcAbortedError, ErpcTimeoutError):
             raise

@@ -73,6 +73,13 @@ type MayanSwiftV2LocalBuildConfig struct {
 	SolanaRPC          *RPCEndpointConfig `json:"solanaRpc,omitempty"`
 }
 
+func (c MayanSwiftV2LocalBuildConfig) String() string {
+	return fmt.Sprintf("MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint:%q, EthereumRPC:%s, SolanaRPC:%s}",
+		printedOrigin(c.SourceSwapEndpoint), c1RPCEndpointString(c.EthereumRPC), c1RPCEndpointString(c.SolanaRPC))
+}
+
+func (c MayanSwiftV2LocalBuildConfig) GoString() string { return c.String() }
+
 // MayanSwiftV2LocalContext is the complete caller-supplied local order
 // context. orderNonce is public entropy supplied by the caller, never a key.
 type MayanSwiftV2LocalContext struct {

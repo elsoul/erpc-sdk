@@ -81,7 +81,7 @@ module ERPC
         @headers = headers.to_h.dup
         @headers.delete_if { |name, _| name.to_s.casecmp?("authorization") }
         @headers["authorization"] = "Bearer #{@api_key}"
-        @redactions = [@api_key]
+        @redactions = Redaction.hosted_variants(@api_key, headers.to_h)
         @available = true
       else
         @target = nil

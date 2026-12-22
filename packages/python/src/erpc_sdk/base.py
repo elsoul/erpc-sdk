@@ -117,7 +117,7 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
         else:
             target = _set_api_key(endpoint, api_key) if api_key else ""
             scoped_headers = headers or {}
-            redactions = (api_key,) if api_key else ()
+            redactions = ()
         super().__init__(
             api_key=api_key,
             endpoint=target,

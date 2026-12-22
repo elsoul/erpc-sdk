@@ -26,6 +26,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import httpx
 from Crypto.Hash import keccak
 
+from ._log_privacy import private_logs
 from .bridge import (
     _BRIDGE_CAPABILITIES,
     _MISSING,
@@ -194,7 +195,7 @@ class MayanSwiftV2LocalBuild(TypedDict):
     validation: MayanSwiftV2LocalBuildValidation
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, repr=False, slots=True)
 class LocalRuntime:
     local_build: Mapping[str, object] | None
     http_client: httpx.AsyncClient
@@ -1608,6 +1609,8 @@ async def _fetch_source_swap(
         request = httpx.Request("GET", url, headers={"accept": "application/json"})
     except (TypeError, UnicodeError, ValueError, httpx.InvalidURL):
         _local_invalid()
+
+    @private_logs
     async def request_and_read() -> str:
         response: httpx.Response | None = None
         try:
@@ -1995,6 +1998,8 @@ async def _rpc_call(
         )
     except (TypeError, UnicodeError, ValueError, httpx.InvalidURL):
         _fail(BridgeErrorCode.SOURCE_RPC_TRANSPORT)
+
+    @private_logs
     async def request_and_read() -> str:
         response: httpx.Response | None = None
         try:

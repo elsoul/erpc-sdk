@@ -32,8 +32,6 @@
 - Fix `eth_call` on these EVM chains and TRON when the block is omitted and a
   state override is given: the override was sent in the position of the block.
   The block is now sent as `null`.
-- Rust: hosted calls on these EVM chains, NEAR and TRON no longer follow
-  redirects, as in the other packages.
 - Python: a WebSocket connection no longer follows a redirect during the
   handshake, on any chain. A redirected connection could have delivered a
   subscription request or a transaction to a host you had not configured.
@@ -41,9 +39,20 @@
   query and its headers the same way in all five packages, on every chain. A
   value under eight characters, such as a chain ID in the path, stays where it
   is part of a longer word, so revert data is no longer damaged.
-- Python, Go, Ruby and Rust: printing a direct endpoint configuration shows the
-  origin of its URLs only. The path was shown before, and many providers put
-  the key there.
+- All packages: API keys and other endpoint credentials stay out of redirects,
+  errors, printed values and logs.
+  - No request of any client follows a redirect. The redirect answer is the HTTP
+    error with its status. A browser hides the status, so there the status is 0.
+  - Errors of hosted calls leave out the values of the global `headers` as well as
+    the API key.
+  - Ruby: a header value the HTTP client refuses raises a `ConfigError` that does
+    not quote it.
+  - A printed configuration or client shows the origin of its URLs only, because
+    many providers put the key in the path. The value of an `endpoint` property is
+    unchanged.
+  - Python: the log records that `httpx`, `httpcore` and `websockets` write for the
+    SDK's own requests hold no path, query, header or message. Your own use of
+    these libraries logs as before.
 
 ## 0.14.0 (Node.js addon `@elsoul/erpc-sdk-swqos`)
 

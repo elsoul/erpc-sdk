@@ -103,7 +103,7 @@ module ERPC
       elsif @api_key
         @target_prefix = endpoint || facts.hosted_target
         @headers = headers.to_h.dup
-        @redactions = [@api_key, *Redaction.direct_variants(http_url: "", headers: @headers)]
+        @redactions = Redaction.hosted_variants(@api_key, headers.to_h)
         @available = true
       else
         @target_prefix = nil

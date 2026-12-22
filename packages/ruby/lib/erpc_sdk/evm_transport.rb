@@ -19,7 +19,7 @@ module ERPC
         redactions = Redaction.direct_variants(http_url: target, headers: headers)
       elsif api_key
         target = hosted_target(endpoint, api_key)
-        redactions = [api_key]
+        redactions = Redaction.hosted_variants(api_key, headers.to_h)
       else
         target = URLs.unavailable_endpoint(namespace)
         redactions = []

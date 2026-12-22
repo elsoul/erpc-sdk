@@ -125,10 +125,7 @@ impl HttpJsonRpcTransport {
         let api_key = (!config.api_key.is_empty()).then_some(config.api_key);
         endpoint.set_query(None);
         endpoint.set_fragment(None);
-        let mut redaction_secrets = Vec::new();
-        if let Some(api_key) = &api_key {
-            redaction_secrets.push(api_key.clone());
-        }
+        let redaction_secrets = merge_secrets(api_key.iter().cloned().collect(), &config.headers);
         Self::from_parts(
             api_key,
             endpoint,

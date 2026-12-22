@@ -23,7 +23,7 @@ module ERPC
     end
 
     def inspect
-      "#<#{self.class} endpoint=#{URLs.public_endpoint(@uri).inspect}>"
+      "#<#{self.class} endpoint=#{URLs.origin(@uri).inspect}>"
     end
 
     def write_text(text)
@@ -232,7 +232,7 @@ module ERPC
     end
 
     def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect}>"
+      "#<#{self.class} endpoint=#{URLs.origin(@connection_url).inspect}>"
     end
 
     def request(method, params = nil)

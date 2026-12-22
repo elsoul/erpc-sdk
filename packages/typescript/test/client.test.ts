@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { inspect } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import {
   AVALANCHE_AVAX_METHODS,
@@ -8,6 +9,7 @@ import {
   AVALANCHE_PROPOSER_VM_METHODS,
   AVALANCHE_X_CHAIN_METHODS,
   createErpcClient,
+  createErpcCloudClient,
   ErpcBatchPolicyError,
   ErpcConfigError,
   ErpcHttpError,
@@ -843,6 +845,99 @@ describe('ERPC client', () => {
     })
     expect(fetchCount).toBe(0)
     client.close()
+  })
+
+  it('does not follow redirects from hosted endpoints', async () => {
+    const paths: string[] = []
+    const server = createServer((request, response) => {
+      paths.push(request.url ?? '')
+      response.writeHead(302, { location: '/redirected' }).end()
+    })
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    try {
+      const { port } = server.address() as { readonly port: number }
+      const endpoint = `http://127.0.0.1:${port}`
+      const erpc = createErpcClient({
+        apiKey: 'key',
+        endpoint,
+        avalancheEndpoint: endpoint,
+        accountEndpoint: endpoint,
+        userEndpoint: endpoint,
+      })
+      const cloud = createErpcCloudClient({ accessToken: 'token', endpoint })
+      const calls = [
+        () => erpc.solana.rpc.getHealth().send(),
+        () => erpc.ethereum.rpc.eth_chainId().send(),
+        () => erpc.avalanche.rpc.eth_chainId().send(),
+        () => erpc.account.getTokenBalance(),
+        () => erpc.usage.getMonthlyApiKeyUsage(),
+        () => cloud.usage.getMonthlyApiKeyUsage(),
+      ]
+      for (const call of calls) {
+        await expect(call()).rejects.toMatchObject({ code: 'ERPC_HTTP', status: 302 })
+      }
+      expect(paths).toHaveLength(calls.length)
+      expect(paths).not.toContain('/redirected')
+    } finally {
+      await new Promise((resolve) => { server.close(resolve) })
+    }
+  })
+
+  it('reports a redirect that the runtime hides as a clear HTTP error', async () => {
+    // Browsers answer `redirect: 'manual'` with this opaque response.
+    const opaque = { type: 'opaqueredirect', status: 0, ok: false, body: null, text: async () => '' }
+    const fetch = async () => opaque as unknown as Response
+    const erpc = createErpcClient({ apiKey: 'key', fetch })
+    const calls = [
+      () => erpc.solana.rpc.getHealth().send(),
+      () => erpc.bitcoin.rpc.getBlockCount().send(),
+      () => erpc.near.rpc.status().send(),
+      () => erpc.sui.grpc.getServiceInfo().send(),
+      () => erpc.account.getTokenBalance(),
+    ]
+    for (const call of calls) {
+      await expect(call()).rejects.toMatchObject({
+        code: 'ERPC_HTTP',
+        message: 'ERPC answered with a redirect, which is not followed',
+        status: 0,
+      })
+    }
+  })
+
+  it('redacts global header values from hosted RPC errors', async () => {
+    const erpc = createErpcClient({
+      apiKey: 'key',
+      headers: { 'x-global': 'header-secret' },
+      fetch: async (_input, init) => {
+        const { id } = JSON.parse(String(init?.body)) as { readonly id: number }
+        const error = { code: -32000, message: 'bad header-secret', data: ['header-secret'] }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id, error }))
+      },
+    })
+    const calls = [
+      () => erpc.solana.rpc.getHealth().send(),
+      () => erpc.base.rpc.eth_chainId().send(),
+      () => erpc.bitcoin.rpc.getBlockCount().send(),
+      () => erpc.near.rpc.status().send(),
+    ]
+    for (const call of calls) {
+      await expect(call()).rejects.toMatchObject({ message: 'bad [REDACTED]', data: ['[REDACTED]'] })
+    }
+  })
+
+  it('prints clients without credentials', () => {
+    const node = {
+      httpUrl: 'https://node.example/path-secret?key=query-secret',
+      webSocketUrl: 'wss://node.example/?key=query-secret',
+      headers: { 'x-node': 'header-secret' },
+    }
+    const direct = createErpcClient({ solanaRpc: node, ethereumRpc: node, avalancheCRpc: node })
+    const hosted = createErpcClient({ apiKey: 'key-secret', headers: { 'x-global': 'header-secret' } })
+    const cloud = createErpcCloudClient({ accessToken: 'token-secret' })
+    for (const value of [direct, hosted, cloud]) {
+      expect(inspect(value, { depth: null, showHidden: true })).not.toContain('-secret')
+      expect(JSON.stringify(value)).not.toContain('-secret')
+    }
   })
 
   it('does not follow redirects from direct HTTP endpoints', async () => {
