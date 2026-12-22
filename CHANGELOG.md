@@ -8,7 +8,8 @@
   that needed a type assertion before.
 - Sui: `getServiceInfo`, `getObject` and `getBalance` now raise the server's error
   when it refuses a call, such as code 5 for an object that does not exist, as the
-  other 17 methods do. Until now they raised the invalid-response error.
+  other 17 methods do. Until now they raised the invalid-response error. If you
+  catch that error to detect a refusal, catch the JSON-RPC error instead.
 - Docs: the filter methods on Base and all 34 Hyperliquid methods work on the
   default endpoints, so the two notes in `docs/METHODS.md` are gone. The README
   says where an RPC error carries its reason (`error.data.reason`).
