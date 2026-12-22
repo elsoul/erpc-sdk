@@ -578,7 +578,22 @@ Catalog, credit, and resource results are projected onto documented public
 fields. Interactive login and operating-system keychain storage belong to
 the ERPC command-line client.
 
-## Exact integers and named result types
+## Named result types and exact integers
+
+On Solana, Ethereum and Avalanche C-Chain, most results have the type `JsonValue`.
+`TypedErpcClient` is the same client with the documented fields named:
+
+```ts
+import { createErpcClient, type TypedErpcClient } from '@elsoul/erpc-sdk'
+
+const erpc = createErpcClient({ apiKey }) as TypedErpcClient
+
+const transaction = await erpc.solana.rpc.getTransaction(signature).send()
+console.log(transaction?.meta?.fee)
+```
+
+A field the type does not name stays readable as `JsonValue`. The other EVM chains
+have these result types in both clients.
 
 `send()` reads JSON as `JSON.parse` does, so an integer over 2^53 - 1 is rounded.
 `sendExact()` returns it as a `bigint` and every other number as a `number`:
@@ -591,23 +606,6 @@ const total = BigInt(value.total) // exact
 Every JSON-RPC call and batch has it, over HTTP and WebSocket. Bitcoin, NEAR, TRON
 and Sui results are exact from `send()` already. The notifications of a subscription
 round as `send()` does.
-
-On Solana, Ethereum and Avalanche C-Chain, most results have the type `JsonValue`.
-`TypedErpcClient` is the same client with the documented fields named:
-
-```ts
-import { createErpcClient, type TypedErpcClient } from '@elsoul/erpc-sdk'
-
-const erpc = createErpcClient({ apiKey }) as TypedErpcClient
-
-const transaction = await erpc.solana.rpc.getTransaction(signature).send()
-console.log(transaction?.meta?.fee)
-const block = await erpc.ethereum.rpc.eth_getBlockByNumber('latest', false).send()
-console.log(block?.timestamp)
-```
-
-A field the type does not name stays readable as `JsonValue`. The other EVM chains
-have these result types in both clients.
 
 ## Raw methods
 
