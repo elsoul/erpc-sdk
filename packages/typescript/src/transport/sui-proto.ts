@@ -370,9 +370,11 @@ const decodeBalanceEnvelope = (reader: SuiReader): SuiBalanceWire => {
       balance = { ...balance, ...next }
     } else reader.skip(wire, field)
   }
-  if (balance.coinType === undefined || balance.balance === undefined || balance.addressBalance === undefined || balance.coinBalance === undefined) throw invalidSuiResponse()
-  if (balance.addressBalance + balance.coinBalance !== balance.balance) throw invalidSuiResponse()
-  return balance as SuiBalanceWire
+  const { coinType, balance: total, addressBalance = 0n, coinBalance = 0n } = balance
+  if (coinType === undefined || total === undefined) throw invalidSuiResponse()
+  // Sui leaves out a part that is zero. The sum still has to match the total.
+  if (addressBalance + coinBalance !== total) throw invalidSuiResponse()
+  return { coinType, balance: total, addressBalance, coinBalance }
 }
 
 export const decodeServiceInfoResponse = (payload: Uint8Array): SuiServiceInfoWire => decodeServiceInfo(new SuiReader(payload))

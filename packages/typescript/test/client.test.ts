@@ -936,6 +936,40 @@ describe('ERPC client', () => {
     client.close()
   })
 
+  it('sends a bigint parameter as an integer and rejects one that JSON cannot hold', async () => {
+    const requests: { body: unknown; url: string }[] = []
+    const sockets: { send(data: string): void }[] = []
+    class Socket extends EventTarget {
+      readyState = 1
+      constructor() { super(); sockets.push(this); queueMicrotask(() => this.dispatchEvent(new Event('open'))) }
+      close(): void {}
+      send(data: string): void {
+        const body = JSON.parse(data) as { id: number }
+        requests.push({ body, url: 'socket' })
+        this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ jsonrpc: '2.0', id: body.id, result: 1 }) }))
+      }
+    }
+    const erpc = createErpcClient({ apiKey: 'key', fetch: rpcFetch(requests), webSocket: Socket as unknown as typeof WebSocket })
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    const calls: ((param: never) => Promise<unknown>)[] = [
+      (param) => erpc.solana.rpc.request('getBlockTime', [param]).send(),
+      (param) => erpc.solana.rpc.batch([{ method: 'getBlockTime', params: [param] }]).send(),
+      (param) => erpc.base.rpc.request('eth_call', [param]).send(),
+      (param) => erpc.bitcoin.rpc.getBlockHash(param).send(),
+      (param) => erpc.ethereum.subscriptions.subscribe('logs', () => {}, param),
+    ]
+    for (const call of calls) {
+      requests.length = 0
+      await call(981_229n as never).catch(() => undefined)
+      expect(JSON.stringify(requests)).toMatch(/[[,]981229\]/u)
+      requests.length = 0
+      for (const param of [2n ** 64n, loop]) await expect(call(param as never)).rejects.toBeInstanceOf(ErpcConfigError)
+      expect(requests).toEqual([])
+    }
+    erpc.close()
+  })
+
   it('does not follow redirects from hosted endpoints', async () => {
     const paths: string[] = []
     const server = createServer((request, response) => {

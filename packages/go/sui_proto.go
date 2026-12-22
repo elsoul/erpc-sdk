@@ -119,14 +119,12 @@ type suiObject struct {
 }
 
 type suiBalance struct {
-	coinType          string
-	coinTypeSet       bool
-	balance           uint64
-	balanceSet        bool
-	addressBalance    uint64
-	addressBalanceSet bool
-	coinBalance       uint64
-	coinBalanceSet    bool
+	coinType       string
+	coinTypeSet    bool
+	balance        uint64
+	balanceSet     bool
+	addressBalance uint64
+	coinBalance    uint64
 }
 
 type suiReader struct {
@@ -507,7 +505,6 @@ func decodeSuiBalance(data []byte, target *suiBalance, depth int) error {
 			if err != nil {
 				return err
 			}
-			target.addressBalanceSet = true
 		case 5:
 			if err := suiRequireWire(wire, 0); err != nil {
 				return err
@@ -516,7 +513,6 @@ func decodeSuiBalance(data []byte, target *suiBalance, depth int) error {
 			if err != nil {
 				return err
 			}
-			target.coinBalanceSet = true
 		default:
 			if err := reader.skip(field, wire, depth); err != nil {
 				return err
@@ -551,7 +547,8 @@ func decodeSuiBalanceResponse(data []byte) (SuiBalance, error) {
 			return SuiBalance{}, err
 		}
 	}
-	if !present || !balance.coinTypeSet || !balance.balanceSet || !balance.addressBalanceSet || !balance.coinBalanceSet || balance.addressBalance > ^uint64(0)-balance.coinBalance || balance.addressBalance+balance.coinBalance != balance.balance {
+	// Sui leaves out a part that is zero. The sum still has to match the total.
+	if !present || !balance.coinTypeSet || !balance.balanceSet || balance.addressBalance > ^uint64(0)-balance.coinBalance || balance.addressBalance+balance.coinBalance != balance.balance {
 		return SuiBalance{}, bitcoinInvalidResponse()
 	}
 	return SuiBalance{CoinType: balance.coinType, Balance: balance.balance, AddressBalance: balance.addressBalance, CoinBalance: balance.coinBalance}, nil

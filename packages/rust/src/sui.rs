@@ -345,8 +345,9 @@ fn decode_balance(bytes: &[u8]) -> Result<SuiBalance> {
     let result = SuiBalance {
         coin_type: required(balance.coin_type)?,
         balance: required(balance.total)?,
-        address_balance: required(balance.address)?,
-        coin_balance: required(balance.coin)?,
+        // Sui leaves out a part that is zero. The sum still has to match the total.
+        address_balance: balance.address.unwrap_or(0),
+        coin_balance: balance.coin.unwrap_or(0),
     };
     let components = result
         .address_balance

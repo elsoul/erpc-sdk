@@ -11,6 +11,7 @@ import {
 } from '../errors'
 import type { JsonRpcTransport } from '../rpc/client'
 import { parseExactIntegers } from './exact_json'
+import { requestJson } from './request_json'
 import type {
   JsonRpcErrorObject,
   JsonRpcId,
@@ -202,10 +203,11 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
   ): Promise<TResult> {
     await this.#open()
     const id = this.#id()
-    const promise = this.#waitFor<TResult>(id, options)
     const request: Record<string, unknown> = { jsonrpc: '2.0', id, method }
     if (params !== undefined) request.params = params
-    this.#send(request, id)
+    const json = requestJson(request)
+    const promise = this.#waitFor<TResult>(id, options)
+    this.#send(json, [id])
     return promise
   }
 
@@ -232,15 +234,13 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
         method: call.method,
       }
       if (call.params !== undefined) request.params = call.params
-      return { id, request, response: this.#waitFor(id, options) }
+      return request
     })
-
-    try {
-      this.#socket?.send(JSON.stringify(requests.map(({ request }) => request)))
-    } catch (error) {
-      for (const { id } of requests) this.#reject(id, error)
-    }
-    return Promise.all(requests.map(({ response }) => response)) as unknown as Promise<TResult>
+    const json = requestJson(requests)
+    const ids = requests.map(({ id }) => id as number)
+    const responses = ids.map((id) => this.#waitFor(id, options))
+    this.#send(json, ids)
+    return Promise.all(responses) as unknown as Promise<TResult>
   }
 
   async #open(): Promise<void> {
@@ -255,11 +255,11 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     return id
   }
 
-  #send(request: unknown, id: JsonRpcId): void {
+  #send(json: string, ids: readonly JsonRpcId[]): void {
     try {
-      this.#socket?.send(JSON.stringify(request))
-    } catch (error) {
-      this.#reject(id, error)
+      this.#socket?.send(json)
+    } catch {
+      for (const id of ids) this.#reject(id)
     }
   }
 
@@ -294,7 +294,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     })
   }
 
-  #reject(id: JsonRpcId, _reason: unknown): void {
+  #reject(id: JsonRpcId): void {
     const pending = this.#pending.get(id)
     if (!pending) return
     pending.cleanup()

@@ -498,8 +498,9 @@ def _decode_balance_envelope(reader: _Reader) -> SuiBalanceWire:
             reader.skip(wire, field)
     coin_type = result.get("coin_type")
     balance = result.get("balance")
-    address_balance = result.get("address_balance")
-    coin_balance = result.get("coin_balance")
+    # Sui leaves out a part that is zero. The sum still has to match the total.
+    address_balance = result.get("address_balance", 0)
+    coin_balance = result.get("coin_balance", 0)
     if not all(
         isinstance(value, (str, int))
         for value in (coin_type, balance, address_balance, coin_balance)

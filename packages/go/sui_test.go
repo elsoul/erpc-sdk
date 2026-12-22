@@ -80,6 +80,26 @@ func TestSuiGoldenRequestFramesAndResponses(t *testing.T) {
 	}
 }
 
+func TestSuiBalancePartThatIsLeftOutIsZero(t *testing.T) {
+	for _, testCase := range []struct {
+		fields []byte
+		want   *SuiBalance
+	}{
+		{[]byte{0x18, 5, 0x28, 5}, &SuiBalance{Balance: 5, CoinBalance: 5}},
+		{[]byte{0x18, 5, 0x20, 5}, &SuiBalance{Balance: 5, AddressBalance: 5}},
+		{[]byte{0x18, 0}, &SuiBalance{}},
+		{[]byte{0x18, 5, 0x28, 4}, nil},
+		{[]byte{0x18, 5}, nil},
+		{[]byte{0x20, 0, 0x28, 0}, nil},
+	} {
+		message := append([]byte{0x0a, 0x00}, testCase.fields...)
+		balance, err := decodeSuiBalanceResponse(append([]byte{0x0a, byte(len(message))}, message...))
+		if (err == nil) != (testCase.want != nil) || (testCase.want != nil && balance != *testCase.want) {
+			t.Errorf("fields %x: balance = %#v, %v", testCase.fields, balance, err)
+		}
+	}
+}
+
 func TestSuiActualLoopbackTransportAndPrefixRouting(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/tenant%2Fone/sui.rpc.v2.LedgerService/GetServiceInfo" && request.URL.Path != "/tenant/one/sui.rpc.v2.LedgerService/GetServiceInfo" {

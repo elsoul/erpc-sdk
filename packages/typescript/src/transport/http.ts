@@ -13,6 +13,7 @@ import {
 } from '../errors'
 import { endpointWithPath } from '../config'
 import { parseExactIntegers } from './exact_json'
+import { requestJson } from './request_json'
 import type {
   JsonRpcFailure,
   JsonRpcId,
@@ -280,6 +281,7 @@ export class HttpJsonRpcTransport {
       throw new ErpcAbortedError()
     }
 
+    const json = requestJson(body)
     const url = new URL(endpoint)
     if (!this.#direct) url.searchParams.set('api-key', this.#apiKey)
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
@@ -293,7 +295,7 @@ export class HttpJsonRpcTransport {
               ...this.#headers,
               'content-type': 'application/json',
             },
-        body: JSON.stringify(body),
+        body: json,
         signal: controlled.signal,
         redirect: 'manual',
         ...(this.#direct ? { credentials: 'omit' as const } : {}),

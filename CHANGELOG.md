@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Sui: `getBalance` now works for an address whose balance is only in coins, only
+  in the address balance, or zero. Sui leaves out a part that is zero, and the
+  five packages rejected that answer with the invalid-response error. A part that
+  is left out is now `0`.
+- TypeScript: a request parameter can be a `bigint` on every chain, as it could on
+  NEAR and TRON. `erpc.bitcoin.rpc.getBlockHash(height)` takes the `bigint` that
+  `getBlockCount()` returns. Until now such a call failed with `Unable to reach
+  ERPC` although nothing was sent.
+- TypeScript: a request parameter that JSON cannot hold, such as an object that
+  contains itself, now fails with `ErpcConfigError` instead of `Unable to reach
+  ERPC`.
+
 ## 0.16.0
 
 - The five packages move from 0.15.0 to 0.16.0, and so does the Node.js addon

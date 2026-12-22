@@ -24,6 +24,7 @@ import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
 import { endpointWithPath } from '../config'
 import { sendBatch } from './batch'
 import { wrapFetch } from './fetch'
+import { requestJson } from './request_json'
 
 interface GeneratedEndpointMode {
   readonly mode: string
@@ -289,13 +290,14 @@ export class BitcoinHttpTransport {
   ): Promise<BitcoinJsonValue> {
     this.#ensureConfigured()
     if (options.signal?.aborted) throw new ErpcAbortedError()
+    const json = requestJson(body)
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
 
     try {
       const response = await this.#fetch(this.#requestEndpoint, {
         method: 'POST',
         headers: requestHeaders(this.#direct, this.#headers, this.#apiKey),
-        body: JSON.stringify(body),
+        body: json,
         signal: controlled.signal,
         credentials: 'omit',
         redirect: 'manual',

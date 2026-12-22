@@ -217,8 +217,11 @@ module ERPC
     def parse_balance_response(payload)
       outer = parse_message(payload, 0, { 1 => 2 }, repeated_fields: [1]); raise_invalid! unless outer.key?(1)
       fields = merge_embedded(outer.fetch(1), 1, { 1 => 2, 3 => 0, 4 => 0, 5 => 0 }, string_fields: [1])
-      required = [1, 3, 4, 5]; raise_invalid! unless required.all? { |field| fields.key?(field) }
-      balance = u64_field(fields.fetch(3)); address_balance = u64_field(fields.fetch(4)); coin_balance = u64_field(fields.fetch(5))
+      required = [1, 3]; raise_invalid! unless required.all? { |field| fields.key?(field) }
+      balance = u64_field(fields.fetch(3))
+      # Sui leaves out a part that is zero. The sum still has to match the total.
+      address_balance = fields.key?(4) ? u64_field(fields.fetch(4)) : 0
+      coin_balance = fields.key?(5) ? u64_field(fields.fetch(5)) : 0
       raise_invalid! unless address_balance <= MAX_U64 - coin_balance && address_balance + coin_balance == balance
       SuiBalance.new(coin_type: string_field(fields.fetch(1)), balance: balance, address_balance: address_balance, coin_balance: coin_balance)
     end
