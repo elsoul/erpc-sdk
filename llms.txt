@@ -10,12 +10,12 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain. Set a URL only for the user's own node.
 - In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
 - Close the client when the program ends.
-- Each call is sent once. The SDK never repeats it. Repeat a read yourself, after a wait, and only after a timeout, a lost connection, HTTP `429`, or HTTP `5xx`. Before you send a transaction again, look for the first one by its hash.
+- Each call is sent once. The SDK never repeats it. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Before you send a transaction again, look for the first one by its hash.
 - No package takes a wallet's private key. Sign with the user's own wallet library and pass the signed transaction.
-- When a call fails on an EVM chain, NEAR, or Bitcoin, branch on `data.reason` of the JSON-RPC error, not on the words of its message. The reason can be missing, so handle that case too: read `rpcCode` and the message.
+- When a call fails on an EVM chain, NEAR, or Bitcoin, branch on the reason inside the data of the JSON-RPC error, not on the words of its message. The data can be missing or a string, and then there is no reason. In that case, read the code and the message. "JSON-RPC errors" below names them in each language.
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
-- On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches.
-- In TypeScript, use `sendExact()` when an integer can be over 2^53 - 1.
+- On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches. The extended Solana methods, such as those under `das`, also allow one request per 10 seconds. WebSocket on Base needs a paid plan.
+- In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana or EVM result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
 - Call only methods in the method list. `raw` sends a method that has no typed call.
 
 ## Install and first call
@@ -28,15 +28,56 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 | Go | `go get github.com/elsoul/erpc-sdk/packages/go` | `erpc.NewClient(erpc.Config{APIKey: apiKey})` | `client.Solana.RPC.GetSlot(ctx)` |
 | Ruby | `gem install erpc-sdk` | `ERPC::Client.new(ERPC::ClientConfig.new(api_key: api_key))` | `erpc.solana.rpc.get_slot.send` |
 
-The name of a method follows its name on the wire, in the style of the language. The method list has a table. `eth_getLogs` on Base is `erpc.base.rpc.eth_getLogs(filter)` in TypeScript, `eth_get_logs` in Rust, Python, and Ruby, and `client.Base.RPC.EthGetLogs(ctx, filter)` in Go. A name that is one word on the wire is split into its words: `getbestblockhash` on Bitcoin is `getBestBlockHash`, `get_best_block_hash`, or `GetBestBlockHash`.
+Import `createErpcClient` from `@elsoul/erpc-sdk` in TypeScript, `ErpcClient` and `ErpcClientConfig` from `erpc_sdk` in Rust and Python, and `github.com/elsoul/erpc-sdk/packages/go` as `erpc` in Go. In Ruby, `require 'erpc_sdk'`.
 
-In Rust, a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana. A result without a type of its own is a `serde_json::Value`. In Go, such a result is a `json.RawMessage`.
+## Names
 
-On Sui, `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, whose fields follow the style of the language: `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message. In Python a message is a dict with snake_case keys, `(await erpc.sui.grpc.list_balances({"owner": "0x5"}).send())["balances"]`, and in Ruby a Hash with string keys.
+The name of a method follows its name on the wire, in the style of the language. A name that is one word on the wire is split into its words.
 
-A NEAR call needs a block: `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby.
+| Language | `eth_getLogs` on Base | `getbestblockhash` on Bitcoin |
+| --- | --- | --- |
+| TypeScript | `erpc.base.rpc.eth_getLogs(filter)` | `erpc.bitcoin.rpc.getBestBlockHash()` |
+| Rust | `erpc.base.rpc.eth_get_logs(json!([filter]))?` | `erpc.bitcoin.rpc.get_best_block_hash()` |
+| Python, Ruby | `erpc.base.rpc.eth_get_logs(filter)` | `erpc.bitcoin.rpc.get_best_block_hash()` |
+| Go | `client.Base.RPC.EthGetLogs(ctx, filter)` | `client.Bitcoin.RPC.GetBestBlockHash(ctx)` |
 
-Namespaces: `solana`, `ethereum`, `avalanche`, `base`, `arbitrum`, `polygon`, `bsc`, `optimism`, `kaia`, `soneium`, `monad`, `hyperliquid`, `arc`, `robinhood`, `bitcoin`, `near`, `tron`, `sui`. JSON-RPC methods are under `rpc`, Sui under `sui.grpc`, the TRON HTTP API under `tron.wallet`, and WebSocket subscriptions of Solana, Ethereum, Avalanche, and Base under `subscriptions`. On Solana, call `accountSubscribe` or `transactionSubscribe`, and for any other subscription `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` in TypeScript.
+Each chain has a namespace, and its methods are under these names:
+
+| Chain | Names in TypeScript |
+| --- | --- |
+| `solana` | `rpc`, `das`, `history`, `leaders`, `analytics`, `subscriptions` |
+| `ethereum`, `base` | `rpc`, `subscriptions` |
+| `avalanche` | `rpc` and `subscriptions` for the C-Chain, `avax`, `xChain`, `pChain`, `proposerVm`, `info`, `index` |
+| `arbitrum`, `polygon`, `bsc`, `optimism`, `kaia`, `soneium`, `monad`, `hyperliquid`, `arc`, `robinhood`, `bitcoin`, `near` | `rpc` |
+| `tron` | `rpc`, and `wallet` and `walletSolidity` for the HTTP API |
+| `sui` | `grpc` |
+
+Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XChain`, `WalletSolidity`, `DAS`, `AVAX`, `ProposerVM`, and `GRPC`. In Rust, `erpc.tron.wallet()`, `erpc.tron.wallet_solidity()`, and `erpc.base.subscriptions()` are methods, so they need the parentheses. `erpc.account` and `erpc.usage` read the token balance and the usage of the ERPC account.
+
+## Arguments and results
+
+- **Rust:** a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`, and needs a `?` before `.send()`. A method that never takes any, such as `erpc.base.rpc.eth_block_number()`, has neither. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana, where `get_balance` puts it in `value`. A result without a type of its own is a `serde_json::Value`.
+- **Go:** a result without a type of its own is a `json.RawMessage`.
+- **NEAR:** `block`, `callFunction`, `experimentalProtocolConfig`, and the methods whose names start with `view` or contain `Changes` need a block reference, and the other NEAR methods do not. It is `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby. The results of `viewAccount`, `block`, and `status` are objects, so read `account.amount` in Python and Ruby too.
+- **Sui:** `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, with fields such as `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message:
+
+| Language | The coins that a Sui address holds |
+| --- | --- |
+| TypeScript | `(await erpc.sui.grpc.listBalances({ owner: '0x5' }).send()).balances` |
+| Rust | `erpc.sui.grpc.list_balances(&sui_rpc_v2::ListBalancesRequest { owner: Some("0x5".into()), ..Default::default() })?.send().await?.balances` |
+| Python | `(await erpc.sui.grpc.list_balances({"owner": "0x5"}).send())["balances"]` |
+| Go | `client.Sui.GRPC.ListBalances(ctx, &suirpcv2.ListBalancesRequest{Owner: &owner})`, with `github.com/elsoul/erpc-sdk/packages/go/suirpcv2` |
+| Ruby | `erpc.sui.grpc.list_balances({ 'owner' => '0x5' }).send['balances']` |
+
+- **Subscriptions on Solana:** call `accountSubscribe` or `transactionSubscribe`. For any other subscription, call `rawSubscribe`, in TypeScript `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)`.
+
+## JSON-RPC errors
+
+- **TypeScript:** `ErpcJsonRpcError` has `rpcCode`, `message`, and `data`. The reason is `((error.data ?? {}) as { reason?: string }).reason`.
+- **Rust:** `ErpcError::JsonRpc { code, message, data }`. The reason is `data.as_ref().and_then(|data| data["reason"].as_str())`.
+- **Python:** `ErpcJsonRpcError` has `rpc_code` and `data`, and `str(error)` is the message. The reason is `error.data.get("reason") if isinstance(error.data, dict) else None`.
+- **Go:** `*erpc.Error` with the kind `erpc.ErrorRPC` has `Code`, `Message`, and `Data`. The reason is the field `reason` of the JSON object in `Data`.
+- **Ruby:** `ERPC::JsonRpcError` has `code`, `message`, and `data`. The reason is `error.data['reason'] if error.data.is_a?(Hash)`.
 
 ## Methods
 

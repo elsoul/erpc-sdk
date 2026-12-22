@@ -22,7 +22,8 @@ one word, such as `getbestblockhash`, is split into its words.
 | Ruby | `erpc.base.rpc.eth_get_logs(filter).send` | `erpc.bitcoin.rpc.get_best_block_hash.send` |
 
 In Rust, a Solana or EVM method that can take arguments takes them as one JSON
-array. Pass `json!([])` to leave them all out.
+array. Pass `json!([])` to leave them all out. A method that never takes any, such as
+`eth_block_number()`, has no parameter and needs no `?`.
 
 ## Solana account reads on Agave v4.5
 
@@ -176,7 +177,8 @@ transactionUnsubscribe
 ```
 
 For another Solana subscription, call `rawSubscribe` with the names of its two
-methods, for example `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)`.
+methods, for example `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` in
+TypeScript.
 
 ### Ethereum JSON-RPC
 
@@ -494,6 +496,8 @@ names in snake_case, Go in PascalCase.
 - A block reference is one of a finality (`final` or `optimistic`), a height or a
   hash. Send other forms with `raw`.
 - `gasPrice` without a block and `validators` without an epoch ask for the latest.
+- `viewAccount`, `block` and `status` return objects in every language, so read
+  `account.amount` in Python and Ruby too. Every other result is plain JSON.
 
 TRON JSON-RPC (`erpc.tron.rpc`, 24):
 
@@ -594,7 +598,8 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
   [Sui RPC v2 schema](https://github.com/MystenLabs/sui-apis). Each package
   exports them: `SuiRpcV2` in TypeScript, `sui_rpc_v2` in Rust and Python and the
   package `suirpcv2` in Go. In Python a message is a dict with
-  snake_case keys, and in Ruby a Hash with string keys.
+  snake_case keys, and in Ruby a Hash with string keys. In Go, pass a pointer to
+  the request, whose optional fields are pointers too.
 - A field the server did not send is absent. Many methods return only a few
   fields unless the request has a read mask.
 - When the server refuses a call, every method raises the error that JSON-RPC
