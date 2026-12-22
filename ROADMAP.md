@@ -167,9 +167,7 @@ The canonical source now includes two direct native-USDC directions:
 and `bridge-mayan-swift-v2-usdc-sol-eth` (the reverse). These rows use
 `required: false` self-referential source-USDC fields, null router fields, six
 direct dependencies without the EURC source-swap builder or Jupiter, and the
-Ethereum selector `0xe4269fc4`. The addition remains unreleased; current
-published `0.8.0` packages are EURC-only until a future version is explicitly
-published.
+Ethereum selector `0xe4269fc4`. They are available since `0.9.0`.
 
 The shared bridge fixtures and parity verifier define the cross-language
 behavior contract. Root's public read-only EURC quote observations are
@@ -212,7 +210,7 @@ is publicly available and contract-tested:
 - paginated token-account-by-owner V2 queries;
 - compressed-state and zero-knowledge RPC;
 - preconfirmation subscriptions;
-- Ethereum debug, trace, execution-client, and consensus-layer namespaces;
+- Ethereum consensus-layer (Beacon API) namespaces;
 - optional add-on namespaces.
 
 Releases are manually approved and publication is human-invoked. Merging a

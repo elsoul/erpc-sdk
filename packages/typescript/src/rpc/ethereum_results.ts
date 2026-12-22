@@ -159,7 +159,7 @@ export type EthereumTrace = JsonShape<{
   readonly action: JsonObject
   readonly blockHash?: Hex | null
   readonly blockNumber?: number | null
-  readonly error?: string
+  readonly error?: string | null
   readonly result?: JsonValue
   readonly subtraces: number
   readonly traceAddress: readonly number[]

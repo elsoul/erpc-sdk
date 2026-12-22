@@ -12,13 +12,13 @@ subscriptions, account usage, and scoped Cloud reads. To send signed Solana
 transactions over QUIC, go to
 [SWQoS Premium over QUIC](#swqos-premium-over-quic).
 
-The added EVM families, NEAR, and TRON are sealed read-only namespaces. Sui has
-the [methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) of
-its public RPC v2 API over gRPC-Web. The 18-family count does not
-promise transactions, subscriptions, swaps, bridges, or identical methods on
-every chain. Avalanche C/P/X are capabilities within Avalanche, not separate
-chain entries. Solana direct-RPC devnet/testnet use remains a caller-selected
-configuration with the same endpoint and method limitations described below.
+The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
+lists the methods of each chain. They differ by chain, and so does support for
+subscriptions, swaps, and bridges. The full lists for Bitcoin, Base, the other
+EVM chains, NEAR, TRON, and Sui are in the release after `0.14.0`. Avalanche
+C/P/X are capabilities within Avalanche, not separate chain entries. Solana
+direct-RPC devnet/testnet use remains a caller-selected configuration with the
+same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
@@ -93,9 +93,8 @@ RPC helpers return an inert `PendingRpcRequest`. Network I/O starts when
 or vector; named indexed-asset methods accept serializable structs or JSON
 objects. The wire method names remain unchanged.
 
-The added read-only namespaces use the same configured-RPC model. This example
-covers two read-only families without requiring a hosted
-credential; it is a compile-only example until you provide your own endpoints:
+The other chains work the same way. This example calls two of them on your own
+endpoints, without an ERPC API key:
 
 ```rust,no_run
 use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
@@ -462,10 +461,11 @@ For Solana transaction-version options and response handling, see the
 
 | Namespace | Purpose |
 | --- | --- |
-| `erpc.base.rpc` | Base mainnet HTTP read-only JSON-RPC |
-| `erpc.polygon.rpc` | Polygon PoS mainnet HTTP read-only JSON-RPC |
-| `erpc.bsc.rpc` | BNB Smart Chain mainnet HTTP read-only JSON-RPC |
-| `erpc.optimism.rpc` | OP Mainnet HTTP read-only JSON-RPC |
+| `erpc.base.rpc` | Base mainnet JSON-RPC |
+| `erpc.base.subscriptions()` | Base WebSocket subscriptions |
+| `erpc.polygon.rpc` | Polygon PoS mainnet JSON-RPC |
+| `erpc.bsc.rpc` | BNB Smart Chain mainnet JSON-RPC |
+| `erpc.optimism.rpc` | OP Mainnet JSON-RPC |
 | `erpc.solana.rpc` | Standard Solana JSON-RPC |
 | `erpc.solana.das` | Indexed assets and tokens |
 | `erpc.solana.history` | Address transactions and transfers |
@@ -483,26 +483,22 @@ For Solana transaction-version options and response handling, see the
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
 | `erpc.bitcoin.rpc` | Bitcoin Core HTTP JSON-RPC |
-| `erpc.arbitrum.rpc` | Arbitrum One mainnet HTTP read-only JSON-RPC |
-| `erpc.kaia.rpc` | Kaia mainnet HTTP read-only JSON-RPC |
-| `erpc.soneium.rpc` | Soneium mainnet HTTP read-only JSON-RPC |
-| `erpc.monad.rpc` | Monad mainnet HTTP read-only JSON-RPC |
-| `erpc.hyperliquid.rpc` | Hyperliquid HyperEVM mainnet HTTP read-only JSON-RPC |
-| `erpc.arc.rpc` | Arc mainnet HTTP read-only JSON-RPC |
-| `erpc.robinhood.rpc` | Robinhood Chain Public Mainnet HTTP read-only JSON-RPC |
-| `erpc.near.rpc` | NEAR mainnet HTTP read-only JSON-RPC |
-| `erpc.tron.rpc` | TRON mainnet HTTP read-only JSON-RPC |
+| `erpc.arbitrum.rpc` | Arbitrum One mainnet JSON-RPC |
+| `erpc.kaia.rpc` | Kaia mainnet JSON-RPC |
+| `erpc.soneium.rpc` | Soneium mainnet JSON-RPC |
+| `erpc.monad.rpc` | Monad mainnet JSON-RPC |
+| `erpc.hyperliquid.rpc` | Hyperliquid HyperEVM mainnet JSON-RPC |
+| `erpc.arc.rpc` | Arc mainnet JSON-RPC |
+| `erpc.robinhood.rpc` | Robinhood Chain Public Mainnet JSON-RPC |
+| `erpc.near.rpc` | NEAR mainnet JSON-RPC |
+| `erpc.tron.rpc` | TRON mainnet JSON-RPC |
+| `erpc.tron.wallet()`, `erpc.tron.wallet_solidity()` | TRON HTTP API |
 | `erpc.sui.grpc` | Sui mainnet binary gRPC-Web |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 
-Most JSON-RPC namespaces expose `request`, `raw`, and `batch` for typed results
-and forward-compatible methods. Base, Arbitrum, Polygon, BSC, Optimism, Kaia,
-Soneium, Monad, Hyperliquid, Arc, Robinhood, NEAR, and TRON are deliberate
-sealed read-only exceptions: each exposes only its approved typed reads and no
-raw/request/batch escape hatch. Sui is a separate gRPC-Web namespace with typed
-unary calls and no JSON-RPC or generic protobuf escape
-hatch.
+JSON-RPC namespaces expose `request`, `raw`, and `batch` for typed results and
+forward-compatible methods. Sui and the TRON HTTP API have typed calls only.
 Avalanche uses the Ethereum-compatible
 typed catalog and defaults to `https://ava-rpc.erpc.global`.
 C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`, native calls `/ava`, and
@@ -511,18 +507,66 @@ snake_case convenience methods with named parameters, while Index calls use
 explicit chain/container paths. Override the base URL with
 `ErpcClientConfig::with_avalanche_endpoint` when needed.
 
-## Base read-only RPC
+```rust
+let p_height = erpc.avalanche.p_chain.get_height().send().await?;
+let indexed_tx = erpc.avalanche.index.x_chain_transactions
+    .get_container_by_id(serde_json::json!({"id": transaction_id}))?
+    .send()
+    .await?;
+```
 
-This sealed read-only namespace is included in the guide.
+## Base and other EVM chains
 
-The Base façade is HTTP-only and read-only. Hosted calls use the Base root
-`https://base.erpc.global/` with the existing `api-key` query authentication.
-`with_base_endpoint` selects another hosted root and forwards the configured
-ERPC API key through the `api-key` query plus global legacy headers, so the
-override must be caller-trusted. A caller-owned endpoint can be selected with
-`with_base_rpc`; it preserves the exact path and query, uses only
-endpoint-scoped headers, follows no redirects, and works without an ERPC API
-key:
+| Namespace | Network | Chain ID | Native token |
+| --- | --- | --- | --- |
+| `erpc.base.rpc` | Base mainnet | `8453` / `0x2105` | ETH |
+| `erpc.arbitrum.rpc` | Arbitrum One | `42161` / `0xa4b1` | ETH |
+| `erpc.polygon.rpc` | Polygon PoS mainnet | `137` / `0x89` | POL |
+| `erpc.bsc.rpc` | BNB Smart Chain mainnet | `56` / `0x38` | BNB |
+| `erpc.optimism.rpc` | OP Mainnet | `10` / `0xa` | ETH |
+| `erpc.kaia.rpc` | Kaia mainnet | `8217` / `0x2019` | KAIA |
+| `erpc.soneium.rpc` | Soneium mainnet | `1868` / `0x74c` | ETH |
+| `erpc.monad.rpc` | Monad mainnet | `143` / `0x8f` | MON |
+| `erpc.hyperliquid.rpc` | HyperEVM mainnet | `999` / `0x3e7` | HYPE |
+| `erpc.arc.rpc` | Arc mainnet | `5042` / `0x13b2` | USDC |
+| `erpc.robinhood.rpc` | Robinhood Chain Public Mainnet | `4663` / `0x1237` | ETH |
+
+Each namespace has a typed method for every method the [method
+reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains)
+lists for its chain, and `request`, `raw`, and `batch`. A batch holds at most 100
+calls, or 256 on Base. Quantities are the hex strings the node sent, and block and
+transaction objects are `serde_json::Value`.
+
+```rust,no_run
+# use erpc_sdk::{get_token_deployment, tokens, ErpcClient, ErpcClientConfig};
+# async fn example() -> erpc_sdk::Result<()> {
+let erpc = ErpcClient::new(ErpcClientConfig::new("api-key"))?;
+assert_eq!(erpc.base.rpc.eth_chain_id().send().await?, "0x2105");
+
+let eurc = get_token_deployment(tokens::base::EURC).expect("catalogued Base EURC");
+let name = erpc
+    .base
+    .rpc
+    .eth_call(serde_json::json!([{
+        "to": eurc.address.expect("Base EURC has an address"),
+        "data": "0x06fdde03"
+    }, "latest"]))?
+    .send()
+    .await?;
+let block = erpc.polygon.rpc.eth_get_block_by_number(("latest", false))?.send().await?;
+# let _ = (name, block);
+# Ok(())
+# }
+```
+
+Hosted calls go to the host of the chain, such as `https://base.erpc.global/`, with
+the API key in the `api-key` query. `with_base_endpoint`, and the same setting of
+each chain, selects another hosted root. That host receives your API key and the
+global headers, so use only a host you trust.
+
+`with_base_rpc`, and the same setting of each chain, selects your own node. The
+SDK sends the exact path and query, adds only the headers of that endpoint,
+follows no redirect, and needs no ERPC API key:
 
 ```rust,no_run
 # use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
@@ -533,308 +577,26 @@ let erpc = ErpcClient::new(
             .with_header("authorization", "Bearer node-token"),
     ),
 )?;
-let chain_id = erpc.base.rpc.eth_chain_id().send().await?;
-assert_eq!(chain_id, "0x2105");
-let balance = erpc
-    .base
-    .rpc
-    .eth_get_balance(["0x1111111111111111111111111111111111111111", "latest"])?
-    .send()
-    .await?;
-let call = erpc
-    .base
-    .rpc
-    .eth_call(serde_json::json!([{
-        "to": "0x2222222222222222222222222222222222222222",
-        "data": "0x"
-    }, "latest"]))?
-    .send()
-    .await?;
-# let _ = (chain_id, balance, call);
+assert_eq!(erpc.base.rpc.eth_chain_id().send().await?, "0x2105");
 # Ok(())
 # }
 ```
 
-The namespace contains exactly `eth_chainId`, `eth_getBalance`, and `eth_call`.
-It has no `request`, `raw`, batch, WebSocket/subscription, sign, send,
-broadcast, swap, or bridge surface. Results remain wire hex strings; callers
-choose their own address and calldata validation and do not route amounts
-through floating-point conversions.
-
-For a catalog-backed Base EURC read, use the existing offline token record to
-select the contract address, then send a read-only `eth_call`:
-
-```rust,no_run
-# use erpc_sdk::{get_token_deployment, tokens, ErpcClient, ErpcClientConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(ErpcClientConfig::new("api-key"))?;
-let eurc = get_token_deployment(tokens::base::EURC).expect("catalogued Base EURC");
-let eurc_address = eurc.address.expect("Base EURC has an address");
-let name = erpc
-    .base
-    .rpc
-    .eth_call(serde_json::json!([{
-        "to": eurc_address,
-        "data": "0x06fdde03"
-    }, "latest"]))?
-    .send()
-    .await?;
-# let _ = name;
-# Ok(())
-# }
-```
-
-## Arbitrum One read-only RPC
-
-This sealed read-only namespace targets Arbitrum One, whose chain ID is `42161`
-(`0xa4b1`), as documented by the [official Arbitrum chain
-information](https://docs.arbitrum.io/chain-info).
-
-Hosted calls use the dedicated root `https://arbitrum.erpc.global/` with the
-existing `api-key` query authentication. `with_arbitrum_endpoint` can select
-an ERPC-compatible hosted override such as
-`https://edge.erpc.global/arbitrum`; hosted overrides receive the ERPC API key
-and global legacy headers and must be caller-trusted. A caller-owned endpoint
-can be selected with `with_arbitrum_rpc`; it preserves the exact path and
-query, uses only endpoint-scoped headers, follows no redirects, and works
-without an ERPC API key:
-
-```rust,no_run
-# use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(
-    ErpcClientConfig::for_rpc().with_arbitrum_rpc(
-        RpcEndpointConfig::new("https://arbitrum-node.example/rpc?tenant=customer")
-            .with_header("authorization", "Bearer node-token"),
-    ),
-)?;
-let chain_id = erpc.arbitrum.rpc.eth_chain_id().send().await?;
-assert_eq!(chain_id, "0xa4b1");
-let balance = erpc
-    .arbitrum
-    .rpc
-    .eth_get_balance(["0x1111111111111111111111111111111111111111", "latest"])?
-    .send()
-    .await?;
-let call = erpc
-    .arbitrum
-    .rpc
-    .eth_call(serde_json::json!([{
-        "to": "0x2222222222222222222222222222222222222222",
-        "data": "0x"
-    }, "latest"]))?
-    .send()
-    .await?;
-# let _ = (balance, call);
-# Ok(())
-# }
-```
-
-The façade contains exactly `eth_chainId`, `eth_getBalance`, and `eth_call`.
-It has no `request`, `raw`, batch, WebSocket/subscription, sign, send,
-broadcast, swap, or bridge surface. For a read-only ERC-20 example, Circle's
-[official USDC contract address page](https://developers.circle.com/stablecoins/usdc-contract-addresses)
-lists Arbitrum mainnet USDC at
-`0xaf88d065e77c8cC2239327C5EDb3A432268e5831`; using it with the
-`decimals()` selector `0x313ce567` is caller example input only and does not
-add a catalog record or imply bridge support. Verify `eth_chain_id() ==
-"0xa4b1"` before trusting any custom endpoint.
-
-## Polygon PoS, BNB Smart Chain, and OP Mainnet read-only RPC
-
-These three sealed read-only namespaces are included in the guide.
-
-The dedicated hosted roots are `https://polygon.erpc.global/`,
-`https://bsc.erpc.global/`, and `https://optimism.erpc.global/`. Each uses the
-existing `api-key` query authentication and may be overridden with its
-corresponding edge façade (`/polygon`, `/bsc`, or `/optimism`). Hosted
-overrides receive the ERPC API key and global legacy headers, so they must be
-caller-trusted and ERPC-compatible. Caller-owned `with_polygon_rpc`,
-`with_bsc_rpc`, and `with_optimism_rpc` endpoints preserve exact paths and
-queries, use only scoped headers, follow no redirects, and work keylessly.
-
-| Namespace | Network | Chain ID | Native gas wording |
-| --- | --- | --- | --- |
-| `erpc.polygon.rpc` | Polygon PoS mainnet | `137` / `0x89` | POL |
-| `erpc.bsc.rpc` | BNB Smart Chain mainnet | `56` / `0x38` | BNB |
-| `erpc.optimism.rpc` | OP Mainnet | `10` / `0xa` | ETH |
-
-All three expose only `eth_chainId`, `eth_getBalance`, and `eth_call`, each
-returning a wire hex `String`. They have no `request`, `raw`, batch,
-WebSocket/subscription, sign, send, broadcast, swap, or bridge surface. Verify
-`eth_chain_id()` against the expected value before trusting a custom endpoint.
-`eth_get_balance` returns a native base-unit quantity; the SDK does not attach
-a symbol or perform decimal conversion. Polygon's current native gas wording
-is POL, not MATIC.
-
-```rust,no_run
-# use erpc_sdk::{ErpcClient, ErpcClientConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(ErpcClientConfig::new("api-key"))?;
-let polygon_chain = erpc.polygon.rpc.eth_chain_id().send().await?;
-assert_eq!(polygon_chain, "0x89");
-let bsc_balance = erpc
-    .bsc
-    .rpc
-    .eth_get_balance(["0x1111111111111111111111111111111111111111", "latest"])?
-    .send()
-    .await?;
-let optimism_call = erpc
-    .optimism
-    .rpc
-    .eth_call(serde_json::json!([{
-        "to": "0x2222222222222222222222222222222222222222",
-        "data": "0x"
-    }, "latest"]))?
-    .send()
-    .await?;
-# let _ = (bsc_balance, optimism_call);
-# Ok(())
-# }
-```
-
-## Kaia, Soneium, and Monad read-only RPC
-
-These three sealed read-only namespaces are included in the guide.
-
-The dedicated hosted roots are https://kaia.erpc.global/,
-https://soneium.erpc.global/, and https://monad.erpc.global/. Each uses the
-existing api-key query authentication and may be overridden with its edge
-facade path (/kaia, /soneium, or /monad). Hosted overrides receive the ERPC
-API key and global legacy headers, so they must be caller-trusted and
-ERPC-compatible. Caller-owned with_kaia_rpc, with_soneium_rpc, and
-with_monad_rpc endpoints preserve exact paths and queries, use only scoped
-headers, follow no redirects, and work keylessly.
-
-Network identities and native gas wording:
-
-| Namespace | Network | Chain ID | Native gas wording |
-| --- | --- | --- | --- |
-| erpc.kaia.rpc | Kaia mainnet | 8217 / 0x2019 | KAIA |
-| erpc.soneium.rpc | Soneium mainnet | 1868 / 0x74c | ETH |
-| erpc.monad.rpc | Monad mainnet | 143 / 0x8f | MON |
-
-Each facade exposes only eth_chainId, eth_getBalance, and eth_call, returning
-wire hex String results. There is no request, raw, batch,
-WebSocket/subscription, sign, send, broadcast, swap, or bridge surface. Verify
-eth_chain_id() against the expected value before trusting a custom endpoint.
-Balances remain raw base-unit quantities: Kaia uses peb, Soneium uses ETH base
-units, and Monad uses wei; the SDK performs no amount conversion or
-finality/archive assertion. Monad mainnet is 0x8f; Monad Testnet is 0x279f and
-is outside this facade. Custom endpoints return their actual chain ID unchanged
-so callers can detect a mismatch. Safe/finalized block selectors pass through
-as supplied.
-
-## Hyperliquid HyperEVM, Arc, and Robinhood read-only RPC
-
-These three sealed read-only namespaces are included in the guide.
-
-Hyperliquid is HyperEVM-only. HyperEVM mainnet is chain ID `999` / `0x3e7`.
-The exact hosted default is `https://hyperliquid.erpc.global/`, and the exact
-edge override is `https://edge.erpc.global/hyperliquid`; the SDK appends neither
-`/evm` nor `/nanoreth`. A caller-owned direct target can be configured with
-`ErpcClientConfig::for_rpc().with_hyperliquid_rpc(...)`:
-
-```rust,no_run
-# use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(
-    ErpcClientConfig::for_rpc().with_hyperliquid_rpc(
-        RpcEndpointConfig::new("https://hyper-node.example/rpc?tenant=customer")
-            .with_header("authorization", "Bearer node-token"),
-    ),
-)?;
-let chain_id = erpc.hyperliquid.rpc.eth_chain_id().send().await?;
-assert_eq!(chain_id, "0x3e7");
-# let _ = erpc;
-# Ok(())
-# }
-```
-
-The direct value is the caller-owned complete HTTP(S) request target: it
-preserves its path and query, uses scoped headers only, adds no ERPC key or
-global headers, and follows no redirects. A custom target's chain ID is
-returned unchanged; callers should check `0x3e7` before treating it as
-HyperEVM mainnet. The facade never exposes HyperCore info, orders, trades,
-exchange, or transfer operations. The default node history caveat is
-`latest`-only; caller selectors pass through unchanged and there is no archive
-fallback or history promise. Native balances remain raw HYPE quantities.
-
-Arc Mainnet is chain ID `5042` / `0x13b2`, and Arc Testnet is `5042002` /
-`0x4cef52`. The exact hosted default is `https://arc.erpc.global/`, and the
-exact edge override is `https://edge.erpc.global/arc`. A caller-owned direct
-target can be configured with
-`ErpcClientConfig::for_rpc().with_arc_rpc(RpcEndpointConfig::new(...))`:
-
-```rust,no_run
-# use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(
-    ErpcClientConfig::for_rpc().with_arc_rpc(
-        RpcEndpointConfig::new("https://arc-node.example/rpc?tenant=customer")
-            .with_header("authorization", "Bearer node-token"),
-    ),
-)?;
-let chain_id = erpc.arc.rpc.eth_chain_id().send().await?;
-assert_eq!(chain_id, "0x13b2");
-# let _ = erpc;
-# Ok(())
-# }
-```
-
-The direct value is the complete caller-owned HTTP(S) request target: it
-preserves its path and query, uses scoped headers only, injects no ERPC key or
-global headers, and follows no redirects. A custom target's chain ID is
-returned unchanged; callers must verify `0x13b2` before treating it as Arc
-Mainnet. Native USDC balances use 18-decimal base units, while the ERC-20 view
-uses 6 decimals over the same underlying balance. The SDK returns each raw
-view unchanged and performs no conversion, double counting, aggregation, token
-registration, wrapper claim, or sentinel mapping.
-
-Robinhood Chain Public Mainnet uses the exact hosted default
-`https://robinhood.erpc.global/` and exact edge override
-`https://edge.erpc.global/robinhood`. Public Mainnet is chain ID `4663` /
-`0x1237`; Robinhood Testnet is `46630` / `0xb626`. A caller-owned direct target
-can be configured with
-`ErpcClientConfig::for_rpc().with_robinhood_rpc(...)`:
-
-```rust,no_run
-# use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
-# async fn example() -> erpc_sdk::Result<()> {
-let erpc = ErpcClient::new(
-    ErpcClientConfig::for_rpc().with_robinhood_rpc(
-        RpcEndpointConfig::new("https://robinhood-node.example/rpc?tenant=customer")
-            .with_header("authorization", "Bearer node-token"),
-    ),
-)?;
-let chain_id = erpc.robinhood.rpc.eth_chain_id().send().await?;
-assert_eq!(chain_id, "0x1237");
-# let _ = erpc;
-# Ok(())
-# }
-```
-
-The direct value is the caller-owned complete HTTP(S) request target: it
-preserves its path and query, uses scoped headers only, adds no ERPC key or
-global headers, and follows no redirects. A custom target's chain ID is
-returned unchanged; callers should check `0x1237` for Public Mainnet and never
-relabel `0xb626` as mainnet. This facade is mainnet-only and makes no
-brokerage, trading, Stock Token, account, or trading-authentication claim.
-
-All three facades expose only eth_chainId, eth_getBalance, and eth_call,
-returning raw hex String results. They have no request, raw, batch,
-WebSocket/subscription, sign, send, broadcast, swap, or bridge surface. Verify
-the expected chain ID before trusting a custom endpoint. Native balances remain
-raw quantities: HyperEVM HYPE, Arc native USDC, and Robinhood native ETH.
+- Check `eth_chain_id()` before you trust an endpoint of your own. The SDK returns
+  the ID the node sent.
+- `eth_send_raw_transaction` takes a transaction you have already signed and sends
+  it once.
+- The Arc native balance has 18 decimals and the ERC-20 view of the same USDC
+  balance has 6. Do not add them.
+- The Hyperliquid namespace is HyperEVM. HyperCore orders, trades, and transfers
+  are not part of it.
 
 ## NEAR, TRON, and Sui
 
-These three namespaces are documented here. NEAR and
-TRON are sealed read-only JSON-RPC surfaces; Sui has unary binary gRPC-Web
-calls. They make no billing, price, quota, support, or availability
-promise.
+NEAR and TRON speak JSON-RPC, TRON also has its own HTTP API, and Sui speaks
+binary gRPC-Web.
 
-Every new namespace exposes origin-only endpoint metadata:
+Each namespace exposes origin-only endpoint metadata:
 `https://near.erpc.global/`, `https://tron.erpc.global/`, or
 `https://sui.erpc.global/` for the dedicated hosted defaults. The reviewed edge
 overrides are `https://edge.erpc.global/near`,
@@ -845,8 +607,9 @@ configuration uses only its scoped headers and follows no HTTP redirects.
 
 ### NEAR HTTP JSON-RPC
 
-`erpc.near.rpc` provides `status`, `block`, and one fixed `view_account` query.
-The hosted default is `https://near.erpc.global`; an ERPC-compatible edge
+`erpc.near.rpc` has the 28 typed calls of the [method
+reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron), and
+`request`, `raw`, and `batch`. The hosted default is `https://near.erpc.global`; an ERPC-compatible edge
 override is `https://edge.erpc.global/near`. A direct configuration preserves
 the complete caller-owned URL, including its encoded path and query:
 
@@ -889,14 +652,14 @@ error is `InvalidResponse`; a valid non-null error maps to the existing RPC
 error even with a simultaneous result; `result: null` is invalid for these
 non-null projections; and the response `jsonrpc` value is not independently
 validated. This documents inherited behavior and is not a claim of full
-JSON-RPC envelope validation. The surface has no generic query,
-raw/request, batch, subscription, function-call, transaction, signing, or
-broadcast operation.
+JSON-RPC envelope validation.
 
-### TRON HTTP JSON-RPC
+### TRON JSON-RPC and HTTP API
 
-`erpc.tron.rpc` provides only `eth_chain_id`, `eth_get_balance`, and
-read-only `eth_call`. The hosted default is `https://tron.erpc.global`; the
+`erpc.tron.rpc` has 24 JSON-RPC methods, and `request`, `raw`, and `batch`.
+`erpc.tron.wallet()` and `erpc.tron.wallet_solidity()` have the 14 [HTTP API
+methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron).
+The hosted default is `https://tron.erpc.global`; the
 edge override is `https://edge.erpc.global/tron`. The provider maps its hosted
 root alias to upstream `/jsonrpc`, so the SDK appends no suffix. A direct URL
 is the complete caller-owned target; include `/jsonrpc` when the node requires
@@ -932,9 +695,7 @@ addresses. Base58Check and the `41`-prefixed native representation are
 different address forms; the SDK performs no conversion or validation and does
 not add or remove `41`. `eth_get_balance` returns the raw lowercase `sun`
 quantity (`1 TRX = 1,000,000 sun`) without scaling or calling it `wei`.
-The typed read contract targets the latest state and makes no archive-history
-promise. It has no REST, generic JSON-RPC, batch, WebSocket, transaction,
-signing, or broadcast operation.
+To call the HTTP API on your own node, also set `with_tron_http`.
 
 ### Sui binary gRPC-Web
 
@@ -1008,14 +769,12 @@ dependency attribution.
 
 ## Bitcoin HTTP JSON-RPC
 
-The Rust client exposes a focused Bitcoin Core HTTP namespace through
-`erpc.bitcoin.rpc`. With an ERPC API key, calls use the resolved facade base
-with `/bitcoin` appended (the default is `https://edge.erpc.global/bitcoin`),
+`erpc.bitcoin.rpc` calls Bitcoin Core over HTTP. With an ERPC API key, calls use
+the resolved endpoint with `/bitcoin` appended (the default is
+`https://edge.erpc.global/bitcoin`),
 send `Authorization: Bearer <key>`, and follow no redirects. The namespace is
 HTTP-only and has no subscription surface. A caller-owned endpoint is an exact
 HTTP(S) target and can be selected without an ERPC key:
-
-Bitcoin HTTP JSON-RPC is Rust-only for this release cohort.
 
 ```rust,no_run
 # use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
@@ -1032,10 +791,9 @@ let block_count = erpc.bitcoin.rpc.get_block_count().send().await?;
 # }
 ```
 
-The 12 convenience helpers are `estimate_smart_fee`, `get_best_block_hash`,
-`get_block`, `get_blockchain_info`, `get_block_count`, `get_block_hash`,
-`get_block_header`, `get_mempool_info`, `get_network_info`, `get_raw_mempool`,
-`get_raw_transaction`, and `get_tx_out`. `Value` is used where Bitcoin Core
+The namespace has a typed method for each of the 32 [Bitcoin
+methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron),
+and `request`, `raw`, and `batch`. `Value` is used where Bitcoin Core
 responses vary by verbosity or version; `get_block_count` uses `u64`, hashes use
 `String`, and an absent `gettxout` result is `None`. The SDK enables
 `serde_json`'s `arbitrary_precision` feature, so received JSON numbers in
@@ -1053,17 +811,8 @@ reinterpreted as numbers or raw JSON. Ordinary objects, strings, and the
 `__erpc_sdk_number__` key remain valid; this reserved-key restriction applies
 to SDK network responses only.
 
-BTC batches remain one unsplit POST with at most 100 calls, and every request
-has one attempt. The raw escape hatch remains server-authoritative and does not
-add a local method allowlist or authorize transaction submission.
-
-```rust
-let p_height = erpc.avalanche.p_chain.get_height().send().await?;
-let indexed_tx = erpc.avalanche.index.x_chain_transactions
-    .get_container_by_id(serde_json::json!({"id": transaction_id}))?
-    .send()
-    .await?;
-```
+A Bitcoin batch is one POST with at most 100 calls, and every request has one
+attempt. `send_raw_transaction` takes a transaction you have already signed.
 
 ## Batch requests
 
@@ -1079,8 +828,9 @@ let results = erpc.solana.rpc.batch(vec![
 ```
 
 The SDK sends one caller batch as one server batch, restores caller order when
-responses arrive out of order, accepts at most 256 calls, and rejects invalid
-mixed or unsupported batches locally. It never silently splits a batch.
+responses arrive out of order, and never splits a batch. Solana, Ethereum,
+Avalanche, and Base accept at most 256 calls and the other chains 100. A larger,
+mixed, or unsupported batch is refused before anything is sent.
 
 ## Subscriptions
 

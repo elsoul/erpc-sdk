@@ -78,13 +78,12 @@ the Rust guide.
 | Area | Available scope |
 | --- | --- |
 | RPC applications | Solana, Ethereum, and Avalanche chain APIs, with subscriptions and service APIs where documented by each package. |
-| Multichain reads | A bounded read-only matrix across **18 chain families and 20 network rows**, including Bitcoin, additional EVM families, NEAR, TRON, and Sui over gRPC-Web. |
+| Multichain RPC | **18 chain families**: Bitcoin, Base and ten other EVM chains, NEAR, TRON, and Sui over gRPC-Web, besides the three above. The [method reference](docs/METHODS.md) lists the methods of each chain. |
 | Token and DEX tools | Shared offline token, DEX, pool, and ranking catalogs. |
 | Swap workflows | Reviewed Ethereum Uniswap V2 and Avalanche LFJ exact-input routes, using configured RPC reads and local quote, preparation, and simulation logic where supported. |
 | Bridge workflows | Reviewed Mayan Swift v2 native EURC and native USDC routes, with explicit provider and unsigned-build boundaries. |
 
-Coverage varies by chain, method, and language. The read-only matrix does not
-imply full transaction, subscription, swap, or bridge support on every chain.
+Methods differ by chain, and not every chain has subscriptions, swaps, or bridges.
 Use the [method reference](docs/METHODS.md) and
 [capability details](#availability) to choose a supported flow.
 
@@ -127,15 +126,11 @@ published at `0.14.0` in the
 [`0.14.0` GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0)
 on 2026-12-12.
 
-Across the published lines, the SDK provides eRPC-backed standard
-Solana, Ethereum, and Avalanche access, catalog and service APIs, and the
-language-specific direct-RPC controls described in the package guides. The
-bounded read-only matrix introduced in `0.11.0` spans 18 chain families
-and 20 canonical network rows for all five languages, including named Bitcoin
-Core HTTP JSON-RPC reads and a limited Sui binary gRPC-Web surface. Rust retains
-its legacy generic raw/request/batch superset; the four new facades use sealed
-named reads. These statements preserve the separate configured-RPC/local swap
-behavior and bridge boundaries documented below.
+All five packages cover the same 18 chain families. Solana, Ethereum, and Avalanche
+also have the catalog and service APIs described in the package guides. The full
+method lists of Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui are in the
+release after `0.14.1` (`0.14.0` for the Rust crate). Swaps and bridges are separate
+features with their own limits, described below.
 
 ## Packages
 
@@ -150,28 +145,6 @@ behavior and bridge boundaries documented below.
 The package links and live badges point to registry or module status. The four
 non-Rust packages are published at `0.14.1`; the Rust crate is published
 at `0.14.0` with its separate Rust-specific API surface.
-
-### Published bounded read matrix
-
-The bounded read-only matrix introduced in `0.11.0` spans
-18 chain families and 20 canonical network rows. Solana includes mainnet,
-devnet, and testnet rows; devnet and testnet use caller-supplied direct test
-endpoints. Avalanche remains one C/P/X family. This table describes API scope;
-it does not imply full API, provider, signing, swap, or bridge parity.
-
-| Language | Public version | Read coverage |
-| --- | --- | --- |
-| TypeScript | `0.14.1` public release | 18 families / 20 network rows |
-| Python | `0.14.1` public release | 18 families / 20 network rows |
-| Go | `0.14.1` public release | 18 families / 20 network rows |
-| Ruby | `0.14.1` public release | 18 families / 20 network rows |
-| Rust | `0.14.0` public release | 18 families / 20 network rows |
-
-The published packages expose read-only chain namespaces, configured direct RPC
-where documented, and the bounded Sui gRPC-Web reads. It does not establish
-full API parity, live provider verification, signing, sending, swaps, or
-bridging. Rust retains its legacy Bitcoin decoder and generic raw/request/batch
-surface; the four new facades expose the bounded named-read boundary.
 
 ## Install
 
@@ -241,7 +214,7 @@ caller-owned direct endpoint; those selections do not create additional
 namespaces or hosted presets. Avalanche C/P/X are capabilities within the one
 Avalanche family.
 
-| Chain family or network | Rust namespace | Bounded source scope |
+| Chain family or network | Rust namespace | Scope |
 | --- | --- | --- |
 | Solana mainnet | `erpc.solana.rpc`, `.das`, `.history`, `.leaders`, `.analytics`, `.subscriptions` | Standard JSON-RPC, indexed/history/leader/analytics reads, and the existing subscription surfaces; devnet/testnet use explicit direct `with_solana_rpc` configuration |
 | Ethereum mainnet | `erpc.ethereum.rpc`, `.subscriptions` | Standard Ethereum JSON-RPC and WebSocket subscriptions |
@@ -280,7 +253,7 @@ transaction you have already signed.
 
 This no-run example uses actual Rust APIs and placeholder caller-owned
 endpoints, so it requires no credential or live request to read. It exercises
-two sealed EVM reads and the bounded Sui read client in the Rust `0.14.0` API.
+two EVM chains and Sui.
 
 ```rust,no_run
 use erpc_sdk::{
@@ -306,17 +279,14 @@ async fn main() -> erpc_sdk::Result<()> {
 }
 ```
 
-See the [Rust package guide](packages/rust/README.md) for endpoint details,
-method restrictions, Sui message projections, Bitcoin behavior, and the
-language-specific examples.
+See the [Rust package guide](packages/rust/README.md) for endpoints, Sui messages,
+Bitcoin numbers, and more examples.
 
 ## Direct RPC endpoints
 
 The direct RPC configuration introduced in `0.8.0` lets a caller route selected
-chain JSON-RPC traffic to a dedicated node without an eRPC API key. A package
-consumer needs a language-specific release that includes this API; the public
-`0.11.0` lines include the bounded APIs described here, with exact field names
-and method availability varying by language.
+chain JSON-RPC traffic to a dedicated node without an eRPC API key. Every chain has
+a setting. The field names follow the style of each language.
 
 ### TypeScript direct RPC configuration
 
@@ -330,7 +300,10 @@ for its complete endpoint mapping.
 | `solanaRpc` | `erpc.solana.rpc`, `erpc.solana.das`, `erpc.solana.history`, `erpc.solana.leaders`, `erpc.solana.analytics`, and `erpc.solana.subscriptions` |
 | `ethereumRpc` | `erpc.ethereum.rpc`, `erpc.ethereum.subscriptions`, and Ethereum EVM quote reads |
 | `avalancheCRpc` | `erpc.avalanche.rpc`, `erpc.avalanche.subscriptions`, and C-Chain EVM quote reads |
-| `baseRpc` | Published TypeScript `0.11.0` `erpc.base` read-only JSON-RPC (`endpoint`, `eth_chainId`, `eth_getBalance`, and `eth_call`) |
+| `baseRpc` | `erpc.base.rpc` and `erpc.base.subscriptions` |
+| `<chain>Rpc` | `erpc.<chain>.rpc` of the other EVM chains, Bitcoin, NEAR, and TRON |
+| `tronHttp` | `erpc.tron.wallet` and `erpc.tron.walletSolidity` |
+| `suiGrpcWeb` | `erpc.sui.grpc` |
 
 Extended Solana methods depend on the methods and limits supported by the
 chosen dedicated RPC provider.
@@ -842,6 +815,11 @@ end
 | `erpc.avalanche.proposerVm` | P-Chain proposer VM API |
 | `erpc.avalanche.info` | Avalanche network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | Base JSON-RPC and WebSocket subscriptions |
+| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | JSON-RPC of the other EVM chains |
+| `erpc.bitcoin.rpc`, `erpc.near.rpc` | Bitcoin and NEAR JSON-RPC |
+| `erpc.tron.rpc`, `erpc.tron.wallet`, `erpc.tron.walletSolidity` | TRON JSON-RPC and HTTP API |
+| `erpc.sui.grpc` | Sui gRPC-Web |
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage |
 | `cloud.catalog` | Provider-neutral Cloud capabilities |
@@ -850,6 +828,22 @@ end
 
 See [method availability](docs/METHODS.md) for the complete supported catalog
 and the server-dependent capabilities planned for later releases.
+
+## Multichain examples
+
+```ts
+const block = await erpc.base.rpc.eth_getBlockByNumber('latest', false).send()
+const trace = await erpc.arbitrum.rpc
+  .debug_traceTransaction(hash, { tracer: 'callTracer' })
+  .send()
+const height = await erpc.bitcoin.rpc.getBlockCount().send()
+const account = await erpc.near.rpc.viewAccount('near', { finality: 'final' }).send()
+const tronBlock = await erpc.tron.wallet.getNowBlock().send()
+const object = await erpc.sui.grpc.getObject('0x6').send()
+```
+
+[`examples/typescript/chains.ts`](examples/typescript/chains.ts) is a complete
+program. Each package guide has the same calls in its language.
 
 ## Solana examples
 

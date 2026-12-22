@@ -1,8 +1,9 @@
 # ERPC SDK for Go
 
-Context-aware Go client for ERPC Bitcoin, Base, Arbitrum, Solana, Ethereum,
-and Avalanche C/P/X-chain JSON-RPC, indexed data, analytics, WebSocket
-subscriptions, account information, usage, and Cloud APIs.
+Context-aware Go client for ERPC. It covers 18 chain families: Solana, Ethereum,
+Avalanche C/P/X, Bitcoin, Base and ten other EVM chains, NEAR, TRON, and Sui. It
+also has indexed data, analytics, WebSocket subscriptions, account information,
+usage, and Cloud APIs.
 
 ## Install
 
@@ -99,9 +100,8 @@ client, err := erpc.NewClient(erpc.Config{
 })
 ```
 
-Bitcoin, Base, and Arbitrum also accept keyless direct HTTP endpoints. Their
-sealed clients expose only the approved read helpers; direct targets and
-headers stay scoped to the selected chain.
+Every other chain also accepts a direct endpoint, without an API key. The target
+and its headers stay with the selected chain.
 
 ```go
 client, err := erpc.NewClient(erpc.Config{
@@ -114,10 +114,8 @@ client, err := erpc.NewClient(erpc.Config{
 })
 ```
 
-The Bitcoin client retains JSON number tokens as `json.Number`, applies the
-fixed bounded response policy before decoding, and validates `GetBlockCount`
-as an unsigned integer token. Generic Bitcoin reads return `any`; hash reads
-return strings and `GetTxOut` permits a `nil` result.
+Bitcoin numbers are `json.Number`, and `GetBlockCount` returns an unsigned
+integer. Bitcoin methods whose answer depends on the arguments return `any`.
 
 Subscriptions require a separate complete WebSocket target. Endpoint-scoped
 headers apply only to that chain's direct HTTP requests.
@@ -140,7 +138,7 @@ transaction forwarding, see the [Solana transaction v1 guide](https://github.com
 Printing a configuration or a client shows at most the origin of its URLs. Two
 forms do show the key of a configuration, so keep them out of your logs: its
 JSON encoding, and the printed form of a struct of yours that holds the
-configuration by value in an unexported field.
+configuration, or a pointer to it, in an unexported field.
 
 ## Generic, typed, and batch requests
 
@@ -155,6 +153,17 @@ request := erpc.NewRequest[uint64](client.Solana.RPC.RPCNamespace, "getSlot", []
 slot, err := request.Send(ctx)
 ```
 
+A result you decode into `any` or `map[string]any` holds each number as a
+`float64`, which rounds an integer over 2^53. Lamports and token amounts can be that
+large. Decode into a struct with integer fields, or into `json.RawMessage`:
+
+```go
+var supply struct {
+	Value struct{ Total uint64 }
+}
+err := client.Solana.RPC.Raw(ctx, "getSupply", []any{}, &supply)
+```
+
 A batch is sent as one intact request and results are returned in caller order:
 
 ```go
@@ -164,7 +173,8 @@ results, err := client.Ethereum.RPC.Batch(ctx, []erpc.BatchCall{
 })
 ```
 
-The SDK rejects batches over 256 calls, mixed Solana heavy/standard batches,
+The SDK rejects batches over 256 calls (100 on Bitcoin, NEAR, TRON, and the EVM
+chains other than Ethereum, Avalanche, and Base), mixed Solana heavy/standard batches,
 and leader-method batches locally.
 
 ## Subscriptions
@@ -185,20 +195,22 @@ _, err = heads.Unsubscribe(ctx)
 
 | Namespace | Purpose |
 | --- | --- |
-| `client.Bitcoin.RPC` | Sealed Bitcoin exact-JSON named reads |
-| `client.Base.RPC` | Sealed Base EVM read methods |
-| `client.Arbitrum.RPC` | Sealed Arbitrum EVM read methods |
-| `client.Polygon.RPC` | Sealed Polygon EVM read methods |
-| `client.Bsc.RPC` | Sealed BSC EVM read methods |
-| `client.Optimism.RPC` | Sealed Optimism EVM read methods |
-| `client.Kaia.RPC` | Sealed Kaia EVM read methods |
-| `client.Soneium.RPC` | Sealed Soneium EVM read methods |
-| `client.Monad.RPC` | Sealed Monad EVM read methods |
-| `client.Hyperliquid.RPC` | Sealed HyperEVM read methods |
-| `client.Arc.RPC` | Sealed Arc EVM read methods |
-| `client.Robinhood.RPC` | Sealed Robinhood Chain read methods |
-| `client.Near.RPC` | Sealed NEAR status, block, and account reads |
-| `client.Tron.RPC` | Sealed TRON EVM-compatible read methods |
+| `client.Bitcoin.RPC` | Bitcoin JSON-RPC, 32 methods |
+| `client.Base.RPC` | Base JSON-RPC, 53 methods |
+| `client.Base.Subscriptions` | Base WebSocket subscriptions |
+| `client.Arbitrum.RPC` | Arbitrum One JSON-RPC, 35 methods |
+| `client.Polygon.RPC` | Polygon PoS JSON-RPC, 38 methods |
+| `client.Bsc.RPC` | BNB Smart Chain JSON-RPC, 38 methods |
+| `client.Optimism.RPC` | OP Mainnet JSON-RPC, 35 methods |
+| `client.Kaia.RPC` | Kaia JSON-RPC, 60 methods |
+| `client.Soneium.RPC` | Soneium JSON-RPC, 33 methods |
+| `client.Monad.RPC` | Monad JSON-RPC, 34 methods |
+| `client.Hyperliquid.RPC` | HyperEVM JSON-RPC, 38 methods |
+| `client.Arc.RPC` | Arc JSON-RPC, 38 methods |
+| `client.Robinhood.RPC` | Robinhood Chain JSON-RPC, 33 methods |
+| `client.Near.RPC` | NEAR JSON-RPC, 19 wire methods as 28 typed calls |
+| `client.Tron.RPC` | TRON JSON-RPC, 24 methods |
+| `client.Tron.Wallet`, `client.Tron.WalletSolidity` | TRON HTTP API, 14 methods |
 | `client.Sui.GRPC` | Sui gRPC-Web methods, with the messages of the package `suirpcv2` |
 | `client.Solana.RPC` | Standard Solana JSON-RPC |
 | `client.Solana.DAS` | Indexed assets and tokens |
@@ -218,6 +230,11 @@ _, err = heads.Unsubscribe(ctx)
 | `client.Avalanche.Index` | C/P/X block and X transaction indexes |
 | `client.Account` | Token balance |
 | `client.Usage` | Masked monthly API-key usage |
+
+The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
+lists the methods of each chain. The counts from Bitcoin to TRON are those of the
+release after `v0.14.1`. Methods that submit a transaction take one you have
+already signed and send it once.
 
 The Sui codec is handwritten and dependency-free. Its adapted source carries
 Apache-2.0 and Google BSD-3-Clause provenance in

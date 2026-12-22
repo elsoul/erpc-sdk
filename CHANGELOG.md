@@ -50,7 +50,8 @@
 - Fix Avalanche C-Chain calls that ERPC refused on the path the SDK used:
   `eth_accounts`, `eth_createAccessList`, `eth_feeHistory`, `eth_getProof` and
   `eth_getRawTransactionByHash`. C-Chain calls now go to `/ava/ext/bc/C/rpc`.
-  A native method such as `platform.getHeight` is sent to `/ava` as before.
+  A single call of a native method such as `platform.getHeight` is sent to `/ava`
+  as before. A batch goes to the C-Chain path.
 - Fix `eth_call` on these EVM chains and TRON when the block is omitted and a
   state override is given: the override was sent in the position of the block.
   The block is now sent as `null`.
@@ -78,6 +79,8 @@
     own use of these libraries logs as before.
 - Go: an account, usage or cloud call that cannot reach the server returns the
   transport error instead of `context canceled`.
+- Rewrite the README files for the full method lists. They no longer describe the
+  chains above as read-only with three methods.
 
 ## 0.14.0 (Node.js addon `@elsoul/erpc-sdk-swqos`)
 

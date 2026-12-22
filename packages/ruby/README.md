@@ -1,7 +1,8 @@
 # ERPC SDK for Ruby
 
-Synchronous Ruby client for ERPC. It covers standard Solana, Ethereum, and
-Avalanche C/P/X-chain JSON-RPC, indexed data, analytics, WebSocket subscriptions,
+Synchronous Ruby client for ERPC. It covers 18 chain families:
+Solana, Ethereum, Avalanche C/P/X, Bitcoin, Base and ten other EVM chains, NEAR,
+TRON, and Sui. It also has indexed data, analytics, WebSocket subscriptions,
 account usage, and scoped Cloud reads.
 
 ```bash
@@ -52,38 +53,45 @@ The result preserves address order, including a null entry for a missing
 account. For program or token-account discovery, see the
 [Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
-## Named Bitcoin, Base, and Arbitrum reads
-
-The C1 clients expose bounded, read-only JSON-RPC surfaces. Requests remain
-inert until `.send`; Bitcoin numbers use `Integer` and exact `BigDecimal`
-values, and `get_block_count` accepts only an unsigned integer token in the
-u64 range.
+## Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui
 
 ```ruby
-config = ERPC::ClientConfig.new(api_key: ENV.fetch("ERPC_API_KEY"))
-erpc = ERPC::Client.new(config)
+erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: ENV.fetch("ERPC_API_KEY")))
 
-best_hash = erpc.bitcoin.rpc.get_best_block_hash.send
-chain_id = erpc.base.rpc.eth_chain_id.send
-arbitrum_id = erpc.arbitrum.rpc.eth_chain_id.send
+block = erpc.polygon.rpc.eth_get_block_by_number("latest", false).send
+height = erpc.bitcoin.rpc.get_block_count.send
+account = erpc.near.rpc.view_account("alice.near", ERPC::NearBlockReference.final).send
+tron_block = erpc.tron.wallet.get_now_block.send
+info = erpc.sui.grpc.get_service_info.send
 ```
 
-`bitcoin_rpc`, `base_rpc`, and `arbitrum_rpc` accept keyless direct
-`RpcEndpointConfig` overrides. These sealed reads preserve the complete direct
-URL and scoped headers, reject WebSocket overrides, and do not follow
-redirects. The gem pins the runtime `bigdecimal` dependency at 4.1.3.
+| Namespace | Methods |
+| --- | --- |
+| `erpc.base.rpc`, `erpc.base.subscriptions` | [The 53 Ethereum methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) and WebSocket subscriptions |
+| `erpc.arbitrum.rpc`, `.polygon`, `.bsc`, `.optimism`, `.kaia`, `.soneium`, `.monad`, `.hyperliquid`, `.arc`, `.robinhood` | [33 to 60 methods for each chain](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#base-and-other-evm-chains) |
+| `erpc.bitcoin.rpc` | [32 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.near.rpc` | [19 wire methods as 28 typed calls](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.tron.rpc`, `.wallet`, `.wallet_solidity` | [24 JSON-RPC methods and 14 HTTP API methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron) |
+| `erpc.sui.grpc` | [19 gRPC-Web methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui) |
 
-`erpc.sui.grpc` is a dependency-free gRPC-Web client for the [Sui
-methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#sui). Its source attribution and component license texts are
-listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md),
-`LICENSES/Apache-2.0.txt`, and
+These lists are in the release after `0.14.1`. Earlier releases have three to
+twelve reads for each of these chains.
+
+- A call is sent when you call `.send`. The JSON-RPC namespaces also have
+  `request`, `raw`, and `batch`. A batch holds at most 100 calls, or 256 on Base.
+- Methods that submit a transaction take one you have already signed and send it
+  once.
+- Bitcoin and NEAR numbers are exact: an `Integer`, or a `BigDecimal` when the
+  number has a fraction. The gem pins `bigdecimal` at 4.1.3.
+- `NearBlockReference` is one of `.final`, `.optimistic`, `.height(value)`, and
+  `.from_hash(value)`.
+- To use your own node, set `<chain>_rpc`, `tron_http` for the TRON HTTP API, or
+  `sui_grpc_web`.
+
+The Sui client has no dependency. Its source attribution and license texts are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `LICENSES/Apache-2.0.txt`, and
 `LICENSES/BSD-3-Clause-Google-Protobuf.txt`. The original MIT license remains
 unchanged.
-
-The NEAR read-only surface uses `erpc.near.rpc.status`, `block(reference)`,
-and `view_account(account_id, reference)`. Use
-`NearBlockReference.final`, `.optimistic`, `.height(value)`, or
-`.from_hash(value)` for its exclusive selectors.
 
 ## Dedicated RPC endpoints (introduced in 0.8.0)
 
