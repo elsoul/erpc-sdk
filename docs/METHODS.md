@@ -8,6 +8,23 @@ Availability depends on the configured endpoint, its indexes and its RPC
 configuration. Check the [ERPC API reference](https://erpc.global/en/api-doc/)
 for the service you use.
 
+## How a method is named in each language
+
+The name follows the wire name, in the style of the language. A wire name that is
+one word, such as `getbestblockhash`, is split into its words.
+
+| Language | `eth_getLogs` on Base | `getbestblockhash` on Bitcoin |
+| --- | --- | --- |
+| TypeScript | `erpc.base.rpc.eth_getLogs(filter).send()` | `erpc.bitcoin.rpc.getBestBlockHash().send()` |
+| Rust | `erpc.base.rpc.eth_get_logs(json!([filter]))?.send().await?` | `erpc.bitcoin.rpc.get_best_block_hash().send().await?` |
+| Python | `await erpc.base.rpc.eth_get_logs(filter).send()` | `await erpc.bitcoin.rpc.get_best_block_hash().send()` |
+| Go | `client.Base.RPC.EthGetLogs(ctx, filter)` | `client.Bitcoin.RPC.GetBestBlockHash(ctx)` |
+| Ruby | `erpc.base.rpc.eth_get_logs(filter).send` | `erpc.bitcoin.rpc.get_best_block_hash.send` |
+
+In Rust, a Solana or EVM method that can take arguments takes them as one JSON
+array. Pass `json!([])` to leave them all out. A method that never takes any, such as
+`eth_block_number()`, has no parameter and needs no `?`.
+
 ## Solana account reads on Agave v4.5
 
 If you already know the addresses, use `getAccountInfo` for one or
@@ -158,6 +175,10 @@ accountUnsubscribe
 transactionSubscribe
 transactionUnsubscribe
 ```
+
+For another Solana subscription, call `rawSubscribe` with the names of its two
+methods, for example `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` in
+TypeScript.
 
 ### Ethereum JSON-RPC
 
@@ -475,6 +496,10 @@ names in snake_case, Go in PascalCase.
 - A block reference is one of a finality (`final` or `optimistic`), a height or a
   hash. Send other forms with `raw`.
 - `gasPrice` without a block and `validators` without an epoch ask for the latest.
+- `viewAccount`, `block` and `status` return objects in every language, so read
+  `account.amount` in Python and Ruby too. Every other result is plain JSON. A number
+  in it is a `NearJsonNumber` in TypeScript and a `json.Number` in Go, which keep
+  every digit.
 
 TRON JSON-RPC (`erpc.tron.rpc`, 24):
 
@@ -574,7 +599,9 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 - The request and response types follow the public
   [Sui RPC v2 schema](https://github.com/MystenLabs/sui-apis). Each package
   exports them: `SuiRpcV2` in TypeScript, `sui_rpc_v2` in Rust and Python and the
-  package `suirpcv2` in Go. In Ruby a message is a Hash with string keys.
+  package `suirpcv2` in Go. In Python a message is a dict with
+  snake_case keys, and in Ruby a Hash with string keys. In Go, pass a pointer to
+  the request, whose optional fields are pointers too.
 - A field the server did not send is absent. Many methods return only a few
   fields unless the request has a read mask.
 - When the server refuses a call, every method raises the error that JSON-RPC

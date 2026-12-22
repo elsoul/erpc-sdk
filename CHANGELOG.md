@@ -6,18 +6,22 @@
   in the address balance, or zero. Sui leaves out a part that is zero, and the
   five packages rejected that answer with the invalid-response error. A part that
   is left out is now `0`.
-- TypeScript: on Bitcoin, Solana, Avalanche, and the EVM chains, a request sends a
-  `bigint` up to 2^53 - 1 as an integer. A larger one fails with `ErpcConfigError`.
-  Until now every `bigint` failed with a transport error, such as `Unable to reach
-  ERPC`, although nothing was sent. NEAR and TRON already sent a `bigint` of any size.
+- TypeScript: on Bitcoin, Solana, Avalanche, the EVM chains, and TRON JSON-RPC, a
+  request sends a `bigint` up to 2^53 - 1 as an integer. A larger one fails with
+  `ErpcConfigError`. Until now every `bigint` failed with a transport error, such as
+  `Unable to reach ERPC`, although nothing was sent. NEAR already sent a `bigint` up
+  to 2^64 - 1, and the TRON HTTP API one of any size.
 - TypeScript: `getBlockHash`, `getBlockStats`, `getChainTxStats` and
   `getTxOutSetInfo` on Bitcoin accept a `bigint` for a height or a count, so
   `getBlockHash` takes the result of `getBlockCount`.
 - TypeScript: on the same chains, a parameter that JSON cannot hold, such as an
   object that contains itself, fails with `ErpcConfigError` instead of a transport
   error.
+- Docs: `llms.txt` at the root of the repository tells an AI agent how to write code
+  with the SDK. `docs/METHODS.md` says how a method is named in each language.
+  The Rust guide names the two other crates that its first example uses.
 
-## 0.16.0
+## 0.16.0 — 2026-12-22
 
 - The five packages move from 0.15.0 to 0.16.0, and so does the Node.js addon
   `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.

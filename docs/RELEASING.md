@@ -2,11 +2,24 @@
 
 ## 0.16.0 release
 
-0.16.0 changes which error three Sui calls raise, adds typed Go methods for Solana
-and adds `createTypedErpcClient` to TypeScript. The changelog names each change.
-TypeScript, Rust, Python, Ruby and the Node.js addon are at version 0.16.0; Go takes
-`v0.16.0` from the release tag. Use the order of "0.15.0 release" below, with 0.16.0
-in place of 0.15.0.
+0.16.0 was published on 2026-12-22 from commit `97f7cf9`:
+
+1. The Rust crate, first, by this
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51167217043).
+2. The TypeScript, Python, Ruby and Go packages, by this
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51174557374),
+   with the tags `non-rust-v0.16.0` and `packages/go/v0.16.0`. Its last job failed
+   with `go-public-observation-incomplete`, so a
+   [second run](https://github.com/elsoul/erpc-sdk/actions/runs/51181900633) with the
+   same inputs created the
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.16.0).
+3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51174562930).
+
+The last job failed because someone asked `proxy.golang.org` for the new Go version
+before its tag existed. The proxy remembers "not found" for up to about 30 minutes. Do
+not ask it for a version before the publish run ends. If this happens, wait until the
+proxy answers 200, then start the second run.
 
 ## 0.15.0 release
 
