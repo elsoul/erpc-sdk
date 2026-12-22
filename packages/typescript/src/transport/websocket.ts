@@ -200,7 +200,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     params?: JsonRpcParams,
     options: RpcTransportOptions = {},
   ): Promise<TResult> {
-    await this.connect()
+    await this.#open()
     const id = this.#id()
     const promise = this.#waitFor<TResult>(id, options)
     const request: Record<string, unknown> = { jsonrpc: '2.0', id, method }
@@ -223,7 +223,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       )
     }
 
-    await this.connect()
+    await this.#open()
     const requests = calls.map((call) => {
       const id = this.#id()
       const request: Record<string, unknown> = {
@@ -241,6 +241,12 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       for (const { id } of requests) this.#reject(id, error)
     }
     return Promise.all(requests.map(({ response }) => response)) as unknown as Promise<TResult>
+  }
+
+  async #open(): Promise<void> {
+    await this.connect()
+    // `close` may have been called while this call waited.
+    if (!this.#socket) throw new ErpcTransportError('ERPC WebSocket connection closed')
   }
 
   #id(): number {

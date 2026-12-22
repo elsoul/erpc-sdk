@@ -87,7 +87,8 @@ class WebSocketJsonRpcTransport:
         self._connect_lock = asyncio.Lock()
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[JsonRpcId, asyncio.Future[object]] = {}
-        self._listeners: dict[NotificationListener, EndListener | None] = {}
+        self._listeners: set[NotificationListener] = set()
+        self._end_listeners: set[EndListener] = set()
         self._closed = False
 
     @property
@@ -203,19 +204,24 @@ class WebSocketJsonRpcTransport:
                 self._end_subscriptions(lost=not self._closed)
 
     def _end_subscriptions(self, *, lost: bool) -> None:
-        for listener, on_end in tuple(self._listeners.items()):
-            if on_end is not None:
-                self._listeners.pop(listener, None)
-                on_end(lost)
+        ended, self._end_listeners = self._end_listeners, set()
+        for listener in ended:
+            listener(lost)
 
-    def on_notification(
-        self, listener: NotificationListener, on_end: EndListener | None = None
-    ) -> Callable[[], None]:
-        """Add a listener. With ``on_end``, it is removed when the connection ends."""
-        self._listeners[listener] = on_end
+    def on_notification(self, listener: NotificationListener) -> Callable[[], None]:
+        self._listeners.add(listener)
 
         def remove() -> None:
-            self._listeners.pop(listener, None)
+            self._listeners.discard(listener)
+
+        return remove
+
+    def on_end(self, listener: EndListener) -> Callable[[], None]:
+        """Call the listener once when the connection ends."""
+        self._end_listeners.add(listener)
+
+        def remove() -> None:
+            self._end_listeners.discard(listener)
 
         return remove
 
@@ -245,7 +251,8 @@ class UnavailableWebSocketJsonRpcTransport(WebSocketJsonRpcTransport):
 
     def __init__(self, namespace: str) -> None:
         self._namespace = namespace
-        self._listeners: dict[NotificationListener, EndListener | None] = {}
+        self._listeners: set[NotificationListener] = set()
+        self._end_listeners: set[EndListener] = set()
 
     @property
     def endpoint(self) -> str:
@@ -293,6 +300,8 @@ class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
         return self
 
     async def __anext__(self) -> JsonValue:
+        if self._closed and self._queue.empty():
+            raise StopAsyncIteration
         item = await self._queue.get()
         if not isinstance(item, _End):
             return item
@@ -370,11 +379,25 @@ class _SubscriptionsBase:
 
         def end(lost: bool) -> None:
             nonlocal ended
+            remove()
+            if ended is not None:
+                # The connection was lost right after the answer to unsubscribe.
+                ended.lost = ended.lost and lost
+                return
             ended = _End(lost)
             if early is None:
                 queue.put_nowait(ended)
 
-        remove = self._transport.on_notification(notification, end)
+        removers = [self._transport.on_notification(notification)]
+        # A transport of your own may not have this method.
+        on_end = getattr(self._transport, "on_end", None)
+        if on_end is not None:
+            removers.append(on_end(end))
+
+        def remove() -> None:
+            for remover in removers:
+                remover()
+
         try:
             raw_id = await self._transport.request(subscribe_method, params)
             if not isinstance(raw_id, (int, str)) or isinstance(raw_id, bool):
@@ -395,7 +418,6 @@ class _SubscriptionsBase:
             if not isinstance(result, bool):
                 raise ErpcInvalidResponseError("ERPC returned an invalid unsubscribe result")
             if result:
-                remove()
                 end(False)
             return result
 

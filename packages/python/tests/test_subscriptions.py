@@ -16,6 +16,7 @@ from erpc_sdk import (
     ErpcTransportError,
     EthereumSubscriptions,
     RpcEndpointConfig,
+    RpcSubscription,
     SolanaSubscriptions,
 )
 from erpc_sdk.subscriptions import WebSocketJsonRpcTransport
@@ -41,12 +42,9 @@ class FakeWebSocketTransport:
         return self.subscription_id
 
     def on_notification(
-        self,
-        listener: Callable[[dict[str, JsonValue]], object],
-        on_end: Callable[[bool], object] | None = None,
+        self, listener: Callable[[dict[str, JsonValue]], object]
     ) -> Callable[[], None]:
         self.listeners.add(listener)
-        del on_end
 
         def remove() -> None:
             self.listeners.discard(listener)
@@ -137,6 +135,17 @@ async def test_a_lost_connection_ends_its_subscriptions_and_not_the_next_ones() 
         assert await first.unsubscribe() is True
         await subscriptions.close()
         assert [item async for item in second] == []
+
+
+@pytest.mark.asyncio
+async def test_a_subscription_of_your_own_ends_after_unsubscribe() -> None:
+    async def unsubscribe() -> bool:
+        return True
+
+    subscription = RpcSubscription("own", asyncio.Queue(), unsubscribe)
+    await subscription.unsubscribe()
+    async with asyncio.timeout(5):
+        assert [item async for item in subscription] == []
 
 
 @pytest.mark.asyncio

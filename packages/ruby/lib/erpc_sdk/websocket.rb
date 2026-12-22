@@ -291,7 +291,8 @@ module ERPC
         current
       end
       connection&.close
-      @reader&.join(1)
+      # A block of a subscription runs on the reader thread, and may close the client.
+      @reader&.join(1) unless @reader.equal?(Thread.current)
       fail_pending(TransportError.new("WebSocket transport is closed"))
       ended = @mutex.synchronize do
         @listeners.clear
@@ -409,6 +410,8 @@ module ERPC
 
     # Raises StopIteration after +unsubscribe+ or +close+, and TransportError when the connection is lost.
     def next(timeout: nil)
+      raise StopIteration if @closed && @queue.empty?
+
       value = timeout.nil? ? @queue.pop : Timeout.timeout(timeout) { @queue.pop }
       return value unless value.is_a?(SubscriptionEnd)
 
@@ -456,9 +459,11 @@ module ERPC
       queue = Queue.new
       subscription_id = nil
       ended = false
+      mutex = Mutex.new
       removers = []
       finish = lambda do |lost|
-        ended = true
+        next if mutex.synchronize { ended.tap { ended = true } }
+
         removers.each(&:call)
         queue << SubscriptionEnd.new(lost)
       end
@@ -482,7 +487,8 @@ module ERPC
         # The next connection may use this id for another subscription.
         next true if ended
 
-        result = @transport.request(unsubscribe_method, [subscription_id])
+        # The connection may end before this thread wakes up.
+        result = @transport.request(unsubscribe_method, [subscription_id]) { |value| finish.call(false) if value == true }
         raise InvalidResponseError, "ERPC returned an invalid unsubscribe result" unless [true, false].include?(result)
 
         finish.call(false) if result

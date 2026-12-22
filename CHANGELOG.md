@@ -93,6 +93,7 @@
   - Python: the iteration raises `ErpcTransportError`.
   - Ruby: `next` and `each` raise `ERPC::TransportError`.
   - Python and Ruby: after `close`, the iteration ends. It never returned.
+- Ruby: the block of a subscription may close the client. It raised `ThreadError`.
 - TypeScript: after `close`, the end of the old connection no longer drops a
   connection that the client has opened since.
 - Go: a Solana, Ethereum or Avalanche batch that the node answers with one error

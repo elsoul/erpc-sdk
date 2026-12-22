@@ -125,6 +125,40 @@ class SubscriptionsTest < Minitest::Test
     assert_empty second.to_a
   end
 
+  def test_an_unsubscribed_subscription_ends_once_when_the_connection_ends_at_the_same_time
+    connection = FakeSocketConnection.new
+    connection.define_singleton_method(:write_text) do |text|
+      super(text)
+      close if text.include?("eth_unsubscribe")
+    end
+    subscription = ERPC::EthereumSubscriptions.new(subscription_transport(connection)).subscribe("newHeads")
+
+    assert subscription.unsubscribe
+    3.times { assert_raises(StopIteration) { subscription.next(timeout: 5) } }
+  end
+
+  def test_a_subscription_of_your_own_ends_after_unsubscribe
+    subscription = ERPC::RpcSubscription.new("own", Queue.new, -> { true })
+    assert subscription.unsubscribe
+    assert_raises(StopIteration) { subscription.next(timeout: 5) }
+  end
+
+  def test_a_block_may_close_the_client
+    connection = FakeSocketConnection.new
+    transport = subscription_transport(connection)
+    errors = Queue.new
+    subscription = ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") do
+      transport.close
+      errors << nil
+    rescue StandardError, ThreadError => error
+      errors << error
+    end
+    connection.notify("socket-sub", 1)
+
+    assert_nil Timeout.timeout(5) { errors.pop }
+    assert_equal [1], subscription.to_a
+  end
+
   def test_an_interrupted_subscribe_keeps_no_listener
     connection = FakeSocketConnection.new
     connection.define_singleton_method(:write_text) { |_text| nil }
