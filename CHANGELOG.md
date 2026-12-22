@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.16.0
+
+- The five packages move from 0.15.0 to 0.16.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - Go: all 55 methods of `SolanaRPCMethods` now have a typed method on `Solana.RPC`,
   such as `GetMultipleAccounts` and `GetSignaturesForAddress`. Until now 7 had one.
 - TypeScript: add `createTypedErpcClient(config)`. It returns the `TypedErpcClient`
@@ -13,6 +17,11 @@
 - Docs: the filter methods on Base and all 34 Hyperliquid methods work on the
   default endpoints, so the two notes in `docs/METHODS.md` are gone. The README
   says where an RPC error carries its reason (`error.data.reason`).
+- Docs: the TypeScript guide of 0.15.0 said that `send()` returns the large integers of
+  TRON exactly. On `erpc.tron.rpc` it rounds an integer over 2^53 - 1, so use
+  `sendExact()` there.
+- Docs: `docs/METHODS.md` says how to create a log filter that returns only new logs,
+  and what to do when a read fails with `filter not found`.
 
 ## 0.15.0 — 2026-12-22
 

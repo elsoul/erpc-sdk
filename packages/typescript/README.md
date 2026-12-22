@@ -7,7 +7,7 @@ data, leader and validator data, analytics, subscriptions, and account
 information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. You can also point a chain at your own node.
 
-This guide describes version `0.15.0`. Check the
+This guide describes version `0.16.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.15.0
-# or: pnpm add @elsoul/erpc-sdk@0.15.0
+npm install @elsoul/erpc-sdk@0.16.0
+# or: pnpm add @elsoul/erpc-sdk@0.16.0
 # For source validation, use this checkout and its configured local checks.
 ```
 

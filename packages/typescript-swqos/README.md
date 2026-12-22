@@ -7,7 +7,7 @@ check, and send runs in a native addon, and this package gives it TypeScript
 types, error classes, and `swqosConfirm`, which reads whether the transaction
 landed.
 
-This guide describes version `0.15.0`. Check the
+This guide describes version `0.16.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk-swqos)
 for published package availability before installing.
 
@@ -95,7 +95,7 @@ presented.
 ## Send a transaction
 
 Save this as `send.mjs`. It reads the landing through `@elsoul/erpc-sdk`, so
-install that too (`npm install @elsoul/erpc-sdk@^0.15.0`) and set `ERPC_API_KEY`
+install that too (`npm install @elsoul/erpc-sdk@^0.16.0`) and set `ERPC_API_KEY`
 to an API key from the [ERPC dashboard](https://dashboard.erpc.global/). Set
 `SWQOS_SIGNED_TRANSACTION` to a transaction you signed, as base64: the wire
 bytes your library serialises after signing, for example
