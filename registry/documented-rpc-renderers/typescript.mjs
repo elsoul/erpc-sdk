@@ -28,6 +28,33 @@ const RESULTS = Object.freeze({
   "nullable-json": "JsonValue | null",
 });
 
+// What these methods return, from the Ethereum JSON-RPC specification. The other
+// `json` results depend on the node or on a tracer the caller names.
+const TYPED_RESULTS = Object.freeze({
+  eth_createAccessList: "EthereumAccessListResult",
+  eth_feeHistory: "EthereumFeeHistory",
+  eth_getBlockByHash: "EthereumBlock | null",
+  eth_getBlockByNumber: "EthereumBlock | null",
+  eth_getBlockReceipts: "readonly EthereumReceipt[] | null",
+  eth_getFilterChanges: "readonly EthereumLog[] | readonly Hex[]",
+  eth_getFilterLogs: "readonly EthereumLog[]",
+  eth_getLogs: "readonly EthereumLog[]",
+  eth_getProof: "EthereumProof",
+  eth_getTransactionByBlockHashAndIndex: "EthereumTransaction | null",
+  eth_getTransactionByBlockNumberAndIndex: "EthereumTransaction | null",
+  eth_getTransactionByHash: "EthereumTransaction | null",
+  eth_getTransactionBySenderAndNonce: "EthereumTransaction | null",
+  eth_getTransactionReceipt: "EthereumReceipt | null",
+  eth_syncing: "boolean | EthereumSyncStatus",
+  trace_block: "readonly EthereumTrace[] | null",
+  trace_filter: "readonly EthereumTrace[]",
+  trace_get: "EthereumTrace | null",
+  trace_transaction: "readonly EthereumTrace[] | null",
+  txpool_content: "EthereumTxpoolContent",
+  txpool_inspect: "EthereumTxpoolSummary",
+  txpool_status: "EthereumTxpoolStatus",
+});
+
 // The parameter types of the services, whose integers may pass 2^53 except on
 // Bitcoin, and the JSON type each one returns.
 const SERVICE_PARAMETERS = Object.freeze({
@@ -109,6 +136,9 @@ export function renderTypescript({ notice, clients, extras, methods, services })
     "  EthereumObject,",
     "  Hex,",
     "} from '../rpc/ethereum'",
+    "import type {",
+    ...[...new Set(Object.values(TYPED_RESULTS).join(" ").match(/Ethereum\w+/gu))].sort().map((name) => `  ${name},`),
+    "} from '../rpc/ethereum_results'",
     "import type { BitcoinJsonValue } from '../rpc/bitcoin_codec'",
     "import type { PendingRpcRequest } from '../rpc/client'",
     "import type {",
@@ -130,7 +160,7 @@ export function renderTypescript({ notice, clients, extras, methods, services })
     ...methods.flatMap((method) => [
       `  readonly ${method.wireOperation}: RpcMethodSpec<`,
       `    ${parameterTuple(method.parameters)},`,
-      `    ${RESULTS[method.result]}`,
+      `    ${TYPED_RESULTS[method.wireOperation] ?? RESULTS[method.result]}`,
       "  >",
     ]),
     "}",

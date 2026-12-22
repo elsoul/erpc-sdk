@@ -7,6 +7,51 @@ export type JsonValue =
 
 export type JsonObject = { readonly [key: string]: JsonValue }
 
+/**
+ * A JSON object with some fields known by type. Every other field stays
+ * readable as JSON, and the whole value is still a `JsonValue`.
+ */
+export type JsonShape<TFields> = JsonObject & TFields
+
+/** `JsonValue` as `sendExact` returns it. */
+export type ExactJsonValue =
+  | JsonPrimitive
+  | bigint
+  | readonly ExactJsonValue[]
+  | { readonly [key: string]: ExactJsonValue }
+
+/**
+ * `TResult` as `sendExact` returns it: an integer over 2^53 - 1 is a `bigint`.
+ * The JSON types of Bitcoin, NEAR and TRON hold no `number` and stay as they are.
+ */
+export type ExactIntegers<TResult> = unknown extends TResult
+  ? TResult
+  : JsonValue extends TResult
+    ? Exclude<TResult, JsonValue> | ExactJsonValue
+    : JsonObject extends TResult
+      ? ExactParts<TResult>
+      : readonly TResult[] | { readonly [key: string]: TResult } extends TResult
+        ? TResult
+        : ExactParts<TResult>
+
+type ExactParts<TResult> = TResult extends number
+  ? TResult | bigint
+  : TResult extends object
+    ? TResult extends (...args: never[]) => unknown
+      ? TResult
+      : { [TKey in keyof TResult]: ExactIntegers<TResult[TKey]> }
+    : TResult
+
+/** `TSchema` with the results that `TResults` names by method. */
+export type WithResults<TSchema, TResults> = {
+  readonly [TMethod in keyof TSchema]: TMethod extends keyof TResults
+    ? RpcMethodSpec<
+        TSchema[TMethod] extends RpcMethodSpec<infer TParams, unknown> ? TParams : never,
+        TResults[TMethod]
+      >
+    : TSchema[TMethod]
+}
+
 export type JsonRpcId = number | string
 
 export type JsonRpcParams = object | readonly unknown[]
@@ -65,6 +110,11 @@ export type JsonRpcResponse<TResult> =
 
 export interface RpcSendOptions {
   readonly signal?: AbortSignal
+}
+
+/** What a transport receives. `sendExact` sets `exactIntegers`. */
+export interface RpcTransportOptions extends RpcSendOptions {
+  readonly exactIntegers?: boolean
 }
 
 export interface RpcBatchCall {

@@ -1,11 +1,13 @@
 import { ErpcBatchPolicyError } from '../errors'
 import type { HttpJsonRpcTransport } from '../transport/http'
 import { createRpcNamespace, type RpcNamespace } from './client'
+import type { SolanaRpcResults } from './solana_results'
 import type {
   JsonObject,
   JsonValue,
   RpcBatchCall,
   RpcMethodSpec,
+  WithResults,
 } from './types'
 
 export type SolanaCommitment = 'confirmed' | 'finalized' | 'processed'
@@ -706,6 +708,9 @@ const rejectLeaderBatch = (calls: readonly RpcBatchCall[]) => {
     throw new ErpcBatchPolicyError('Leader RPC methods do not support batching')
   }
 }
+
+/** The type of `erpc.solana.rpc` with the documented results. */
+export type TypedSolanaRpc = RpcNamespace<WithResults<SolanaRpcSchema, SolanaRpcResults>>
 
 export interface SolanaClient {
   readonly analytics: RpcNamespace<SolanaAnalyticsSchema>

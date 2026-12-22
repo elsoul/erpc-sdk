@@ -1,7 +1,7 @@
 import type { HttpJsonRpcTransport } from '../transport/http'
 import type { DocumentedRpcSchema } from '../generated/documented_rpc_methods'
 import { createRpcNamespace, type RpcNamespace } from './client'
-import type { JsonValue, RpcMethodSpec } from './types'
+import type { JsonValue, RpcMethodSpec, RpcResult, WithResults } from './types'
 
 export type Hex = `0x${string}`
 export type EthereumAddress = Hex
@@ -266,6 +266,11 @@ export const ETHEREUM_SUBSCRIPTION_METHODS = [
   'eth_unsubscribe',
 ] as const satisfies readonly (keyof EthereumSubscriptionSchema)[]
 
+/** The documented results by method. `TypedErpcClient` returns them. */
+export type EthereumRpcResults = {
+  readonly [TMethod in keyof DocumentedRpcSchema]: RpcResult<DocumentedRpcSchema[TMethod]>
+}
+
 export interface EthereumClient {
   readonly rpc: RpcNamespace<EthereumRpcSchema>
 }
@@ -274,6 +279,14 @@ export interface EthereumClient {
 export type ExtendedEthereumRpc<
   TExtra extends readonly (keyof DocumentedRpcSchema)[],
 > = RpcNamespace<EthereumRpcSchema & Pick<DocumentedRpcSchema, TExtra[number]>>
+
+/** `ExtendedEthereumRpc` with the documented results. */
+export type TypedEthereumRpc<
+  TExtra extends readonly (keyof DocumentedRpcSchema)[],
+> = RpcNamespace<WithResults<
+  EthereumRpcSchema & Pick<DocumentedRpcSchema, TExtra[number]>,
+  EthereumRpcResults
+>>
 
 export const createEthereumClient = <
   TExtra extends readonly (keyof DocumentedRpcSchema)[],

@@ -12,6 +12,7 @@ import {
   redactJsonRpcError,
 } from '../errors'
 import { endpointWithPath } from '../config'
+import { parseExactIntegers } from './exact_json'
 import type {
   JsonRpcFailure,
   JsonRpcId,
@@ -19,7 +20,7 @@ import type {
   JsonRpcRequest,
   JsonRpcResponse,
   RpcBatchCall,
-  RpcSendOptions,
+  RpcTransportOptions,
 } from '../rpc/types'
 
 export interface HttpTransportConfig {
@@ -167,7 +168,7 @@ export class HttpJsonRpcTransport {
   async request<TResult>(
     method: string,
     params?: JsonRpcParams,
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<TResult> {
     this.#ensureConfigured()
     const id = this.#id()
@@ -179,7 +180,7 @@ export class HttpJsonRpcTransport {
 
   async batch<TResult extends readonly unknown[]>(
     calls: readonly RpcBatchCall[],
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<TResult> {
     this.#ensureConfigured()
     if (calls.length === 0) return [] as unknown as TResult
@@ -272,7 +273,7 @@ export class HttpJsonRpcTransport {
   async #post(
     endpoint: URL,
     body: unknown,
-    options: RpcSendOptions,
+    options: RpcTransportOptions,
   ): Promise<unknown> {
     this.#ensureConfigured()
     if (this.#strictResponse && options.signal?.aborted) {
@@ -299,7 +300,7 @@ export class HttpJsonRpcTransport {
       })
       const text = await response.text()
       if (!response.ok) throw httpError(response)
-      return parseJson(text)
+      return options.exactIntegers ? parseExactIntegers(text) : parseJson(text)
     } catch (error) {
       if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError) {
         throw error
