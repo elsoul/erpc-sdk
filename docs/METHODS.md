@@ -221,7 +221,10 @@ web3_sha3
 
 Create a log filter without `fromBlock`, and read earlier logs with `eth_getLogs`.
 On some Ethereum nodes `eth_getFilterChanges` returns all logs since a numeric
-`fromBlock` on every read, and with `latest` it skips the blocks between two reads.
+`fromBlock` on every read after a new block, and with `latest` it skips the blocks
+between two reads. A node drops a filter that nobody reads for some minutes. If a
+read fails with `filter not found`, create the filter again and read the logs since
+your last read with `eth_getLogs`.
 
 The ERPC endpoint does not serve `eth_submitWork`. On your own node you can still
 call it.

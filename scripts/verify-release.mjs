@@ -13,7 +13,7 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.15.0'
+export const CURRENT_RUST_VERSION = '0.16.0'
 const RUST_011_VERSION = '0.11.0'
 // Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
 // must be inspected from the raw .crate bytes.
@@ -245,6 +245,35 @@ const RUST_SUI_NOTICE_MARKERS = Object.freeze([
   'proto/sui/rpc/v2/object.proto',
 ])
 
+// The first profile with the documented methods and the generated Sui messages.
+const RUST_0150_ARCHIVE_PROFILE = Object.freeze({
+  prost: '=0.14.6',
+  licenseHashes: RUST_0150_LICENSE_HASHES,
+  noticeMarkers: Object.freeze([
+    ...RUST_SUI_NOTICE_MARKERS,
+    'prost 0.14.6',
+    'prost-types 0.14.6',
+    '889c59a6add6f8f9ee10aa604d8efd93cd788353',
+    'tls-utils/src/tls_certificates.rs',
+    'new_dummy_x509_certificate',
+    '79485a8328e2f58fa047e4ce1327704b412e958a',
+    'src/generated/sui_rpc_v2.rs',
+  ]),
+  requiredSourceFiles: Object.freeze([
+    ...RUST_011_REQUIRED_SOURCE_FILES.filter(relativePath => relativePath !== 'src/price.rs'),
+    ...RUST_SWQOS_SOURCE_FILES,
+    'src/swqos/tip.rs',
+    'src/documented.rs',
+    'src/generated/documented_rpc_methods.rs',
+    'src/generated/sui_rpc_v2.rs',
+    'src/service.rs',
+    'src/subscriptions.rs',
+    'src/sui_grpc_web.rs',
+  ]),
+  examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
+  tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
+})
+
 // What each Rust archive must be, per version. A row whose version is on
 // crates.io never changes. Each row is keyed by its literal version, so raising
 // CURRENT_RUST_VERSION cannot drop a row; a new release adds its own row and
@@ -331,34 +360,8 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
     examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
     tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
   }),
-  // The first row with the documented methods and the generated Sui messages.
-  '0.15.0': Object.freeze({
-    prost: '=0.14.6',
-    licenseHashes: RUST_0150_LICENSE_HASHES,
-    noticeMarkers: Object.freeze([
-      ...RUST_SUI_NOTICE_MARKERS,
-      'prost 0.14.6',
-      'prost-types 0.14.6',
-      '889c59a6add6f8f9ee10aa604d8efd93cd788353',
-      'tls-utils/src/tls_certificates.rs',
-      'new_dummy_x509_certificate',
-      '79485a8328e2f58fa047e4ce1327704b412e958a',
-      'src/generated/sui_rpc_v2.rs',
-    ]),
-    requiredSourceFiles: Object.freeze([
-      ...RUST_011_REQUIRED_SOURCE_FILES.filter(relativePath => relativePath !== 'src/price.rs'),
-      ...RUST_SWQOS_SOURCE_FILES,
-      'src/swqos/tip.rs',
-      'src/documented.rs',
-      'src/generated/documented_rpc_methods.rs',
-      'src/generated/sui_rpc_v2.rs',
-      'src/service.rs',
-      'src/subscriptions.rs',
-      'src/sui_grpc_web.rs',
-    ]),
-    examples: Object.freeze([...RUST_011_REQUIRED_EXAMPLES, ...RUST_SWQOS_EXAMPLES]),
-    tests: Object.freeze([...RUST_011_REQUIRED_TESTS, ...RUST_SWQOS_TESTS]),
-  }),
+  '0.15.0': RUST_0150_ARCHIVE_PROFILE,
+  '0.16.0': RUST_0150_ARCHIVE_PROFILE,
 })
 const rustArchiveProfile = version => {
   const profile = Object.hasOwn(RUST_ARCHIVE_PROFILES, version) ? RUST_ARCHIVE_PROFILES[version] : undefined

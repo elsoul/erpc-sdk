@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.16.0
+
+- The five packages move from 0.15.0 to 0.16.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - Go: all 55 methods of `SolanaRPCMethods` now have a typed method on `Solana.RPC`,
   such as `GetMultipleAccounts` and `GetSignaturesForAddress`. Until now 7 had one.
 - TypeScript: add `createTypedErpcClient(config)`. It returns the `TypedErpcClient`

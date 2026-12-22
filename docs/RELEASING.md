@@ -1,5 +1,13 @@
 # Releasing the ERPC SDK
 
+## 0.16.0 release
+
+0.16.0 changes which error three Sui calls raise, adds typed Go methods for Solana
+and adds `createTypedErpcClient` to TypeScript. The changelog names each change.
+TypeScript, Rust, Python, Ruby and the Node.js addon are at version 0.16.0; Go takes
+`v0.16.0` from the release tag. Use the order of "0.15.0 release" below, with 0.16.0
+in place of 0.15.0.
+
 ## 0.15.0 release
 
 0.15.0 was published on 2026-12-22 from commit `101ac73`:
