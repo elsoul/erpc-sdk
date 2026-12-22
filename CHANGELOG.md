@@ -22,8 +22,10 @@
   object that contains itself, fails with `ErpcConfigError` instead of a transport
   error.
 - Docs: `llms.txt` at the root of the repository tells an AI agent how to write code
-  with the SDK. `docs/METHODS.md` says how a method is named in each language.
-  The Rust guide names the two other crates that its first example uses.
+  with the SDK. `docs/METHODS.md` says how a method is named in each language, how to
+  call `rawSubscribe` for another Solana subscription, which types the NEAR results
+  have, and which form a Sui message has in Python and Go. The Rust guide names the
+  two other crates that its first example uses.
 
 ## 0.16.0 — 2026-12-22
 
