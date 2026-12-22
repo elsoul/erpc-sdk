@@ -2,26 +2,24 @@
 
 ## 0.15.0 release
 
-0.15.0 adds the documented methods of Bitcoin, Base, the other EVM chains, NEAR,
-TRON and Sui. TypeScript, Rust, Python and Ruby are at version 0.15.0; Go takes
-`v0.15.0` from the release tag. Publish the Rust crate first, then the other
-packages, as in "0.14.0 release" below, with 0.15.0 in place of 0.14.0:
+0.15.0 was published on 2026-12-22 from commit `101ac73`:
 
-1. `release-rust.yml` with `expected_version=0.15.0` and `publish=false`. A person
-   reads the evidence and the archive SHA-256, then dispatches the same commit with
-   `publish=true` and `approved_sha256`, and approves the `crates-io` environment.
-2. The manual schema 2 flow of `release.yml` with both versions set to 0.15.0,
-   Go 1.26 and the observed Rust 0.15.0 source, size and digest. It creates the
-   tags `non-rust-v0.15.0` and `packages/go/v0.15.0` and one GitHub Release.
-3. The Node.js addon `@elsoul/erpc-sdk-swqos`, as in "@elsoul/erpc-sdk-swqos
-   (Node.js addon) release" below, with `expected_version=0.15.0` and
-   `dist_tag=latest`. Its version must be the Rust crate's, so it moves to 0.15.0;
-   neither its code nor the `swqos` code of the crate changed.
-4. After the publication, a documentation change names 0.15.0 as the published
-   version in the root README, and adds the date to the changelog.
+1. The Rust crate, first, by this
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51053540670).
+2. The TypeScript, Python, Ruby and Go packages, by this
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51055160753),
+   with the tags `non-rust-v0.15.0` and `packages/go/v0.15.0` and this
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.15.0).
+3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51055166238).
+   Its version must be the Rust crate's, so it moved to 0.15.0; neither its code nor
+   the `swqos` code of the crate changed.
 
-The three workflows run on main at `expected_commit`. Do not merge to main between
-the Rust validation run and the end of the last publish run.
+For the next version, use the same order, as in "0.14.0 release" and
+"@elsoul/erpc-sdk-swqos (Node.js addon) release" below. The three workflows run on
+main at `expected_commit`. Do not merge to main between the Rust validation run and
+the end of the last publish run. After the publication, a documentation change names
+the published version in the root README, and adds the date to the changelog.
 
 If the schema 2 publish run stops after a registry has the package, dispatch a new
 publish run with the same inputs. It reuses the bytes that are already public. Do
