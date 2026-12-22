@@ -567,6 +567,10 @@ await heads.unsubscribe()
 erpc.close()
 ```
 
+A subscription ends with its connection, and the client does not subscribe again by
+itself. `heads.closed` is a promise that resolves when the subscription ends: after
+`unsubscribe`, after `close`, or when the connection is lost.
+
 Monthly API-key usage is available from the same client:
 
 ```ts

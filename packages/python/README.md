@@ -469,6 +469,10 @@ async for header in subscription:
     break
 ```
 
+A subscription ends with its connection, and the client does not subscribe again by
+itself. The iteration raises `ErpcTransportError` when the connection is lost, and
+ends normally after `unsubscribe` or `close`.
+
 Solana exposes `account_subscribe`, `transaction_subscribe`, and
 `raw_subscribe`. HTTP requests accept a `RequestOptions(cancel_event=...)`;
 normal asyncio task cancellation is also preserved.

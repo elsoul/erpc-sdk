@@ -37,11 +37,21 @@ const notificationParams = (
 
 export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
   readonly id: TId
+  /**
+   * Resolves when the subscription ends: after `unsubscribe`, after `close`, or
+   * when the connection is lost. Its listener is not called again.
+   */
+  readonly closed: Promise<void>
   readonly #unsubscribe: () => Promise<boolean>
   #closed = false
 
-  constructor(id: TId, unsubscribe: () => Promise<boolean>) {
+  constructor(
+    id: TId,
+    unsubscribe: () => Promise<boolean>,
+    closed: Promise<void> = new Promise(() => {}),
+  ) {
     this.id = id
+    this.closed = closed
     this.#unsubscribe = unsubscribe
   }
 
@@ -66,12 +76,20 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
     const value = notificationParams(notification)
     if (value && value.subscription === id) listener(value.result as TResult)
   }
+  let ended = false
+  let end = () => {}
+  const closed = new Promise<void>((resolve) => {
+    end = () => {
+      ended = true
+      resolve()
+    }
+  })
   // The server may send the first notifications together with its answer.
   let early: RpcNotification[] | undefined = []
   const removeListener = transport.onNotification((notification) => {
     if (early) early.push(notification)
     else deliver(notification)
-  })
+  }, end)
 
   try {
     id = await transport.request<TId>(method, params)
@@ -92,10 +110,15 @@ const subscribe = async <TId extends SubscriptionId, TResult>(
   }
 
   return new RpcSubscription(id, async () => {
+    // The next connection may use this id for another subscription.
+    if (ended) return true
     const result = await transport.request<boolean>(unsubscribeMethod, [id])
-    if (result) removeListener()
+    if (result) {
+      removeListener()
+      end()
+    }
     return result
-  })
+  }, closed)
 }
 
 export class EthereumSubscriptions {

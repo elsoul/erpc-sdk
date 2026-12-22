@@ -234,6 +234,7 @@ module ERPC
       @reader = nil
       @pending = {}
       @listeners = {}
+      @end_listeners = {}
       @next_id = 0
       @next_listener_id = 0
       @closed = false
@@ -274,6 +275,13 @@ module ERPC
       -> { @mutex.synchronize { @listeners.delete(listener_id) } }
     end
 
+    # Calls the block once when the connection ends, with true when it was lost.
+    def on_end(&block)
+      key = Object.new
+      @mutex.synchronize { @end_listeners[key] = block }
+      -> { @mutex.synchronize { @end_listeners.delete(key) } }
+    end
+
     def close
       connection = @mutex.synchronize do
         return if @closed
@@ -285,7 +293,11 @@ module ERPC
       connection&.close
       @reader&.join(1)
       fail_pending(TransportError.new("WebSocket transport is closed"))
-      @mutex.synchronize { @listeners.clear }
+      ended = @mutex.synchronize do
+        @listeners.clear
+        take_end_listeners
+      end
+      ended.each { |listener| listener.call(false) }
       nil
     end
 
@@ -327,8 +339,19 @@ module ERPC
         next
       end
     rescue StandardError => error
-      @mutex.synchronize { @connection = nil if @connection.equal?(connection) }
+      # In one step, so that a subscription of the next connection is not among them.
+      ended, lost = @mutex.synchronize do
+        @connection = nil if @connection.equal?(connection)
+        [take_end_listeners, !@closed]
+      end
       fail_pending(TransportError.new(Redaction.text(error.message, @redactions)))
+      ended.each { |listener| listener.call(lost) }
+      connection.close
+    end
+
+    def take_end_listeners
+      ended, @end_listeners = @end_listeners.values, {}
+      ended
     end
 
     def fail_pending(error)
@@ -360,6 +383,10 @@ module ERPC
     end
   end
 
+  # The last item of a subscription.
+  SubscriptionEnd = Struct.new(:lost)
+  private_constant :SubscriptionEnd
+
   class RpcSubscription
     include Enumerable
 
@@ -380,12 +407,15 @@ module ERPC
       self
     end
 
+    # Raises StopIteration after +unsubscribe+ or +close+, and TransportError when the connection is lost.
     def next(timeout: nil)
-      raise StopIteration if @closed && @queue.empty?
+      value = timeout.nil? ? @queue.pop : Timeout.timeout(timeout) { @queue.pop }
+      return value unless value.is_a?(SubscriptionEnd)
 
-      return @queue.pop if timeout.nil?
+      @queue << value
+      raise TransportError, "ERPC WebSocket connection closed" if value.lost
 
-      Timeout.timeout(timeout) { @queue.pop }
+      raise StopIteration
     rescue ::Timeout::Error
       raise TimeoutError, timeout, cause: nil
     end
@@ -425,7 +455,14 @@ module ERPC
     def subscribe_to(subscribe_method, params, unsubscribe_method, listener)
       queue = Queue.new
       subscription_id = nil
-      remove = @transport.on_notification do |notification|
+      ended = false
+      removers = []
+      finish = lambda do |lost|
+        ended = true
+        removers.each(&:call)
+        queue << SubscriptionEnd.new(lost)
+      end
+      removers << @transport.on_notification do |notification|
         raw_params = notification["params"]
         next unless raw_params.is_a?(Hash) && raw_params["subscription"] == subscription_id && raw_params.key?("result")
 
@@ -434,21 +471,27 @@ module ERPC
         listener&.call(result)
       end
       # The notifications that follow the answer may be read before this thread wakes up.
-      subscription_id = @transport.request(subscribe_method, params) { |result| subscription_id = result }
+      subscription_id = @transport.request(subscribe_method, params) do |result|
+        removers << @transport.on_end(&finish)
+        subscription_id = result
+      end
       unless subscription_id.is_a?(Integer) || subscription_id.is_a?(String)
         raise InvalidResponseError, "ERPC returned an invalid subscription id"
       end
       unsubscribe = lambda do
+        # The next connection may use this id for another subscription.
+        next true if ended
+
         result = @transport.request(unsubscribe_method, [subscription_id])
         raise InvalidResponseError, "ERPC returned an invalid unsubscribe result" unless [true, false].include?(result)
 
-        remove.call if result
+        finish.call(false) if result
         result
       end
       subscription = RpcSubscription.new(subscription_id, queue, unsubscribe)
     ensure
       # Also when the caller interrupts the wait, for example with Timeout.timeout.
-      remove&.call unless subscription
+      removers&.each(&:call) unless subscription
     end
   end
 

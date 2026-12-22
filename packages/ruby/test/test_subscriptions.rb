@@ -103,6 +103,28 @@ class SubscriptionsTest < Minitest::Test
     assert_equal [1, 3], received
   end
 
+  def test_a_lost_connection_ends_its_subscriptions_and_not_the_next_ones
+    connections = []
+    factory = lambda do |*|
+      connections << FakeSocketConnection.new
+      connections.last
+    end
+    transport = ERPC::WebSocketJsonRpcTransport.new("wss://node.example/", nil, 5, connection_factory: factory)
+    subscriptions = ERPC::EthereumSubscriptions.new(transport)
+    first = subscriptions.subscribe("newHeads")
+    connections[0].close
+    2.times { assert_raises(ERPC::TransportError) { first.next(timeout: 5) } }
+
+    second = subscriptions.subscribe("newHeads")
+    connections[1].notify("socket-sub", "head")
+    assert_equal "head", second.next(timeout: 5)
+    assert_raises(ERPC::TransportError) { first.next(timeout: 5) }
+    assert first.unsubscribe
+    assert_equal ["eth_subscribe"], connections[1].sent.map { |request| request["method"] }
+    transport.close
+    assert_empty second.to_a
+  end
+
   def test_an_interrupted_subscribe_keeps_no_listener
     connection = FakeSocketConnection.new
     connection.define_singleton_method(:write_text) { |_text| nil }

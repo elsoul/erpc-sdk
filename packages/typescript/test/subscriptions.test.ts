@@ -53,6 +53,51 @@ class MockWebSocket extends EventTarget {
 }
 
 describe('WebSocket subscriptions', () => {
+  it('ends the subscriptions of a lost connection and keeps them apart from the next one', async () => {
+    MockWebSocket.instances.length = 0
+    const { ethereum, close } = createErpcClient({
+      apiKey: 'key',
+      webSocket: MockWebSocket as unknown as typeof WebSocket,
+    })
+    const received: unknown[] = []
+    const first = await ethereum.subscriptions.subscribe('newHeads', (head) => received.push(['first', head]))
+    MockWebSocket.instances[0]?.close()
+    await first.closed
+
+    const second = await ethereum.subscriptions.subscribe('newHeads', (head) => received.push(['second', head]))
+    const socket = MockWebSocket.instances[1]
+    socket?.notify('head')
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
+    expect(received).toEqual([['second', 'head']])
+    expect(await first.unsubscribe()).toBe(true)
+    expect(socket?.sent).toHaveLength(1)
+
+    await second.unsubscribe()
+    await second.closed
+    close()
+  })
+
+  it('keeps a connection that was opened after close when the old one ends', async () => {
+    class SlowCloseWebSocket extends MockWebSocket {
+      override close(): void {
+        this.readyState = 2
+      }
+    }
+    MockWebSocket.instances.length = 0
+    const { ethereum } = createErpcClient({
+      apiKey: 'key',
+      webSocket: SlowCloseWebSocket as unknown as typeof WebSocket,
+    })
+    const first = await ethereum.subscriptions.subscribe('newHeads', () => {})
+    ethereum.subscriptions.close()
+    await first.closed
+    const second = await ethereum.subscriptions.subscribe('newHeads', () => {})
+    MockWebSocket.instances[0]?.dispatchEvent(new Event('close'))
+
+    expect(await second.unsubscribe()).toBe(true)
+    expect(MockWebSocket.instances).toHaveLength(2)
+  })
+
   it('delivers the notifications that arrive together with the subscribe answer', async () => {
     class EagerWebSocket extends MockWebSocket {
       override send(data: string): void {

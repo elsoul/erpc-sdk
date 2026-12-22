@@ -5,6 +5,7 @@ import json
 from collections.abc import Callable
 
 import pytest
+from websockets.asyncio.server import ServerConnection, serve
 
 import erpc_sdk.subscriptions as subscription_module
 from erpc_sdk import (
@@ -12,10 +13,12 @@ from erpc_sdk import (
     ErpcClientConfig,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
+    ErpcTransportError,
     EthereumSubscriptions,
     RpcEndpointConfig,
     SolanaSubscriptions,
 )
+from erpc_sdk.subscriptions import WebSocketJsonRpcTransport
 from erpc_sdk.types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, JsonValue, RequestOptions
 
 
@@ -38,9 +41,12 @@ class FakeWebSocketTransport:
         return self.subscription_id
 
     def on_notification(
-        self, listener: Callable[[dict[str, JsonValue]], object]
+        self,
+        listener: Callable[[dict[str, JsonValue]], object],
+        on_end: Callable[[bool], object] | None = None,
     ) -> Callable[[], None]:
         self.listeners.add(listener)
+        del on_end
 
         def remove() -> None:
             self.listeners.discard(listener)
@@ -100,6 +106,37 @@ async def test_notifications_that_arrive_with_the_subscribe_answer_are_delivered
     async with asyncio.timeout(5):
         assert [await anext(subscription), await anext(subscription)] == ["first", "second"]
     assert received == ["first", "second"]
+
+
+@pytest.mark.asyncio
+async def test_a_lost_connection_ends_its_subscriptions_and_not_the_next_ones() -> None:
+    connections: list[ServerConnection] = []
+
+    async def node(connection: ServerConnection) -> None:
+        connections.append(connection)
+        async for raw in connection:
+            answer = {"jsonrpc": "2.0", "id": json.loads(raw)["id"], "result": 1}
+            await connection.send(json.dumps(answer))
+            params = {"subscription": 1, "result": f"connection {len(connections)}"}
+            await connection.send(json.dumps({"jsonrpc": "2.0", "method": "n", "params": params}))
+
+    async with asyncio.timeout(10), serve(node, "127.0.0.1", 0) as server:
+        url = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+        subscriptions = SolanaSubscriptions(WebSocketJsonRpcTransport(url, "", 5, direct=True))
+        received: list[JsonValue] = []
+        first = await subscriptions.account_subscribe("a", listener=received.append)
+        assert await anext(first) == "connection 1"
+        await connections[0].close()
+        for _ in range(2):
+            with pytest.raises(ErpcTransportError):
+                await anext(first)
+
+        second = await subscriptions.account_subscribe("b")
+        assert await anext(second) == "connection 2"
+        assert received == ["connection 1"]
+        assert await first.unsubscribe() is True
+        await subscriptions.close()
+        assert [item async for item in second] == []
 
 
 @pytest.mark.asyncio

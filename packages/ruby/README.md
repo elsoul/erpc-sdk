@@ -507,6 +507,10 @@ idempotent, and `close` closes all network subscription transports. A block give
 `subscribe` runs on the thread that reads the connection, and may run before
 `subscribe` returns.
 
+A subscription ends with its connection, and the client does not subscribe again by
+itself. `next` and `each` raise `ERPC::TransportError` when the connection is lost.
+After `unsubscribe` or `close`, `each` returns and `next` raises `StopIteration`.
+
 ## Cloud reads
 
 ```ruby
