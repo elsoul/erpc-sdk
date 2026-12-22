@@ -22,7 +22,8 @@ export type ExactJsonValue =
 
 /**
  * `TResult` as `sendExact` returns it: an integer over 2^53 - 1 is a `bigint`.
- * The JSON types of Bitcoin, NEAR and TRON hold no `number` and stay as they are.
+ * The JSON types of Bitcoin, NEAR and the TRON HTTP API hold no `number` and stay as
+ * they are.
  */
 export type ExactIntegers<TResult> = unknown extends TResult
   ? TResult
