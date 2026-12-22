@@ -42,6 +42,16 @@ type ExactParts<TResult> = TResult extends number
       : { [TKey in keyof TResult]: ExactIntegers<TResult[TKey]> }
     : TResult
 
+/** `TSchema` with the results that `TResults` names by method. */
+export type WithResults<TSchema, TResults> = {
+  readonly [TMethod in keyof TSchema]: TMethod extends keyof TResults
+    ? RpcMethodSpec<
+        TSchema[TMethod] extends RpcMethodSpec<infer TParams, unknown> ? TParams : never,
+        TResults[TMethod]
+      >
+    : TSchema[TMethod]
+}
+
 export type JsonRpcId = number | string
 
 export type JsonRpcParams = object | readonly unknown[]

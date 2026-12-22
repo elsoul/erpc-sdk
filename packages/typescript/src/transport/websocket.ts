@@ -320,26 +320,28 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       if (!pending) return
       pending.cleanup()
       this.#pending.delete(id)
-      if (isRpcError(message.error)) {
+      let answer = message
+      if (pending.exactIntegers) {
+        try {
+          answer = readExact() as Record<string, unknown>
+        } catch (error) {
+          pending.reject(error)
+          return
+        }
+      }
+      if (isRpcError(answer.error)) {
         pending.reject(
           new ErpcJsonRpcError(
             redactJsonRpcError(
-              message.error,
+              answer.error,
               this.#credential,
               this.#redactionVariants,
             ),
           ),
         )
       }
-      else if (!('result' in message)) pending.reject(new ErpcInvalidResponseError())
-      else if (!pending.exactIntegers) pending.resolve(message.result)
-      else {
-        try {
-          pending.resolve((readExact() as { readonly result: unknown }).result)
-        } catch (error) {
-          pending.reject(error)
-        }
-      }
+      else if ('result' in answer) pending.resolve(answer.result)
+      else pending.reject(new ErpcInvalidResponseError())
       return
     }
 

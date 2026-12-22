@@ -25,28 +25,14 @@ export interface JsonRpcTransport {
   ): Promise<TResult>
 }
 
-declare const exactShape: unique symbol
-
 /**
- * Names the result of `sendExact` where it says more than the result of `send`.
- * It exists only in the types. It is optional, and `any` where nothing is named,
- * so a plain `PendingRpcRequest` and a marked one can take each other's place.
+ * What `sendExact` of a request returns. It reads the type of the request, not
+ * `TResult`, so that `TResult` stays as easy to widen as it is without `sendExact`.
  */
-export interface ExactShape<TResult> {
-  readonly [exactShape]?: TResult
-}
-
-type NamedShape<TRequest> = typeof exactShape extends keyof TRequest
-  ? Exclude<TRequest[typeof exactShape], undefined>
-  : unknown
-
-/** What `sendExact` of a request returns. */
 export type ExactResult<TRequest> = TRequest extends {
   send(): Promise<infer TResult>
 }
-  ? ExactIntegers<
-      unknown extends NamedShape<TRequest> ? TResult : NamedShape<TRequest>
-    >
+  ? ExactIntegers<TResult>
   : never
 
 export class PendingRpcRequest<TResult> {
@@ -108,18 +94,16 @@ type SchemaConstraint<TSchema> = {
 
 type MethodName<TSchema> = Extract<keyof TSchema, string>
 
-type MethodRequest<TSchema, TNamed, TMethod extends keyof TSchema> =
-  & PendingRpcRequest<RpcResult<TSchema[TMethod]>>
-  & ExactShape<TMethod extends keyof TNamed ? TNamed[TMethod] : any>
-
-type MethodFunction<TSchema, TNamed, TMethod extends keyof TSchema> =
-  RpcParams<TSchema[TMethod]> extends infer TParams
-    ? TParams extends readonly unknown[]
-      ? (...params: TParams) => MethodRequest<TSchema, TNamed, TMethod>
-      : TParams extends object
-        ? (params: TParams) => MethodRequest<TSchema, TNamed, TMethod>
-        : () => MethodRequest<TSchema, TNamed, TMethod>
-    : never
+type MethodFunction<TSpec> = TSpec extends RpcMethodSpec<
+  infer TParams,
+  infer TResult
+>
+  ? TParams extends readonly unknown[]
+    ? (...params: TParams) => PendingRpcRequest<TResult>
+    : TParams extends object
+      ? (params: TParams) => PendingRpcRequest<TResult>
+      : () => PendingRpcRequest<TResult>
+  : never
 
 type BatchCall<TSchema> = {
   readonly [TMethod in MethodName<TSchema>]: RpcParams<
@@ -145,35 +129,12 @@ type BatchResults<
     : never
 }
 
-type NamedBatchResults<
-  TSchema,
-  TNamed,
-  TCalls extends readonly BatchCall<TSchema>[],
-> = {
-  readonly [TIndex in keyof TCalls]: TCalls[TIndex] extends {
-    readonly method: infer TMethod
-  }
-    ? TMethod extends keyof TNamed
-      ? TNamed[TMethod]
-      : TMethod extends MethodName<TSchema>
-        ? RpcResult<TSchema[TMethod]>
-        : never
-    : never
-}
-
-/** `TNamed` holds the result types that only `sendExact` returns, by method. */
-export interface RpcNamespaceBase<TSchema, TNamed = object> {
+export interface RpcNamespaceBase<TSchema> {
   readonly endpoint: string
 
   batch<const TCalls extends readonly BatchCall<TSchema>[]>(
     calls: TCalls,
-  ):
-    & PendingRpcBatchRequest<BatchResults<TSchema, TCalls>>
-    & ExactShape<
-      keyof TNamed extends never
-        ? any
-        : NamedBatchResults<TSchema, TNamed, TCalls>
-    >
+  ): PendingRpcBatchRequest<BatchResults<TSchema, TCalls>>
 
   raw<TResult = unknown>(
     method: string,
@@ -185,15 +146,13 @@ export interface RpcNamespaceBase<TSchema, TNamed = object> {
     ...params: RpcParams<TSchema[TMethod]> extends undefined
       ? []
       : [params: RpcParams<TSchema[TMethod]>]
-  ): MethodRequest<TSchema, TNamed, TMethod>
+  ): PendingRpcRequest<RpcResult<TSchema[TMethod]>>
 }
 
-export type RpcNamespace<
-  TSchema extends SchemaConstraint<TSchema>,
-  TNamed = object,
-> = RpcNamespaceBase<TSchema, TNamed> & {
-  readonly [TMethod in MethodName<TSchema>]: MethodFunction<TSchema, TNamed, TMethod>
-}
+export type RpcNamespace<TSchema extends SchemaConstraint<TSchema>> =
+  RpcNamespaceBase<TSchema> & {
+    readonly [TMethod in MethodName<TSchema>]: MethodFunction<TSchema[TMethod]>
+  }
 
 export interface CreateRpcNamespaceConfig {
   readonly methodPrefix?: string
@@ -221,14 +180,13 @@ const methodParams = (
 
 export const createRpcNamespace = <
   TSchema extends SchemaConstraint<TSchema>,
-  TNamed = object,
->(config: CreateRpcNamespaceConfig): RpcNamespace<TSchema, TNamed> => {
+>(config: CreateRpcNamespaceConfig): RpcNamespace<TSchema> => {
   const wireMethod = (method: string) =>
     config.methodPrefix === undefined
       ? method
       : `${config.methodPrefix}.${method}`
 
-  const base: RpcNamespaceBase<TSchema, TNamed> = withEndpoint({
+  const base: RpcNamespaceBase<TSchema> = withEndpoint({
     batch: <const TCalls extends readonly BatchCall<TSchema>[]>(calls: TCalls) => {
       const wireCalls = (calls as readonly RpcBatchCall[]).map((call) => ({
         ...call,
@@ -261,7 +219,7 @@ export const createRpcNamespace = <
       ),
   }, config.transport.endpoint)
 
-  return new Proxy(base as RpcNamespace<TSchema, TNamed>, {
+  return new Proxy(base as RpcNamespace<TSchema>, {
     get(target, property, receiver) {
       if (typeof property !== 'string' || property in target) {
         return Reflect.get(target, property, receiver) as unknown

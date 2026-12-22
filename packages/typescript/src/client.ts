@@ -44,8 +44,13 @@ import {
   createEthereumClient,
   type EthereumClient,
   type ExtendedEthereumRpc,
+  type TypedEthereumRpc,
 } from './rpc/ethereum'
-import { createSolanaClient, type SolanaClient } from './rpc/solana'
+import {
+  createSolanaClient,
+  type SolanaClient,
+  type TypedSolanaRpc,
+} from './rpc/solana'
 import {
   createOptimismClient,
   type ErpcOptimismClient,
@@ -119,6 +124,24 @@ export interface ErpcClient {
   readonly swap: SwapClient
   readonly usage: UsageClient
   close(): void
+}
+
+/**
+ * An `ErpcClient` whose Solana, Ethereum and Avalanche C-Chain results name their
+ * documented fields. `ErpcClient` types most of them as `JsonValue`. It is the same
+ * object: `createErpcClient(config) as TypedErpcClient`.
+ */
+export interface TypedErpcClient
+  extends Omit<ErpcClient, 'avalanche' | 'ethereum' | 'solana'> {
+  readonly avalanche: Omit<ErpcAvalancheClient, 'rpc'> & {
+    readonly rpc: TypedEthereumRpc<typeof AVALANCHE_EXTRA_RPC_METHODS>
+  }
+  readonly ethereum: Omit<ErpcEthereumClient, 'rpc'> & {
+    readonly rpc: TypedEthereumRpc<typeof ETHEREUM_EXTRA_RPC_METHODS>
+  }
+  readonly solana: Omit<ErpcSolanaClient, 'rpc'> & {
+    readonly rpc: TypedSolanaRpc
+  }
 }
 
 type HttpPolicy = Pick<

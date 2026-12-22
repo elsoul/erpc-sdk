@@ -33,10 +33,10 @@ import {
   type ExactResult,
   type Hex,
   type JsonValue,
+  type ErpcClient,
   type PendingRpcRequest,
-  type RpcNamespace,
   type SolanaRpcResults,
-  type SolanaRpcSchema,
+  type TypedErpcClient,
 } from '../src'
 
 const rpcFetch = (
@@ -610,26 +610,28 @@ describe('ERPC client', () => {
     client.close()
   })
 
-  it('names common results in sendExact and leaves the types of send unchanged', () => {
-    const { base, ethereum, solana } = createErpcClient({ apiKey: 'test-key' })
-    type Supply = ExactResult<ReturnType<typeof solana.rpc.getSupply>>
-    type Block = NonNullable<ExactResult<ReturnType<typeof ethereum.rpc.eth_getBlockByNumber>>>
-    expectTypeOf<Supply['value']['total']>().toEqualTypeOf<bigint | number>()
-    expectTypeOf<Block['number']>().toEqualTypeOf<Hex | null>()
-    expectTypeOf<Block['l1BlockNumber']>().toEqualTypeOf<ExactJsonValue>()
-    expectTypeOf<EthereumBlock>().toExtend<JsonValue>()
-    expectTypeOf<SolanaRpcResults['getTransaction']>().toExtend<JsonValue>()
+  it('names common results in TypedErpcClient and leaves the types of ErpcClient unchanged', () => {
+    const client = createErpcClient({ apiKey: 'test-key' })
+    const typed = client as TypedErpcClient
+    expectTypeOf(typed).toExtend<ErpcClient>()
+    const supply = typed.solana.rpc.getSupply()
+    expectTypeOf(supply.send).returns.resolves.toEqualTypeOf<SolanaRpcResults['getSupply']>()
+    expectTypeOf<ExactResult<typeof supply>['value']['total']>().toEqualTypeOf<bigint | number>()
+    const block = typed.ethereum.rpc.eth_getBlockByNumber('latest', false)
+    expectTypeOf(block.send).returns.resolves.toEqualTypeOf<EthereumBlock | null>()
+    expectTypeOf<EthereumBlock['number']>().toEqualTypeOf<Hex | null>()
+    expectTypeOf<EthereumBlock['l1BlockNumber']>().toEqualTypeOf<JsonValue>()
+    expectTypeOf(typed.avalanche.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<readonly EthereumLog[]>()
+
+    // Code written against `ErpcClient` compiles as before.
+    const { ethereum, solana } = client
+    expectTypeOf(ethereum.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<JsonValue>()
+    expectTypeOf(solana.rpc.getSlot()).toExtend<PendingRpcRequest<unknown>>()
+    let call = solana.rpc.getSupply()
+    call = solana.rpc.getEpochInfo()
+    expectTypeOf<ExactResult<typeof call>>().toEqualTypeOf<ExactJsonValue>()
     expectTypeOf<ExactIntegers<readonly JsonValue[]>>().toEqualTypeOf<readonly ExactJsonValue[]>()
     expectTypeOf<ExactIntegers<BitcoinJsonValue>>().toEqualTypeOf<BitcoinJsonValue>()
-
-    // Code written against `send` and `PendingRpcRequest` compiles as before.
-    expectTypeOf(solana.rpc.getSupply().send).returns.resolves.toEqualTypeOf<JsonValue>()
-    expectTypeOf(ethereum.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<JsonValue>()
-    expectTypeOf(base.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<readonly EthereumLog[]>()
-    expectTypeOf(solana.rpc.getSlot()).toExtend<PendingRpcRequest<unknown>>()
-    expectTypeOf(solana.rpc).toExtend<RpcNamespace<SolanaRpcSchema>>()
-    expectTypeOf<RpcNamespace<SolanaRpcSchema>>().toExtend<typeof solana.rpc>()
-    expectTypeOf<() => PendingRpcRequest<JsonValue>>().toExtend<typeof solana.rpc.getSupply>()
   })
 
   it('returns an empty batch without making a request', async () => {

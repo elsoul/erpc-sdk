@@ -270,7 +270,7 @@ export type SolanaSimulation = JsonShape<{
   readonly unitsConsumed?: number | null
 }>
 
-/** The documented results by method, as `sendExact` types them. */
+/** The documented results by method. `TypedErpcClient` returns them. */
 export interface SolanaRpcResults {
   readonly getAccountInfo: SolanaContextual<SolanaAccount | null>
   readonly getBlock: SolanaBlock | null

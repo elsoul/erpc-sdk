@@ -7,6 +7,7 @@ import type {
   JsonValue,
   RpcBatchCall,
   RpcMethodSpec,
+  WithResults,
 } from './types'
 
 export type SolanaCommitment = 'confirmed' | 'finalized' | 'processed'
@@ -708,18 +709,21 @@ const rejectLeaderBatch = (calls: readonly RpcBatchCall[]) => {
   }
 }
 
+/** The type of `erpc.solana.rpc` with the documented results. */
+export type TypedSolanaRpc = RpcNamespace<WithResults<SolanaRpcSchema, SolanaRpcResults>>
+
 export interface SolanaClient {
   readonly analytics: RpcNamespace<SolanaAnalyticsSchema>
   readonly das: RpcNamespace<SolanaDasSchema>
   readonly history: RpcNamespace<SolanaHistorySchema>
   readonly leaders: RpcNamespace<SolanaLeaderSchema>
-  readonly rpc: RpcNamespace<SolanaRpcSchema, SolanaRpcResults>
+  readonly rpc: RpcNamespace<SolanaRpcSchema>
 }
 
 export const createSolanaClient = (
   transport: HttpJsonRpcTransport,
 ): SolanaClient => ({
-  rpc: createRpcNamespace<SolanaRpcSchema, SolanaRpcResults>({
+  rpc: createRpcNamespace<SolanaRpcSchema>({
     transport,
     parameterMode: 'positional',
     validateBatch: validateStandardBatch,

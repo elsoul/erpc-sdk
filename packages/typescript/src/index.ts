@@ -47,6 +47,7 @@ export {
   createErpcClient,
   type ErpcAvalancheClient,
   type ErpcClient,
+  type TypedErpcClient,
   type ErpcEthereumClient,
   type ErpcSolanaClient,
 } from './client'
@@ -353,7 +354,6 @@ export {
   PendingRpcBatchRequest,
   PendingRpcRequest,
   type ExactResult,
-  type ExactShape,
   type JsonRpcTransport,
   type RpcNamespace,
   type RpcNamespaceBase,

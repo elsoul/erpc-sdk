@@ -592,20 +592,22 @@ Every JSON-RPC call and batch has it, over HTTP and WebSocket. Bitcoin, NEAR, TR
 and Sui results are exact from `send()` already. The notifications of a subscription
 round as `send()` does.
 
-`sendExact()` also names the documented fields of the common results. On Solana,
-Ethereum and Avalanche, `send()` returns those results as `JsonValue`. To name the
-fields there, use the exported type:
+On Solana, Ethereum and Avalanche C-Chain, most results have the type `JsonValue`.
+`TypedErpcClient` is the same client with the documented fields named:
 
 ```ts
-import type { SolanaTransaction } from '@elsoul/erpc-sdk'
+import { createErpcClient, type TypedErpcClient } from '@elsoul/erpc-sdk'
 
-const transaction = (await erpc.solana.rpc
-  .getTransaction(signature)
-  .send()) as SolanaTransaction | null
+const erpc = createErpcClient({ apiKey }) as TypedErpcClient
+
+const transaction = await erpc.solana.rpc.getTransaction(signature).send()
 console.log(transaction?.meta?.fee)
+const block = await erpc.ethereum.rpc.eth_getBlockByNumber('latest', false).send()
+console.log(block?.timestamp)
 ```
 
-On the other EVM chains `send()` returns the named types too.
+A field the type does not name stays readable as `JsonValue`. The other EVM chains
+have these result types in both clients.
 
 ## Raw methods
 
