@@ -12,8 +12,7 @@ contracts and one same-slot ALT active-prefix positive control. The 2026-09-17
 oracle observations remain historical evidence and are not reclassified as
 fresh live proof.
 
-The published `0.8.0` bridge remains the native EURC adapter. The two native
-USDC rows are present in the canonical source checkout but remain unreleased.
+The packages have the two native USDC rows and local construction since `0.9.0`.
 Hosted `buildUnsigned` and its DTO are unchanged. Local construction is an
 explicit pair of operations:
 

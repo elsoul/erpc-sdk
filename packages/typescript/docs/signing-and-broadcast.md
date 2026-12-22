@@ -37,10 +37,9 @@ orderNonce, sourceSwapPlan })`. Configure the source chain's `localBuild`
 endpoint explicitly. The builder performs read-only source RPC checks and
 constructs the unsigned envelope locally; the source RPC is separate from the
 anonymous Mayan source-swap request and from the ERPC broadcast transport.
-Direct native USDC has no source-swap request. These local methods and native
-USDC routes are unreleased source-tree additions; published SDK `0.8.0`
-contains the hosted EURC adapter, whose `buildUnsigned` retains its separate
-Mayan key guard.
+Direct native USDC has no source-swap request. These local methods and the native
+USDC routes need version `0.9.0` or later. The hosted `buildUnsigned` keeps its
+separate Mayan key guard.
 
 The helpers take an already reviewed envelope and do nothing until the caller
 invokes them. The EVM helper uses the same selected RPC URL for the external
@@ -334,6 +333,5 @@ was unknown, so this is a bounded observation rather than a universal or
 permanent key requirement. There was no authenticated build or settlement
 evidence.
 
-The published TypeScript `0.8.0` bridge API covers issued EURC between
-Ethereum and Solana. Native USDC direct routes are a source-tree addition and
-remain unreleased; do not assume they are available from the `0.8.0` package.
+The bridge API covers issued EURC between Ethereum and Solana from version `0.8.0`,
+and the direct native USDC routes from `0.9.0`.

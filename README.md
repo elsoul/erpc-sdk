@@ -843,7 +843,8 @@ const object = await erpc.sui.grpc.getObject('0x6').send()
 ```
 
 [`examples/typescript/chains.ts`](examples/typescript/chains.ts) is a complete
-program. Each package guide has the same calls in its language.
+program. It needs the release after `0.14.1`. Each package guide has an example in
+its language.
 
 ## Solana examples
 
@@ -993,9 +994,9 @@ const [slot, blockHeight] = await erpc.solana.rpc
   .send()
 ```
 
-The SDK preserves server batch boundaries. It rejects unsupported mixed Solana
-batches locally, accepts at most 256 calls in one batch, and never silently
-splits a batch.
+The SDK preserves server batch boundaries and never splits a batch. Solana,
+Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100. A
+larger, mixed, or unsupported batch is refused before anything is sent.
 
 ## WebSocket subscriptions
 

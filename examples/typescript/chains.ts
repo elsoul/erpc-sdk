@@ -1,3 +1,4 @@
+// Needs the release of @elsoul/erpc-sdk after 0.14.1.
 import { createErpcClient } from '@elsoul/erpc-sdk'
 
 const apiKey = process.env.ERPC_API_KEY

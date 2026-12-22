@@ -142,6 +142,15 @@ configuration, or a pointer to it, in an unexported field.
 
 ## Generic, typed, and batch requests
 
+Each chain has typed methods. They take the context first:
+
+```go
+block, err := client.Polygon.RPC.EthGetBlockByNumber(ctx, "latest", false)
+height, err := client.Bitcoin.RPC.GetBlockCount(ctx)
+tronBlock, err := client.Tron.Wallet.GetNowBlock(ctx)
+info, err := client.Sui.GRPC.GetServiceInfo(ctx)
+```
+
 Typed common methods coexist with generic access to every method in the public
 catalog:
 
@@ -153,9 +162,11 @@ request := erpc.NewRequest[uint64](client.Solana.RPC.RPCNamespace, "getSlot", []
 slot, err := request.Send(ctx)
 ```
 
-A result you decode into `any` or `map[string]any` holds each number as a
-`float64`, which rounds an integer over 2^53. Lamports and token amounts can be that
-large. Decode into a struct with integer fields, or into `json.RawMessage`:
+On Solana, Ethereum, and Avalanche, a result you decode into `any` or
+`map[string]any` holds each number as a `float64`, which rounds an integer over
+2^53. Lamports and token amounts can be that large. Decode into a struct with
+integer fields, or into `json.RawMessage`. On the other JSON-RPC chains such a
+result holds each number as a `json.Number`, which keeps every digit.
 
 ```go
 var supply struct {

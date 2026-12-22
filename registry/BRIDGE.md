@@ -5,9 +5,8 @@ registry for native issued EURC and USDC between Ethereum mainnet and Solana
 mainnet. It is a provider integration record. It is not a CCTP burn/mint route,
 an RPC-only swap capability, a settlement guarantee, or an approval to move
 funds.
-The published `0.8.1` packages support the EURC directions and include the
-Cloudflare Workers fetch receiver fix. The native-USDC rows and local unsigned
-builders in this source checkout remain unreleased.
+The packages have the EURC directions since `0.8.0`, and the native-USDC rows and
+the local unsigned builders since `0.9.0`.
 
 The source is [`bridge-capabilities.json`](./bridge-capabilities.json), with
 strict shape rules in [`bridge-capabilities.schema.json`](./bridge-capabilities.schema.json)
@@ -227,8 +226,7 @@ is not converted into base units. Solana rows use
 `intermediateTokenStandard: "spl"` at this one provider-wire boundary.
 Because direct USDC rows use nullable `routerKind` and `routerAddress`,
 statically typed consumers must preserve explicit nulls (Rust uses `Option` and
-Go uses `*string` in the package models). This source type change belongs to a
-future published version and is not an unnoticed `0.8.0` patch.
+Go uses `*string` in the package models). The nullable types came in `0.9.0`.
 
 ## Unsigned build
 

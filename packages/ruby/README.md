@@ -489,9 +489,10 @@ results = erpc.solana.rpc.batch([
 ]).send
 ```
 
-The SDK sends one caller batch as one server batch, restores caller order,
-accepts at most 256 calls, and rejects invalid mixed or unsupported batches
-locally. It never silently splits a batch.
+The SDK sends one caller batch as one server batch, restores caller order, and
+never splits a batch. Solana, Ethereum, Avalanche, and Base accept at most 256
+calls and the other chains 100. A larger, mixed, or unsupported batch is refused
+before anything is sent.
 
 ## Subscriptions
 
