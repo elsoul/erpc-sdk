@@ -5,6 +5,7 @@ import {
   ErpcNotConfiguredError,
   ErpcTimeoutError,
   ErpcTransportError,
+  httpError,
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
 
@@ -99,8 +100,6 @@ const applyQuery = (url: URL, query?: Query): void => {
 }
 
 export class RestTransport {
-  readonly endpoint: string
-
   readonly #apiKey: string
   readonly #endpoint: URL
   readonly #fetch: typeof globalThis.fetch
@@ -115,10 +114,14 @@ export class RestTransport {
     this.#headers = config.headers
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
-    const endpoint = new URL(config.endpoint)
+  }
+
+  // A getter, so that printing a client does not show the path.
+  get endpoint(): string {
+    const endpoint = new URL(this.#endpoint)
     endpoint.search = ''
     endpoint.hash = ''
-    this.endpoint = endpoint.toString()
+    return endpoint.toString()
   }
 
   url(path: string, query?: Query): URL {
@@ -140,7 +143,7 @@ export class RestTransport {
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
     try {
       const response = await this.#get(path, query, controlled.signal)
-      if (!response.ok) throw new ErpcHttpError(response.status)
+      if (!response.ok) throw httpError(response)
       const text = await response.text()
       try {
         return JSON.parse(text) as TResult
@@ -165,6 +168,7 @@ export class RestTransport {
     return this.#fetch(this.url(path, query), {
       method: 'GET',
       headers,
+      redirect: 'manual',
       signal,
     })
   }

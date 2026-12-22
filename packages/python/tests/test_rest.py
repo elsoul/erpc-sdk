@@ -53,6 +53,10 @@ def test_cloud_rejects_non_local_plain_http_and_redacts_token() -> None:
     config = ErpcCloudClientConfig(" top-secret ", endpoint="http://localhost:9000/")
     assert "top-secret" not in repr(config)
     assert config.endpoint == "http://localhost:9000/"
+    config = ErpcCloudClientConfig(
+        "token", endpoint="https://user:url-secret@gw.example/url-secret"
+    )
+    assert "endpoint='https://gw.example/'" in repr(config)
 
 
 @pytest.mark.asyncio

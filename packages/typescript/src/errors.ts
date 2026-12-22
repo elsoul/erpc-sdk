@@ -23,6 +23,10 @@ export const credentialVariants = (credential: string): readonly string[] => {
     .sort((left, right) => right.length - left.length)
 }
 
+// A value of this length or more is redacted inside a longer word too. A shorter
+// one is redacted only where it stands alone.
+const UNBOUNDED_VARIANT_LENGTH = 8
+
 const directEndpointVariants = (endpoint: URL): readonly string[] => {
   const values: string[] = []
   const add = (value: string | undefined): void => {
@@ -108,6 +112,20 @@ export const directRedactionVariants = (
     .filter((value, index, all) => all.indexOf(value) === index)
     .sort((left, right) => right.length - left.length)
 
+/**
+ * What a hosted call sends besides the API key: the values of the caller's
+ * global headers and the path of a caller's own endpoint. The shorter path
+ * segments are the routes that the SDK adds, such as `bitcoin`.
+ */
+export const hostedRedactionVariants = (
+  endpoint: URL,
+  headers: Readonly<Record<string, string>>,
+): readonly string[] =>
+  [...new Set([
+    ...directEndpointVariants(endpoint).filter((value) => value.length >= UNBOUNDED_VARIANT_LENGTH),
+    ...headerVariants(headers),
+  ].flatMap((value) => credentialVariants(value)))]
+
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
@@ -144,7 +162,7 @@ export const redactString = (value: string, variants: readonly string[]): string
   for (const variant of variants) {
     if (!variant) continue
     const pattern = percentTripletPattern(variant)
-    redacted = wholeWords && variant.length < 8
+    redacted = wholeWords && variant.length < UNBOUNDED_VARIANT_LENGTH
       ? redacted.replace(new RegExp(`(^|\\W)${pattern}(?!\\w)`, 'gu'), `$1${REDACTED}`)
       : redacted.replace(new RegExp(pattern, 'gu'), REDACTED)
   }
@@ -256,6 +274,12 @@ export class ErpcHttpError extends ErpcError {
     this.status = status
   }
 }
+
+/** Browsers hide the status of a redirect that is not followed: it reads as 0. */
+export const httpError = ({ status }: Response): ErpcHttpError =>
+  status === 0
+    ? new ErpcHttpError(status, 'ERPC answered with a redirect, which is not followed')
+    : new ErpcHttpError(status)
 
 export class ErpcTimeoutError extends ErpcError {
   readonly timeoutMs: number

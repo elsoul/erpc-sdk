@@ -235,8 +235,8 @@ module ERPC
     def inspect
       key = builder_api_key.nil? ? nil : "[REDACTED]"
       adapter = http_adapter.nil? ? nil : "[configured]"
-      "#<#{self.class} builder_endpoint=#{builder_endpoint.inspect} " \
-        "explorer_endpoint=#{explorer_endpoint.inspect} " \
+      "#<#{self.class} builder_endpoint=#{URLs.origin(builder_endpoint).inspect} " \
+        "explorer_endpoint=#{URLs.origin(explorer_endpoint).inspect} " \
         "builder_api_key=#{key.inspect} " \
         "allow_unauthenticated_build=#{allow_unauthenticated_build.inspect} " \
         "minimum_quote_validity_seconds=#{minimum_quote_validity_seconds.inspect} " \

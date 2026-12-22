@@ -57,7 +57,7 @@ func (n *RPCNamespace) ensureCreated() error {
 }
 
 func (n *RPCNamespace) String() string {
-	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", n.Endpoint())
+	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", printedOrigin(n.Endpoint()))
 }
 
 func (n *RPCNamespace) GoString() string { return n.String() }
@@ -112,16 +112,16 @@ func (r *PendingRequest[T]) Send(ctx context.Context) (T, error) {
 }
 
 type httpRPCTransport struct {
-	apiKey               string
-	endpoint             *url.URL
+	apiKey               hidden[string]
+	endpoint             hidden[*url.URL]
 	evmPath              string // Avalanche: the C-Chain path below endpoint
-	publicEndpoint       string
-	headers              http.Header
+	publicEndpoint       hidden[string]
+	headers              hidden[http.Header]
 	timeout              time.Duration
 	client               *http.Client
 	direct               bool
 	unavailableNamespace string
-	redactionVariants    []string
+	redactionVariants    hidden[[]string]
 	nextID               atomic.Uint64
 	maxBatch             int
 }
@@ -148,9 +148,9 @@ type rpcErrorObject struct {
 
 func newHTTPRPCTransport(config resolvedConfig, endpoint *url.URL) *httpRPCTransport {
 	t := &httpRPCTransport{
-		apiKey: config.apiKey, endpoint: cloneURL(endpoint), publicEndpoint: publicEndpointURL(endpoint),
-		headers: config.headers.Clone(), timeout: config.timeout, client: config.httpClient,
-		maxBatch: 256,
+		apiKey: hide(config.apiKey), endpoint: hide(cloneURL(endpoint)), publicEndpoint: hide(publicEndpointURL(endpoint)),
+		headers: hide(config.headers.Clone()), timeout: config.timeout, client: config.httpClient,
+		redactionVariants: hide(hostedRedactionVariants(config.apiKey, config.headers, endpoint)), maxBatch: 256,
 	}
 	t.nextID.Store(0)
 	return t
@@ -158,37 +158,56 @@ func newHTTPRPCTransport(config resolvedConfig, endpoint *url.URL) *httpRPCTrans
 
 func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpointConfig) *httpRPCTransport {
 	t := &httpRPCTransport{
-		endpoint: cloneURL(endpoint.httpURL), publicEndpoint: publicEndpointURL(endpoint.httpURL),
-		headers: endpoint.headers.Clone(), timeout: config.timeout, client: noRedirectHTTPClient(config.httpClient),
-		direct: true, redactionVariants: append([]string(nil), endpoint.redactionVariants...), maxBatch: 256,
+		endpoint: hide(cloneURL(endpoint.httpURL)), publicEndpoint: hide(publicEndpointURL(endpoint.httpURL)),
+		headers: hide(endpoint.headers.Clone()), timeout: config.timeout, client: noRedirectHTTPClient(config.httpClient),
+		direct: true, redactionVariants: hide(append([]string(nil), endpoint.redactionVariants...)), maxBatch: 256,
 	}
 	t.nextID.Store(0)
 	return t
 }
 
-func noRedirectHTTPClient(client *http.Client) *http.Client {
+// withoutRedirects copies a client so that a redirect answer is returned as it
+// is. The supplied client is not changed.
+func withoutRedirects(client *http.Client) *http.Client {
 	if client == nil {
-		return &http.Client{
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
+		client = &http.Client{}
 	}
 	copy := *client
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	// A direct endpoint is the complete caller-selected target. Do not let a
-	// supplied jar add ambient cookies to that target or to a redirect target;
-	// explicit Cookie headers remain on the request itself.
-	copy.Jar = nil
 	return &copy
+}
+
+func noRedirectHTTPClient(client *http.Client) *http.Client {
+	client = withoutRedirects(client)
+	// A direct endpoint is the complete caller-selected target. Do not let a
+	// supplied jar add ambient cookies to that target; explicit Cookie headers
+	// remain on the request itself.
+	client.Jar = nil
+	return client
+}
+
+// hostedRedactionVariants lists the spellings of the API key, of the caller's
+// global header values, and of the path of a caller's own endpoint. The shorter
+// path segments are the routes that the SDK adds, such as "bitcoin".
+func hostedRedactionVariants(apiKey string, headers http.Header, endpoint *url.URL) []string {
+	values := make(map[string]struct{})
+	for _, variant := range append(credentialVariants(apiKey), directRedactionVariants(nil, nil, headers)...) {
+		values[variant] = struct{}{}
+	}
+	for _, segment := range directRedactionVariants(endpoint, nil, nil) {
+		if len(segment) >= unboundedVariantLength {
+			values[segment] = struct{}{}
+		}
+	}
+	return sortedVariants(values)
 }
 
 func newUnavailableHTTPRPCTransport(config resolvedConfig, namespace string) *httpRPCTransport {
 	endpoint := unavailableEndpoint(namespace)
 	t := &httpRPCTransport{
-		endpoint: endpoint, publicEndpoint: endpoint.String(), timeout: config.timeout,
+		endpoint: hide(endpoint), publicEndpoint: hide(endpoint.String()), timeout: config.timeout,
 		client: config.httpClient, unavailableNamespace: namespace, maxBatch: 256,
 	}
 	t.nextID.Store(0)
@@ -205,7 +224,7 @@ func cloneURL(endpoint *url.URL) *url.URL {
 
 func (t *httpRPCTransport) id() uint64 { return t.nextID.Add(1) }
 
-func (t *httpRPCTransport) diagnosticEndpoint() string { return t.publicEndpoint }
+func (t *httpRPCTransport) diagnosticEndpoint() string { return t.publicEndpoint.get() }
 
 func (t *httpRPCTransport) request(ctx context.Context, method string, params, result any) error {
 	if err := t.ensureConfigured(); err != nil {
@@ -291,9 +310,9 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 // the endpoint itself and every other call to evmPath below it.
 func (t *httpRPCTransport) endpointFor(method string) *url.URL {
 	if t.evmPath == "" || strings.Contains(method, ".") {
-		return t.endpoint
+		return t.endpoint.get()
 	}
-	return endpointPath(t.endpoint, t.evmPath)
+	return endpointPath(t.endpoint.get(), t.evmPath)
 }
 
 func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, destination any) error {
@@ -307,7 +326,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	u := *endpoint
 	if !t.direct {
 		query := u.Query()
-		query.Set("api-key", t.apiKey)
+		query.Set("api-key", t.apiKey.get())
 		u.RawQuery = query.Encode()
 	}
 	requestContext, cancel := context.WithTimeout(ctx, t.timeout)
@@ -316,7 +335,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	if err != nil {
 		return sdkError(ErrorConfig, "unable to create RPC request")
 	}
-	request.Header = t.headers.Clone()
+	request.Header = t.headers.get().Clone()
 	request.Header.Set("Content-Type", "application/json")
 	if t.direct {
 		request.Header.Set("Accept", "application/json")
@@ -340,14 +359,10 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {
-	variants := t.redactionVariants
-	if !t.direct {
-		variants = credentialVariants(t.apiKey)
-	}
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,
-		Message: redactString(value.Message, variants),
-		Data:    redactJSONWithVariants(value.Data, variants),
+		Message: redactString(value.Message, t.redactionVariants.get()),
+		Data:    redactJSONWithVariants(value.Data, t.redactionVariants.get()),
 	}
 }
 
@@ -359,7 +374,7 @@ func (t *httpRPCTransport) ensureConfigured() error {
 }
 
 func (t *httpRPCTransport) String() string {
-	return fmt.Sprintf("HTTPRPCTransport{Endpoint:%q}", t.publicEndpoint)
+	return fmt.Sprintf("HTTPRPCTransport{Endpoint:%q}", printedOrigin(t.publicEndpoint.get()))
 }
 
 func (t *httpRPCTransport) GoString() string { return t.String() }

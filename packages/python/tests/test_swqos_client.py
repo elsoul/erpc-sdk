@@ -4,6 +4,7 @@ connects to a real entry or to the network beyond 127.0.0.1."""
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -367,6 +368,8 @@ async def test_a_stream_the_entry_stops_after_the_hand_off_fails_acknowledged_wi
     entry = await start_entry(stop_streams_with=9)
     swqos = await connect(random_identity(), (Region.LONDON, entry))
     # Longer than one datagram, so the entry stops the stream before its last byte arrives.
+    # A garbage collection between the two datagrams would let the stop arrive first.
+    gc.collect()
     receipt = await swqos.send(_VECTORS["v1_above_legacy_limit"])
 
     async with asyncio.timeout(5):

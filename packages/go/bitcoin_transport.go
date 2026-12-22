@@ -131,17 +131,16 @@ func (facts c1MethodFacts) containsWire(method string) bool {
 // c1HTTPTransport sends one POST per call: no retry, no redirect. It is private
 // and has no Raw or Batch of its own; documentedTransport adds those.
 type c1HTTPTransport struct {
-	requestEndpoint      *url.URL
+	requestEndpoint      hidden[*url.URL]
 	publicEndpoint       string
-	apiKey               string
-	headers              http.Header
+	headers              hidden[http.Header]
 	timeout              time.Duration
 	client               *http.Client
 	direct               bool
 	bitcoin              bool
 	maxBodyBytes         int64
 	unavailableNamespace string
-	redactionVariants    []string
+	redactionVariants    hidden[[]string]
 	facts                c1MethodFacts
 	nextID               atomic.Uint64
 }
@@ -204,14 +203,14 @@ func newC1Transport(
 
 	if directEndpoint != nil {
 		transport.direct = true
-		transport.requestEndpoint = cloneURL(directEndpoint.httpURL)
-		transport.headers = directEndpoint.headers.Clone()
-		transport.publicEndpoint = c1OriginRoot(transport.requestEndpoint)
-		transport.redactionVariants = directRedactionVariants(
+		transport.requestEndpoint = hide(cloneURL(directEndpoint.httpURL))
+		transport.headers = hide(directEndpoint.headers.Clone())
+		transport.publicEndpoint = c1OriginRoot(directEndpoint.httpURL)
+		transport.redactionVariants = hide(directRedactionVariants(
 			directEndpoint.httpURL,
 			directEndpoint.webSocketURL,
 			directEndpoint.headers,
-		)
+		))
 		transport.client = c1NoRedirectHTTPClient(config.httpClient)
 		return transport
 	}
@@ -222,19 +221,21 @@ func newC1Transport(
 		transport.client = config.httpClient
 		return transport
 	}
-	transport.apiKey = strings.TrimSpace(config.apiKey)
-	transport.requestEndpoint = cloneURL(hostedEndpoint)
-	transport.requestEndpoint.RawQuery = removeQueryKeyFold(transport.requestEndpoint.RawQuery, "api-key")
+	apiKey := strings.TrimSpace(config.apiKey)
+	endpoint := cloneURL(hostedEndpoint)
+	endpoint.RawQuery = removeQueryKeyFold(endpoint.RawQuery, "api-key")
 	if !bitcoin {
-		transport.requestEndpoint.RawQuery = addQueryKey(transport.requestEndpoint.RawQuery, "api-key", transport.apiKey)
+		endpoint.RawQuery = addQueryKey(endpoint.RawQuery, "api-key", apiKey)
 	}
-	transport.publicEndpoint = c1OriginRoot(transport.requestEndpoint)
-	transport.headers = config.headers.Clone()
+	headers := config.headers.Clone()
 	if bitcoin {
-		deleteHeaderFold(transport.headers, "Authorization")
-		transport.headers.Set("Authorization", "Bearer "+transport.apiKey)
+		deleteHeaderFold(headers, "Authorization")
+		headers.Set("Authorization", "Bearer "+apiKey)
 	}
-	transport.redactionVariants = credentialVariants(transport.apiKey)
+	transport.requestEndpoint = hide(endpoint)
+	transport.publicEndpoint = c1OriginRoot(endpoint)
+	transport.headers = hide(headers)
+	transport.redactionVariants = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
 	transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	return transport
 }
@@ -347,10 +348,10 @@ func (transport *c1HTTPTransport) ensureConfigured() error {
 	if transport.unavailableNamespace != "" {
 		return notConfiguredError(transport.unavailableNamespace)
 	}
-	if transport.requestEndpoint == nil || transport.client == nil {
+	if transport.requestEndpoint.get() == nil || transport.client == nil {
 		return sdkError(ErrorConfig, "RPC endpoint is unavailable")
 	}
-	if !c1HeadersValid(transport.headers) {
+	if !c1HeadersValid(transport.headers.get()) {
 		return sdkError(ErrorConfig, "HTTP headers are invalid")
 	}
 	return nil
@@ -380,7 +381,7 @@ func (transport *c1HTTPTransport) requestBitcoin(ctx context.Context, method str
 	if err != nil {
 		return nil, err
 	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants)
+	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
 }
 
 func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string, params []any) (any, error) {
@@ -403,7 +404,7 @@ func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string
 	if err != nil {
 		return nil, err
 	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants)
+	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
 }
 
 func (transport *c1HTTPTransport) requestNamedJSON(ctx context.Context, method string, params map[string]any) (any, error) {
@@ -426,7 +427,7 @@ func (transport *c1HTTPTransport) requestNamedJSON(ctx context.Context, method s
 	if err != nil {
 		return nil, err
 	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants)
+	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
 }
 
 func normalizeParams(params []any) []any {
@@ -437,7 +438,7 @@ func normalizeParams(params []any) []any {
 }
 
 func (transport *c1HTTPTransport) post(ctx context.Context, payload []byte) ([]byte, error) {
-	return transport.postTo(ctx, transport.requestEndpoint, payload)
+	return transport.postTo(ctx, transport.requestEndpoint.get(), payload)
 }
 
 func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL, payload []byte) ([]byte, error) {
@@ -450,7 +451,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create RPC request")
 	}
-	request.Header = transport.headers.Clone()
+	request.Header = transport.headers.get().Clone()
 	if request.Header == nil {
 		request.Header = make(http.Header)
 	}

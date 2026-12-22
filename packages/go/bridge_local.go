@@ -73,6 +73,13 @@ type MayanSwiftV2LocalBuildConfig struct {
 	SolanaRPC          *RPCEndpointConfig `json:"solanaRpc,omitempty"`
 }
 
+func (c MayanSwiftV2LocalBuildConfig) String() string {
+	return fmt.Sprintf("MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint:%q, EthereumRPC:%s, SolanaRPC:%s}",
+		printedOrigin(c.SourceSwapEndpoint), c1RPCEndpointString(c.EthereumRPC), c1RPCEndpointString(c.SolanaRPC))
+}
+
+func (c MayanSwiftV2LocalBuildConfig) GoString() string { return c.String() }
+
 // MayanSwiftV2LocalContext is the complete caller-supplied local order
 // context. orderNonce is public entropy supplied by the caller, never a key.
 type MayanSwiftV2LocalContext struct {
@@ -1859,14 +1866,14 @@ func localEndpointURL(value string) (*url.URL, error) {
 }
 
 func localRPCConfigFor(runtime *mayanSwiftV2LocalRuntime, facts bridgeDirection) (localRPCConfig, error) {
-	if runtime == nil || runtime.client == nil || runtime.client.config.localBuild == nil {
+	if runtime == nil || runtime.client == nil || runtime.client.config.get().localBuild == nil {
 		return localRPCConfig{}, localError(BridgeLocalRPCRequired)
 	}
 	var endpoint *RPCEndpointConfig
 	if facts.sourceChainID == bridgeEthereumChainID {
-		endpoint = runtime.client.config.localBuild.EthereumRPC
+		endpoint = runtime.client.config.get().localBuild.EthereumRPC
 	} else {
-		endpoint = runtime.client.config.localBuild.SolanaRPC
+		endpoint = runtime.client.config.get().localBuild.SolanaRPC
 	}
 	if endpoint == nil || endpoint.HTTPURL == "" {
 		return localRPCConfig{}, localError(BridgeLocalRPCRequired)
@@ -1927,20 +1934,20 @@ func localHTTPResponseBody(ctx context.Context, response *http.Response, timeout
 }
 
 func localFetchSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, endpoint *url.URL) (string, *bridgeJSONNode, error) {
-	if runtime == nil || runtime.client == nil || runtime.client.config.httpClient == nil {
+	if runtime == nil || runtime.client == nil || runtime.client.config.get().httpClient == nil {
 		return "", nil, localError(BridgeProviderTransport)
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.timeout)
+	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.get().timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
 		return "", nil, localError(BridgeProviderTransport)
 	}
 	request.Header.Set("Accept", "application/json")
-	response, err := runtime.client.config.httpClient.Do(request)
+	response, err := runtime.client.config.get().httpClient.Do(request)
 	if err != nil {
 		var bridgeErr *BridgeError
 		if errors.As(err, &bridgeErr) && bridgeErr != nil {
@@ -1966,7 +1973,7 @@ func localFetchSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime
 		}
 		return "", nil, bridgeHTTPError(BridgeProviderHTTP, response.StatusCode)
 	}
-	body, err := localHTTPResponseBody(requestContext, response, runtime.client.config.timeout, localMaxLocalResponseBytes)
+	body, err := localHTTPResponseBody(requestContext, response, runtime.client.config.get().timeout, localMaxLocalResponseBytes)
 	if err != nil {
 		if bridgeCode(err) != "" {
 			return "", nil, err
@@ -1995,7 +2002,7 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 	if runtime == nil || runtime.client == nil {
 		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
 	}
-	quote, facts, parsed, err := localValidateRouteQuote(contextValue.Quote, runtime.client.config.quoteValidity, runtime.clock)
+	quote, facts, parsed, err := localValidateRouteQuote(contextValue.Quote, runtime.client.config.get().quoteValidity, runtime.clock)
 	if err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, err
 	}
@@ -2010,7 +2017,7 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 	if err := localValidateDestinationMinimumCompatibility(quote.MinimumAmountOut); err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
 	}
-	if err := localQuoteDeadlineValid(runtime.clock, deadline, runtime.client.config.quoteValidity); err != nil {
+	if err := localQuoteDeadlineValid(runtime.clock, deadline, runtime.client.config.get().quoteValidity); err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, err
 	}
 	rawQuoteSHA256 := localSHA256Hex([]byte(quote.RawSignedQuoteJSON))
@@ -2025,8 +2032,8 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 	sourceSwap := MayanSwiftV2LocalSourceSwapPlan{Kind: "none"}
 	if facts.asset != "usdc" {
 		sourceSwapEndpoint := ""
-		if runtime.client.config.localBuild != nil {
-			sourceSwapEndpoint = runtime.client.config.localBuild.SourceSwapEndpoint
+		if runtime.client.config.get().localBuild != nil {
+			sourceSwapEndpoint = runtime.client.config.get().localBuild.SourceSwapEndpoint
 		}
 		endpoint, err := localEndpointURL(sourceSwapEndpoint)
 		if err != nil {
@@ -2119,13 +2126,13 @@ func localRPCRequestBody(method, params string) string {
 }
 
 func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, config localRPCConfig, method, params string) (*bridgeJSONNode, error) {
-	if runtime == nil || runtime.client == nil || runtime.client.config.httpClient == nil {
+	if runtime == nil || runtime.client == nil || runtime.client.config.get().httpClient == nil {
 		return nil, localError(BridgeSourceRPCTransport)
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.timeout)
+	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.get().timeout)
 	defer cancel()
 	body := localRPCRequestBody(method, params)
 	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
@@ -2139,7 +2146,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 			request.Header.Add(name, value)
 		}
 	}
-	response, err := runtime.client.config.httpClient.Do(request)
+	response, err := runtime.client.config.get().httpClient.Do(request)
 	if err != nil {
 		var bridgeErr *BridgeError
 		if errors.As(err, &bridgeErr) && bridgeErr != nil {
@@ -2165,7 +2172,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 		}
 		return nil, localError(BridgeSourceRPCTransport)
 	}
-	responseBody, err := localHTTPResponseBody(requestContext, response, runtime.client.config.timeout, localMaxLocalResponseBytes)
+	responseBody, err := localHTTPResponseBody(requestContext, response, runtime.client.config.get().timeout, localMaxLocalResponseBytes)
 	if err != nil {
 		if bridgeCode(err) != "" {
 			return nil, err
@@ -3077,7 +3084,7 @@ func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuild
 	if runtime == nil || runtime.client == nil {
 		return MayanSwiftV2LocalBuild{}, localError(BridgeLocalBuildInvalid)
 	}
-	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.quoteValidity, clock)
+	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.get().quoteValidity, clock)
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, localError(BridgeLocalBuildInvalid)
 	}
@@ -3094,7 +3101,7 @@ func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuild
 	if err := localValidateDestinationMinimumCompatibility(quote.MinimumAmountOut); err != nil {
 		return MayanSwiftV2LocalBuild{}, localError(BridgeLocalBuildInvalid)
 	}
-	if err := localQuoteDeadlineValid(clock, deadline, runtime.client.config.quoteValidity); err != nil {
+	if err := localQuoteDeadlineValid(clock, deadline, runtime.client.config.get().quoteValidity); err != nil {
 		return MayanSwiftV2LocalBuild{}, err
 	}
 	rawQuoteSHA256 := localSHA256Hex([]byte(quote.RawSignedQuoteJSON))

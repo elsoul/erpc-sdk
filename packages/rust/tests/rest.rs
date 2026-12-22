@@ -5,8 +5,8 @@ mod support;
 use std::time::Duration;
 
 use erpc_sdk::{
-    CancellationToken, ErpcCloudClient, ErpcCloudClientConfig, ErpcError, ErpcErrorCode,
-    MonthlyApiKeyUsageParams,
+    CancellationToken, ErpcClient, ErpcClientConfig, ErpcCloudClient, ErpcCloudClientConfig,
+    ErpcError, ErpcErrorCode, MonthlyApiKeyUsageParams,
 };
 use serde_json::json;
 use wiremock::{
@@ -198,4 +198,36 @@ async fn rest_json_boundary_rejects_serializer_private_keys_and_accepts_literal_
     .unwrap();
     let balance = client.account.get_token_balance().await.unwrap();
     assert_eq!(balance.remaining_tokens, 75);
+}
+
+#[tokio::test]
+async fn rest_calls_do_not_follow_redirects() {
+    let destination = MockServer::start().await;
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", destination.uri()))
+        .mount(&server)
+        .await;
+    let client = ErpcClient::new(
+        ErpcClientConfig::new("key")
+            .with_account_endpoint(server.uri())
+            .with_user_endpoint(server.uri()),
+    )
+    .unwrap();
+    let cloud =
+        ErpcCloudClient::new(ErpcCloudClientConfig::new("cloud-token").with_endpoint(server.uri()))
+            .unwrap();
+    let usage = MonthlyApiKeyUsageParams::default();
+    for sent in [
+        client.account.get_token_balance().await.map(|_| ()),
+        client
+            .usage
+            .get_monthly_api_key_usage(usage)
+            .await
+            .map(|_| ()),
+        cloud.catalog.list().await.map(|_| ()),
+    ] {
+        assert!(matches!(sent, Err(ErpcError::Http { status: 302 })));
+    }
+    assert!(destination.received_requests().await.unwrap().is_empty());
 }

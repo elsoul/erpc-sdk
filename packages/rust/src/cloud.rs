@@ -7,8 +7,10 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    DEFAULT_TIMEOUT, DEFAULT_USER_ENDPOINT, ErpcError, Result, config::endpoint,
-    rest::RestTransport, usage::UsageClient,
+    DEFAULT_TIMEOUT, DEFAULT_USER_ENDPOINT, ErpcError, Result,
+    config::{ResolvedErpcClientConfig, debug_origin, endpoint},
+    rest::RestTransport,
+    usage::UsageClient,
 };
 
 /// Configuration for an authenticated ERPC Cloud client.
@@ -62,7 +64,7 @@ impl fmt::Debug for ErpcCloudClientConfig {
         formatter
             .debug_struct("ErpcCloudClientConfig")
             .field("access_token", &"[REDACTED]")
-            .field("endpoint", &self.endpoint)
+            .field("endpoint", &debug_origin(&self.endpoint))
             .field(
                 "header_names",
                 &self
@@ -111,15 +113,12 @@ impl ErpcCloudClient {
                 .map_err(|_| ErpcError::Config("header value is invalid".to_owned()))?;
             headers.insert(name, value);
         }
-        let client = reqwest::Client::builder()
-            .build()
-            .map_err(|_| ErpcError::Config("unable to create HTTP client".to_owned()))?;
         let transport = RestTransport::new(
             access_token,
             endpoint(&config.endpoint, true)?,
             headers,
             config.timeout,
-            client,
+            ResolvedErpcClientConfig::http_client()?,
         );
         Ok(Self {
             catalog: CloudCatalogClient::new(transport.clone()),

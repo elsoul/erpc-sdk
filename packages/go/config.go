@@ -292,10 +292,7 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	httpClient := config.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{}
-	}
+	httpClient := withoutRedirects(config.HTTPClient)
 	headers := config.Headers.Clone()
 	if headers == nil {
 		headers = make(http.Header)
@@ -524,7 +521,7 @@ func (config Config) String() string {
 		arbitrumEndpoint = DefaultArbitrumEndpoint
 	}
 	return fmt.Sprintf("Config{APIKey:%q, Endpoint:%q, AvalancheEndpoint:%q, BaseEndpoint:%q, ArbitrumEndpoint:%q, PolygonEndpoint:%q, BscEndpoint:%q, OptimismEndpoint:%q, KaiaEndpoint:%q, SoneiumEndpoint:%q, MonadEndpoint:%q, HyperliquidEndpoint:%q, ArcEndpoint:%q, RobinhoodEndpoint:%q, NearEndpoint:%q, TronEndpoint:%q, SuiEndpoint:%q, AccountEndpoint:%q, UserEndpoint:%q, HeaderNames:%q, Timeout:%s, SolanaRPC:%v, EthereumRPC:%v, AvalancheCRPC:%v, BitcoinRPC:%s, BaseRPC:%s, ArbitrumRPC:%s, PolygonRPC:%s, BscRPC:%s, OptimismRPC:%s, KaiaRPC:%s, SoneiumRPC:%s, MonadRPC:%s, HyperliquidRPC:%s, ArcRPC:%s, RobinhoodRPC:%s, NearRPC:%s, TronRPC:%s, TronHTTP:%s, SuiGRPCWeb:%s}",
-		apiKey, publicDirectEndpoint(config.Endpoint), publicDirectEndpoint(config.AvalancheEndpoint),
+		apiKey, publicOriginEndpoint(config.Endpoint), publicOriginEndpoint(config.AvalancheEndpoint),
 		publicOriginEndpoint(baseEndpoint), publicOriginEndpoint(arbitrumEndpoint),
 		c1ConfigOrigin(config.PolygonEndpoint, "client-polygon-rpc"), c1ConfigOrigin(config.BscEndpoint, "client-bsc-rpc"),
 		c1ConfigOrigin(config.OptimismEndpoint, "client-optimism-rpc"), c1ConfigOrigin(config.KaiaEndpoint, "client-kaia-rpc"),
@@ -532,7 +529,7 @@ func (config Config) String() string {
 		c1ConfigOrigin(config.HyperliquidEndpoint, "client-hyperliquid-rpc"), c1ConfigOrigin(config.ArcEndpoint, "client-arc-rpc"),
 		c1ConfigOrigin(config.RobinhoodEndpoint, "client-robinhood-rpc"), c1ConfigOrigin(config.NearEndpoint, "client-near-rpc"),
 		c1ConfigOrigin(config.TronEndpoint, "client-tron-rpc"), c1ConfigOrigin(config.SuiEndpoint, "client-sui-grpc"),
-		publicDirectEndpoint(config.AccountEndpoint), publicDirectEndpoint(config.UserEndpoint),
+		publicOriginEndpoint(config.AccountEndpoint), publicOriginEndpoint(config.UserEndpoint),
 		headerNames(config.Headers), config.Timeout, config.SolanaRPC, config.EthereumRPC, config.AvalancheCRPC,
 		c1RPCEndpointString(config.BitcoinRPC), c1RPCEndpointString(config.BaseRPC), c1RPCEndpointString(config.ArbitrumRPC),
 		c1RPCEndpointString(config.PolygonRPC), c1RPCEndpointString(config.BscRPC), c1RPCEndpointString(config.OptimismRPC),
@@ -543,12 +540,13 @@ func (config Config) String() string {
 
 func (config Config) GoString() string { return config.String() }
 
-func publicDirectEndpoint(value string) string {
-	u, err := url.Parse(strings.TrimSpace(value))
-	if err != nil || u.Host == "" {
-		return "[REDACTED]"
+// printedOrigin prints an endpoint without its path, which may hold a key. An
+// empty endpoint stays empty.
+func printedOrigin(value string) string {
+	if value == "" {
+		return ""
 	}
-	return publicEndpointURL(u)
+	return publicOriginEndpoint(value)
 }
 
 func publicOriginEndpoint(value string) string {

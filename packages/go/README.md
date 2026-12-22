@@ -137,6 +137,11 @@ client, err := erpc.NewClient(erpc.Config{
 For Solana transaction v1 options, response fields, and large base64
 transaction forwarding, see the [Solana transaction v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/solana-v1.md).
 
+Printing a configuration or a client shows at most the origin of its URLs. Two
+forms do show the key of a configuration, so keep them out of your logs: its
+JSON encoding, and the printed form of a struct of yours that holds the
+configuration by value in an unexported field.
+
 ## Generic, typed, and batch requests
 
 Typed common methods coexist with generic access to every method in the public

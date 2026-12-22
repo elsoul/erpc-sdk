@@ -2,6 +2,7 @@ package erpc
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +16,17 @@ type CloudConfig struct {
 	Timeout     time.Duration
 	HTTPClient  *http.Client
 }
+
+func (config CloudConfig) String() string {
+	token := ""
+	if strings.TrimSpace(config.AccessToken) != "" {
+		token = "[REDACTED]"
+	}
+	return fmt.Sprintf("CloudConfig{AccessToken:%q, Endpoint:%q, HeaderNames:%q, Timeout:%s}",
+		token, publicOriginEndpoint(defaultString(config.Endpoint, DefaultUserEndpoint)), headerNames(config.Headers), config.Timeout)
+}
+
+func (config CloudConfig) GoString() string { return config.String() }
 
 // CloudClient uses a scoped access token and never accepts refresh credentials.
 type CloudClient struct {
@@ -40,15 +52,11 @@ func NewCloudClient(config CloudConfig) (*CloudClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	httpClient := config.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{}
-	}
 	headers := config.Headers.Clone()
 	if headers == nil {
 		headers = make(http.Header)
 	}
-	resolved := resolvedConfig{headers: headers, timeout: timeout, httpClient: httpClient}
+	resolved := resolvedConfig{headers: headers, timeout: timeout, httpClient: withoutRedirects(config.HTTPClient)}
 	transport := newRESTTransport(token, endpoint, resolved)
 	return &CloudClient{
 		Catalog: &CloudCatalogClient{transport: transport}, Credit: &CloudCreditClient{transport: transport},

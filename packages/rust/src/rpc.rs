@@ -22,7 +22,7 @@ use url::Url;
 
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::{endpoint_with_path, origin, redaction_secrets_for_headers},
+    config::{endpoint_with_path, hosted_redaction_secrets, origin, redaction_secrets_for_headers},
     error::{invalid_response, rpc_error_with_secrets, timeout},
     generated::documented_rpc_methods::BITCOIN_BATCH_LIMIT,
 };
@@ -126,10 +126,11 @@ impl HttpJsonRpcTransport {
         let api_key = (!config.api_key.is_empty()).then_some(config.api_key);
         endpoint.set_query(None);
         endpoint.set_fragment(None);
-        let mut redaction_secrets = Vec::new();
-        if let Some(api_key) = &api_key {
-            redaction_secrets.push(api_key.clone());
-        }
+        let redaction_secrets = hosted_redaction_secrets(
+            api_key.as_deref().unwrap_or_default(),
+            &endpoint,
+            &config.headers,
+        );
         Self::from_parts(
             api_key,
             endpoint,
@@ -206,8 +207,7 @@ impl HttpJsonRpcTransport {
             .map_err(|_| ErpcError::Config("invalid Bitcoin authorization header".to_owned()))?;
         headers.remove(AUTHORIZATION);
         headers.insert(AUTHORIZATION, bearer);
-        let mut redaction_secrets = vec![api_key.clone()];
-        redaction_secrets = merge_secrets(redaction_secrets, &headers);
+        let redaction_secrets = hosted_redaction_secrets(&api_key, &endpoint, &headers);
         Ok(Self::from_parts(
             Some(api_key),
             endpoint,

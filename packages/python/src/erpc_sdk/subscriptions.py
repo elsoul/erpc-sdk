@@ -8,11 +8,13 @@ import itertools
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import suppress
-from typing import Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar, cast
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
+from ._log_privacy import WEBSOCKET_LOGGER
+from .config import hosted_redactions
 from .errors import (
     ErpcAbortedError,
     ErpcInvalidResponseError,
@@ -46,6 +48,9 @@ class _DirectConnect(connect):
     subscriptions and transactions to a host they never configured.
     """
 
+    def __init__(self, uri: str, **options: Any) -> None:
+        super().__init__(uri, logger=WEBSOCKET_LOGGER, **options)
+
     def process_redirect(self, exc: Exception) -> Exception | str:
         return exc
 
@@ -66,7 +71,7 @@ class WebSocketJsonRpcTransport:
         self._credential = credential
         self._timeout = timeout
         self._direct = direct
-        self._redactions = tuple(redactions) or ((credential,) if credential else ())
+        self._redactions = tuple(redactions) or hosted_redactions(credential, {}, connection_url)
         self._ids = itertools.count(1)
         self._connection: ClientConnection | None = None
         self._connect_lock = asyncio.Lock()

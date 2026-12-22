@@ -41,6 +41,8 @@ from ._bridge_capabilities_data import (
     BRIDGE_CAPABILITIES_CONTENT_DIGEST,
     BRIDGE_CAPABILITIES_JSON,
 )
+from ._log_privacy import private_logs
+from .config import _origin_url
 from .token_catalog import get_token_deployment
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 
@@ -205,8 +207,8 @@ class MayanSwiftV2BridgeConfig:
         client = "[configured]" if self.http_client is not None else None
         return (
             "MayanSwiftV2BridgeConfig("
-            f"builder_endpoint={self.builder_endpoint!r}, "
-            f"explorer_endpoint={self.explorer_endpoint!r}, "
+            f"builder_endpoint={_origin_url(self.builder_endpoint)!r}, "
+            f"explorer_endpoint={_origin_url(self.explorer_endpoint)!r}, "
             f"builder_api_key={key!r}, "
             f"allow_unauthenticated_build={self.allow_unauthenticated_build!r}, "
             f"minimum_quote_validity_seconds={self.minimum_quote_validity_seconds!r}, "
@@ -1852,7 +1854,7 @@ def _status_from_response(
     }
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, repr=False, slots=True)
 class _NormalizedBridgeConfig:
     builder_endpoint: str
     explorer_endpoint: str
@@ -2141,6 +2143,8 @@ class MayanSwiftV2BridgeClient:
             request = httpx.Request("GET", "https://invalid.example")
         if request_failed:
             _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
+
+        @private_logs
         async def request_and_read() -> tuple[str, int]:
             response: httpx.Response | None = None
             try:

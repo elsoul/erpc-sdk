@@ -158,6 +158,10 @@ fn redact_text_with_variants(value: &str, variants: &[String]) -> String {
     })
 }
 
+/// A value of this length or more is redacted inside a longer word too. A
+/// shorter one is redacted only where it stands alone.
+pub(crate) const UNBOUNDED_VARIANT_LEN: usize = 8;
+
 /// Removes one variant, folding only the case of hex digits in percent escapes.
 ///
 /// With `whole_words`, a variant under eight bytes must stand alone: a chain ID
@@ -170,7 +174,7 @@ fn redact_variant(value: &str, variant: &str, whole_words: bool) -> String {
     while start + pattern.len() <= bytes.len() {
         let end = start + pattern.len();
         let inside_word = whole_words
-            && pattern.len() < 8
+            && pattern.len() < UNBOUNDED_VARIANT_LEN
             && (bytes[..start].last().is_some_and(is_word) || bytes.get(end).is_some_and(is_word));
         if !inside_word && percent_escape_pattern_matches(&bytes[start..end], pattern) {
             result.push_str(&value[copied..start]);

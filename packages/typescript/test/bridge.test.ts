@@ -354,6 +354,13 @@ describe('standalone Mayan Swift v2 bridge', () => {
     expect(calls).toBe(0)
   })
 
+  it('treats a redirect that the runtime hides like any other redirect', async () => {
+    const opaque = { type: 'opaqueredirect', status: 0, ok: false, body: null, text: async () => '' }
+    const client = createMayanSwiftV2BridgeClient({ fetch: async () => opaque as unknown as Response })
+    await expect(client.getStatus({ sourceChainId: 'eip155:1', sourceTransactionHash: `0x${'1'.repeat(64)}` }))
+      .rejects.toMatchObject({ code: 'BRIDGE_PROVIDER_TRANSPORT' })
+  })
+
   it('stops reading an oversized provider stream at the byte cap', async () => {
     vi.useRealTimers()
     const encoder = new TextEncoder()

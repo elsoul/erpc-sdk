@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
-from urllib.parse import quote, unquote, unquote_plus, urlencode, urlsplit, urlunsplit
+from urllib.parse import SplitResult, quote, unquote, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
-from .errors import ErpcConfigError
+from .errors import UNBOUNDED_VARIANT_LENGTH, ErpcConfigError
 
 DEFAULT_ENDPOINT = "https://edge.erpc.global"
 DEFAULT_AVALANCHE_ENDPOINT = "https://ava-rpc.erpc.global"
@@ -66,6 +67,15 @@ DEFAULT_TRON_ENDPOINT = _generated_public_default("client-tron-rpc")
 DEFAULT_SUI_ENDPOINT = _generated_public_default("client-sui-grpc")
 
 
+def _split_url(value: str) -> SplitResult | None:
+    """Split a URL, or return None: the parser's error quotes a part of the value."""
+    with suppress(ValueError):
+        parsed = urlsplit(value)
+        _ = parsed.port
+        return parsed
+    return None
+
+
 def _direct_url(value: object, *, websocket: bool) -> str:
     """Validate a direct endpoint while preserving its exact request target."""
     if not isinstance(value, str):
@@ -82,17 +92,8 @@ def _direct_url(value: object, *, websocket: bool) -> str:
     # delimiter before parsing so an empty fragment is rejected as well.
     if "#" in value:
         raise ErpcConfigError("direct endpoint must not contain a fragment")
-    parse_error: ErpcConfigError | None = None
-    try:
-        parsed = urlsplit(value)
-        _ = parsed.port
-    except ValueError:
-        parse_error = ErpcConfigError("direct endpoint must be an absolute URL")
-    if parse_error is not None:
-        # Raise after leaving the native parser's exception handler so an
-        # invalid port cannot retain a value-bearing context.
-        raise parse_error
-    if not parsed.scheme or not parsed.netloc or not parsed.hostname:
+    parsed = _split_url(value)
+    if parsed is None or not parsed.scheme or not parsed.netloc or not parsed.hostname:
         raise ErpcConfigError("direct endpoint must be an absolute URL")
     if parsed.scheme.lower() not in (("ws", "wss") if websocket else ("http", "https")):
         message = (
@@ -111,7 +112,7 @@ def _direct_url(value: object, *, websocket: bool) -> str:
 def _origin_url(value: str) -> str:
     """Return only the origin: a path can hold a credential as well as a query."""
     parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
+    return urlunsplit((parsed.scheme, parsed.netloc.rpartition("@")[2], "/", "", ""))
 
 
 def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
@@ -133,6 +134,23 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
     values.extend(header_redactions(endpoint.headers))
     # Preserve order for deterministic diagnostics while removing duplicates.
     return tuple(dict.fromkeys(values))
+
+
+def hosted_redactions(
+    api_key: str | None, headers: Mapping[str, str], endpoint: str
+) -> tuple[str, ...]:
+    """Collect the API key, the global header values and the endpoint path for the same use.
+
+    The shorter path segments are the routes that the SDK adds, such as "bitcoin".
+    """
+    keys = (api_key,) if api_key else ()
+    path = (
+        value
+        for component in urlsplit(endpoint).path.split("/")
+        for value in (component, unquote(component))
+        if len(value) >= UNBOUNDED_VARIANT_LENGTH
+    )
+    return tuple(dict.fromkeys((*keys, *header_redactions(headers), *path)))
 
 
 def header_redactions(headers: Mapping[str, str]) -> list[str]:
@@ -163,12 +181,8 @@ def header_redactions(headers: Mapping[str, str]) -> list[str]:
 
 
 def normalize_endpoint(value: str, *, local_http_only: bool = False) -> str:
-    try:
-        parsed = urlsplit(value)
-        _ = parsed.port
-    except ValueError as error:
-        raise ErpcConfigError("endpoint must be an absolute HTTP(S) URL") from error
-    if not parsed.scheme or not parsed.netloc:
+    parsed = _split_url(value)
+    if parsed is None or not parsed.scheme or not parsed.netloc:
         raise ErpcConfigError("endpoint must be an absolute HTTP(S) URL")
     local = parsed.hostname in {"127.0.0.1", "::1", "localhost"}
     allowed = parsed.scheme == "https" or (
@@ -191,13 +205,10 @@ def _normalize_new_hosted_endpoint(value: object, field_name: str) -> str:
     if not isinstance(value, str):
         raise ErpcConfigError(message)
     candidate = value.strip()
-    try:
-        parsed = urlsplit(candidate)
-        _ = parsed.port
-    except ValueError:
-        raise ErpcConfigError(message) from None
+    parsed = _split_url(candidate)
     if (
-        "#" in candidate
+        parsed is None
+        or "#" in candidate
         or parsed.scheme.lower() not in {"http", "https"}
         or not parsed.netloc
         or not parsed.hostname
@@ -272,13 +283,10 @@ def _sui_base_url(value: object) -> str:
     if not isinstance(value, str):
         raise ErpcConfigError(message)
     candidate = value.strip()
-    try:
-        parsed = urlsplit(candidate)
-        _ = parsed.port
-    except ValueError:
-        raise ErpcConfigError(message) from None
+    parsed = _split_url(candidate)
     if (
-        "#" in candidate
+        parsed is None
+        or "#" in candidate
         or parsed.scheme.lower() not in {"http", "https"}
         or not parsed.netloc
         or not parsed.hostname
@@ -318,8 +326,7 @@ class SuiGrpcWebEndpointConfig:
         object.__setattr__(self, "headers", dict(self.headers))
 
     def __repr__(self) -> str:
-        parsed = urlsplit(self.base_url)
-        public = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        public = _origin_url(self.base_url)
         return f"SuiGrpcWebEndpointConfig(base_url={public!r}, header_names={list(self.headers)!r})"
 
 
@@ -486,9 +493,10 @@ class ErpcClientConfig:
         key = "[REDACTED]" if self.api_key is not None else None
         return (
             f"ErpcClientConfig(api_key={key!r}, "
-            f"endpoint={self.endpoint!r}, avalanche_endpoint={self.avalanche_endpoint!r}, "
-            f"account_endpoint={self.account_endpoint!r}, "
-            f"user_endpoint={self.user_endpoint!r}, "
+            f"endpoint={_origin_url(self.endpoint)!r}, "
+            f"avalanche_endpoint={_origin_url(self.avalanche_endpoint)!r}, "
+            f"account_endpoint={_origin_url(self.account_endpoint)!r}, "
+            f"user_endpoint={_origin_url(self.user_endpoint)!r}, "
             f"header_names={list(self.headers)!r}, timeout={self.timeout!r}, "
             f"solana_rpc={self.solana_rpc!r}, ethereum_rpc={self.ethereum_rpc!r}, "
             f"avalanche_c_rpc={self.avalanche_c_rpc!r}, "
@@ -550,6 +558,6 @@ class ErpcCloudClientConfig:
     def __repr__(self) -> str:
         return (
             "ErpcCloudClientConfig(access_token='[REDACTED]', "
-            f"endpoint={self.endpoint!r}, header_names={list(self.headers)!r}, "
+            f"endpoint={_origin_url(self.endpoint)!r}, header_names={list(self.headers)!r}, "
             f"timeout={self.timeout!r})"
         )

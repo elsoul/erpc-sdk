@@ -701,7 +701,7 @@ const surfacePolicy = (entry: FixtureCase): AnyRecord => {
 
 const surfaceForCase = (entry: FixtureCase, client: AnyRecord): AnyRecord => {
   const surface = rpcSurface(client, entry.clientContractId)
-  const keys = Object.keys(surface)
+  const keys = Object.getOwnPropertyNames(surface)
   if (entry.operation.publicOperation === 'surface') {
     if (entry.clientContractId === 'client-base-rpc') expect(keys).toEqual(expect.arrayContaining(['endpoint', 'eth_chainId', 'eth_getBalance', 'eth_call']))
     const policy = surfacePolicy(entry)
@@ -1265,7 +1265,7 @@ const nativeCapture = async (): Promise<void> => {
       } catch (validationError) {
         blockers.push({ caseId: entry.caseId, message: validationError instanceof Error ? validationError.message : String(validationError), ...(actual === undefined ? {} : { actual }) })
       }
-      const surfaceKeys = Object.keys(rpcSurface(run.client, entry.clientContractId)).sort()
+      const surfaceKeys = Object.getOwnPropertyNames(rpcSurface(run.client, entry.clientContractId)).sort()
       const priorInventory = surfaceInventories.get(entry.clientContractId)
       if (priorInventory === undefined) surfaceInventories.set(entry.clientContractId, surfaceKeys)
       else if (stableJson(priorInventory) !== stableJson(surfaceKeys)) blockers.push({ caseId: entry.caseId, message: `${entry.clientContractId} native surface inventory changed between cases` })

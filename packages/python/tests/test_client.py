@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -21,12 +22,16 @@ from erpc_sdk import (
     ErpcBatchPolicyError,
     ErpcClient,
     ErpcClientConfig,
+    ErpcCloudClient,
+    ErpcCloudClientConfig,
     ErpcConfigError,
     ErpcHttpError,
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
+    ErpcTransportError,
     RpcEndpointConfig,
+    SuiGrpcWebEndpointConfig,
     SwapQuoteError,
     SwapQuoteErrorCode,
 )
@@ -62,6 +67,11 @@ def test_keyless_config_requires_a_direct_rpc_override() -> None:
 def test_new_sealed_config_defaults_and_origin_only_diagnostics() -> None:
     config = ErpcClientConfig(
         "secret",
+        endpoint="https://user:url-secret@edge.example/customer/path",
+        avalanche_endpoint="https://avalanche.example/customer/path",
+        account_endpoint="https://account.example/customer/path",
+        user_endpoint="https://user.example/customer/path",
+        sui_grpc_web=SuiGrpcWebEndpointConfig("https://sui.example/customer/path"),
         base_endpoint="https://base.example/customer/path?token=base-secret",
         arbitrum_endpoint="https://arbitrum.example/customer/path?token=arb-secret",
         bitcoin_rpc=RpcEndpointConfig(
@@ -76,6 +86,9 @@ def test_new_sealed_config_defaults_and_origin_only_diagnostics() -> None:
     assert config.base_endpoint == "https://base.example/customer/path"
     assert config.arbitrum_endpoint == "https://arbitrum.example/customer/path"
     rendered = repr(config)
+    for host in ("edge", "avalanche", "account", "user", "sui"):
+        assert f"https://{host}.example/'" in rendered
+    assert "url-secret" not in rendered
     assert "base.example/" in rendered
     assert "arbitrum.example/" in rendered
     assert "bitcoin.example/" in rendered
@@ -133,10 +146,22 @@ def test_direct_url_rejects_unsafe_forms_without_echoing_input(url: str) -> None
     assert url not in str(captured.value)
 
 
-def test_direct_invalid_port_error_drops_parser_cause_and_context() -> None:
+@pytest.mark.parametrize(
+    "configure",
+    [
+        RpcEndpointConfig,
+        SuiGrpcWebEndpointConfig,
+        lambda url: ErpcClientConfig("key", endpoint=url),
+        lambda url: ErpcClientConfig("key", near_endpoint=url),
+        lambda url: ErpcCloudClientConfig("token", endpoint=url),
+    ],
+)
+def test_invalid_port_error_drops_parser_cause_and_context(
+    configure: Callable[[str], object],
+) -> None:
     url = "https://rpc.example:fixture-port-secret/rpc"
     with pytest.raises(ErpcConfigError) as captured:
-        RpcEndpointConfig(url)
+        configure(url)
     assert captured.value.__cause__ is None
     assert captured.value.__context__ is None
     assert "fixture-port-secret" not in repr(captured.value)
@@ -302,6 +327,104 @@ async def test_direct_rpc_ignores_http_client_defaults_and_redirects() -> None:
     assert http.cookies["client-cookie"] == "cookie-value"
     assert http.follow_redirects is True
     await erpc.close()
+    await http.aclose()
+
+
+@pytest.mark.asyncio
+async def test_hosted_calls_do_not_follow_redirects() -> None:
+    urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(request.url.host)
+        return httpx.Response(307, headers={"location": "https://redirect.example/other"})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
+    erpc = ErpcClient(ErpcClientConfig("secret"), http_client=http)
+    cloud = ErpcCloudClient(ErpcCloudClientConfig("secret"), http_client=http)
+    calls = (
+        erpc.solana.rpc.get_health().send,
+        erpc.ethereum.rpc.eth_chain_id().send,
+        erpc.avalanche.rpc.eth_chain_id().send,
+        erpc.avalanche.info.upgrades().send,
+        erpc.account.get_token_balance,
+        erpc.usage.get_monthly_api_key_usage,
+        cloud.catalog.list,
+    )
+    for call in calls:
+        with pytest.raises(ErpcHttpError) as captured:
+            await call()
+        assert captured.value.status == 307
+    assert len(urls) == len(calls)
+    assert "redirect.example" not in urls
+    await http.aclose()
+
+
+@pytest.mark.asyncio
+async def test_hosted_rpc_errors_redact_global_header_values_and_the_endpoint_path() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        error = {"code": -32000, "message": "bad header-secret", "data": ["/path-secret"]}
+        body = {"jsonrpc": "2.0", "id": json.loads(request.content)["id"], "error": error}
+        return httpx.Response(200, json=body)
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    headers = {"x-global": "Bearer header-secret", "x-other": "header-secret"}
+    url = "https://gateway.example/path-secret"
+    config = ErpcClientConfig(
+        "key", headers=headers, endpoint=url, base_endpoint=url, near_endpoint=url
+    )
+    erpc = ErpcClient(config, http_client=http)
+    calls = (
+        erpc.solana.rpc.get_health().send,
+        erpc.base.rpc.eth_chain_id().send,
+        erpc.bitcoin.rpc.get_block_count().send,
+        erpc.near.rpc.status().send,
+    )
+    for call in calls:
+        with pytest.raises(ErpcJsonRpcError) as captured:
+            await call()
+        rendered = f"{captured.value} {captured.value.data!r}"
+        assert "-secret" not in rendered
+        assert "[REDACTED]" in rendered
+    await http.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_error_of_the_http_library_is_replaced_and_not_kept() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/unreachable":
+            raise httpx.ConnectError("key-secret", request=request)
+        # The library reads the target of a redirect although nothing follows it.
+        return httpx.Response(302, headers={"location": "http://xn--/"})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    # The header encoder of the library quotes a value that is not ASCII.
+    config = ErpcCloudClientConfig("key-secret\u200b", endpoint="https://gateway.example")
+    calls = [ErpcCloudClient(config, http_client=http).catalog.list]
+    for path in ("unreachable", "redirect"):
+        url = f"https://gateway.example/{path}"
+        client = ErpcClient(
+            ErpcClientConfig(
+                "key-secret",
+                endpoint=url,
+                account_endpoint=url,
+                sui_endpoint=url,
+                ethereum_rpc=RpcEndpointConfig(url),
+            ),
+            http_client=http,
+        )
+        calls += [
+            client.solana.rpc.get_health().send,
+            client.ethereum.rpc.eth_chain_id().send,
+            client.bitcoin.rpc.get_block_count().send,
+            client.sui.grpc.get_service_info().send,
+            client.account.get_token_balance,
+        ]
+    for call in calls:
+        with pytest.raises((ErpcTransportError, ErpcHttpError)) as captured:
+            await call()
+        error = captured.value
+        assert "-secret" not in f"{error!r} {error.args!r}"
+        assert error.__cause__ is None and error.__context__ is None
     await http.aclose()
 
 

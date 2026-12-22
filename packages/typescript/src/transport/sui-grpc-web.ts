@@ -7,7 +7,9 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
   directRedactionVariants,
+  hostedRedactionVariants,
   redactJsonRpcError,
+  httpError,
 } from '../errors'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
 import { SUI_RPC_V2_METHODS } from '../generated/sui_rpc_v2'
@@ -238,10 +240,9 @@ export class SuiGrpcWebTransport {
     diagnostic.pathname = '/'
     diagnostic.search = ''
     diagnostic.hash = ''
-    this.#redactionVariants = directRedactionVariants(
-      this.#direct ? this.#baseUrl : diagnostic,
-      config.headers,
-    )
+    this.#redactionVariants = this.#direct
+      ? directRedactionVariants(this.#baseUrl, config.headers)
+      : hostedRedactionVariants(this.#baseUrl, config.headers)
     this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
   }
 
@@ -269,7 +270,7 @@ export class SuiGrpcWebTransport {
       })
       if (response.status !== 200) {
         try { await response.body?.cancel() } catch { /* preserve HTTP category */ }
-        throw new ErpcHttpError(response.status)
+        throw httpError(response)
       }
       const contentType = response.headers.get('content-type')
       if (contentType !== SUI_GRPC_WEB_CONTENT_TYPE) {

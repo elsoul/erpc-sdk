@@ -19,6 +19,8 @@ from erpc_sdk import (
     BRIDGE_CAPABILITIES_AS_OF_DATE,
     BRIDGE_CAPABILITIES_CONTENT_DIGEST,
     BridgeError,
+    MayanSwiftV2BridgeClient,
+    MayanSwiftV2BridgeConfig,
     create_mayan_swift_v2_bridge_client,
 )
 from erpc_sdk.types import RequestOptions
@@ -445,3 +447,17 @@ async def test_bridge_writes_native_capture_when_requested() -> None:
         json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+
+
+def test_printed_configuration_and_client_show_origins_only() -> None:
+    config = MayanSwiftV2BridgeConfig(
+        builder_endpoint="https://builder.example/url-secret",
+        explorer_endpoint="https://explorer.example/url-secret",
+        builder_api_key="key-secret",
+        local_build={"source_swap_endpoint": "https://swap.example/url-secret"},
+    )
+    client = MayanSwiftV2BridgeClient(config)
+    rendered = f"{config!r} {client!r} {client._config!r} {client._local_runtime()!r}"
+    assert "https://builder.example/'" in rendered
+    assert "https://explorer.example/'" in rendered
+    assert "-secret" not in rendered

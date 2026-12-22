@@ -123,6 +123,10 @@ func credentialVariants(credential string) []string {
 	return sortedVariants(values)
 }
 
+// unboundedVariantLength is the length from which a value is redacted inside a
+// longer word too. A shorter one is redacted only where it stands alone.
+const unboundedVariantLength = 8
+
 // directRedactionVariants lists every spelling of the path, query and header
 // values of a caller-owned endpoint, any of which may be a credential.
 func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string][]string) []string {
@@ -250,7 +254,7 @@ func matchVariantAt(value string, index int, variant string, wholeWords bool) (i
 	if end > len(value) {
 		return 0, false
 	}
-	if wholeWords && len(variant) < 8 && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
+	if wholeWords && len(variant) < unboundedVariantLength && (index > 0 && isWordByte(value[index-1]) || end < len(value) && isWordByte(value[end])) {
 		return 0, false
 	}
 	for variantIndex := 0; variantIndex < len(variant); {

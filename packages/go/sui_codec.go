@@ -20,7 +20,7 @@ type suiField struct {
 	oneof  string
 }
 
-// suiMaxMemory limits the structs, slices and maps of one response: an empty
+// suiMaxMemory limits the structs, maps and bytes values of one response: an empty
 // message is two bytes on the wire and a whole struct in memory.
 const suiMaxMemory = 256 << 20
 

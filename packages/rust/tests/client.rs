@@ -351,6 +351,18 @@ fn configuration_debug_redacts_credentials() {
     let rendered = format!("{:?}", ErpcCloudClientConfig::new("cloud-secret"));
     assert!(!rendered.contains("cloud-secret"));
     assert!(rendered.contains("[REDACTED]"));
+
+    let secret = "https://user:url-secret@gateway.example/url-secret?key=url-secret";
+    let config = ErpcClientConfig::new("key")
+        .with_endpoint(secret)
+        .with_avalanche_endpoint(secret)
+        .with_account_endpoint(secret)
+        .with_user_endpoint(secret);
+    let cloud = ErpcCloudClientConfig::new("key").with_endpoint(secret);
+    for rendered in [format!("{config:?}"), format!("{cloud:?}")] {
+        assert!(rendered.contains("https://gateway.example/"));
+        assert!(!rendered.contains("url-secret"), "leaked: {rendered}");
+    }
 }
 
 #[test]
@@ -642,6 +654,54 @@ async fn direct_http_does_not_follow_redirects_or_forward_credentials() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn hosted_rpc_does_not_follow_redirects() {
+    let destination = MockServer::start().await;
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(307).insert_header("location", destination.uri()))
+        .mount(&server)
+        .await;
+    let client = ErpcClient::new(config(&server, "key")).unwrap();
+    let native = client.avalanche.info.upgrades();
+    let index = client.avalanche.index.c_chain_blocks.get_last_accepted(());
+    for sent in [
+        client.solana.rpc.get_health().send().await.map(|_| ()),
+        client.ethereum.rpc.eth_chain_id().send().await.map(|_| ()),
+        client.avalanche.rpc.eth_chain_id().send().await.map(|_| ()),
+        native.send().await.map(|_| ()),
+        index.unwrap().send().await.map(|_| ()),
+    ] {
+        assert!(matches!(sent, Err(ErpcError::Http { status: 307 })));
+    }
+    assert!(destination.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn hosted_rpc_errors_redact_global_header_values_and_the_endpoint_path() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "denied for header-secret",
+                "data": {"header-secret": "/path-secret"}
+            }
+        })))
+        .mount(&server)
+        .await;
+    let config = config(&server, "key")
+        .with_endpoint(format!("{}/path-secret", server.uri()))
+        .with_header("x-global", "header-secret");
+    let client = ErpcClient::new(config).unwrap();
+    let error = client.solana.rpc.get_health().send().await.unwrap_err();
+    let rendered = format!("{error:?}");
+    assert!(!rendered.contains("-secret"), "leaked: {rendered}");
+    assert!(rendered.contains("denied for [REDACTED]"));
 }
 
 #[tokio::test]

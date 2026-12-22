@@ -256,14 +256,12 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
 
   const createLegacyHttp = (
     endpoint: URL,
-    redirect?: RequestRedirect,
     policy: HttpPolicy = {},
   ) =>
     new HttpJsonRpcTransport({
       ...legacyTransport,
       endpoint,
       ...policy,
-      ...(redirect === undefined ? {} : { redirect }),
     })
 
   const createLegacyWebSocket = (endpoint: URL) =>
@@ -292,7 +290,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('avalanche.rpc')
       : createLegacyHttp(
           endpointWithPath(resolved.avalancheEndpoint, '/ava'),
-          undefined,
           { evmPath: '/ext/bc/C/rpc' },
         )
     : createDirectHttp(resolved.avalancheCRpc)
@@ -300,7 +297,7 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
   const baseTransport = resolved.baseRpc === undefined
     ? resolved.apiKey === undefined
       ? createUnavailableHttp('base')
-      : createLegacyHttp(resolved.baseEndpoint, 'manual', BASE_HTTP)
+      : createLegacyHttp(resolved.baseEndpoint, BASE_HTTP)
     : createDirectSealedHttp(resolved.baseRpc, BASE_HTTP)
 
   const arbitrumTransport = resolved.arbitrumRpc === undefined
@@ -308,7 +305,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('arbitrum.rpc')
       : createLegacyHttp(
         resolved.arbitrumEndpoint,
-        'manual',
         documentedHttp(ARBITRUM_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.arbitrumRpc, documentedHttp(ARBITRUM_BATCH_LIMIT))
@@ -330,7 +326,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('bsc.rpc')
       : createLegacyHttp(
         resolved.bscEndpoint,
-        'manual',
         documentedHttp(BSC_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.bscRpc, documentedHttp(BSC_BATCH_LIMIT))
@@ -340,7 +335,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('arc.rpc')
       : createLegacyHttp(
         resolved.arcEndpoint,
-        'manual',
         documentedHttp(ARC_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.arcRpc, documentedHttp(ARC_BATCH_LIMIT))
@@ -350,7 +344,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('hyperliquid.rpc')
       : createLegacyHttp(
         resolved.hyperliquidEndpoint,
-        'manual',
         documentedHttp(HYPERLIQUID_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.hyperliquidRpc, documentedHttp(HYPERLIQUID_BATCH_LIMIT))
@@ -360,7 +353,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('kaia.rpc')
       : createLegacyHttp(
         resolved.kaiaEndpoint,
-        'manual',
         documentedHttp(KAIA_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.kaiaRpc, documentedHttp(KAIA_BATCH_LIMIT))
@@ -370,7 +362,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('monad.rpc')
       : createLegacyHttp(
         resolved.monadEndpoint,
-        'manual',
         documentedHttp(MONAD_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.monadRpc, documentedHttp(MONAD_BATCH_LIMIT))
@@ -380,7 +371,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('optimism.rpc')
       : createLegacyHttp(
         resolved.optimismEndpoint,
-        'manual',
         documentedHttp(OPTIMISM_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.optimismRpc, documentedHttp(OPTIMISM_BATCH_LIMIT))
@@ -390,7 +380,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('polygon.rpc')
       : createLegacyHttp(
         resolved.polygonEndpoint,
-        'manual',
         documentedHttp(POLYGON_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.polygonRpc, documentedHttp(POLYGON_BATCH_LIMIT))
@@ -400,7 +389,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('soneium.rpc')
       : createLegacyHttp(
         resolved.soneiumEndpoint,
-        'manual',
         documentedHttp(SONEIUM_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.soneiumRpc, documentedHttp(SONEIUM_BATCH_LIMIT))
@@ -410,7 +398,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('robinhood.rpc')
       : createLegacyHttp(
         resolved.robinhoodEndpoint,
-        'manual',
         documentedHttp(ROBINHOOD_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.robinhoodRpc, documentedHttp(ROBINHOOD_BATCH_LIMIT))
@@ -438,7 +425,6 @@ export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
       ? createUnavailableHttp('tron.rpc')
       : createLegacyHttp(
         resolved.tronEndpoint,
-        'manual',
         documentedHttp(TRON_BATCH_LIMIT),
       )
     : createDirectSealedHttp(resolved.tronRpc, documentedHttp(TRON_BATCH_LIMIT))

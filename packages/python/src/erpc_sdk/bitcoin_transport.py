@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 
 from ._exact_json import encode_exact_json
+from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .bitcoin_codec import (
     BITCOIN_RESPONSE_LIMITS,
@@ -21,7 +22,7 @@ from .bitcoin_codec import (
     raise_bitcoin_rpc_error,
     unwrap_bitcoin_response,
 )
-from .config import RpcEndpointConfig, direct_endpoint_redactions
+from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
 from .errors import (
     ErpcAbortedError,
     ErpcConfigError,
@@ -256,6 +257,7 @@ async def _close_response(response: httpx.Response | None) -> None:
         return
 
 
+@private_logs
 async def _send_and_read(
     http_client: httpx.AsyncClient, url: str, headers: httpx.Headers, body: bytes
 ) -> str:
@@ -272,7 +274,7 @@ async def _send_and_read(
         )
     except (ErpcHttpError, ErpcInvalidResponseError, ErpcTransportError) as error:
         failure = error
-    except (httpx.HTTPError, httpx.InvalidURL):
+    except HTTP_LIBRARY_ERRORS:
         failure = ErpcTransportError()
     finally:
         await _close_response(response)
@@ -348,7 +350,7 @@ class BitcoinHttpTransport:
                 target = _append_path(root, hosted_path)
             self._target = _remove_query_key(target, "api-key")
             self._headers = dict(headers or {})
-            self._redactions = (self._api_key,)
+            self._redactions = hosted_redactions(self._api_key, headers or {}, root)
             self._available = True
         else:
             self._target = ""

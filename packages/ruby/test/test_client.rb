@@ -317,6 +317,130 @@ class ClientTest < Minitest::Test
     assert_includes config.inspect, "[REDACTED]"
   end
 
+  def test_printed_configurations_and_clients_show_origins_only
+    url = "https://gateway.example/url-secret"
+    hosted = ERPC::ClientConfig.new(api_key: "key-secret", headers: { "x-global" => "header-secret" }, endpoint: url,
+                                    avalanche_endpoint: url, account_endpoint: url, user_endpoint: url)
+    node = ERPC::RpcEndpointConfig.new(http_url: "https://node.example/url-secret",
+                                       websocket_url: "wss://node.example/url-secret")
+    direct = ERPC::ClientConfig.new(solana_rpc: node, ethereum_rpc: node, avalanche_c_rpc: node)
+    cloud = ERPC::CloudClientConfig.new(access_token: "key-secret", endpoint: url.sub("//", "//user:url-secret@"))
+    clients = [ERPC::Client.new(hosted), ERPC::Client.new(direct), ERPC::CloudClient.new(cloud)]
+    [hosted, direct, cloud, *clients, clients.first.solana.rpc.get_health].each do |value|
+      refute_includes value.inspect, "-secret"
+      assert_match(%r{"(https|wss)://(gateway|node)\.example/"}, value.inspect)
+    end
+  ensure
+    clients&.each(&:close)
+  end
+
+  def test_hosted_calls_do_not_follow_redirects
+    server = TCPServer.new("127.0.0.1", 0)
+    target = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new do
+      loop do
+        socket = server.accept
+        length = 0
+        while (line = socket.gets) && line != "\r\n"
+          length = line.split(":").last.to_i if line.downcase.start_with?("content-length:")
+        end
+        socket.read(length)
+        socket.write("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:#{target.addr[1]}/\r\n" \
+                     "Content-Length: 0\r\nConnection: close\r\n\r\n")
+        socket.close
+      end
+    end
+    url = "http://127.0.0.1:#{server.addr[1]}"
+    erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: "key", endpoint: url, avalanche_endpoint: url,
+                                                   account_endpoint: url, user_endpoint: url))
+    cloud = ERPC::CloudClient.new(ERPC::CloudClientConfig.new(access_token: "token", endpoint: url))
+    [
+      -> { erpc.solana.rpc.get_health.send },
+      -> { erpc.ethereum.rpc.eth_chain_id.send },
+      -> { erpc.avalanche.rpc.eth_chain_id.send },
+      -> { erpc.account.get_token_balance },
+      -> { erpc.usage.get_monthly_api_key_usage },
+      -> { cloud.catalog.list }
+    ].each do |call|
+      assert_equal 302, assert_raises(ERPC::HttpError, &call).status
+    end
+    assert_equal :wait_readable, target.accept_nonblock(exception: false)
+  ensure
+    erpc&.close
+    cloud&.close
+    thread&.kill
+    server&.close
+    target&.close
+  end
+
+  def test_a_header_value_the_http_client_refuses_is_not_quoted
+    config = { headers: { "x-tenant" => "first\nheader-secret" }, endpoint: "http://127.0.0.1:9" }
+    hosted = ERPC::Client.new(ERPC::ClientConfig.new(api_key: "key", sui_endpoint: "http://127.0.0.1:9", **config))
+    [hosted.solana.rpc.get_slot, hosted.sui.grpc.get_service_info].each do |call|
+      error = assert_raises(ERPC::ConfigError) { call.send }
+      refute_includes error.full_message(highlight: false), "header-secret"
+      assert_nil error.cause
+    end
+  end
+
+  def test_an_answer_the_http_client_cannot_read_is_not_quoted
+    server = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new do
+      loop do
+        socket = server.accept
+        socket.readpartial(65_536)
+        socket.write("key-secret\r\n\r\n")
+        socket.close
+      end
+    end
+    url = "http://127.0.0.1:#{server.addr[1]}"
+    erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: "key-secret", endpoint: url, sui_endpoint: url,
+                                                   account_endpoint: url,
+                                                   ethereum_rpc: ERPC::RpcEndpointConfig.new(http_url: url)))
+    cloud = ERPC::CloudClient.new(ERPC::CloudClientConfig.new(access_token: "key-secret", endpoint: url))
+    [
+      -> { erpc.solana.rpc.get_health.send },
+      -> { erpc.ethereum.rpc.eth_chain_id.send },
+      -> { erpc.bitcoin.rpc.get_block_count.send },
+      -> { erpc.sui.grpc.get_service_info.send },
+      -> { erpc.account.get_token_balance },
+      -> { cloud.catalog.list }
+    ].each do |call|
+      error = assert_raises(ERPC::TransportError, &call)
+      refute_includes error.full_message(highlight: false), "key-secret"
+      assert_nil error.cause
+    end
+  ensure
+    erpc&.close
+    cloud&.close
+    thread&.kill
+    server&.close
+  end
+
+  def test_hosted_rpc_errors_redact_global_header_values_and_the_endpoint_path
+    adapter = FakeHttpAdapter.new do |request|
+      error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["path-secret"] }
+      body = { "jsonrpc" => "2.0", "id" => JSON.parse(request.fetch(:body)).fetch("id"), "error" => error }
+      ERPC::HttpResponse.new(status: 200, body: JSON.generate(body))
+    end
+    error = { "code" => -32_000, "message" => "bad header-secret", "data" => ["path-secret"] }
+    adapter.stream_chunks = [JSON.generate("jsonrpc" => "2.0", "id" => 1, "result" => nil, "error" => error)]
+    url = "https://gateway.example/path-secret"
+    erpc = ERPC::Client.new(
+      ERPC::ClientConfig.new(api_key: "key", headers: { "x-global" => "header-secret" },
+                             endpoint: url, base_endpoint: url, near_endpoint: url),
+      http_adapter: adapter
+    )
+    [
+      erpc.solana.rpc.get_health, erpc.base.rpc.eth_chain_id, erpc.near.rpc.status, erpc.bitcoin.rpc.get_block_count
+    ].each do |call|
+      error = assert_raises(ERPC::JsonRpcError) { call.send }
+      assert_equal ["bad [REDACTED]", ["[REDACTED]"]], [error.message, error.data]
+    end
+  ensure
+    erpc&.close
+  end
+
   def test_avalanche_uses_the_c_chain_endpoint
     adapter = FakeHttpAdapter.new do |request|
       body = JSON.parse(request.fetch(:body))

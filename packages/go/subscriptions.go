@@ -31,13 +31,13 @@ type wsResult struct {
 }
 
 type webSocketTransport struct {
-	connectionURL        *url.URL
-	publicEndpoint       string
-	credential           string
+	connectionURL        hidden[*url.URL]
+	publicEndpoint       hidden[string]
+	credential           hidden[string]
 	timeout              time.Duration
 	direct               bool
 	unavailableNamespace string
-	redactionVariants    []string
+	redactionVariants    hidden[[]string]
 	nextID               atomic.Uint64
 
 	mu            sync.Mutex
@@ -80,9 +80,9 @@ func newConfiguredWebSocketTransport(
 	public.ForceQuery = false
 	public.Fragment = ""
 	return &webSocketTransport{
-		connectionURL: cloneURL(connectionURL), publicEndpoint: public.String(), credential: credential,
+		connectionURL: hide(cloneURL(connectionURL)), publicEndpoint: hide(public.String()), credential: hide(credential),
 		timeout: timeout, direct: direct, unavailableNamespace: unavailableNamespace,
-		redactionVariants: append([]string(nil), redactionVariants...),
+		redactionVariants: hide(append([]string(nil), redactionVariants...)),
 		pending:           make(map[uint64]chan wsResult), subscriptions: make(map[string]chan json.RawMessage),
 		orphans: make(map[string][]json.RawMessage),
 	}
@@ -94,14 +94,14 @@ func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
 	if direct == nil || direct.webSocketURL == nil {
 		return
 	}
-	t.publicEndpoint = c1OriginRoot(direct.webSocketURL)
-	t.redactionVariants = directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers)
+	t.publicEndpoint = hide(c1OriginRoot(direct.webSocketURL))
+	t.redactionVariants = hide(directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers))
 }
 
-func (t *webSocketTransport) endpoint() string { return t.publicEndpoint }
+func (t *webSocketTransport) endpoint() string { return t.publicEndpoint.get() }
 
 func (t *webSocketTransport) String() string {
-	return fmt.Sprintf("WebSocketTransport{Endpoint:%q}", t.publicEndpoint)
+	return fmt.Sprintf("WebSocketTransport{Endpoint:%q}", printedOrigin(t.publicEndpoint.get()))
 }
 
 func (t *webSocketTransport) GoString() string { return t.String() }
@@ -119,7 +119,7 @@ func (t *webSocketTransport) ensureConnection(ctx context.Context) (*websocket.C
 	t.mu.Unlock()
 	dialContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
-	conn, _, err := websocket.DefaultDialer.DialContext(dialContext, t.connectionURL.String(), nil)
+	conn, _, err := websocket.DefaultDialer.DialContext(dialContext, t.connectionURL.get().String(), nil)
 	if err != nil {
 		return nil, sdkError(ErrorTransport, "unable to connect to ERPC WebSocket")
 	}
@@ -246,9 +246,9 @@ func (t *webSocketTransport) dispatch(value json.RawMessage) {
 }
 
 func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
-	variants := t.redactionVariants
+	variants := t.redactionVariants.get()
 	if !t.direct {
-		variants = credentialVariants(t.credential)
+		variants = hostedRedactionVariants(t.credential.get(), nil, t.connectionURL.get())
 	}
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,

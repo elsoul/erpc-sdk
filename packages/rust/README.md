@@ -1420,6 +1420,9 @@ caller.
 
 ## Safety boundaries
 
+- The HTTP and WebSocket libraries write their own log records. Leave the targets
+  `tungstenite::handshake::client` at `trace` and `reqwest::async_impl::client` at
+  `debug` off, because those records can hold request URLs and headers.
 - API keys and access tokens are redacted from configuration debug output,
   public endpoints, transport errors, and JSON-RPC error data.
 - State-changing calls, including transaction submission, are never retried

@@ -6,21 +6,29 @@ require "openssl"
 require "socket"
 require "thread"
 require "uri"
+require "zlib"
 
 module ERPC
   HttpResponse = Struct.new(:status, :body, keyword_init: true)
   HttpStreamResponse = Struct.new(:status, :body, :close, keyword_init: true)
 
+  # What Net::HTTP raises when a request fails. The text may quote the answer of
+  # the server, so an SDK error replaces it.
+  HTTP_LIBRARY_ERRORS = [
+    IOError, SocketError, SystemCallError, OpenSSL::SSL::SSLError, Zlib::Error,
+    Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError
+  ].freeze
+  private_constant :HTTP_LIBRARY_ERRORS
+
   class NetHttpAdapter
     def request(method:, url:, headers:, body: nil, timeout: DEFAULT_TIMEOUT)
       uri = URI.parse(url)
-      request = request_class(method).new(uri.request_uri, headers)
-      request.body = body unless body.nil?
+      request = build_request(method, uri, headers, body)
       response = start(uri, timeout) { |http| http.request(request) }
       HttpResponse.new(status: response.code.to_i, body: response.body.to_s)
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
+    rescue *HTTP_LIBRARY_ERRORS
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 
@@ -33,8 +41,7 @@ module ERPC
       raise ArgumentError, "request_stream requires a block" unless block_given?
 
       uri = URI.parse(url)
-      request = request_class(method).new(uri.request_uri, headers)
-      request.body = body unless body.nil?
+      request = build_request(method, uri, headers, body)
       result = nil
       start(uri, timeout) do |http|
         http.request(request) do |response|
@@ -47,7 +54,7 @@ module ERPC
       result
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
+    rescue *HTTP_LIBRARY_ERRORS
       raise TransportError, "Unable to reach ERPC", cause: nil
     end
 
@@ -58,8 +65,13 @@ module ERPC
                       read_timeout: timeout, write_timeout: timeout, &block)
     end
 
-    def request_class(method)
-      { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method.to_sym)
+    # Net::HTTP quotes a header value it refuses in its error message.
+    def build_request(method, uri, headers, body)
+      request = { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method.to_sym).new(uri.request_uri, headers)
+      request.body = body unless body.nil?
+      request
+    rescue ArgumentError
+      raise ConfigError, "HTTP headers are invalid", cause: nil
     end
   end
 
@@ -137,7 +149,7 @@ module ERPC
       @adapter = adapter
       @max_batch_size = max_batch_size
       @direct = direct
-      @redactions = redactions
+      @redactions = direct ? redactions : Redaction.hosted_variants(api_key, headers.to_h, endpoint)
       @unavailable_namespace = unavailable_namespace
       @next_id = 0
       @id_mutex = Mutex.new
@@ -148,7 +160,7 @@ module ERPC
     end
 
     def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect} max_batch_size=#{max_batch_size.inspect}>"
+      "#<#{self.class} endpoint=#{URLs.origin(@endpoint).inspect} max_batch_size=#{max_batch_size.inspect}>"
     end
 
     # A block, if given, receives the text of the answer before it is decoded.
@@ -218,9 +230,8 @@ module ERPC
         raise InvalidResponseError, "ERPC returned an invalid RPC error"
       end
 
-      credentials = @direct ? @redactions : @api_key
-      data = error.key?("data") ? Redaction.value(error["data"], credentials) : nil
-      raise JsonRpcError.new(error["code"], Redaction.text(error["message"], credentials), data)
+      data = error.key?("data") ? Redaction.value(error["data"], @redactions) : nil
+      raise JsonRpcError.new(error["code"], Redaction.text(error["message"], @redactions), data)
     end
 
     def protocol_headers
@@ -248,7 +259,7 @@ module ERPC
     end
 
     def inspect
-      "#<#{self.class} endpoint=#{endpoint.inspect}>"
+      "#<#{self.class} endpoint=#{URLs.origin(@endpoint).inspect}>"
     end
 
     def get(path, query = nil)

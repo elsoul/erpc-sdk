@@ -60,13 +60,13 @@ const publicEndpoint = (endpoint: URL, originOnly = false): string => {
 }
 
 export class WebSocketJsonRpcTransport implements JsonRpcTransport {
-  readonly endpoint: string
   readonly maxBatchSize: number
 
   readonly #connectionUrl: string
   readonly #credential: string | undefined
   readonly #listeners = new Set<RpcNotificationListener>()
   readonly #pending = new Map<JsonRpcId, PendingResponse>()
+  readonly #publicEndpoint: string
   readonly #redactionVariants: readonly string[]
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
@@ -80,7 +80,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     if (typeof implementation === 'function') this.#webSocket = implementation
     this.#credential = config.endpoint.searchParams.get('api-key') ?? undefined
     this.#connectionUrl = config.endpoint.toString()
-    this.endpoint = publicEndpoint(config.endpoint, config.originOnly)
+    this.#publicEndpoint = publicEndpoint(config.endpoint, config.originOnly)
     this.maxBatchSize = config.maxBatchSize ?? 256
     this.#redactionVariants = directRedactionVariants(
       config.endpoint,
@@ -88,6 +88,11 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     )
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
+  }
+
+  // A getter, so that printing a client does not show the path.
+  get endpoint(): string {
+    return this.#publicEndpoint
   }
 
   async connect(): Promise<void> {

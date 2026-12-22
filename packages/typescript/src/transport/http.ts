@@ -7,6 +7,8 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
   directRedactionVariants,
+  hostedRedactionVariants,
+  httpError,
   redactJsonRpcError,
 } from '../errors'
 import { endpointWithPath } from '../config'
@@ -32,7 +34,6 @@ export interface HttpTransportConfig {
   readonly fetch: typeof globalThis.fetch
   readonly headers: Readonly<Record<string, string>>
   readonly maxBatchSize?: number
-  readonly redirect?: RequestRedirect
   readonly strictResponse?: boolean
   readonly timeoutMs: number
   readonly diagnosticEndpoint?: string
@@ -112,16 +113,15 @@ const directRequestHeaders = (
 }
 
 export class HttpJsonRpcTransport {
-  readonly endpoint: string
   readonly maxBatchSize: number
 
   readonly #apiKey: string
   readonly #direct: boolean
+  readonly #publicEndpoint: string
   readonly #requestEndpoint: URL
   readonly #evmEndpoint: URL
   readonly #fetch: typeof globalThis.fetch
   readonly #headers: Readonly<Record<string, string>>
-  readonly #redirect: RequestRedirect | undefined
   readonly #redactionVariants: readonly string[]
   readonly #strictResponse: boolean
   readonly #timeoutMs: number
@@ -137,11 +137,10 @@ export class HttpJsonRpcTransport {
       : endpointWithPath(this.#requestEndpoint, config.evmPath)
     this.#fetch = config.fetch
     this.#headers = config.headers
-    this.#redirect = config.redirect
     this.#strictResponse = config.strictResponse ?? false
     this.#redactionVariants = this.#direct
       ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : []
+      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
     this.maxBatchSize = config.maxBatchSize ?? 256
@@ -157,7 +156,12 @@ export class HttpJsonRpcTransport {
       endpoint.search = ''
       endpoint.hash = ''
     }
-    this.endpoint = config.diagnosticEndpoint ?? endpoint.toString()
+    this.#publicEndpoint = config.diagnosticEndpoint ?? endpoint.toString()
+  }
+
+  // A getter, so that printing a client does not show the path.
+  get endpoint(): string {
+    return this.#publicEndpoint
   }
 
   async request<TResult>(
@@ -290,16 +294,11 @@ export class HttpJsonRpcTransport {
             },
         body: JSON.stringify(body),
         signal: controlled.signal,
-        ...(this.#redirect === undefined ? {} : { redirect: this.#redirect }),
-        ...(this.#direct
-          ? {
-              credentials: 'omit' as const,
-              redirect: 'manual' as const,
-            }
-          : {}),
+        redirect: 'manual',
+        ...(this.#direct ? { credentials: 'omit' as const } : {}),
       })
       const text = await response.text()
-      if (!response.ok) throw new ErpcHttpError(response.status)
+      if (!response.ok) throw httpError(response)
       return parseJson(text)
     } catch (error) {
       if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError) {
