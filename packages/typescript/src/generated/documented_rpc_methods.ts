@@ -1037,7 +1037,7 @@ export interface BitcoinExtendedMethods {
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls getblockstats. */
   getBlockStats(
-    hashOrHeight: string | number,
+    hashOrHeight: string | number | bigint,
     stats?: readonly string[],
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls getchaintips. */
@@ -1045,7 +1045,7 @@ export interface BitcoinExtendedMethods {
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls getchaintxstats. */
   getChainTxStats(
-    blockCount?: number,
+    blockCount?: number | bigint,
     blockHash?: string,
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls getconnectioncount. */
@@ -1075,7 +1075,7 @@ export interface BitcoinExtendedMethods {
   /** Calls gettxoutsetinfo. */
   getTxOutSetInfo(
     hashType?: string,
-    hashOrHeight?: string | number,
+    hashOrHeight?: string | number | bigint,
     useIndex?: boolean,
   ): PendingRpcRequest<BitcoinJsonValue>
   /** Calls sendrawtransaction. The transaction is already signed and is sent exactly once. */

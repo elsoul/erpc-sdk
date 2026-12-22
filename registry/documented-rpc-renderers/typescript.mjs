@@ -55,13 +55,13 @@ const TYPED_RESULTS = Object.freeze({
   txpool_status: "EthereumTxpoolStatus",
 });
 
-// The parameter types of the services, whose integers may pass 2^53 except on
-// Bitcoin, and the JSON type each one returns.
+// The parameter types of the services and the JSON type each one returns.
 const SERVICE_PARAMETERS = Object.freeze({
+  integer: "number | bigint",
   string: "string",
   boolean: "boolean",
   "string-list": "readonly string[]",
-  "string-or-integer": "string | number",
+  "string-or-integer": "string | number | bigint",
   "string-or-number": "string | number",
   body: "TronRequestBody",
   "near-access-keys": "readonly NearAccessKeyReference[]",
@@ -72,7 +72,6 @@ const SERVICE_PARAMETERS = Object.freeze({
   "near-transaction": "NearTransactionReference",
   "near-wait-until": "NearWaitUntil",
 });
-const SERVICE_INTEGERS = Object.freeze({ bitcoin: "number", near: "number | bigint", tron: "number | bigint" });
 const SERVICE_JSON = Object.freeze({ bitcoin: "BitcoinJsonValue", near: "NearJsonValue", tron: "TronJsonValue" });
 const SERVICE_RESULTS = Object.freeze({ string: "string", boolean: "boolean", integer: "bigint", "address-list": "readonly string[]" });
 
@@ -80,7 +79,7 @@ const pascal = (value) => value.split("-").map((part) => part[0].toUpperCase() +
 const constant = (value) => value.replaceAll("-", "_").toUpperCase();
 
 function serviceMethod(stem, { publicOperation, wireOperation, effect, parameters, result }) {
-  const signature = parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${type === "integer" ? SERVICE_INTEGERS[stem] : SERVICE_PARAMETERS[type]}`);
+  const signature = parameters.map(({ name, type, optional }) => `${name}${optional ? "?" : ""}: ${SERVICE_PARAMETERS[type]}`);
   return [
     `  /** Calls ${wireOperation}.${effect === "broadcast" ? " The transaction is already signed and is sent exactly once." : ""} */`,
     `  ${publicOperation}(`,

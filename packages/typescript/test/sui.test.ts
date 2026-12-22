@@ -9,7 +9,7 @@ import {
 } from '../src'
 import { createSuiClient } from '../src/rpc/sui'
 import { SuiGrpcWebTransport } from '../src/transport/sui-grpc-web'
-import { encodeGetObjectRequest } from '../src/transport/sui-proto'
+import { decodeBalanceResponse, encodeGetObjectRequest } from '../src/transport/sui-proto'
 
 const varint = (value: bigint): number[] => {
   const result: number[] = []
@@ -172,6 +172,22 @@ describe('Sui bounded gRPC-Web facade', () => {
     expect(requests[0]?.body).toEqual(new Uint8Array([0, 0, 0, 0, 0]))
     expect(Array.from(requests[1]?.body.slice(5) ?? [])).toContain(0x10)
     expect(Array.from(encodeGetObjectRequest('0xobject').slice(5))).not.toContain(0x10)
+  })
+
+  it.each([
+    { sent: { 3: 5n, 5: 5n }, addressBalance: 0n, coinBalance: 5n },
+    { sent: { 3: 5n, 4: 5n }, addressBalance: 5n, coinBalance: 0n },
+    { sent: { 3: 0n }, addressBalance: 0n, coinBalance: 0n },
+    { sent: { 3: 5n, 5: 4n } },
+    { sent: { 3: 5n } },
+    { sent: { 4: 0n, 5: 0n } },
+  ])('reads a balance part that Sui leaves out as zero: $sent', ({ sent, addressBalance, coinBalance }) => {
+    const payload = new Uint8Array(fieldMessage(1, [
+      ...fieldString(1, 'coin'),
+      ...Object.entries(sent).flatMap(([field, value]) => fieldVarint(Number(field), value)),
+    ]))
+    if (addressBalance === undefined) expect(() => decodeBalanceResponse(payload)).toThrow(ErpcInvalidResponseError)
+    else expect(decodeBalanceResponse(payload)).toEqual({ coinType: 'coin', balance: sent[3], addressBalance, coinBalance })
   })
 
   it('rejects pre-aborted calls before fetch and rejects malformed framing', async () => {

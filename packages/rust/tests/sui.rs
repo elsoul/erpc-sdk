@@ -1498,6 +1498,56 @@ async fn direct_root_and_edge_prefixes_append_exact_case_sensitive_paths() {
 }
 
 #[tokio::test]
+async fn a_balance_part_that_sui_leaves_out_is_zero() {
+    let cases = [
+        (vec![(3, 5), (5, 5)], Some((5, 0, 5))),
+        (vec![(3, 5), (4, 5)], Some((5, 5, 0))),
+        (vec![(3, 0)], Some((0, 0, 0))),
+        (vec![(3, 5), (5, 4)], None),
+        (vec![(3, 5)], None),
+        (vec![(4, 0), (5, 0)], None),
+    ];
+    for (sent, want) in cases {
+        let mut balance = field_string(1, "coin");
+        for (field, value) in &sent {
+            balance.extend(field_u64(*field, *value));
+        }
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(SUI_GRPC_WEB_METHODS[2]))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", SUI_GRPC_WEB_CONTENT_TYPE)
+                    .set_body_bytes(grpc_response(&field_bytes(1, &balance))),
+            )
+            .mount(&server)
+            .await;
+        let result = direct_client(server.uri())
+            .sui
+            .grpc
+            .get_balance("owner", "coin")
+            .expect("balance request")
+            .send()
+            .await;
+        match want {
+            Some(want) => {
+                let got = result.expect("balance");
+                assert_eq!(
+                    (got.balance, got.address_balance, got.coin_balance),
+                    want,
+                    "{sent:?}"
+                );
+            }
+            None => assert_eq!(
+                result.unwrap_err().code(),
+                ErpcErrorCode::InvalidResponse,
+                "{sent:?}"
+            ),
+        }
+    }
+}
+
+#[tokio::test]
 async fn object_and_balance_missing_required_nested_fields_are_invalid() {
     let mut object_without_id = field_u64(3, 1);
     object_without_id.extend(field_string(4, "digest"));

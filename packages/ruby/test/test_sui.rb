@@ -52,6 +52,20 @@ class SuiTest < Minitest::Test
     assert_equal 5, balance_result.balance
   end
 
+  def test_a_balance_part_that_sui_leaves_out_is_zero
+    parse = lambda do |sent|
+      balance = proto.encode_string(1, "coin") + sent.map { |field, value| proto.encode_u64(field, value) }.join
+      result = proto.parse_balance_response(proto.encode_key(1, 2) + proto.encode_varint(balance.bytesize) + balance)
+      [result.balance, result.address_balance, result.coin_balance]
+    end
+    assert_equal [5, 0, 5], parse.call(3 => 5, 5 => 5)
+    assert_equal [5, 5, 0], parse.call(3 => 5, 4 => 5)
+    assert_equal [0, 0, 0], parse.call(3 => 0)
+    [{ 3 => 5, 5 => 4 }, { 3 => 5 }, { 4 => 0, 5 => 0 }].each do |sent|
+      assert_raises(ERPC::InvalidResponseError) { parse.call(sent) }
+    end
+  end
+
   def test_sui_transport_is_streamed_direct_and_sealed
     requests = []
     codec = proto

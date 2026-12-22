@@ -39,6 +39,7 @@ import {
   type SolanaRpcResults,
   type TypedErpcClient,
 } from '../src'
+import { WebSocketJsonRpcTransport } from '../src/transport/websocket'
 
 const rpcFetch = (
   requests: Array<{ readonly body: unknown; readonly url: string }>,
@@ -934,6 +935,48 @@ describe('ERPC client', () => {
     })
     expect(fetchCount).toBe(0)
     client.close()
+  })
+
+  it('sends a bigint parameter as an integer and rejects one that JSON cannot hold', async () => {
+    const requests: { body: unknown; url: string }[] = []
+    let refuse = false
+    class Socket extends EventTarget {
+      readyState = 1
+      constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('open'))) }
+      close(): void {}
+      send(data: string): void {
+        const body = JSON.parse(data) as { id: number } | { id: number }[]
+        requests.push({ body, url: 'socket' })
+        if (refuse) throw new Error('socket is closing')
+        const answer = ({ id }: { id: number }) => ({ jsonrpc: '2.0', id, result: 1 })
+        this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(Array.isArray(body) ? body.map(answer) : answer(body)) }))
+      }
+    }
+    const erpc = createErpcClient({ apiKey: 'key', fetch: rpcFetch(requests), webSocket: Socket as unknown as typeof WebSocket })
+    const socket = new WebSocketJsonRpcTransport({ endpoint: new URL('wss://socket.example/'), timeoutMs: 1_000, webSocket: Socket as unknown as typeof WebSocket })
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    const calls: ((param: never) => Promise<unknown>)[] = [
+      (param) => erpc.solana.rpc.request('getBlockTime', [param]).send(),
+      (param) => erpc.solana.rpc.batch([{ method: 'getBlockTime', params: [param] }]).send(),
+      (param) => erpc.base.rpc.request('eth_call', [param]).send(),
+      (param) => erpc.bitcoin.rpc.getBlockHash(param).send(),
+      (param) => erpc.ethereum.subscriptions.subscribe('logs', () => {}, param),
+      (param) => socket.batch([{ method: 'getSlot' }, { method: 'getBlockTime', params: [param] }]),
+    ]
+    for (const call of calls) {
+      requests.length = 0
+      await call((2n ** 53n - 1n) as never).catch(() => undefined)
+      expect(JSON.stringify(requests)).toMatch(/[[,]9007199254740991\]/u)
+      requests.length = 0
+      for (const param of [2n ** 53n, loop]) await expect(call(param as never)).rejects.toBeInstanceOf(ErpcConfigError)
+      expect(requests).toEqual([])
+    }
+    refuse = true
+    await expect(socket.batch([{ method: 'getSlot' }, { method: 'getHealth' }])).rejects.toBeInstanceOf(ErpcTransportError)
+    expect(requests).toHaveLength(1)
+    socket.close()
+    erpc.close()
   })
 
   it('does not follow redirects from hosted endpoints', async () => {

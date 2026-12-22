@@ -66,7 +66,7 @@ export interface BitcoinRpcClient extends BitcoinExtendedMethods {
   ): PendingRpcRequest<BitcoinJsonValue>
   getBlockchainInfo(): PendingRpcRequest<BitcoinJsonValue>
   getBlockCount(): PendingRpcRequest<bigint>
-  getBlockHash(height: number): PendingRpcRequest<string>
+  getBlockHash(height: number | bigint): PendingRpcRequest<string>
   getBlockHeader(
     blockHash: string,
     verbose?: boolean,

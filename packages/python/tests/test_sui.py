@@ -107,6 +107,30 @@ def test_sui_golden_request_frames_and_bounded_decoders() -> None:
     assert decode_balance_response(_field_message(1, balance)).balance == 5
 
 
+@pytest.mark.parametrize(
+    ("sent", "parts"),
+    [
+        ({3: 5, 5: 5}, (0, 5)),
+        ({3: 5, 4: 5}, (5, 0)),
+        ({3: 0}, (0, 0)),
+        ({3: 5, 5: 4}, None),
+        ({3: 5}, None),
+        ({4: 0, 5: 0}, None),
+    ],
+)
+def test_a_balance_part_that_sui_leaves_out_is_zero(
+    sent: dict[int, int], parts: tuple[int, int] | None
+) -> None:
+    fields = b"".join(_field_varint(field, value) for field, value in sent.items())
+    payload = _field_message(1, _field_string(1, "coin") + fields)
+    if parts is None:
+        with pytest.raises(ErpcInvalidResponseError):
+            decode_balance_response(payload)
+        return
+    balance = decode_balance_response(payload)
+    assert (balance.balance, balance.address_balance, balance.coin_balance) == (sent[3], *parts)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("operation", "value"),
