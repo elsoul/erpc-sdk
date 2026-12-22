@@ -624,9 +624,10 @@ const total = BigInt(value.total) // exact
 ```
 
 Every JSON-RPC call and batch has it, over HTTP and WebSocket. Bitcoin, NEAR, Sui
-and the TRON HTTP API (`erpc.tron.wallet` and `erpc.tron.walletSolidity`) are exact
-from `send()` already. `erpc.tron.rpc` is not: use `sendExact()` there too. The
-notifications of a subscription round as `send()` does.
+and the TRON HTTP API (`erpc.tron.wallet` and `erpc.tron.walletSolidity`, whose
+numbers are `TronJsonNumber`) are exact from `send()` already. `erpc.tron.rpc` is
+not: use `sendExact()` there too. The notifications of a subscription round as
+`send()` does.
 
 ## Raw methods
 
