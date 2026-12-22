@@ -15,7 +15,7 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - When a call fails on an EVM chain, NEAR, or Bitcoin, branch on the reason inside the data of the JSON-RPC error, not on the words of its message. The data can be missing or a string, and then there is no reason. In that case, read the code and the message. "JSON-RPC errors" below names them in each language.
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
 - On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches. The extended Solana methods, such as those under `das`, also allow one request per 10 seconds. WebSocket on Base needs a paid plan.
-- In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana or EVM result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
+- In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana, EVM, or TRON JSON-RPC result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
 - Call only methods in the method list. `raw` sends a method that has no typed call.
 
 ## Install and first call
@@ -57,17 +57,17 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 ## Arguments and results
 
 - **Rust:** a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`, and needs a `?` before `.send()`. A method that never takes any, such as `erpc.base.rpc.eth_block_number()`, has neither. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana, where `get_balance` puts it in `value`. A result without a type of its own is a `serde_json::Value`.
-- **Go:** a result without a type of its own is a `json.RawMessage`.
+- **Go:** a Solana, EVM, or TRON JSON-RPC result without a type of its own is a `json.RawMessage`. A Bitcoin, NEAR, or TRON HTTP API result without one is already decoded into an `any`, with numbers as `json.Number`.
 - **NEAR:** `block`, `callFunction`, `experimentalProtocolConfig`, and the methods whose names start with `view` or contain `Changes` need a block reference, and the other NEAR methods do not. It is `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby. The results of `viewAccount`, `block`, and `status` are objects, so read `account.amount` in Python and Ruby too.
-- **Sui:** `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, with fields such as `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message:
+- **Sui:** `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, with fields such as `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message. A field that the server did not send is absent, such as `balances` of an address without coins:
 
 | Language | The coins that a Sui address holds |
 | --- | --- |
-| TypeScript | `(await erpc.sui.grpc.listBalances({ owner: '0x5' }).send()).balances` |
+| TypeScript | `(await erpc.sui.grpc.listBalances({ owner: '0x5' }).send()).balances ?? []` |
 | Rust | `erpc.sui.grpc.list_balances(&sui_rpc_v2::ListBalancesRequest { owner: Some("0x5".into()), ..Default::default() })?.send().await?.balances` |
-| Python | `(await erpc.sui.grpc.list_balances({"owner": "0x5"}).send())["balances"]` |
+| Python | `(await erpc.sui.grpc.list_balances({"owner": "0x5"}).send()).get("balances", [])` |
 | Go | `client.Sui.GRPC.ListBalances(ctx, &suirpcv2.ListBalancesRequest{Owner: &owner})`, with `github.com/elsoul/erpc-sdk/packages/go/suirpcv2` |
-| Ruby | `erpc.sui.grpc.list_balances({ 'owner' => '0x5' }).send['balances']` |
+| Ruby | `erpc.sui.grpc.list_balances({ 'owner' => '0x5' }).send.fetch('balances', [])` |
 
 - **Subscriptions on Solana:** call `accountSubscribe` or `transactionSubscribe`. For any other subscription, call `rawSubscribe`, in TypeScript `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)`.
 

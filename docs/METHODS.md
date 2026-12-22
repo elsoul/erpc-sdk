@@ -497,7 +497,9 @@ names in snake_case, Go in PascalCase.
   hash. Send other forms with `raw`.
 - `gasPrice` without a block and `validators` without an epoch ask for the latest.
 - `viewAccount`, `block` and `status` return objects in every language, so read
-  `account.amount` in Python and Ruby too. Every other result is plain JSON.
+  `account.amount` in Python and Ruby too. Every other result is plain JSON. A number
+  in it is a `NearJsonNumber` in TypeScript and a `json.Number` in Go, which keep
+  every digit.
 
 TRON JSON-RPC (`erpc.tron.rpc`, 24):
 
