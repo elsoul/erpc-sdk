@@ -45,7 +45,7 @@ _CONTRACT = _ROOT / "registry" / "rpc-network-contract.json"
 _VECTORS = json.loads(
     (_ROOT / "registry" / "fixtures" / "documented-rpc-vectors.json").read_text()
 )
-_FINAL_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be"
+_FINAL_CONTRACT_DIGEST = "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c"
 _FINAL_FIXTURE_DIGEST = "5c10eb0dce7133c12e7a98034174d9c002bca8519348f117f493d7c20a54beba"
 _CAPTURE_FIXTURE: dict[str, Any] = {}
 
@@ -1978,7 +1978,7 @@ def test_private_projection_binds_public_python_facts() -> None:
     )
     assert (
         hashlib.sha256(generated_path.read_bytes()).hexdigest()
-        == "815aeb4f3af59bf68493655e53283e75542d5f02e44114e033a8208cf1bda173"
+        == "241618e54ccd932062ec5afa42bc77cfff98405d372609f2f8d49bfd105af4bd"
     )
 
 

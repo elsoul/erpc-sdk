@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	approvedRPCNetworkContractDigest = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be"
-	approvedGoProjectionBytes        = 119971
-	approvedGoProjectionSHA256       = "31939ab89c17d96a1a29811ad3879d86d019318c1311348df5170aacf00c5e7e"
+	approvedRPCNetworkContractDigest = "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c"
+	approvedGoProjectionBytes        = 119904
+	approvedGoProjectionSHA256       = "dc9cf09a79143449ec302cc78517bdc2779b8e7560a1fdc53c2b3bcf23da0b55"
 )
 
 func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {

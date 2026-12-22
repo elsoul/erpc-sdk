@@ -152,7 +152,7 @@ function renderService(service) {
   ];
 }
 
-export function renderGo({ notice, catalogs, clients, extras, services }) {
+export function renderGo({ notice, catalogs, clients, ethereumCatalogs, extras, services }) {
   return [
     `// ${notice}`,
     "",
@@ -162,7 +162,7 @@ export function renderGo({ notice, catalogs, clients, extras, services }) {
     '\t"context"',
     '\t"encoding/json"',
     ")",
-    ...catalogs.flatMap(({ methodSetId, methods }) => {
+    ...[...catalogs, ...ethereumCatalogs].flatMap(({ methodSetId, methods }) => {
       const type = catalogType(methodSetId);
       return [
         "",

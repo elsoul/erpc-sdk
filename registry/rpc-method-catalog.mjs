@@ -70,7 +70,7 @@ export const APPROVED_CATALOGS = Object.freeze({
     "eth_getAccount", "eth_getFilterChanges", "eth_getFilterLogs", "eth_getRawTransactionByHash",
     "eth_getTransactionBySenderAndNonce", "eth_getUncleCountByBlockHash", "eth_getUncleCountByBlockNumber",
     "eth_newBlockFilter", "eth_newFilter", "eth_newPendingTransactionFilter", "eth_signTransaction", "eth_simulateV1",
-    "eth_submitWork", "eth_uninstallFilter", "txpool_contentFrom",
+    "eth_submitWork", "eth_uninstallFilter",
   ],
   "evm-hyperliquid": ["hl_getBlock", "hl_getLatestBlockNumber", "hl_portfolioState"],
   "evm-kaia": [
@@ -87,6 +87,7 @@ export const APPROVED_CATALOGS = Object.freeze({
     "trace_replayTransaction",
   ],
   "evm-txpool": ["txpool_content", "txpool_inspect", "txpool_status"],
+  "evm-txpool-sender": ["txpool_contentFrom"],
   "near-extended": [
     "broadcastTxAsync=broadcast_tx_async", "broadcastTxCommit=broadcast_tx_commit", "callFunction=query", "chunk",
     "experimentalAccountChanges=EXPERIMENTAL_changes", "experimentalAllAccessKeyChanges=EXPERIMENTAL_changes",
@@ -133,7 +134,7 @@ export const APPROVED_CATALOGS = Object.freeze({
 export const APPROVED_COMPOSITES = Object.freeze({
   "documented-arbitrum": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer"],
   "documented-arc": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
-  "documented-base": ["evm-core", "evm-account", "evm-extended", "evm-peer", "evm-txpool"],
+  "documented-base": ["evm-core", "evm-account", "evm-extended", "evm-peer"],
   "documented-bitcoin": ["bitcoin-read12", "bitcoin-extended"],
   "documented-bsc": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-peer", "evm-txpool"],
   "documented-hyperliquid": ["evm-core", "evm-account", "evm-block-trace", "evm-debug-trace", "evm-hyperliquid", "evm-peer"],

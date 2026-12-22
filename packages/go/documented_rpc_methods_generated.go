@@ -310,11 +310,6 @@ func (c evmExtendedRPC) EthUninstallFilter(ctx context.Context, filterID string)
 	return requestValue[bool](ctx, c.namespace, "eth_uninstallFilter", []any{filterID})
 }
 
-// TxpoolContentFrom calls txpool_contentFrom.
-func (c evmExtendedRPC) TxpoolContentFrom(ctx context.Context, address string) (json.RawMessage, error) {
-	return requestJSON(ctx, c.namespace, "txpool_contentFrom", []any{address})
-}
-
 // evmHyperliquidRPC is the evm-hyperliquid part of a chain's RPC client.
 type evmHyperliquidRPC struct{ namespace *RPCNamespace }
 
@@ -588,6 +583,14 @@ func (c evmTraceRPC) TraceReplayTransaction(ctx context.Context, hash string, tr
 	return requestJSON(ctx, c.namespace, "trace_replayTransaction", []any{hash, listOrEmpty(traceTypes)})
 }
 
+// evmTxpoolSenderRPC is the evm-txpool-sender part of a chain's RPC client.
+type evmTxpoolSenderRPC struct{ namespace *RPCNamespace }
+
+// TxpoolContentFrom calls txpool_contentFrom.
+func (c evmTxpoolSenderRPC) TxpoolContentFrom(ctx context.Context, address string) (json.RawMessage, error) {
+	return requestJSON(ctx, c.namespace, "txpool_contentFrom", []any{address})
+}
+
 // ArbitrumRPCClient offers every documented Arbitrum JSON-RPC method, plus
 // Request, Raw and Batch. One batch holds at most 100 calls.
 type ArbitrumRPCClient struct {
@@ -644,7 +647,6 @@ type BaseRPCClient struct {
 	evmAccountRPC
 	evmExtendedRPC
 	evmPeerRPC
-	evmTxpoolRPC
 }
 
 func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
@@ -655,7 +657,6 @@ func newBaseRPCClient(transport *c1HTTPTransport) *BaseRPCClient {
 		evmAccountRPC{namespace},
 		evmExtendedRPC{namespace},
 		evmPeerRPC{namespace},
-		evmTxpoolRPC{namespace},
 	}
 }
 

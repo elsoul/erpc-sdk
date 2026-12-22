@@ -289,6 +289,7 @@ type EthereumRPCClient struct {
 	evmExtendedRPC
 	evmPeerRPC
 	evmTxpoolRPC
+	evmTxpoolSenderRPC
 	evmBlockTraceRPC
 	evmDebugBundleRPC
 	evmDebugNodeRPC
@@ -300,18 +301,19 @@ type EthereumRPCClient struct {
 func newEthereumRPCClient(transport rpcTransport) *EthereumRPCClient {
 	namespace := &RPCNamespace{transport: transport, policy: batchAny}
 	return &EthereumRPCClient{
-		RPCNamespace:      namespace,
-		evmCoreRPC:        evmCoreRPC{namespace},
-		evmAccountRPC:     evmAccountRPC{namespace},
-		evmExtendedRPC:    evmExtendedRPC{namespace},
-		evmPeerRPC:        evmPeerRPC{namespace},
-		evmTxpoolRPC:      evmTxpoolRPC{namespace},
-		evmBlockTraceRPC:  evmBlockTraceRPC{namespace},
-		evmDebugBundleRPC: evmDebugBundleRPC{namespace},
-		evmDebugNodeRPC:   evmDebugNodeRPC{namespace},
-		evmDebugTraceRPC:  evmDebugTraceRPC{namespace},
-		evmTraceRPC:       evmTraceRPC{namespace},
-		avalancheAssetRPC: avalancheAssetRPC{namespace},
+		RPCNamespace:       namespace,
+		evmCoreRPC:         evmCoreRPC{namespace},
+		evmAccountRPC:      evmAccountRPC{namespace},
+		evmExtendedRPC:     evmExtendedRPC{namespace},
+		evmPeerRPC:         evmPeerRPC{namespace},
+		evmTxpoolRPC:       evmTxpoolRPC{namespace},
+		evmTxpoolSenderRPC: evmTxpoolSenderRPC{namespace},
+		evmBlockTraceRPC:   evmBlockTraceRPC{namespace},
+		evmDebugBundleRPC:  evmDebugBundleRPC{namespace},
+		evmDebugNodeRPC:    evmDebugNodeRPC{namespace},
+		evmDebugTraceRPC:   evmDebugTraceRPC{namespace},
+		evmTraceRPC:        evmTraceRPC{namespace},
+		avalancheAssetRPC:  avalancheAssetRPC{namespace},
 	}
 }
 

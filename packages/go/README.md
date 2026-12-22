@@ -207,7 +207,7 @@ _, err = heads.Unsubscribe(ctx)
 | Namespace | Purpose |
 | --- | --- |
 | `client.Bitcoin.RPC` | Bitcoin JSON-RPC, 32 methods |
-| `client.Base.RPC` | Base JSON-RPC, 53 methods |
+| `client.Base.RPC` | Base JSON-RPC, 49 methods |
 | `client.Base.Subscriptions` | Base WebSocket subscriptions |
 | `client.Arbitrum.RPC` | Arbitrum One JSON-RPC, 35 methods |
 | `client.Polygon.RPC` | Polygon PoS JSON-RPC, 38 methods |

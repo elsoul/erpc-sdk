@@ -1,6 +1,6 @@
 {
   "generatedBy": "registry/generate-documented-rpc-methods.mjs",
-  "contractDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
+  "contractDigest": "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c",
   "clients": [
     {
       "clientContractId": "client-arbitrum-rpc",
@@ -147,10 +147,6 @@
         "net_listening",
         "net_peerCount",
         "net_version",
-        "txpool_content",
-        "txpool_contentFrom",
-        "txpool_inspect",
-        "txpool_status",
         "web3_clientVersion",
         "web3_sha3"
       ]
@@ -5404,46 +5400,6 @@
             "python": "net_version",
             "go": "NetVersion",
             "ruby": "net_version"
-          }
-        },
-        {
-          "operation": "txpool_content",
-          "publicNames": {
-            "typescript": "txpool_content",
-            "rust": "txpool_content",
-            "python": "txpool_content",
-            "go": "TxpoolContent",
-            "ruby": "txpool_content"
-          }
-        },
-        {
-          "operation": "txpool_contentFrom",
-          "publicNames": {
-            "typescript": "txpool_contentFrom",
-            "rust": "txpool_content_from",
-            "python": "txpool_content_from",
-            "go": "TxpoolContentFrom",
-            "ruby": "txpool_content_from"
-          }
-        },
-        {
-          "operation": "txpool_inspect",
-          "publicNames": {
-            "typescript": "txpool_inspect",
-            "rust": "txpool_inspect",
-            "python": "txpool_inspect",
-            "go": "TxpoolInspect",
-            "ruby": "txpool_inspect"
-          }
-        },
-        {
-          "operation": "txpool_status",
-          "publicNames": {
-            "typescript": "txpool_status",
-            "rust": "txpool_status",
-            "python": "txpool_status",
-            "go": "TxpoolStatus",
-            "ruby": "txpool_status"
           }
         },
         {

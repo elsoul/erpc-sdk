@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
+  "contentDigest": "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -1658,17 +1658,6 @@
             }
           ],
           "result": "boolean"
-        },
-        {
-          "wireOperation": "txpool_contentFrom",
-          "effect": "read",
-          "parameters": [
-            {
-              "name": "address",
-              "type": "address"
-            }
-          ],
-          "result": "json"
         }
       ]
     },
@@ -2018,6 +2007,23 @@
           "wireOperation": "txpool_status",
           "effect": "read",
           "parameters": [],
+          "result": "json"
+        }
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool-sender",
+      "kind": "catalog",
+      "methods": [
+        {
+          "wireOperation": "txpool_contentFrom",
+          "effect": "read",
+          "parameters": [
+            {
+              "name": "address",
+              "type": "address"
+            }
+          ],
           "result": "json"
         }
       ]
@@ -3199,8 +3205,7 @@
         "evm-core",
         "evm-account",
         "evm-extended",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {

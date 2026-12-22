@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add the documented JSON-RPC methods of eleven EVM chains to all five
-  packages: Base (53 methods), Kaia (60), Polygon, BNB Smart Chain, Arc and
+  packages: Base (49 methods), Kaia (60), Polygon, BNB Smart Chain, Arc and
   Hyperliquid (38 each), Arbitrum and OP Mainnet (35 each), Monad (34),
   Robinhood Chain and Soneium (33 each). Until now each offered `eth_chainId`,
   `eth_getBalance` and `eth_call`. `docs/METHODS.md` lists every method.

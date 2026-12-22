@@ -262,8 +262,9 @@ These methods are in the release after `0.14.1` (`0.14.0` for the Rust crate).
 Earlier releases offer `eth_chainId`, `eth_getBalance` and `eth_call` on these
 chains.
 
-Base (`erpc.base.rpc`) exposes the same 53 HTTP methods listed for Ethereum above,
-and `erpc.base.subscriptions` (`erpc.base.subscriptions()` in Rust) exposes
+Base (`erpc.base.rpc`) exposes 49 HTTP methods: the 53 listed for Ethereum above,
+except the four `txpool_*` methods, which the Base endpoint does not answer.
+`erpc.base.subscriptions` (`erpc.base.subscriptions()` in Rust) exposes
 `eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. Each one offers exactly the methods the

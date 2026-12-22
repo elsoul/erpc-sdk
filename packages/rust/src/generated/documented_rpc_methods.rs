@@ -143,10 +143,6 @@ pub const BASE_RPC_METHODS: &[&str] = &[
     "net_listening",
     "net_peerCount",
     "net_version",
-    "txpool_content",
-    "txpool_contentFrom",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 ];
@@ -827,8 +823,6 @@ documented_rpc_methods! {
             eth_submit_work "eth_submitWork" bool;
             /// Creates a pending `eth_uninstallFilter` request from `[filterId]`.
             eth_uninstall_filter "eth_uninstallFilter" bool;
-            /// Creates a pending `txpool_contentFrom` request from `[address]`.
-            txpool_content_from "txpool_contentFrom" Value;
         }
     }
 }
@@ -930,7 +924,6 @@ documented_rpc_methods! {
 
 documented_rpc_methods! {
     ArcRpcClient
-    BaseRpcClient
     BscRpcClient
     KaiaRpcClient
     MonadRpcClient

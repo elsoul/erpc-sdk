@@ -214,8 +214,7 @@ module ERPC
         "eth_signTransaction" => :hex,
         "eth_simulateV1" => :json,
         "eth_submitWork" => :boolean,
-        "eth_uninstallFilter" => :boolean,
-        "txpool_contentFrom" => :json
+        "eth_uninstallFilter" => :boolean
       }.freeze
 
       def eth_accounts
@@ -296,10 +295,6 @@ module ERPC
 
       def eth_uninstall_filter(filter_id)
         request("eth_uninstallFilter", [filter_id])
-      end
-
-      def txpool_content_from(address)
-        request("txpool_contentFrom", [address])
       end
     end
 
@@ -599,14 +594,13 @@ module ERPC
     end
 
     module Base
-      include EvmCore, EvmAccount, EvmExtended, EvmPeer, EvmTxpool
+      include EvmCore, EvmAccount, EvmExtended, EvmPeer
 
       BATCH_LIMIT = 256
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
         EvmAccount::METHOD_RESULTS,
         EvmExtended::METHOD_RESULTS,
-        EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmPeer::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 

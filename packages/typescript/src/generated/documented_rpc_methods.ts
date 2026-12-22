@@ -683,10 +683,6 @@ export const BASE_DOCUMENTED_METHODS = [
   'net_listening',
   'net_peerCount',
   'net_version',
-  'txpool_content',
-  'txpool_contentFrom',
-  'txpool_inspect',
-  'txpool_status',
   'web3_clientVersion',
   'web3_sha3',
 ] as const satisfies readonly (keyof DocumentedRpcSchema)[]

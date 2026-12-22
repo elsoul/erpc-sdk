@@ -2,12 +2,12 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "3deb3a1d8bcf86a93574a6a2f613d91e53ea09c1a372a775d3fe93c888d9a8be",
+  "contentDigest": "e9133fd376c08085fecb5b6c2df01ce623ee7634d35529930b84bd22b3c0f57c",
   "methodSets": [
     {
       "methodSetId": "avalanche-asset",
@@ -486,8 +486,7 @@ module ERPC
         "evm-core",
         "evm-account",
         "evm-extended",
-        "evm-peer",
-        "evm-txpool"
+        "evm-peer"
       ]
     },
     {
@@ -712,8 +711,7 @@ module ERPC
         "eth_signTransaction",
         "eth_simulateV1",
         "eth_submitWork",
-        "eth_uninstallFilter",
-        "txpool_contentFrom"
+        "eth_uninstallFilter"
       ]
     },
     {
@@ -781,6 +779,13 @@ module ERPC
         "txpool_content",
         "txpool_inspect",
         "txpool_status"
+      ]
+    },
+    {
+      "methodSetId": "evm-txpool-sender",
+      "kind": "catalog",
+      "wireOperations": [
+        "txpool_contentFrom"
       ]
     },
     {

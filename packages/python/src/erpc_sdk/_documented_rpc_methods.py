@@ -364,9 +364,6 @@ class EvmExtendedMethods(DocumentedRpcClient):
     def eth_uninstall_filter(self, filter_id: str) -> PendingRpcRequest[bool]:
         return self._call("eth_uninstallFilter", boolean_result, [filter_id])
 
-    def txpool_content_from(self, address: str) -> PendingRpcRequest[JsonValue]:
-        return self._call("txpool_contentFrom", json_result, [address])
-
 
 class EvmHyperliquidMethods(DocumentedRpcClient):
     __slots__ = ()
@@ -796,22 +793,12 @@ BASE_RPC_METHODS: tuple[str, ...] = (
     "net_listening",
     "net_peerCount",
     "net_version",
-    "txpool_content",
-    "txpool_contentFrom",
-    "txpool_inspect",
-    "txpool_status",
     "web3_clientVersion",
     "web3_sha3",
 )
 
 
-class BaseRpcClient(
-    EvmCoreMethods,
-    EvmAccountMethods,
-    EvmExtendedMethods,
-    EvmPeerMethods,
-    EvmTxpoolMethods,
-):
+class BaseRpcClient(EvmCoreMethods, EvmAccountMethods, EvmExtendedMethods, EvmPeerMethods):
     """Every documented Base method, plus ``request``, ``raw``, and ``batch``."""
 
     __slots__ = ()

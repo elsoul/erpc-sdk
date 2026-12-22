@@ -220,7 +220,7 @@ Avalanche family.
 | Ethereum mainnet | `erpc.ethereum.rpc`, `.subscriptions` | Standard Ethereum JSON-RPC and WebSocket subscriptions |
 | Avalanche mainnet | `erpc.avalanche.rpc`, `.subscriptions`, `.avax`, `.x_chain`, `.p_chain`, `.proposer_vm`, `.info`, `.index` | C-Chain EVM JSON-RPC plus native C/P/X, proposer VM, info, and index APIs |
 | Bitcoin mainnet | `erpc.bitcoin.rpc` | 32 methods, `request`, `raw`, and `batch` |
-| Base mainnet | `erpc.base.rpc` | 53 methods and `.subscriptions`, `request`, `raw`, and `batch` |
+| Base mainnet | `erpc.base.rpc` | 49 methods and `.subscriptions`, `request`, `raw`, and `batch` |
 | Arbitrum One mainnet | `erpc.arbitrum.rpc` | 35 methods, `request`, `raw`, and `batch` |
 | Polygon PoS mainnet | `erpc.polygon.rpc` | 38 methods, `request`, `raw`, and `batch` |
 | BNB Smart Chain mainnet | `erpc.bsc.rpc` | 38 methods, `request`, `raw`, and `batch` |

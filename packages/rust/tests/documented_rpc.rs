@@ -89,7 +89,7 @@ macro_rules! catalog {
             eth_get_filter_logs eth_get_raw_transaction_by_hash
             eth_get_transaction_by_sender_and_nonce eth_get_uncle_count_by_block_hash
             eth_get_uncle_count_by_block_number eth_new_filter eth_sign_transaction eth_simulate_v1
-            eth_submit_work eth_uninstall_filter txpool_content_from
+            eth_submit_work eth_uninstall_filter
         ]);
     };
     (block_trace $calls:ident $rpc:ident) => {
@@ -160,7 +160,7 @@ fn chains(client: &ErpcClient) -> Vec<Chain> {
     vec![
         chain!(client.arbitrum ARBITRUM_RPC_METHODS [core account block_trace debug_trace peer]),
         chain!(client.arc ARC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
-        chain!(client.base BASE_RPC_METHODS [core account extended peer txpool]),
+        chain!(client.base BASE_RPC_METHODS [core account extended peer]),
         chain!(client.bsc BSC_RPC_METHODS [core account block_trace debug_trace peer txpool]),
         chain!(client.hyperliquid HYPERLIQUID_RPC_METHODS [core account block_trace debug_trace hyperliquid peer]),
         chain!(client.kaia KAIA_RPC_METHODS [core account block_trace debug_trace kaia peer txpool]),
