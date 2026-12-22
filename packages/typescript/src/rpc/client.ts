@@ -1,10 +1,12 @@
 import type {
+  ExactIntegers,
   JsonRpcParams,
   RpcBatchCall,
   RpcMethodSpec,
   RpcParams,
   RpcResult,
   RpcSendOptions,
+  RpcTransportOptions,
 } from './types'
 
 export interface JsonRpcTransport {
@@ -13,37 +15,57 @@ export interface JsonRpcTransport {
 
   batch<TResult extends readonly unknown[]>(
     calls: readonly RpcBatchCall[],
-    options?: RpcSendOptions,
+    options?: RpcTransportOptions,
   ): Promise<TResult>
 
   request<TResult>(
     method: string,
     params?: JsonRpcParams,
-    options?: RpcSendOptions,
+    options?: RpcTransportOptions,
   ): Promise<TResult>
 }
 
 export class PendingRpcRequest<TResult> {
-  readonly #send: (options?: RpcSendOptions) => Promise<TResult>
+  readonly #send: (options?: RpcTransportOptions) => Promise<TResult>
 
-  constructor(send: (options?: RpcSendOptions) => Promise<TResult>) {
+  constructor(send: (options?: RpcTransportOptions) => Promise<TResult>) {
     this.#send = send
   }
 
   send(options?: RpcSendOptions): Promise<TResult> {
     return this.#send(options)
+  }
+
+  /**
+   * Sends the call and returns every integer over 2^53 - 1 as a `bigint`.
+   * `send` rounds such an integer, for example `total` of `getSupply`.
+   */
+  sendExact(options?: RpcSendOptions): Promise<ExactIntegers<TResult>> {
+    return this.#send({ ...options, exactIntegers: true }) as Promise<
+      ExactIntegers<TResult>
+    >
   }
 }
 
 export class PendingRpcBatchRequest<TResult extends readonly unknown[]> {
-  readonly #send: (options?: RpcSendOptions) => Promise<TResult>
+  readonly #send: (options?: RpcTransportOptions) => Promise<TResult>
 
-  constructor(send: (options?: RpcSendOptions) => Promise<TResult>) {
+  constructor(send: (options?: RpcTransportOptions) => Promise<TResult>) {
     this.#send = send
   }
 
   send(options?: RpcSendOptions): Promise<TResult> {
     return this.#send(options)
+  }
+
+  /**
+   * Sends the call and returns every integer over 2^53 - 1 as a `bigint`.
+   * `send` rounds such an integer, for example `total` of `getSupply`.
+   */
+  sendExact(options?: RpcSendOptions): Promise<ExactIntegers<TResult>> {
+    return this.#send({ ...options, exactIntegers: true }) as Promise<
+      ExactIntegers<TResult>
+    >
   }
 }
 

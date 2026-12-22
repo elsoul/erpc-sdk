@@ -37,6 +37,14 @@
   client type, so read the list of the chain you call.
   - Go: all 53 methods of `EthereumRPCMethods` now have a typed method on
     `Ethereum.RPC` and `Avalanche.RPC`. Until now 6 had one.
+- TypeScript: type the results that were `JsonValue`: 32 Solana methods, such as
+  `getTransaction` and `getProgramAccounts`, and the blocks, transactions,
+  receipts, logs, proofs and traces of Ethereum and the EVM chains. The types name
+  the documented fields. Every other field stays readable, and each result is still
+  a `JsonValue`.
+- TypeScript: add `sendExact()` to every JSON-RPC call and batch. It returns an integer over
+  2^53 - 1 as a `bigint`, for example `total` of `getSupply`. `send()` is unchanged
+  and rounds such an integer, as `JSON.parse` does.
 - Fix Avalanche C-Chain calls that ERPC refused on the path the SDK used:
   `eth_accounts`, `eth_createAccessList`, `eth_feeHistory`, `eth_getProof` and
   `eth_getRawTransactionByHash`. C-Chain calls now go to `/ava/ext/bc/C/rpc`.

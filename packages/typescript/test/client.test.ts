@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { inspect } from 'node:util'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   AVALANCHE_AVAX_METHODS,
   AVALANCHE_INDEX_METHODS,
@@ -25,6 +25,10 @@ import {
   SOLANA_HISTORY_METHODS,
   SOLANA_LEADER_METHODS,
   SOLANA_RPC_METHODS,
+  type BitcoinJsonValue,
+  type ExactIntegers,
+  type Hex,
+  type JsonValue,
 } from '../src'
 
 const rpcFetch = (
@@ -546,6 +550,50 @@ describe('ERPC client', () => {
     expect(String(error)).toContain(message)
     expect(String(error)).not.toContain('test-secret')
     expect(fetchCount).toBe(1)
+  })
+
+  it('returns integers over 2^53 as bigint from sendExact and leaves send unchanged', async () => {
+    const supply = '{"context":{"slot":1},"value":{"total":600000000123456789,"circulating":9007199254740991,"nonCirculating":-9007199254740993,"nonCirculatingAccounts":["600000000123456789"],"ratio":0.25,"large":1e20}}'
+    const client = createErpcClient({
+      apiKey: 'test-key',
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as { id: number } | { id: number }[]
+        const answers = [body].flat().map(({ id }) => `{"jsonrpc":"2.0","id":${id},"result":${supply}}`)
+        return new Response(Array.isArray(body) ? `[${answers.join(',')}]` : answers[0])
+      },
+    })
+    const exact = {
+      context: { slot: 1 },
+      value: {
+        total: 600000000123456789n,
+        circulating: 9007199254740991,
+        nonCirculating: -9007199254740993n,
+        nonCirculatingAccounts: ['600000000123456789'],
+        ratio: 0.25,
+        large: 1e20,
+      },
+    }
+    const { rpc } = client.solana
+    await expect(rpc.getSupply().sendExact()).resolves.toEqual(exact)
+    await expect(rpc.raw('getSupply').sendExact()).resolves.toEqual(exact)
+    await expect(rpc.batch([{ method: 'getSupply', params: [] }]).sendExact()).resolves.toEqual([exact])
+    await expect(rpc.getSupply().send()).resolves.toEqual(JSON.parse(supply))
+    client.close()
+  })
+
+  it('types common results and keeps every other field readable as JSON', () => {
+    type Result<TCall extends (...params: never[]) => { send(): unknown }> = Awaited<ReturnType<ReturnType<TCall>['send']>>
+    const { ethereum, solana } = createErpcClient({ apiKey: 'test-key' })
+    type Block = NonNullable<Result<typeof ethereum.rpc.eth_getBlockByNumber>>
+    type Supply = Result<typeof solana.rpc.getSupply>
+    expectTypeOf<Block>().toExtend<JsonValue>()
+    expectTypeOf<Supply>().toExtend<JsonValue>()
+    expectTypeOf<Block['number']>().toEqualTypeOf<Hex | null>()
+    expectTypeOf<Block['l1BlockNumber']>().toEqualTypeOf<JsonValue>()
+    expectTypeOf<Supply['value']['total']>().toEqualTypeOf<number>()
+    expectTypeOf<ExactIntegers<Supply>['value']['total']>().toEqualTypeOf<bigint | number>()
+    expectTypeOf<ExactIntegers<Block>['number']>().toEqualTypeOf<Hex | null>()
+    expectTypeOf<ExactIntegers<BitcoinJsonValue>>().toEqualTypeOf<BitcoinJsonValue>()
   })
 
   it('returns an empty batch without making a request', async () => {

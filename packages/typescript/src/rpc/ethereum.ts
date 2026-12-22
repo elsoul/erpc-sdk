@@ -1,6 +1,19 @@
 import type { HttpJsonRpcTransport } from '../transport/http'
 import type { DocumentedRpcSchema } from '../generated/documented_rpc_methods'
 import { createRpcNamespace, type RpcNamespace } from './client'
+import type {
+  EthereumAccessListResult,
+  EthereumBlock,
+  EthereumFeeHistory,
+  EthereumLog,
+  EthereumProof,
+  EthereumReceipt,
+  EthereumSyncStatus,
+  EthereumTransaction,
+  EthereumTxpoolContent,
+  EthereumTxpoolStatus,
+  EthereumTxpoolSummary,
+} from './ethereum_results'
 import type { JsonValue, RpcMethodSpec } from './types'
 
 export type Hex = `0x${string}`
@@ -46,7 +59,7 @@ export interface EthereumRpcSchema {
       transaction: EthereumTransactionRequest,
       block?: EthereumBlockTag,
     ],
-    JsonValue
+    EthereumAccessListResult
   >
   readonly eth_estimateGas: RpcMethodSpec<
     readonly [
@@ -62,7 +75,7 @@ export interface EthereumRpcSchema {
       newestBlock: EthereumBlockTag,
       rewardPercentiles: readonly number[],
     ],
-    JsonValue
+    EthereumFeeHistory
   >
   readonly eth_gasPrice: RpcMethodSpec<readonly [], Hex>
   readonly eth_getAccount: RpcMethodSpec<
@@ -75,15 +88,15 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getBlockByHash: RpcMethodSpec<
     readonly [hash: Hex, includeTransactions: boolean],
-    JsonValue | null
+    EthereumBlock | null
   >
   readonly eth_getBlockByNumber: RpcMethodSpec<
     readonly [block: EthereumBlockTag, includeTransactions: boolean],
-    JsonValue | null
+    EthereumBlock | null
   >
   readonly eth_getBlockReceipts: RpcMethodSpec<
     readonly [block: EthereumBlockTag],
-    JsonValue | null
+    readonly EthereumReceipt[] | null
   >
   readonly eth_getBlockTransactionCountByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -97,11 +110,11 @@ export interface EthereumRpcSchema {
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
     Hex
   >
-  readonly eth_getFilterChanges: RpcMethodSpec<readonly [filterId: Hex], JsonValue>
-  readonly eth_getFilterLogs: RpcMethodSpec<readonly [filterId: Hex], JsonValue>
+  readonly eth_getFilterChanges: RpcMethodSpec<readonly [filterId: Hex], readonly EthereumLog[] | readonly Hex[]>
+  readonly eth_getFilterLogs: RpcMethodSpec<readonly [filterId: Hex], readonly EthereumLog[]>
   readonly eth_getLogs: RpcMethodSpec<
     readonly [filter?: EthereumFilter],
-    JsonValue
+    readonly EthereumLog[]
   >
   readonly eth_getProof: RpcMethodSpec<
     readonly [
@@ -109,7 +122,7 @@ export interface EthereumRpcSchema {
       storageKeys: readonly Hex[],
       block: EthereumBlockTag,
     ],
-    JsonValue
+    EthereumProof
   >
   readonly eth_getRawTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -125,19 +138,19 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getTransactionByBlockHashAndIndex: RpcMethodSpec<
     readonly [blockHash: Hex, index: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionByBlockNumberAndIndex: RpcMethodSpec<
     readonly [block: EthereumBlockTag, index: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionBySenderAndNonce: RpcMethodSpec<
     readonly [sender: EthereumAddress, nonce: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionCount: RpcMethodSpec<
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
@@ -145,7 +158,7 @@ export interface EthereumRpcSchema {
   >
   readonly eth_getTransactionReceipt: RpcMethodSpec<
     readonly [hash: Hex],
-    JsonValue | null
+    EthereumReceipt | null
   >
   readonly eth_getUncleCountByBlockHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -178,18 +191,18 @@ export interface EthereumRpcSchema {
     readonly [nonce: Hex, proofOfWorkHash: Hex, digest: Hex],
     boolean
   >
-  readonly eth_syncing: RpcMethodSpec<readonly [], boolean | JsonValue>
+  readonly eth_syncing: RpcMethodSpec<readonly [], boolean | EthereumSyncStatus>
   readonly eth_uninstallFilter: RpcMethodSpec<readonly [filterId: Hex], boolean>
   readonly net_listening: RpcMethodSpec<readonly [], boolean>
   readonly net_peerCount: RpcMethodSpec<readonly [], Hex>
   readonly net_version: RpcMethodSpec<readonly [], string>
-  readonly txpool_content: RpcMethodSpec<readonly [], JsonValue>
+  readonly txpool_content: RpcMethodSpec<readonly [], EthereumTxpoolContent>
   readonly txpool_contentFrom: RpcMethodSpec<
     readonly [address: EthereumAddress],
     JsonValue
   >
-  readonly txpool_inspect: RpcMethodSpec<readonly [], JsonValue>
-  readonly txpool_status: RpcMethodSpec<readonly [], JsonValue>
+  readonly txpool_inspect: RpcMethodSpec<readonly [], EthereumTxpoolSummary>
+  readonly txpool_status: RpcMethodSpec<readonly [], EthereumTxpoolStatus>
   readonly web3_clientVersion: RpcMethodSpec<readonly [], string>
   readonly web3_sha3: RpcMethodSpec<readonly [data: Hex], Hex>
 }

@@ -578,6 +578,19 @@ Catalog, credit, and resource results are projected onto documented public
 fields. Interactive login and operating-system keychain storage belong to
 the ERPC command-line client.
 
+## Integers over 2^53
+
+`send()` reads JSON as `JSON.parse` does, so an integer over 2^53 - 1 is rounded.
+`sendExact()` returns it as a `bigint` and every other number as a `number`:
+
+```ts
+const { value } = await erpc.solana.rpc.getSupply().sendExact()
+const total = BigInt(value.total) // exact
+```
+
+Every JSON-RPC call and batch has it. Bitcoin, NEAR, TRON and Sui results are exact
+from `send()` already. Subscriptions round as `send()` does.
+
 ## Raw methods
 
 The typed catalogs track methods available from ERPC. The raw API provides

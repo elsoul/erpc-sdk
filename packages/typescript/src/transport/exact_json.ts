@@ -12,6 +12,23 @@ export interface ExactJson<TNumber extends ExactNumber> {
   readonly isNumber: (value: unknown) => value is TNumber
 }
 
+const parseWith = (text: string, parseNumber: (raw: string) => unknown): unknown => {
+  try {
+    return parse(text, undefined, {
+      onDuplicateKey: ({ newValue }) => newValue,
+      parseNumber,
+    })
+  } catch {
+    throw new ErpcInvalidResponseError('ERPC returned malformed JSON')
+  }
+}
+
+/** Reads JSON as `JSON.parse` does, with a `bigint` for an integer it would round. */
+export const parseExactIntegers = (text: string): unknown => parseWith(text, (raw) => {
+  const value = Number(raw)
+  return Number.isSafeInteger(value) || !/^-?\d+$/u.test(raw) ? value : BigInt(raw)
+})
+
 /** Reads and writes JSON of one chain without rounding an integer. */
 export const createExactJson = <TNumber extends ExactNumber>(
   NumberType: new (value: string) => TNumber,
@@ -50,15 +67,6 @@ export const createExactJson = <TNumber extends ExactNumber>(
   return {
     isNumber,
     encode: (value) => encode(value, new WeakSet()),
-    parse: (text) => {
-      try {
-        return parse(text, undefined, {
-          onDuplicateKey: ({ newValue }) => newValue,
-          parseNumber: (raw) => new NumberType(raw),
-        })
-      } catch {
-        throw new ErpcInvalidResponseError('ERPC returned malformed JSON')
-      }
-    },
+    parse: (text) => parseWith(text, (raw) => new NumberType(raw)),
   }
 }

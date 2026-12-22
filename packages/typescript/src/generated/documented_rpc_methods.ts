@@ -5,6 +5,20 @@ import type {
   EthereumObject,
   Hex,
 } from '../rpc/ethereum'
+import type {
+  EthereumAccessListResult,
+  EthereumBlock,
+  EthereumFeeHistory,
+  EthereumLog,
+  EthereumProof,
+  EthereumReceipt,
+  EthereumSyncStatus,
+  EthereumTrace,
+  EthereumTransaction,
+  EthereumTxpoolContent,
+  EthereumTxpoolStatus,
+  EthereumTxpoolSummary,
+} from '../rpc/ethereum_results'
 import type { BitcoinJsonValue } from '../rpc/bitcoin_codec'
 import type { PendingRpcRequest } from '../rpc/client'
 import type {
@@ -105,7 +119,7 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_createAccessList: RpcMethodSpec<
     readonly [transaction: EthereumObject, block?: EthereumBlockTag],
-    JsonValue
+    EthereumAccessListResult
   >
   readonly eth_estimateGas: RpcMethodSpec<
     readonly [transaction: EthereumObject, block?: EthereumBlockTag, stateOverride?: EthereumObject],
@@ -113,7 +127,7 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_feeHistory: RpcMethodSpec<
     readonly [blockCount: Hex, newestBlock: EthereumBlockTag, rewardPercentiles: readonly number[]],
-    JsonValue
+    EthereumFeeHistory
   >
   readonly eth_gasPrice: RpcMethodSpec<
     readonly [],
@@ -133,15 +147,15 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_getBlockByHash: RpcMethodSpec<
     readonly [hash: Hex, includeTransactions: boolean],
-    JsonValue | null
+    EthereumBlock | null
   >
   readonly eth_getBlockByNumber: RpcMethodSpec<
     readonly [block: EthereumBlockTag, includeTransactions: boolean],
-    JsonValue | null
+    EthereumBlock | null
   >
   readonly eth_getBlockReceipts: RpcMethodSpec<
     readonly [block: EthereumBlockTag],
-    JsonValue | null
+    readonly EthereumReceipt[] | null
   >
   readonly eth_getBlockTransactionCountByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -157,19 +171,19 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_getFilterChanges: RpcMethodSpec<
     readonly [filterId: Hex],
-    JsonValue
+    readonly EthereumLog[] | readonly Hex[]
   >
   readonly eth_getFilterLogs: RpcMethodSpec<
     readonly [filterId: Hex],
-    JsonValue
+    readonly EthereumLog[]
   >
   readonly eth_getLogs: RpcMethodSpec<
     readonly [filter?: EthereumObject],
-    JsonValue
+    readonly EthereumLog[]
   >
   readonly eth_getProof: RpcMethodSpec<
     readonly [address: EthereumAddress, storageKeys: readonly Hex[], block: EthereumBlockTag],
-    JsonValue
+    EthereumProof
   >
   readonly eth_getRawTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -181,19 +195,19 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_getTransactionByBlockHashAndIndex: RpcMethodSpec<
     readonly [blockHash: Hex, index: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionByBlockNumberAndIndex: RpcMethodSpec<
     readonly [block: EthereumBlockTag, index: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionByHash: RpcMethodSpec<
     readonly [hash: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionBySenderAndNonce: RpcMethodSpec<
     readonly [sender: EthereumAddress, nonce: Hex],
-    JsonValue | null
+    EthereumTransaction | null
   >
   readonly eth_getTransactionCount: RpcMethodSpec<
     readonly [address: EthereumAddress, block?: EthereumBlockTag],
@@ -201,7 +215,7 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_getTransactionReceipt: RpcMethodSpec<
     readonly [hash: Hex],
-    JsonValue | null
+    EthereumReceipt | null
   >
   readonly eth_getUncleCountByBlockHash: RpcMethodSpec<
     readonly [hash: Hex],
@@ -245,7 +259,7 @@ export interface DocumentedRpcSchema {
   >
   readonly eth_syncing: RpcMethodSpec<
     readonly [],
-    JsonValue
+    boolean | EthereumSyncStatus
   >
   readonly eth_uninstallFilter: RpcMethodSpec<
     readonly [filterId: Hex],
@@ -365,7 +379,7 @@ export interface DocumentedRpcSchema {
   >
   readonly trace_block: RpcMethodSpec<
     readonly [block: EthereumBlockTag],
-    JsonValue | null
+    readonly EthereumTrace[] | null
   >
   readonly trace_call: RpcMethodSpec<
     readonly [transaction: EthereumObject, traceTypes: readonly string[], block?: EthereumBlockTag],
@@ -377,11 +391,11 @@ export interface DocumentedRpcSchema {
   >
   readonly trace_filter: RpcMethodSpec<
     readonly [filter: EthereumObject],
-    JsonValue
+    readonly EthereumTrace[]
   >
   readonly trace_get: RpcMethodSpec<
     readonly [hash: Hex, path: readonly Hex[]],
-    JsonValue | null
+    EthereumTrace | null
   >
   readonly trace_rawTransaction: RpcMethodSpec<
     readonly [transaction: Hex, traceTypes: readonly string[]],
@@ -397,11 +411,11 @@ export interface DocumentedRpcSchema {
   >
   readonly trace_transaction: RpcMethodSpec<
     readonly [hash: Hex],
-    JsonValue | null
+    readonly EthereumTrace[] | null
   >
   readonly txpool_content: RpcMethodSpec<
     readonly [],
-    JsonValue
+    EthereumTxpoolContent
   >
   readonly txpool_contentFrom: RpcMethodSpec<
     readonly [address: EthereumAddress],
@@ -409,11 +423,11 @@ export interface DocumentedRpcSchema {
   >
   readonly txpool_inspect: RpcMethodSpec<
     readonly [],
-    JsonValue
+    EthereumTxpoolSummary
   >
   readonly txpool_status: RpcMethodSpec<
     readonly [],
-    JsonValue
+    EthereumTxpoolStatus
   >
   readonly web3_clientVersion: RpcMethodSpec<
     readonly [],

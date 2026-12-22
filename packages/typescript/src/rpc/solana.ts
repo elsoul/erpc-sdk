@@ -2,7 +2,35 @@ import { ErpcBatchPolicyError } from '../errors'
 import type { HttpJsonRpcTransport } from '../transport/http'
 import { createRpcNamespace, type RpcNamespace } from './client'
 import type {
-  JsonObject,
+  SolanaAccount,
+  SolanaBlock,
+  SolanaBlockCommitment,
+  SolanaBlockProduction,
+  SolanaClusterNode,
+  SolanaContextual,
+  SolanaEpochInfo,
+  SolanaEpochSchedule,
+  SolanaInflationGovernor,
+  SolanaInflationRate,
+  SolanaInflationReward,
+  SolanaKeyedAccount,
+  SolanaLargeAccount,
+  SolanaLatestBlockhash,
+  SolanaPerformanceSample,
+  SolanaPrioritizationFee,
+  SolanaSignatureInfo,
+  SolanaSignatureStatus,
+  SolanaSimulation,
+  SolanaSnapshotSlots,
+  SolanaSupply,
+  SolanaTokenAmount,
+  SolanaTokenHolder,
+  SolanaTransaction,
+  SolanaVersion,
+  SolanaVoteAccounts,
+} from './solana_results'
+import type {
+  JsonShape,
   JsonValue,
   RpcBatchCall,
   RpcMethodSpec,
@@ -35,7 +63,7 @@ export interface PriorityFeeEstimate {
 export interface SolanaRpcSchema {
   readonly getAccountInfo: RpcMethodSpec<
     readonly [address: string, config?: SolanaConfig],
-    SolanaContextResult<JsonValue | null>
+    SolanaContextResult<SolanaAccount | null>
   >
   readonly getBalance: RpcMethodSpec<
     readonly [address: string, config?: SolanaConfig],
@@ -43,11 +71,11 @@ export interface SolanaRpcSchema {
   >
   readonly getBlock: RpcMethodSpec<
     readonly [slot: number, config?: SolanaConfig],
-    JsonValue | null
+    SolanaBlock | null
   >
   readonly getBlockCommitment: RpcMethodSpec<
     readonly [slot: number],
-    JsonValue
+    SolanaBlockCommitment
   >
   readonly getBlockHeight: RpcMethodSpec<
     readonly [config?: SolanaConfig],
@@ -55,7 +83,7 @@ export interface SolanaRpcSchema {
   >
   readonly getBlockProduction: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaBlockProduction>
   >
   readonly getBlockTime: RpcMethodSpec<
     readonly [slot: number],
@@ -77,12 +105,12 @@ export interface SolanaRpcSchema {
     ],
     readonly number[]
   >
-  readonly getClusterNodes: RpcMethodSpec<readonly [], JsonValue>
+  readonly getClusterNodes: RpcMethodSpec<readonly [], readonly SolanaClusterNode[]>
   readonly getEpochInfo: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaEpochInfo
   >
-  readonly getEpochSchedule: RpcMethodSpec<readonly [], JsonValue>
+  readonly getEpochSchedule: RpcMethodSpec<readonly [], SolanaEpochSchedule>
   readonly getFeeForMessage: RpcMethodSpec<
     readonly [message: string, config?: SolanaConfig],
     SolanaContextResult<number | null>
@@ -90,28 +118,28 @@ export interface SolanaRpcSchema {
   readonly getFirstAvailableBlock: RpcMethodSpec<readonly [], number>
   readonly getGenesisHash: RpcMethodSpec<readonly [], string>
   readonly getHealth: RpcMethodSpec<readonly [], string>
-  readonly getHighestSnapshotSlot: RpcMethodSpec<readonly [], JsonValue>
-  readonly getIdentity: RpcMethodSpec<readonly [], JsonValue>
+  readonly getHighestSnapshotSlot: RpcMethodSpec<readonly [], SolanaSnapshotSlots>
+  readonly getIdentity: RpcMethodSpec<readonly [], JsonShape<{ readonly identity: string }>>
   readonly getInflationGovernor: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaInflationGovernor
   >
-  readonly getInflationRate: RpcMethodSpec<readonly [], JsonValue>
+  readonly getInflationRate: RpcMethodSpec<readonly [], SolanaInflationRate>
   readonly getInflationReward: RpcMethodSpec<
     readonly [addresses: readonly string[], config?: SolanaConfig],
-    JsonValue
+    readonly (SolanaInflationReward | null)[]
   >
   readonly getLargestAccounts: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<readonly SolanaLargeAccount[]>
   >
   readonly getLatestBlockhash: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaLatestBlockhash>
   >
   readonly getLeaderSchedule: RpcMethodSpec<
     readonly [slot?: number | null, config?: SolanaConfig],
-    JsonValue | null
+    Readonly<Record<string, readonly number[]>> | null
   >
   readonly getMaxRetransmitSlot: RpcMethodSpec<readonly [], number>
   readonly getMaxShredInsertSlot: RpcMethodSpec<readonly [], number>
@@ -121,11 +149,11 @@ export interface SolanaRpcSchema {
   >
   readonly getMultipleAccounts: RpcMethodSpec<
     readonly [addresses: readonly string[], config?: SolanaConfig],
-    SolanaContextResult<readonly (JsonObject | null)[]>
+    SolanaContextResult<readonly (SolanaAccount | null)[]>
   >
   readonly getParsedTransaction: RpcMethodSpec<
     readonly [signature: string, config?: SolanaConfig],
-    JsonValue | null
+    SolanaTransaction | null
   >
   readonly getPriorityFeeEstimate: RpcMethodSpec<
     readonly [request: SolanaConfig],
@@ -133,7 +161,7 @@ export interface SolanaRpcSchema {
   >
   readonly getProgramAccounts: RpcMethodSpec<
     readonly [programAddress: string, config?: SolanaConfig],
-    JsonValue
+    readonly SolanaKeyedAccount[] | SolanaContextual<readonly SolanaKeyedAccount[]>
   >
   readonly getProgramAccountsV2: RpcMethodSpec<
     readonly [programAddress: string, config: SolanaConfig],
@@ -141,19 +169,19 @@ export interface SolanaRpcSchema {
   >
   readonly getRecentPerformanceSamples: RpcMethodSpec<
     readonly [limit?: number],
-    JsonValue
+    readonly SolanaPerformanceSample[]
   >
   readonly getRecentPrioritizationFees: RpcMethodSpec<
     readonly [addresses?: readonly string[]],
-    JsonValue
+    readonly SolanaPrioritizationFee[]
   >
   readonly getSignatureStatuses: RpcMethodSpec<
     readonly [signatures: readonly string[], config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<readonly (SolanaSignatureStatus | null)[]>
   >
   readonly getSignaturesForAddress: RpcMethodSpec<
     readonly [address: string, config?: SolanaConfig],
-    JsonValue
+    readonly SolanaSignatureInfo[]
   >
   readonly getSlot: RpcMethodSpec<readonly [config?: SolanaConfig], number>
   readonly getSlotLeader: RpcMethodSpec<
@@ -170,40 +198,40 @@ export interface SolanaRpcSchema {
   >
   readonly getSupply: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaSupply>
   >
   readonly getTokenAccountBalance: RpcMethodSpec<
     readonly [address: string, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaTokenAmount>
   >
   readonly getTokenAccountsByDelegate: RpcMethodSpec<
     readonly [delegate: string, filter: SolanaConfig, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<readonly SolanaKeyedAccount[]>
   >
   readonly getTokenAccountsByOwner: RpcMethodSpec<
     readonly [owner: string, filter: SolanaConfig, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<readonly SolanaKeyedAccount[]>
   >
   readonly getTokenLargestAccounts: RpcMethodSpec<
     readonly [mint: string, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<readonly SolanaTokenHolder[]>
   >
   readonly getTokenSupply: RpcMethodSpec<
     readonly [mint: string, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaTokenAmount>
   >
   readonly getTransaction: RpcMethodSpec<
     readonly [signature: string, config?: SolanaConfig],
-    JsonValue | null
+    SolanaTransaction | null
   >
   readonly getTransactionCount: RpcMethodSpec<
     readonly [config?: SolanaConfig],
     number
   >
-  readonly getVersion: RpcMethodSpec<readonly [], JsonObject>
+  readonly getVersion: RpcMethodSpec<readonly [], SolanaVersion>
   readonly getVoteAccounts: RpcMethodSpec<
     readonly [config?: SolanaConfig],
-    JsonValue
+    SolanaVoteAccounts
   >
   readonly isBlockhashValid: RpcMethodSpec<
     readonly [blockhash: string, config?: SolanaConfig],
@@ -220,7 +248,7 @@ export interface SolanaRpcSchema {
   >
   readonly simulateTransaction: RpcMethodSpec<
     readonly [transaction: string, config?: SolanaConfig],
-    JsonValue
+    SolanaContextual<SolanaSimulation>
   >
 }
 

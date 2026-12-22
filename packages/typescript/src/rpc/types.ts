@@ -7,6 +7,41 @@ export type JsonValue =
 
 export type JsonObject = { readonly [key: string]: JsonValue }
 
+/**
+ * A JSON object with some fields known by type. Every other field stays
+ * readable as JSON, and the whole value is still a `JsonValue`.
+ */
+export type JsonShape<TFields> = JsonObject & TFields
+
+/** `JsonValue` as `sendExact` returns it. */
+export type ExactJsonValue =
+  | JsonPrimitive
+  | bigint
+  | readonly ExactJsonValue[]
+  | { readonly [key: string]: ExactJsonValue }
+
+/**
+ * `TResult` as `sendExact` returns it: an integer over 2^53 is a `bigint`. The
+ * second case is a type that holds JSON of any shape.
+ */
+export type ExactIntegers<TResult> = unknown extends TResult
+  ? TResult
+  : readonly TResult[] extends TResult
+    ? JsonValue extends TResult ? ExactJsonValue : TResult
+    : TResult extends number
+      ? TResult | bigint
+      : TResult extends
+          | bigint
+          | boolean
+          | string
+          | null
+          | undefined
+          | ((...args: never[]) => unknown)
+        ? TResult
+        : TResult extends object
+          ? { readonly [TKey in keyof TResult]: ExactIntegers<TResult[TKey]> }
+          : TResult
+
 export type JsonRpcId = number | string
 
 export type JsonRpcParams = object | readonly unknown[]
@@ -65,6 +100,11 @@ export type JsonRpcResponse<TResult> =
 
 export interface RpcSendOptions {
   readonly signal?: AbortSignal
+}
+
+/** What a transport receives. `sendExact` sets `exactIntegers`. */
+export interface RpcTransportOptions extends RpcSendOptions {
+  readonly exactIntegers?: boolean
 }
 
 export interface RpcBatchCall {
