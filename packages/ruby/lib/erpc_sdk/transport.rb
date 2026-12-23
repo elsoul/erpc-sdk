@@ -61,9 +61,11 @@ module ERPC
 
     private
 
+    # Without the last two options Net::HTTP sends a GET that failed a second
+    # time, and returns an answer that is cut as if it were complete.
     def start(uri, timeout, &block)
       Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
-                      read_timeout: timeout, write_timeout: timeout, &block)
+                      read_timeout: timeout, write_timeout: timeout, max_retries: 0, ignore_eof: false, &block)
     end
 
     # Net::HTTP quotes a header value it refuses in its error message.

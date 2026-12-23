@@ -360,11 +360,37 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return httpError(requestContext, response, t.redactionVariants.get())
 	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<20))
-	if err := decoder.Decode(destination); err != nil {
-		return sdkError(ErrorInvalidResponse, "ERPC returned malformed JSON")
+	return decodeResponse(requestContext, response.Body, destination)
+}
+
+// decodeResponse tells an answer that did not arrive in full from one that is
+// not JSON.
+func decodeResponse(ctx context.Context, body io.Reader, destination any) error {
+	reader := &errorReader{reader: io.LimitReader(body, 16<<20)}
+	switch err := json.NewDecoder(reader).Decode(destination); {
+	case err == nil:
+		return nil
+	case reader.err == nil:
+		return malformedJSON()
+	case ctx.Err() != nil:
+		return ctx.Err()
+	default:
+		return transportError(reader.err, "unable to read ERPC response")
 	}
-	return nil
+}
+
+// errorReader keeps the error of a read, which encoding/json does not always return.
+type errorReader struct {
+	reader io.Reader
+	err    error
+}
+
+func (r *errorReader) Read(buffer []byte) (int, error) {
+	count, err := r.reader.Read(buffer)
+	if err != nil && err != io.EOF {
+		r.err = err
+	}
+	return count, err
 }
 
 // unsentRequestError tells a header that net/http refuses from a failed connection.

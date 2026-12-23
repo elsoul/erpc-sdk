@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,24 +22,21 @@ func failureOf(t *testing.T, err error) *Error {
 	return failure
 }
 
-func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
-	const key = "erpc-test-credential"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(http.StatusTooManyRequests)
-		fmt.Fprintf(w, `{"message":"\u26a0\ufe0f Unauthorized API KEY %s"}`, key)
-	}))
-	defer server.Close()
+const failureTestKey = "erpc-test-credential"
+
+// callsOf returns one call for each transport.
+func callsOf(t *testing.T, endpoint string, timeout time.Duration) map[string]func() error {
+	t.Helper()
 	client, err := NewClient(Config{
-		APIKey: key, Endpoint: server.URL, NearEndpoint: server.URL, TronEndpoint: server.URL,
-		SuiEndpoint: server.URL, UserEndpoint: server.URL,
+		APIKey: failureTestKey, Endpoint: endpoint, NearEndpoint: endpoint, TronEndpoint: endpoint,
+		SuiEndpoint: endpoint, UserEndpoint: endpoint, Timeout: timeout,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() { _ = client.Close() })
 	ctx := context.Background()
-	for name, call := range map[string]func() error{
+	return map[string]func() error{
 		"solana":  func() error { _, err := client.Solana.RPC.GetSlot(ctx); return err },
 		"evm":     func() error { _, err := client.Ethereum.RPC.ChainID(ctx); return err },
 		"bitcoin": func() error { _, err := client.Bitcoin.RPC.GetBlockCount(ctx); return err },
@@ -46,7 +44,17 @@ func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 		"tron":    func() error { _, err := client.Tron.Wallet.GetNowBlock(ctx); return err },
 		"sui":     func() error { _, err := client.Sui.GRPC.GetServiceInfo(ctx); return err },
 		"rest":    func() error { _, err := client.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
-	} {
+	}
+}
+
+func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+		fmt.Fprintf(w, `{"message":"\u26a0\ufe0f Unauthorized API KEY %s"}`, failureTestKey)
+	}))
+	defer server.Close()
+	for name, call := range callsOf(t, server.URL, 0) {
 		failure := failureOf(t, call())
 		if failure.Status != http.StatusTooManyRequests || failure.RetryAfter != 3*time.Second ||
 			failure.Reason != "Unauthorized API KEY [REDACTED]" ||
@@ -94,23 +102,28 @@ func TestTheTextOfARefusalThatNeverEndsIsNotAwaited(t *testing.T) {
 	}
 }
 
-func TestAConnectionThatIsCutInsideAnAnswerIsClosed(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", SuiGRPCWebContentType)
-		w.Header().Set("Content-Length", "100")
-		fmt.Fprint(w, "{")
-	}))
-	defer server.Close()
-	client, err := NewClient(Config{APIKey: "key", Endpoint: server.URL, SuiEndpoint: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	_, bitcoin := client.Bitcoin.RPC.GetBlockCount(context.Background())
-	_, sui := client.Sui.GRPC.GetServiceInfo(context.Background())
-	for _, err := range []error{bitcoin, sui} {
-		if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
-			t.Errorf("error = %#v", failure)
+func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
+	for _, stall := range []bool{false, true} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", SuiGRPCWebContentType)
+			w.Header().Set("Content-Length", "100")
+			fmt.Fprint(w, "{")
+			if stall {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+			}
+		}))
+		defer server.Close()
+		for name, call := range callsOf(t, server.URL, 500*time.Millisecond) {
+			err := call()
+			if stall {
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("%s: stalled answer: error = %#v", name, err)
+				}
+			} else if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
+				t.Errorf("%s: cut answer: error = %#v", name, failure)
+			}
 		}
 	}
 }

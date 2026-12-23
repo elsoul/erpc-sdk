@@ -337,6 +337,8 @@ module ERPC
         open_timeout: timeout,
         read_timeout: timeout,
         write_timeout: timeout,
+        max_retries: 0,
+        ignore_eof: false,
         &block
       )
     end

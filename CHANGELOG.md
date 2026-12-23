@@ -13,6 +13,15 @@
   it. The message says the same in words, in Rust too.
 - Python: a TLS failure under an older httpcore fails with `ErpcTransportError`. Until
   now its `ssl.SSLError` reached the caller.
+- Go and Ruby: an answer that is cut fails with a transport error whose reason is
+  `closed`, on every chain and the account APIs. Until now some of them failed with an
+  invalid-response error, such as `ERPC returned malformed JSON`.
+- Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
+  answer arrives fails with `context.DeadlineExceeded`, as on the other chains. Until
+  now it failed with `ERPC returned malformed JSON`.
+- Ruby: a `GET` request that fails, such as a call of the account APIs, is sent once.
+  Until now Net::HTTP sent it a second time, so a timeout took twice as long. The SDK
+  only reads with `GET`.
 - Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
   that does not set it still works, and its errors have no `retry_after`.
 

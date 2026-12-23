@@ -85,11 +85,40 @@ class FailureTest < Minitest::Test
     assert_equal "closed", failure(CALLS.fetch(:bitcoin), cut, ERPC::TransportError).reason
     # The second is what a TLS connection raises.
     [EOFError.new, OpenSSL::SSL::SSLError.new("SSL_read: unexpected eof while reading")].each do |cause|
+      cut = Adapter.new(200, nil)
       cut.define_singleton_method(:request_stream) do |**, &block|
         block.call(200, Enumerator.new { |_| raise cause }, { "content-type" => ["application/grpc-web+proto"] })
       end
       assert_equal "closed", failure(CALLS.fetch(:sui), cut, ERPC::TransportError).reason
     end
+  end
+
+  def test_a_call_is_sent_once_and_an_answer_that_is_cut_is_not_malformed
+    server = TCPServer.new("127.0.0.1", 0)
+    requests = Queue.new
+    peer = Thread.new do
+      loop do
+        connection = server.accept
+        head = connection.gets("\r\n\r\n")
+        connection.read(head[/content-length: *(\d+)/i, 1].to_i)
+        requests << head
+        type = head.include?("grpc-web") ? "application/grpc-web+proto" : "application/json"
+        connection.write("HTTP/1.1 200 OK\r\nContent-Type: #{type}\r\nContent-Length: 100\r\n\r\n{")
+        connection.close
+      end
+    end
+    url = "http://127.0.0.1:#{server.addr[1]}"
+    client = ERPC::Client.new(ERPC::ClientConfig.new(
+      api_key: KEY, endpoint: url, near_endpoint: url, tron_endpoint: url, sui_endpoint: url, user_endpoint: url
+    ))
+    CALLS.each do |name, call|
+      assert_equal "closed", assert_raises(ERPC::TransportError, name) { call.call(client) }.reason, name
+      assert_equal 1, requests.size, name
+      requests.clear
+    end
+  ensure
+    peer&.kill
+    server&.close
   end
 
   def test_a_failed_connection_is_named_without_the_text_of_its_cause
