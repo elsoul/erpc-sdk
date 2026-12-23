@@ -428,18 +428,13 @@ class BridgeLocalTest < Minitest::Test
     error = assert_raises(ERPC::BridgeError) { combined_client.prepare_source_swap(context) }
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     assert_equal ERPC::BridgeErrorCode::TIMEOUT, error.code
-    assert_operator elapsed, :<, 4
+    assert_operator elapsed, :<, 3
     assert_operator combined_response.close_count, :>, 0
 
     pending_response = LocalControlledResponse.new(status: 200, body: source_body, delay: 3)
     pending_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10.0, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(pending_response))
     pending_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
-    cancellation = cancelled_at_the_tenth_look { pending_response.read_count.positive? }
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    error = assert_raises(ERPC::BridgeError) { pending_client.prepare_source_swap(context, cancellation) }
-    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-    assert_equal ERPC::BridgeErrorCode::ABORTED, error.code
-    assert_operator elapsed, :<, 2
+    assert_prompt_abort(pending_client, context) { pending_response.read_count.positive? }
     assert_operator pending_response.close_count, :>, 0
   ensure
     [http_error_client, oversized_client, streaming_client, combined_client, pending_client].each { |client| client&.close }
@@ -478,7 +473,6 @@ class BridgeLocalTest < Minitest::Test
       end
       socket.close
     end
-    cancellation = cancelled_at_the_tenth_look { !started.empty? }
     endpoint = "http://127.0.0.1:#{server.addr[1]}"
     default_client = ERPC::MayanSwiftV2BridgeClient.new(
       local_build: { source_swap_endpoint: endpoint },
@@ -486,11 +480,7 @@ class BridgeLocalTest < Minitest::Test
       minimum_quote_validity_seconds: 0
     )
     default_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
-    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    error = assert_raises(ERPC::BridgeError) { default_client.prepare_source_swap(context, cancellation) }
-    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
-    assert_equal ERPC::BridgeErrorCode::ABORTED, error.code
-    assert_operator elapsed, :<, 2
+    assert_prompt_abort(default_client, context) { !started.empty? }
   ensure
     worker&.kill&.join
     server&.close
@@ -521,12 +511,19 @@ class BridgeLocalTest < Minitest::Test
 
   private
 
-  # Cancelled when the client has looked ten times since the given moment. A busy
-  # machine makes ten looks a little slower. A client that looks every 0.25 s needs
-  # more than two seconds for them.
-  def cancelled_at_the_tenth_look(&since)
-    looks = 0
-    Object.new.tap { |token| token.define_singleton_method(:cancelled?) { since.call && (looks += 1) >= 10 } }
+  # Cancels when the client has looked ten times since the given moment. The call has
+  # to end soon after that look. A client that looks every 0.25 s needs more than two
+  # seconds for the ten.
+  def assert_prompt_abort(client, context, &since)
+    now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+    times = [now.call]
+    cancellation = Object.new
+    cancellation.define_singleton_method(:cancelled?) { since.call && times.push(now.call).length > 10 }
+    error = assert_raises(ERPC::BridgeError) { client.prepare_source_swap(context, cancellation) }
+    ended = now.call
+    assert_equal ERPC::BridgeErrorCode::ABORTED, error.code
+    assert_operator times.fetch(10) - times.fetch(0), :<, 2
+    assert_operator ended - times.fetch(10), :<, 0.9
   end
 
   def quote_for(quote_id)
