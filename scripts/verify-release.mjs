@@ -1,4 +1,3 @@
-import { recovery0120, validate0120Options, bind0120Receipt } from './recovery-0120-context.mjs'
 import { createHash } from 'node:crypto'
 import { execFile as execFileCallback, spawn } from 'node:child_process'
 import { closeSync } from 'node:fs'
@@ -11,8 +10,6 @@ import { promisify } from 'node:util'
 import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 import {
   RUST_011_CLIENT_MODULES,
-  RUST_011_REQUIRED_EXAMPLES,
-  RUST_011_REQUIRED_TESTS,
   RUST_011_SUI_MEMBERS,
   RUST_ARCHIVE_PROFILES,
   RUST_SOURCE_LICENSE_HASHES,
@@ -20,48 +17,14 @@ import {
 
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
-export const RUST_VERSION = '0.10.0'
 export const CURRENT_RUST_VERSION = '0.18.0'
-const RUST_011_VERSION = '0.11.0'
-// Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
-// must be inspected from the raw .crate bytes.
-const requiresRustArchiveBytes = version => Object.hasOwn(RUST_ARCHIVE_PROFILES, version)
-export const RUST_TOOLCHAIN = '1.85.0'
 export const CRATE_NAME = 'erpc-sdk'
 export const EXPECTED_REPOSITORY = 'elsoul/erpc-sdk'
 export const EXPECTED_REPOSITORY_ID = '1429568627'
-export const FOUNDATION_VERSION = '0.9.1'
-export const FOUNDATION_TAG = 'non-rust-v0.9.1'
-export const FOUNDATION_GO_TAG = 'packages/go/v0.9.1'
-export const FOUNDATION_RELEASE_TITLE = 'SDK release state: non-Rust 0.9.1 / Rust 0.10.0'
-export const FOUNDATION_RUST_SOURCE = 'f05abe4276991612c4b5e404fdc768baace32e61'
-export const FOUNDATION_RUST_SHA256 = 'f2ad81528b35470b8f193dc45ad9f95e2d5ba0749b916ab9422cb07639088dd7'
 export const RELEASE_USER_AGENT = 'erpc-sdk-release-verification (https://github.com/elsoul/erpc-sdk)'
-export const FOUNDATION_WORKFLOW = '.github/workflows/release.yml'
-export const FOUNDATION_CI_WORKFLOW = '.github/workflows/ci.yml'
-export const FOUNDATION_CI_JOB = 'required-ci'
-export const FOUNDATION_ARTIFACT_KINDS = Object.freeze([
-  'npm',
-  'pypi-wheel',
-  'pypi-sdist',
-  'rubygems',
-])
 
-export const FOUNDATION_ARTIFACT_FILENAMES = Object.freeze({
-  npm: 'elsoul-erpc-sdk-0.9.1.tgz',
-  'pypi-wheel': 'erpc_sdk-0.9.1-py3-none-any.whl',
-  'pypi-sdist': 'erpc_sdk-0.9.1.tar.gz',
-  rubygems: 'erpc-sdk-0.9.1.gem',
-})
-
-// The Rust 0.11 crate has an intentionally narrow distribution profile.  The
-// historical 0.10 receipt above remains MIT-only and is validated by its own
-// immutable helpers; these constants apply only to the current 0.11 source
-// and archive checks.
+// The licence expression every Rust crate from 0.11.0 on declares.
 export const RUST_011_LICENSE_PROFILE = 'MIT AND Apache-2.0'
-export const RUST_011_REUSE_SOURCE = '4877b32a32ffb6b82a6620040fe77fc2e73f4386'
-export const RUST_011_REUSE_SHA256 = 'fe3e0e224a60921531d09442ecbe68ab9a34ae3ebed7821ab02a309b8b66f7f6'
-export const RUST_011_REUSE_SIZE = 254463
 export const RELEASE_SET_NON_RUST_LICENSE_PROFILE = 'MIT AND Apache-2.0 AND BSD-3-Clause'
 export const RELEASE_SET_NON_RUST_PROFILE = 'future-non-rust'
 export const RELEASE_SET_NON_RUST_LICENSE_FILES = Object.freeze([
@@ -103,17 +66,6 @@ const rustArchiveProfile = version => {
   return profile
 }
 
-export const FOUNDATION_PROOF_ASSETS = Object.freeze([
-  'npm-proof.json',
-  'pypi-proof.json',
-  'rubygems-proof.json',
-  'rust-proof.json',
-  'tag-proof.json',
-  'go-proof.json',
-  'foundation-proof-manifest.json',
-])
-
-// Future release-set preparation is intentionally separate from foundation v1.
 // A plan describes approved inputs and prepared bytes; it never stands in for
 // a public registry or GitHub observation.
 export const RELEASE_SET_SCHEMA_VERSION = 2
@@ -121,6 +73,7 @@ export const RELEASE_SET_KIND = 'erpc-sdk-release-set-approval-plan'
 export const RELEASE_SET_BINDING_KIND = 'erpc-sdk-release-set-preparation-binding'
 export const RELEASE_SET_WORKFLOW = '.github/workflows/release.yml'
 export const RELEASE_SET_CI_WORKFLOW = '.github/workflows/ci.yml'
+export const RELEASE_SET_CI_JOB = 'required-ci'
 export const RELEASE_SET_ARTIFACT_KINDS = Object.freeze([
   'npm',
   'pypi-wheel',
@@ -152,86 +105,6 @@ export const RELEASE_SET_RECEIPT_ARTIFACT_ROLES = Object.freeze({
   'rubygems-proof.json': 'rubygems-proof', 'rust-proof.json': 'rust-proof',
   'tag-proof.json': 'tag-proof', 'go-proof.json': 'go-proof',
 })
-
-// One-cohort publication recovery is deliberately a separate, finite
-// contract.  The package/preparation identity (M) stays immutable while the
-// controller that performs the recovery (C) is authenticated independently.
-// These values are frozen from the reviewed preparation/publication evidence;
-// they must not be inferred from a dispatch input or a rebuilt archive.
-export const PUBLICATION_RECOVERY_MODE = 'recover-0.11.0'
-export const PUBLICATION_RECOVERY_VERSION = '0.11.0'
-export const PUBLICATION_RECOVERY_SOURCE_M = '00343b27668122cffd6d5b2b7517eda96f109d5f'
-export const PUBLICATION_RECOVERY_PLAN_SHA256 = 'b8775c0335289ffaf21eb272e3464cbfcbafb737994d805ca46f8c9652b52cd8'
-export const PUBLICATION_RECOVERY_PREPARED_RUN_ID = '40116157011'
-export const PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT = '1'
-export const PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID = '12567863653'
-export const PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID = '12568401850'
-export const PUBLICATION_RECOVERY_ORIGINAL_RUBYGEMS_RECEIPT_ARTIFACT_ID = '12569655440'
-export const PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID = '40116597887'
-export const PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT = '1'
-export const PUBLICATION_RECOVERY_ORIGINAL_NPM_JOB_ID = '120939149010'
-export const PUBLICATION_RECOVERY_ORIGINAL_PYPI_JOB_ID = '120939149000'
-export const PUBLICATION_RECOVERY_ORIGINAL_RUBYGEMS_JOB_ID = '120939148972'
-export const PUBLICATION_FINISH_MODE = 'finish-0.11.0'
-export const PUBLICATION_FINISH_C1_SOURCE = 'bb0785ec3bbc4c66569a6955a3ffb5566eee5fd4'
-export const PUBLICATION_FINISH_C1_RUN_ID = '40125323722'
-export const PUBLICATION_FINISH_C1_RUN_ATTEMPT = '1'
-export const PUBLICATION_FINISH_C1_PYPI_JOB_ID = '120965821282'
-export const PUBLICATION_FINISH_C1_CI_RUN_ID = '40124707275'
-export const PUBLICATION_FINISH_C1_CI_RUN_ATTEMPT = '1'
-export const PUBLICATION_FINISH_C1_CI_JOB_ID = '120964818966'
-export const PUBLICATION_FINISH_C1_PYPI_ARTIFACT_ID = '12572796598'
-export const PUBLICATION_FINISH_C1_PYPI_ARTIFACT_SHA256 = '848ebb4e0993ff8e57a6d5a57e9db5c08aee5b0fa24691fe2d59bba9d63f46b2'
-export const PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_ID = '12572746281'
-export const PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_SHA256 = '4346e49dcc032d0b51b85d7c0790340442afcc0a844036a5e84eda147b74b06c'
-export const PUBLICATION_FINISH_DRAFT_RELEASE_ID = '422947688'
-export const PUBLICATION_RECOVERY_NPM_SHA256 = '50c6ad17e24050eb6e5a5752b6cfc9d4e5c85d1c3e01e7db03bd2aa45754325a'
-export const PUBLICATION_RECOVERY_RUBYGEMS_SHA256 = '957aab0bb58254b1cdd8d53d7540216f8d3eea2d30ce058b089c0f3d0eed02ef'
-export const PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256 = 'aa60375f9e37dabb1aa798c4da59c1f5ce558125f952bf52b43f2ab460f7c02e'
-export const PUBLICATION_RECOVERY_PYPI_SDIST_SHA256 = 'ca9f1b2eedd6e6163ae5b7470e7588bd96e49e06de067c42256203ce6edfa2d2'
-export const PUBLICATION_RECOVERY_BUNDLE_ZIP_SHA256 = '01ba51df046f11323197d013ae79f28b7eaa3949287c356036e0243eca38e0bb'
-export const PUBLICATION_RECOVERY_BINDING_ZIP_SHA256 = '4ea1f1b78ac8f7df2711953ac7c2415155affc8c1cd9b864554b4bb11a2566b9'
-export const PUBLICATION_RECOVERY_ALLOWED_DELTA = Object.freeze([
-  '.github/workflows/release.yml',
-  'docs/RELEASING.md',
-  'scripts/verify-release.mjs',
-  'scripts/verify-release.test.mjs',
-])
-export const PUBLICATION_RECOVERY_BUNDLE_FILES = Object.freeze([
-  'elsoul-erpc-sdk-0.11.0.tgz',
-  'erpc_sdk-0.11.0-py3-none-any.whl',
-  'erpc_sdk-0.11.0.tar.gz',
-  'erpc-sdk-0.11.0.gem',
-  'release-set-plan.json',
-  'release-set-plan.sha256',
-  'release-body.md',
-  'go-inventory.json',
-  'checksums.txt',
-])
-export const PUBLICATION_RECOVERY_ARCHIVE_SHA256 = Object.freeze({
-  'elsoul-erpc-sdk-0.11.0.tgz': PUBLICATION_RECOVERY_NPM_SHA256,
-  'erpc_sdk-0.11.0-py3-none-any.whl': PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256,
-  'erpc_sdk-0.11.0.tar.gz': PUBLICATION_RECOVERY_PYPI_SDIST_SHA256,
-  'erpc-sdk-0.11.0.gem': PUBLICATION_RECOVERY_RUBYGEMS_SHA256,
-})
-export const PUBLICATION_RECOVERY_TOOLCHAIN = Object.freeze({
-  python: '3.12.15',
-  build: '1.6.0',
-  pypiAttestations: '0.0.30',
-  sigstore: '4.5.1',
-  cryptography: '50.0.2',
-})
-
-// Short aliases keep the recovery tests and operator packet readable while
-// retaining the explicit publication namespace above.
-export const RECOVERY_SOURCE_M = PUBLICATION_RECOVERY_SOURCE_M
-export const RECOVERY_PLAN_SHA256 = PUBLICATION_RECOVERY_PLAN_SHA256
-export const RECOVERY_PREPARED_RUN_ID = PUBLICATION_RECOVERY_PREPARED_RUN_ID
-export const RECOVERY_PREPARED_ARTIFACT_ID = PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID
-export const RECOVERY_PREPARED_BINDING_ARTIFACT_ID = PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID
-export const RECOVERY_ORIGINAL_PUBLICATION_RUN_ID = PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID
-export const RECOVERY_BUNDLE_ZIP_SHA256 = PUBLICATION_RECOVERY_BUNDLE_ZIP_SHA256
-export const RECOVERY_BINDING_ZIP_SHA256 = PUBLICATION_RECOVERY_BINDING_ZIP_SHA256
 
 const STABLE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
 const COMMIT_SHA = /^[0-9a-f]{40}$/
@@ -281,15 +154,10 @@ const safeRelativePath = value => {
     value.split('/').includes('') ||
     /^[A-Za-z]:/.test(value)
   ) {
-    fail(`Unsafe foundation path ${value}`)
+    fail(`Unsafe release path ${value}`)
   }
   return value
 }
-
-const requireFoundationVersion = expectedVersion =>
-  requireStableVersion(expectedVersion, 'Foundation version') === FOUNDATION_VERSION
-    ? expectedVersion
-    : fail(`Foundation cohort must use ${FOUNDATION_VERSION}`)
 
 const requireStableVersion = (value, label) => {
   if (typeof value !== 'string' || !STABLE_VERSION.test(value)) {
@@ -422,17 +290,6 @@ export async function findLocalCargoPackage(lockSource, packageName = CRATE_NAME
   return localEntries[0]
 }
 
-const rust011SourcePaths = Object.freeze([
-  'LICENSE',
-  'LICENSES/Apache-2.0.txt',
-  'THIRD_PARTY_NOTICES.md',
-  'src/lib.rs',
-  ...RUST_011_CLIENT_MODULES.map(module => `src/${module}.rs`),
-  ...RUST_011_SUI_MEMBERS.filter(member => !RUST_011_CLIENT_MODULES.some(module => member === `src/${module}.rs`)),
-  ...RUST_011_REQUIRED_EXAMPLES,
-  ...RUST_011_REQUIRED_TESTS,
-])
-
 const parseCargoToml = async (source, label, execution = {}) => {
   let raw
   try {
@@ -472,10 +329,6 @@ const readRustSourceEvidence = async root => {
   return { sourceRoot, sourceFiles, libSource, currentShape, inventory }
 }
 
-const readRust011SourceEvidence = async root => {
-  return readRustSourceEvidence(root)
-}
-
 export const readReleaseData = async (root, scope = 'all') => {
   if (!RELEASE_SCOPES.includes(scope)) fail(`Unknown release scope ${scope}`)
   const read = relativePath => readFile(resolve(root, relativePath), 'utf8')
@@ -492,7 +345,7 @@ export const readReleaseData = async (root, scope = 'all') => {
     data.cargoVersion = data.cargoToml.package?.version
     data.cargoLockToml = await parseCargoToml(cargoLock, 'Cargo.lock')
     data.cargoLockPackage = await findLocalCargoPackage(data.cargoLockToml)
-    data.rustSource = await readRust011SourceEvidence(root)
+    data.rustSource = await readRustSourceEvidence(root)
   }
   if (scope === 'all' || scope === 'non-rust') {
     const [packageJsonSource, pythonManifest, pythonVersionSource, goManifest,
@@ -716,50 +569,7 @@ export function validateReleaseData(data, options = {}) {
   return { scope, version: data.packageJson.version }
 }
 
-const artifactNameForKind = kind => {
-  if (!FOUNDATION_ARTIFACT_KINDS.includes(kind)) fail(`Unknown foundation artifact kind ${kind}`)
-  return kind
-}
-
-/** Validate one approved non-Rust artifact descriptor without reading local paths. */
-export function validateFoundationArtifactDescriptor(descriptor) {
-  const {
-    kind,
-    filename,
-    name,
-    version,
-    sha256,
-    files,
-  } = descriptor ?? {}
-  artifactNameForKind(kind)
-  safeRelativePath(filename)
-  requireFoundationVersion(version)
-  requireArchiveSha(sha256, `${kind} artifact SHA-256`)
-  if (!Array.isArray(files) || files.length === 0) fail(`${kind} artifact file list is empty`)
-  const normalizedFiles = files.map(safeRelativePath)
-  if (new Set(normalizedFiles).size !== normalizedFiles.length) {
-    fail(`${kind} artifact file list contains duplicates`)
-  }
-  if (kind === 'npm') requireEqual(name, '@elsoul/erpc-sdk', 'Unexpected npm foundation artifact name')
-  if (kind.startsWith('pypi')) requireEqual(name, 'erpc-sdk', 'Unexpected PyPI foundation artifact name')
-  if (kind === 'rubygems') requireEqual(name, 'erpc-sdk', 'Unexpected RubyGems foundation artifact name')
-  requireEqual(filename, FOUNDATION_ARTIFACT_FILENAMES[kind], `${kind} artifact basename is not canonical`)
-  return { kind, filename, name, version, sha256, files: normalizedFiles }
-}
-
-const foundationArtifactMap = artifacts => {
-  if (!Array.isArray(artifacts) || artifacts.length !== FOUNDATION_ARTIFACT_KINDS.length) {
-    fail('Foundation plan must contain exactly npm, wheel, sdist, and gem artifacts')
-  }
-  const validated = artifacts.map(validateFoundationArtifactDescriptor)
-  const kinds = new Set(validated.map(artifact => artifact.kind))
-  if (kinds.size !== FOUNDATION_ARTIFACT_KINDS.length || FOUNDATION_ARTIFACT_KINDS.some(kind => !kinds.has(kind))) {
-    fail('Foundation plan artifact kinds are incomplete or duplicated')
-  }
-  return Object.fromEntries(validated.map(artifact => [artifact.kind, artifact]))
-}
-
-const validateGoInventory = (inventory, mixedProfile = false) => {
+const validateGoInventory = inventory => {
   if (!inventory || !Array.isArray(inventory.files) || inventory.files.length === 0) {
     fail('Go inventory is empty')
   }
@@ -768,190 +578,13 @@ const validateGoInventory = (inventory, mixedProfile = false) => {
     sha256: requireArchiveSha(file.sha256, `Go inventory SHA-256 for ${file.path}`),
   }))
   if (new Set(files.map(file => file.path)).size !== files.length) fail('Go inventory contains duplicate paths')
-  const requiredPaths = mixedProfile ? ['go.mod', 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/BSD-3-Clause-Google-Protobuf.txt', 'THIRD_PARTY_NOTICES.md'] : ['go.mod', 'LICENSE']
+  const requiredPaths = ['go.mod', 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/BSD-3-Clause-Google-Protobuf.txt', 'THIRD_PARTY_NOTICES.md']
   for (const required of requiredPaths) {
     if (!files.some(file => file.path === required)) fail(`Go inventory must include ${required}`)
   }
   const inventoryDigest = sha256Hex(canonicalJson(files))
   if (inventory.inventorySha256 !== inventoryDigest) fail('Go inventory digest does not match its files')
   return { inventorySha256: inventoryDigest, files }
-}
-
-const foundationCapabilityStatement = [
-  'Bitcoin Core HTTP JSON-RPC exists only in Rust 0.10.0.',
-  'TypeScript, Python, Go, and Ruby 0.9.1 do not add Bitcoin support.',
-  'Normal swap quote, route, and build behavior uses configured RPC and local logic; no hosted Jupiter or 0x dependency is added.',
-  'Bridge functionality remains separately scoped and this proof release adds no bridge behavior.',
-]
-
-export function buildFoundationReleaseBody({ sourceSha, artifacts, rustReceipt, goTag = FOUNDATION_GO_TAG }) {
-  requireSha(sourceSha, 'Foundation source commit')
-  const byKind = foundationArtifactMap(artifacts)
-  const rust = validateFoundationRustReceipt(rustReceipt)
-  const rows = [
-    ['npm', byKind.npm.name, byKind.npm.version, 'https://registry.npmjs.org/@elsoul/erpc-sdk', byKind.npm.sha256, 'exact tgz; registry/download proof required'],
-    ['PyPI wheel', byKind['pypi-wheel'].name, byKind['pypi-wheel'].version, 'https://pypi.org/project/erpc-sdk/', byKind['pypi-wheel'].sha256, 'exact wheel; registry/download proof required'],
-    ['PyPI sdist', byKind['pypi-sdist'].name, byKind['pypi-sdist'].version, 'https://pypi.org/project/erpc-sdk/', byKind['pypi-sdist'].sha256, 'exact sdist; registry/download proof required'],
-    ['RubyGems', byKind.rubygems.name, byKind.rubygems.version, 'https://rubygems.org/gems/erpc-sdk', byKind.rubygems.sha256, 'exact gem; registry/download proof required'],
-    ['Go', 'github.com/elsoul/erpc-sdk/packages/go', FOUNDATION_VERSION, 'https://proxy.golang.org/github.com/elsoul/erpc-sdk/packages/go/@v/v0.9.1.zip', goTag, 'tag/proxy/checksum proof required'],
-    ['Rust', 'erpc-sdk', '0.10.0', rust.downloadUrl, rust.sha256, `pre-existing receipt from ${rust.sourceCommit}; verification only`],
-  ]
-  const table = [
-    '| Artifact | Identity | Version | Registry/source URL | Digest/receipt | Proof |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...rows.map(row => `| ${row.join(' | ')} |`),
-  ].join('\n')
-  return [
-    `# ${FOUNDATION_RELEASE_TITLE}`,
-    '',
-    `Source commit: \`${sourceSha}\``,
-    `New cohort tag: \`${FOUNDATION_TAG}\``,
-    `Go module tag: \`${goTag}\``,
-    '',
-    table,
-    '',
-    ...foundationCapabilityStatement.map(statement => `- ${statement}`),
-    '',
-    'This release record combines one new non-Rust cohort with one pre-existing Rust receipt; it does not claim that all five artifacts came from one tag or one source archive.',
-    '',
-  ].join('\n')
-}
-
-export function validateFoundationRustReceipt(receipt) {
-  if (!receipt || receipt.identity !== 'erpc-sdk') fail('Rust receipt identity is missing')
-  requireEqual(receipt.version, '0.10.0', 'Rust receipt version must be 0.10.0')
-  requireEqual(receipt.sourceCommit, FOUNDATION_RUST_SOURCE, 'Rust receipt source commit is not the approved published source')
-  requireEqual(receipt.sha256, FOUNDATION_RUST_SHA256, 'Rust receipt checksum does not match the approved published artifact')
-  requireEqual(receipt.yanked, false, 'Rust receipt must prove the crate is not yanked')
-  requireEqual(
-    receipt.downloadUrl,
-    'https://crates.io/api/v1/crates/erpc-sdk/0.10.0/download',
-    'Rust receipt download URL must identify the approved crates.io archive',
-  )
-  return {
-    identity: receipt.identity,
-    version: receipt.version,
-    sourceCommit: receipt.sourceCommit,
-    sha256: receipt.sha256,
-    yanked: receipt.yanked,
-    downloadUrl: receipt.downloadUrl,
-  }
-}
-
-export function validateFoundationPlan(plan) {
-  requireEqual(plan?.schemaVersion, 1, 'Unsupported foundation plan schema')
-  requireEqual(plan?.kind, 'erpc-sdk-foundation-approval-plan', 'Unexpected foundation plan kind')
-  requireEqual(plan?.repository, EXPECTED_REPOSITORY, 'Foundation plan repository mismatch')
-  requireEqual(String(plan?.repositoryId), EXPECTED_REPOSITORY_ID, 'Foundation plan repository ID mismatch')
-  requireEqual(plan?.workflowPath, FOUNDATION_WORKFLOW, 'Foundation plan workflow mismatch')
-  requireSha(plan?.sourceCommit, 'Foundation plan source commit')
-  requireEqual(plan?.workflowRevision, plan.sourceCommit, 'Foundation plan workflow revision must bind to source commit')
-  requireFoundationVersion(plan?.version)
-  requireEqual(plan?.cohort, 'non-rust-0.9.1', 'Unexpected foundation cohort')
-  requireEqual(plan?.tags?.release, FOUNDATION_TAG, 'Unexpected foundation release tag')
-  requireEqual(plan?.tags?.go, FOUNDATION_GO_TAG, 'Unexpected foundation Go tag')
-  requireEqual(plan?.tags?.commit, plan.sourceCommit, 'Foundation tag target must match the source commit')
-  if (canonicalJson(plan?.proofAssets) !== canonicalJson(FOUNDATION_PROOF_ASSETS)) fail('Foundation proof asset plan is not the approved set')
-  const byKind = foundationArtifactMap(plan.artifacts)
-  const go = validateGoInventory(plan.goInventory)
-  requireEqual(plan.goInventory.inventorySha256, go.inventorySha256, 'Foundation Go inventory mismatch')
-  const rust = validateFoundationRustReceipt(plan.rustReceipt)
-  const expectedBundleFiles = [
-    ...Object.values(byKind).map(artifact => artifact.filename),
-    'artifact-metadata.json',
-    'go-inventory.json',
-    'rust-receipt.json',
-    'preflight.json',
-    'foundation-plan.json',
-    'foundation-plan.sha256',
-    'release-body.md',
-    'checksums.txt',
-  ]
-  if (canonicalJson(plan?.bundleFiles) !== canonicalJson(expectedBundleFiles)) fail('Foundation bundle file set is not the approved set')
-  if (!plan.sidecars || typeof plan.sidecars !== 'object') fail('Foundation sidecar digests are missing')
-  for (const key of ['artifactMetadataSha256', 'goInventorySha256', 'rustReceiptSha256', 'preflightSha256', 'releaseBodySha256']) requireArchiveSha(plan.sidecars[key], `Foundation sidecar digest ${key}`)
-  const body = plan.githubRelease?.body
-  requireEqual(plan.githubRelease?.title, FOUNDATION_RELEASE_TITLE, 'Unexpected foundation release title')
-  requireEqual(plan.githubRelease?.tag, FOUNDATION_TAG, 'Unexpected foundation release tag')
-  if (typeof body !== 'string' || !body.includes('Rust 0.10.0') || !body.includes('non-Rust 0.9.1')) {
-    fail('Foundation release body is incomplete')
-  }
-  if (foundationCapabilityStatement.some(statement => !body.includes(statement))) {
-    fail('Foundation release body is missing a capability boundary')
-  }
-  if (body.match(/five-language BTC|all-language BTC|all five.*Bitcoin/i)) {
-    fail('Foundation release body overclaims Bitcoin parity')
-  }
-  requireEqual(plan.githubRelease?.bodySha256, sha256Hex(body), 'Foundation release body digest mismatch')
-  const requiredEffects = ['publish npm', 'publish PyPI', 'publish RubyGems', 'create tags', 'create GitHub Release']
-  for (const effect of requiredEffects) if (!plan.authorizedEffects?.includes(effect)) fail(`Foundation plan is missing authorized effect ${effect}`)
-  return { ...plan, artifacts: Object.values(byKind), goInventory: go, rustReceipt: rust }
-}
-
-export function buildFoundationPlan({ sourceSha, artifacts, goInventory, rustReceipt, registryPreflight }) {
-  requireSha(sourceSha, 'Foundation source commit')
-  const normalizedArtifacts = Object.values(foundationArtifactMap(artifacts))
-  const normalizedGo = validateGoInventory(goInventory)
-  const normalizedRust = validateFoundationRustReceipt(rustReceipt)
-  const allowedPreflight = ['npm', 'pypi', 'rubygems', 'rust']
-  if (!registryPreflight || allowedPreflight.some(registry => registryPreflight[registry] === undefined)) {
-    fail('Foundation registry preflight must cover npm, PyPI, RubyGems, and Rust')
-  }
-  for (const registry of allowedPreflight) {
-    const record = registryPreflight[registry]
-    if (registry === 'rust') {
-      requireEqual(record.state, 'match', 'Rust preflight must match the pinned receipt')
-    } else {
-      requireEqual(record.state, 'absent', `${registry} 0.9.1 must be absent before preparation`)
-    }
-    if (record.status !== 404 && registry !== 'rust') fail(`${registry} preflight absence must be an exact HTTP 404`)
-  }
-  const body = buildFoundationReleaseBody({ sourceSha, artifacts: normalizedArtifacts, rustReceipt: normalizedRust })
-  const bundleFiles = [
-    ...normalizedArtifacts.map(artifact => artifact.filename),
-    'artifact-metadata.json',
-    'go-inventory.json',
-    'rust-receipt.json',
-    'preflight.json',
-    'foundation-plan.json',
-    'foundation-plan.sha256',
-    'release-body.md',
-    'checksums.txt',
-  ]
-  const plan = {
-    schemaVersion: 1,
-    kind: 'erpc-sdk-foundation-approval-plan',
-    repository: EXPECTED_REPOSITORY,
-    repositoryId: EXPECTED_REPOSITORY_ID,
-    workflowPath: FOUNDATION_WORKFLOW,
-    workflowRevision: sourceSha,
-    cohort: 'non-rust-0.9.1',
-    sourceCommit: sourceSha,
-    version: FOUNDATION_VERSION,
-    artifacts: normalizedArtifacts,
-    goInventory: normalizedGo,
-    rustReceipt: normalizedRust,
-    registryPreflight,
-    sidecars: {
-      artifactMetadataSha256: sha256Hex(`${canonicalJson(normalizedArtifacts)}\n`),
-      goInventorySha256: sha256Hex(`${canonicalJson(normalizedGo)}\n`),
-      rustReceiptSha256: sha256Hex(`${canonicalJson(normalizedRust)}\n`),
-      preflightSha256: sha256Hex(`${canonicalJson(registryPreflight)}\n`),
-      releaseBodySha256: sha256Hex(body),
-    },
-    bundleFiles,
-    proofAssets: FOUNDATION_PROOF_ASSETS,
-    tags: { release: FOUNDATION_TAG, go: FOUNDATION_GO_TAG, commit: sourceSha },
-    githubRelease: {
-      title: FOUNDATION_RELEASE_TITLE,
-      tag: FOUNDATION_TAG,
-      body,
-      bodySha256: sha256Hex(body),
-    },
-    authorizedEffects: ['publish npm', 'publish PyPI', 'publish RubyGems', 'create tags', 'create GitHub Release'],
-  }
-  validateFoundationPlan(plan)
-  return plan
 }
 
 export async function sha256File(filePath) {
@@ -1019,9 +652,6 @@ const archiveMemberRecords = async (filePath, kind, execution = {}) => {
 const archiveEntries = async (filePath, kind, execution = {}) =>
   (await archiveMemberRecords(filePath, kind, execution)).map(record => record.name)
 
-const archiveFiles = async (filePath, kind = filePath.endsWith('.whl') ? 'zip' : 'tar', execution = {}) =>
-  archiveEntries(filePath, kind, execution)
-
 const archiveText = async (filePath, member, wheel = false, execution = {}) => {
   const output = wheel
     ? await commandText('unzip', ['-p', filePath, member], execution)
@@ -1031,84 +661,6 @@ const archiveText = async (filePath, member, wheel = false, execution = {}) => {
 
 const metadataValue = (metadata, field) =>
   metadata.match(new RegExp(`^${field}:\\s*(.+)$`, 'm'))?.[1]?.trim()
-
-export async function describeFoundationArtifacts(artifactDirectory) {
-  const entries = await readdir(artifactDirectory, { withFileTypes: true })
-  const files = entries.filter(entry => entry.isFile()).map(entry => entry.name)
-  const byKind = {
-    npm: files.filter(file => file.endsWith('.tgz')),
-    'pypi-wheel': files.filter(file => file.endsWith('.whl')),
-    'pypi-sdist': files.filter(file => file.endsWith('.tar.gz')),
-    rubygems: files.filter(file => file.endsWith('.gem')),
-  }
-  const descriptors = []
-  for (const kind of FOUNDATION_ARTIFACT_KINDS) {
-    if (byKind[kind].length !== 1) fail(`Expected exactly one ${kind} artifact, found ${byKind[kind].length}`)
-    const filename = byKind[kind][0]
-    const filePath = join(artifactDirectory, filename)
-    const archiveKind = kind === 'pypi-wheel' ? 'zip' : 'tar'
-    const filesInArchive = await archiveFiles(filePath, archiveKind)
-    let name
-    let version
-    if (kind === 'npm') {
-      const packageJsonPath = filesInArchive.find(file => file === 'package/package.json')
-      if (!packageJsonPath) fail('npm artifact is missing package/package.json')
-      const packageJson = JSON.parse(await archiveText(filePath, packageJsonPath))
-      name = packageJson.name
-      version = packageJson.version
-      if (!filesInArchive.includes('package/LICENSE') || !filesInArchive.includes('package/README.md') || !filesInArchive.some(file => file.startsWith('package/dist/'))) fail('npm artifact is missing LICENSE, README, or dist files')
-    } else if (kind === 'pypi-wheel') {
-      const metadataPath = filesInArchive.find(file => /\.dist-info\/METADATA$/.test(file))
-      if (!metadataPath) fail('PyPI wheel is missing dist-info/METADATA')
-      const metadata = await archiveText(filePath, metadataPath, true)
-      name = metadataValue(metadata, 'Name')
-      version = metadataValue(metadata, 'Version')
-      if (!filesInArchive.some(file => /\.dist-info\/(?:licenses\/)?LICENSE$/.test(file)) || !filesInArchive.some(file => /\.py$/.test(file))) fail('PyPI wheel is missing its LICENSE metadata or package code')
-    } else if (kind === 'pypi-sdist') {
-      const metadataPath = filesInArchive.find(file => /(?:^|\/)PKG-INFO$/.test(file))
-      if (!metadataPath) fail('PyPI sdist is missing PKG-INFO')
-      const metadata = await archiveText(filePath, metadataPath)
-      name = metadataValue(metadata, 'Name')
-      version = metadataValue(metadata, 'Version')
-      if (!filesInArchive.some(file => /(?:^|\/)LICENSE$/.test(file)) || !filesInArchive.some(file => /\.py$/.test(file))) fail('PyPI sdist is missing LICENSE or package code')
-    } else {
-      const outerMembers = new Set(filesInArchive)
-      const expectedOuterMembers = new Set(['metadata.gz', 'data.tar.gz', 'checksums.yaml.gz'])
-      if (outerMembers.size !== expectedOuterMembers.size || [...expectedOuterMembers].some(member => !outerMembers.has(member))) fail('Ruby gem outer member set is invalid')
-      const specification = JSON.parse(await commandText('ruby', [
-        '-rrubygems/package',
-        '-rjson',
-        '-e',
-        'spec = Gem::Package.new(ARGV.fetch(0)).spec; puts JSON.generate({"name" => spec.name, "version" => spec.version.to_s, "platform" => spec.platform.to_s, "files" => spec.files})',
-        filePath,
-      ]))
-      name = specification.name
-      version = specification.version
-      if (specification.platform !== 'ruby') fail('Ruby gem platform must be ruby')
-      const gemDataDirectory = await mkdtemp(join(tmpdir(), 'erpc-sdk-gem-data-'))
-      try {
-        const dataTar = await execFile('tar', ['-xOf', filePath, 'data.tar.gz'], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 })
-        const dataTarPath = join(gemDataDirectory, 'data.tar.gz')
-        await writeFile(dataTarPath, dataTar.stdout)
-        const dataFiles = await archiveFiles(dataTarPath, 'tar')
-        if (canonicalJson([...specification.files].sort()) !== canonicalJson([...dataFiles].sort())) fail('Ruby gem specification file list does not match its data archive')
-        filesInArchive.splice(0, filesInArchive.length, ...dataFiles)
-      } finally {
-        await rm(gemDataDirectory, { recursive: true, force: true })
-      }
-      if (!filesInArchive.some(file => /(?:^|\/)LICENSE$/.test(file))) fail('Ruby gem is missing LICENSE')
-    }
-    descriptors.push(validateFoundationArtifactDescriptor({
-      kind,
-      filename,
-      name,
-      version,
-      sha256: await sha256File(filePath),
-      files: filesInArchive,
-    }))
-  }
-  return descriptors
-}
 
 const collectFiles = async (root, current = root) => {
   const entries = await readdir(current, { withFileTypes: true })
@@ -1122,386 +674,22 @@ const collectFiles = async (root, current = root) => {
   return files
 }
 
-export async function buildGoInventory(goRoot, options = {}) {
-  const profile = options === true || options?.profile === 'future' || options?.mixedProfile === true ? 'future' : 'historical'
+export async function buildGoInventory(goRoot) {
   const files = (await collectFiles(resolve(goRoot))).sort((a, b) => a.path.localeCompare(b.path))
-  const required = profile === 'future'
-    ? ['LICENSE', ...RELEASE_SET_NON_RUST_LICENSE_FILES.filter(file => file !== 'LICENSE'), 'go.mod']
-    : ['LICENSE', 'go.mod']
-  for (const path of required) if (!files.some(file => file.path === path)) fail(`Go inventory is missing ${path}`)
-  if (profile === 'future') {
-    const sourceRoot = resolve(join(REPOSITORY_ROOT, 'packages/go'))
-    const sourceFiles = RELEASE_SET_PROFILE_SOURCE_FILES.go
-    for (const [key, relative] of Object.entries(sourceFiles)) {
-      const sourceSha = await sha256File(join(sourceRoot, relative.slice('packages/go/'.length)))
-      const inventoryPath = key === 'license' ? 'LICENSE' : key === 'apache' ? 'LICENSES/Apache-2.0.txt' : key === 'bsd' ? 'LICENSES/BSD-3-Clause-Google-Protobuf.txt' : key === 'notice' ? 'THIRD_PARTY_NOTICES.md' : 'go.mod'
-      requireEqual(files.find(file => file.path === inventoryPath)?.sha256, sourceSha, `Go inventory ${inventoryPath} is not bound to the current source`)
-    }
+  for (const path of [...RELEASE_SET_NON_RUST_LICENSE_FILES, 'go.mod']) if (!files.some(file => file.path === path)) fail(`Go inventory is missing ${path}`)
+  const sourceRoot = resolve(join(REPOSITORY_ROOT, 'packages/go'))
+  const sourceFiles = RELEASE_SET_PROFILE_SOURCE_FILES.go
+  for (const [key, relative] of Object.entries(sourceFiles)) {
+    const sourceSha = await sha256File(join(sourceRoot, relative.slice('packages/go/'.length)))
+    const inventoryPath = key === 'license' ? 'LICENSE' : key === 'apache' ? 'LICENSES/Apache-2.0.txt' : key === 'bsd' ? 'LICENSES/BSD-3-Clause-Google-Protobuf.txt' : key === 'notice' ? 'THIRD_PARTY_NOTICES.md' : 'go.mod'
+    requireEqual(files.find(file => file.path === inventoryPath)?.sha256, sourceSha, `Go inventory ${inventoryPath} is not bound to the current source`)
   }
-  return validateGoInventory({ files, inventorySha256: sha256Hex(canonicalJson(files)) }, profile === 'future')
-}
-
-export async function verifyFoundationBundle({ plan, artifactDirectory }) {
-  const normalized = validateFoundationPlan(plan)
-  const allowedFiles = new Set([
-    ...normalized.artifacts.map(artifact => artifact.filename),
-    'artifact-metadata.json',
-    'go-inventory.json',
-    'rust-receipt.json',
-    'preflight.json',
-    'foundation-plan.json',
-    'foundation-plan.sha256',
-    'release-body.md',
-    'checksums.txt',
-  ])
-  const bundleEntries = await readdir(artifactDirectory, { withFileTypes: true })
-  for (const entry of bundleEntries) {
-    if (!entry.isFile() || !allowedFiles.has(entry.name)) fail(`Unexpected foundation bundle member ${entry.name}`)
-  }
-  const planBytes = await readFile(join(artifactDirectory, 'foundation-plan.json'), 'utf8')
-  requireEqual(canonicalJson(JSON.parse(planBytes)), canonicalJson(normalized), 'Foundation plan bytes do not match the approved plan')
-  requireEqual((await readFile(join(artifactDirectory, 'foundation-plan.sha256'), 'utf8')).trim(), sha256Hex(canonicalJson(normalized)), 'Foundation plan digest sidecar mismatch')
-  requireEqual(await readFile(join(artifactDirectory, 'release-body.md'), 'utf8'), normalized.githubRelease.body, 'Foundation release body sidecar mismatch')
-  requireEqual(sha256Hex(await readFile(join(artifactDirectory, 'release-body.md'))), normalized.sidecars.releaseBodySha256, 'Foundation release body digest mismatch')
-  const artifactMetadata = JSON.parse(await readFile(join(artifactDirectory, 'artifact-metadata.json'), 'utf8'))
-  requireEqual(canonicalJson(artifactMetadata), canonicalJson(normalized.artifacts), 'Foundation artifact metadata sidecar mismatch')
-  requireEqual(sha256Hex(`${canonicalJson(artifactMetadata)}\n`), normalized.sidecars.artifactMetadataSha256, 'Foundation artifact metadata digest mismatch')
-  const goInventory = JSON.parse(await readFile(join(artifactDirectory, 'go-inventory.json'), 'utf8'))
-  requireEqual(canonicalJson(goInventory), canonicalJson(normalized.goInventory), 'Foundation Go inventory sidecar mismatch')
-  requireEqual(sha256Hex(`${canonicalJson(goInventory)}\n`), normalized.sidecars.goInventorySha256, 'Foundation Go inventory digest mismatch')
-  const rustReceipt = JSON.parse(await readFile(join(artifactDirectory, 'rust-receipt.json'), 'utf8'))
-  requireEqual(canonicalJson(rustReceipt), canonicalJson(normalized.rustReceipt), 'Foundation Rust receipt sidecar mismatch')
-  requireEqual(sha256Hex(`${canonicalJson(rustReceipt)}\n`), normalized.sidecars.rustReceiptSha256, 'Foundation Rust receipt digest mismatch')
-  const preflight = JSON.parse(await readFile(join(artifactDirectory, 'preflight.json'), 'utf8'))
-  requireEqual(canonicalJson(preflight), canonicalJson(normalized.registryPreflight), 'Foundation preflight sidecar mismatch')
-  requireEqual(sha256Hex(`${canonicalJson(preflight)}\n`), normalized.sidecars.preflightSha256, 'Foundation preflight digest mismatch')
-  const checksumLines = (await readFile(join(artifactDirectory, 'checksums.txt'), 'utf8')).trim().split(/\r?\n/).filter(Boolean)
-  const checksumMap = new Map()
-  for (const line of checksumLines) {
-    const match = line.match(/^([0-9a-f]{64})\s+\.?\/?(.+)$/)
-    if (!match) fail('Foundation checksum manifest is malformed')
-    if (checksumMap.has(match[2])) fail(`Foundation checksum manifest duplicates ${match[2]}`)
-    checksumMap.set(match[2], match[1])
-  }
-  const checksumExpected = normalized.bundleFiles.filter(file => file !== 'checksums.txt')
-  if (checksumMap.size !== checksumExpected.length || checksumExpected.some(file => !checksumMap.has(file))) fail('Foundation checksum manifest file set mismatch')
-  for (const file of checksumExpected) requireEqual(checksumMap.get(file), await sha256File(join(artifactDirectory, file)), `Foundation checksum mismatch for ${file}`)
-  const files = []
-  for (const artifact of normalized.artifacts) {
-    const path = join(artifactDirectory, artifact.filename)
-    if (!(await stat(path)).isFile()) fail(`Missing approved foundation artifact ${artifact.filename}`)
-    const digest = await sha256File(path)
-    requireEqual(digest, artifact.sha256, `Foundation artifact digest mismatch for ${artifact.filename}`)
-    files.push(artifact.filename)
-  }
-  return { plan: normalized, files }
-}
-
-export function classifyFoundationRegistryResponse({
-  registry,
-  status,
-  body,
-  expectedVersion = FOUNDATION_VERSION,
-  expectedArtifacts = [],
-  expectedSha256,
-}) {
-  const numericStatus = Number(status)
-  if (numericStatus === 404) return { state: 'absent', status: numericStatus }
-  if (numericStatus !== 200) return { state: 'http-error', status: numericStatus }
-  let payload
-  try {
-    payload = JSON.parse(body)
-  } catch {
-    return { state: 'malformed', status: numericStatus }
-  }
-  if (registry === 'npm') {
-    // The exact-version npm endpoint returns one package-version object at
-    // the JSON root.  A full package document with `versions` is a different
-    // endpoint and must not be accepted as proof for this request.
-    const metadata = payload
-    if (!metadata || metadata.name !== '@elsoul/erpc-sdk' || metadata.version !== expectedVersion) return { state: 'malformed', status: numericStatus }
-    const integrity = metadata.dist?.integrity
-    const tarball = metadata.dist?.tarball
-    const expectedTarball = `https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-${expectedVersion}.tgz`
-    if (typeof integrity !== 'string' || !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(integrity) || tarball !== expectedTarball) return { state: 'malformed', status: numericStatus }
-    return { state: 'match', status: numericStatus, integrity, tarball }
-  }
-  if (registry === 'pypi') {
-    if (payload?.info?.name !== 'erpc-sdk' || payload.info.version !== expectedVersion || !Array.isArray(payload.urls)) return { state: 'malformed', status: numericStatus }
-    const files = payload.urls.filter(file => expectedArtifacts.includes(file.filename))
-    if (files.some(file => file.yanked !== false || file.packagetype !== (file.filename?.endsWith('.whl') ? 'bdist_wheel' : 'sdist') || typeof file.url !== 'string' || !file.url.startsWith('https://files.pythonhosted.org/') || !ARCHIVE_SHA256.test(file.digests?.sha256 ?? ''))) return { state: 'malformed', status: numericStatus }
-    const unexpected = payload.urls.filter(file => !expectedArtifacts.includes(file.filename))
-    if (unexpected.length > 0) return { state: 'conflict', status: numericStatus, unexpected: unexpected.map(file => file.filename) }
-    if (files.length === 0) return { state: 'partial', status: numericStatus, files: [] }
-    return { state: files.length === expectedArtifacts.length ? 'match' : 'partial', status: numericStatus, files: files.map(file => ({ filename: file.filename, sha256: file.digests.sha256, url: file.url, packagetype: file.packagetype, yanked: file.yanked === true })) }
-  }
-  if (registry === 'rubygems') {
-    if (payload?.name !== 'erpc-sdk' || payload.version !== expectedVersion || payload.platform !== 'ruby' || typeof payload.sha !== 'string' || !ARCHIVE_SHA256.test(payload.sha)) return { state: 'malformed', status: numericStatus }
-    if (expectedSha256 !== undefined && payload.sha !== expectedSha256) return { state: 'conflict', status: numericStatus, sha256: payload.sha }
-    return { state: 'match', status: numericStatus, sha256: payload.sha, platform: payload.platform }
-  }
-  if (registry === 'rust') return classifyRegistryResponse({ status: numericStatus, body, expectedVersion: '0.10.0', expectedChecksum: FOUNDATION_RUST_SHA256 })
-  return { state: 'malformed', status: numericStatus }
-}
-
-export function validateFoundationPyPIResponse({ body, expectedVersion, expectedFiles, expectedSha256 }) {
-  let payload
-  try { payload = JSON.parse(body) } catch { fail('PyPI response is malformed') }
-  if (payload?.info?.name !== 'erpc-sdk' || payload.info.version !== expectedVersion || !Array.isArray(payload.urls)) fail('PyPI identity/version metadata mismatch')
-  const expected = new Set(expectedFiles)
-  const files = payload.urls.filter(file => expected.has(file.filename))
-  if (files.length !== expected.size || new Set(files.map(file => file.filename)).size !== expected.size || payload.urls.length !== expected.size) fail('PyPI response contains missing or unexpected files')
-  const downloads = []
-  for (const file of files) {
-    const expectedPackagetype = file.filename.endsWith('.whl') ? 'bdist_wheel' : 'sdist'
-    if (file.yanked !== false || file.packagetype !== expectedPackagetype || typeof file.url !== 'string' || !file.url.startsWith('https://files.pythonhosted.org/') || file.digests?.sha256 !== expectedSha256[file.filename]) fail(`PyPI file proof mismatch for ${file.filename}`)
-    downloads.push({ filename: file.filename, url: file.url, sha256: file.digests.sha256 })
-  }
-  return downloads.sort((a, b) => a.filename.localeCompare(b.filename))
-}
-
-export function validateFoundationBinding(binding, expected) {
-  requireEqual(binding?.repository, EXPECTED_REPOSITORY, 'Prepared artifact repository binding mismatch')
-  requireEqual(String(binding?.repositoryId), EXPECTED_REPOSITORY_ID, 'Prepared artifact repository ID binding mismatch')
-  requireEqual(binding?.workflowPath, FOUNDATION_WORKFLOW, 'Prepared artifact workflow binding mismatch')
-  requireEqual(binding?.sourceCommit, expected.sourceCommit, 'Prepared artifact source binding mismatch')
-  requireStableVersion(binding?.version, 'Prepared artifact version')
-  requireEqual(binding.version, FOUNDATION_VERSION, 'Prepared artifact version mismatch')
-  if (!/^[1-9][0-9]*$/.test(String(binding?.runId))) fail('Prepared artifact run ID is invalid')
-  if (!/^[1-9][0-9]*$/.test(String(binding?.runAttempt))) fail('Prepared artifact run attempt is invalid')
-  if (!/^[1-9][0-9]*$/.test(String(binding?.artifactId))) fail('Prepared artifact ID is invalid')
-  if (expected.runId !== undefined) requireEqual(String(binding.runId), String(expected.runId), 'Prepared run ID binding mismatch')
-  if (expected.runAttempt !== undefined) requireEqual(String(binding.runAttempt), String(expected.runAttempt), 'Prepared run attempt binding mismatch')
-  if (expected.artifactId !== undefined) requireEqual(String(binding.artifactId), String(expected.artifactId), 'Prepared artifact ID binding mismatch')
-  requireEqual(binding?.planSha256, expected.planSha256, 'Prepared plan digest binding mismatch')
-  return binding
+  return validateGoInventory({ files, inventorySha256: sha256Hex(canonicalJson(files)) })
 }
 
 const requirePositiveId = (value, label) => {
   if (!/^[1-9][0-9]*$/.test(String(value))) fail(`${label} must be a positive numeric ID`)
   return String(value)
-}
-
-/**
- * Validate the read-only GitHub API records for the immutable preparation run
- * and both artifacts consumed by publication. The binding JSON remains useful
- * as a plan digest, but it is not treated as evidence of run success.
- */
-export function validateFoundationPreparationMetadata({ run, artifact, bindingArtifact, expected }) {
-  const runId = requirePositiveId(expected?.runId, 'Prepared run ID')
-  const runAttempt = requirePositiveId(expected?.runAttempt, 'Prepared run attempt')
-  const artifactId = requirePositiveId(expected?.artifactId, 'Prepared artifact ID')
-  const bindingArtifactId = requirePositiveId(expected?.bindingArtifactId, 'Prepared binding artifact ID')
-  requireSha(expected?.sourceCommit, 'Prepared source commit')
-  requireEqual(run?.id, Number(runId), 'Preparation run metadata ID mismatch')
-  requireEqual(run?.run_attempt, Number(runAttempt), 'Preparation run attempt metadata mismatch')
-  requireEqual(run?.status, 'completed', 'Preparation run is not completed')
-  requireEqual(run?.conclusion, 'success', 'Preparation run did not succeed')
-  requireEqual(run?.event, 'workflow_dispatch', 'Preparation run event mismatch')
-  requireEqual(run?.head_branch, 'main', 'Preparation run branch mismatch')
-  requireEqual(run?.head_sha, expected.sourceCommit, 'Preparation run source mismatch')
-  requireEqual(run?.path, FOUNDATION_WORKFLOW, 'Preparation run workflow path mismatch')
-  requireEqual(run?.name, 'Release SDK foundation', 'Preparation run workflow identity mismatch')
-  requireEqual(run?.repository?.full_name, EXPECTED_REPOSITORY, 'Preparation run repository mismatch')
-  requireEqual(String(run?.repository?.id), EXPECTED_REPOSITORY_ID, 'Preparation run repository ID mismatch')
-  if (run?.workflow_id !== undefined) requirePositiveId(run.workflow_id, 'Preparation workflow ID')
-
-  const validateArtifact = (record, expectedId, expectedName) => {
-    requireEqual(record?.id, Number(expectedId), `${expectedName} metadata ID mismatch`)
-    requireEqual(record?.name, expectedName, `${expectedName} metadata name mismatch`)
-    requireEqual(record?.expired, false, `${expectedName} must not be expired`)
-    if (!Number.isSafeInteger(record?.size_in_bytes) || record.size_in_bytes <= 0) fail(`${expectedName} metadata size is invalid`)
-    requireEqual(record?.workflow_run?.id, Number(runId), `${expectedName} preparation run binding mismatch`)
-    requireEqual(String(record?.workflow_run?.repository_id), EXPECTED_REPOSITORY_ID, `${expectedName} repository binding mismatch`)
-    requireEqual(String(record?.workflow_run?.head_repository_id), EXPECTED_REPOSITORY_ID, `${expectedName} source repository binding mismatch`)
-    requireEqual(record?.workflow_run?.head_sha, expected.sourceCommit, `${expectedName} source binding mismatch`)
-    requireEqual(record?.workflow_run?.head_branch, 'main', `${expectedName} branch binding mismatch`)
-    if (record?.workflow_run?.run_attempt !== undefined) requireEqual(record.workflow_run.run_attempt, Number(runAttempt), `${expectedName} attempt binding mismatch`)
-    if (record?.workflow_run?.path !== undefined) requireEqual(record.workflow_run.path, FOUNDATION_WORKFLOW, `${expectedName} workflow binding mismatch`)
-    if (record?.workflow_run?.repository_id !== undefined) requireEqual(String(record.workflow_run.repository_id), EXPECTED_REPOSITORY_ID, `${expectedName} repository binding mismatch`)
-    if (record?.archive_download_url !== undefined && !String(record.archive_download_url).startsWith('https://api.github.com/')) fail(`${expectedName} archive URL is not a GitHub API URL`)
-    return { id: Number(expectedId), name: expectedName, sizeInBytes: record.size_in_bytes }
-  }
-
-  return {
-    runId: Number(runId),
-    runAttempt: Number(runAttempt),
-    artifact: validateArtifact(artifact, artifactId, `sdk-foundation-bundle-${expected.sourceCommit}`),
-    bindingArtifact: validateArtifact(bindingArtifact, bindingArtifactId, `sdk-foundation-binding-${runId}-${runAttempt}`),
-  }
-}
-
-const foundationProofCommon = (receipt, plan, expected, kind) => {
-  requireEqual(receipt?.schemaVersion, 1, 'Foundation proof schema is unsupported')
-  requireEqual(receipt?.repository, EXPECTED_REPOSITORY, 'Foundation proof repository mismatch')
-  requireEqual(receipt?.sourceCommit, kind === 'rust' ? FOUNDATION_RUST_SOURCE : plan.sourceCommit, 'Foundation proof source mismatch')
-  requireEqual(receipt?.planSha256, sha256Hex(canonicalJson(plan)), 'Foundation proof plan binding mismatch')
-  requireEqual(receipt?.version, kind === 'rust' ? '0.10.0' : kind === 'go' ? 'v0.9.1' : FOUNDATION_VERSION, 'Foundation proof version mismatch')
-  requirePositiveId(receipt?.preparedRunId, 'Foundation proof preparation run ID')
-  requirePositiveId(receipt?.preparedRunAttempt, 'Foundation proof preparation run attempt')
-  requirePositiveId(receipt?.preparedArtifactId, 'Foundation proof preparation artifact ID')
-  requireEqual(String(receipt.preparedRunId), String(expected.runId), 'Foundation proof run binding mismatch')
-  requireEqual(String(receipt.preparedRunAttempt), String(expected.runAttempt), 'Foundation proof attempt binding mismatch')
-  requireEqual(String(receipt.preparedArtifactId), String(expected.artifactId), 'Foundation proof artifact binding mismatch')
-  requirePositiveId(receipt?.observerRunId, 'Foundation proof observer run ID')
-  requirePositiveId(receipt?.observerAttempt, 'Foundation proof observer attempt')
-  if (typeof receipt.observedAt !== 'string' || Number.isNaN(Date.parse(receipt.observedAt))) fail('Foundation proof observation time is invalid')
-}
-
-export function validateFoundationProofReceipt(receipt, { plan, kind, expected }) {
-  foundationProofCommon(receipt, plan, expected, kind)
-  const artifact = plan.artifacts.find(item => item.kind === kind)
-  if (kind === 'npm') {
-    requireEqual(receipt.registry, 'npmjs.org', 'npm proof registry mismatch')
-    requireEqual(receipt.identity, '@elsoul/erpc-sdk', 'npm proof identity mismatch')
-    requireEqual(receipt.state === 'published' || receipt.state === 'reused', true, 'npm proof state is invalid')
-    requireEqual(receipt.expectedSha256, artifact.sha256, 'npm proof expected digest mismatch')
-    requireEqual(receipt.observedSha256, artifact.sha256, 'npm proof observed digest mismatch')
-    requireEqual(receipt.version, artifact.version, 'npm proof version mismatch')
-    if (typeof receipt.tarball !== 'string' || receipt.tarball !== 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz') fail('npm proof tarball URL is not canonical')
-    if (typeof receipt.integrity !== 'string' || !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(receipt.integrity)) fail('npm proof integrity is invalid')
-    if (!receipt.provenance || typeof receipt.provenance !== 'object') fail('npm proof is missing observed provenance')
-    if (receipt.state === 'published') {
-      requireEqual(receipt.auth?.requested, true, 'npm proof lacks an observed publish credential request')
-      requireEqual(receipt.auth?.uploadAttempted, true, 'npm proof lacks an observed upload attempt')
-      if (!['success', 'failure', 'skipped'].includes(receipt.auth?.uploadOutcome)) fail('npm proof upload outcome is invalid')
-    } else {
-      requireEqual(receipt.auth?.requested, false, 'npm reuse proof cannot claim a new credential request')
-      requireEqual(receipt.auth?.uploadAttempted, false, 'npm reuse proof cannot claim an upload attempt')
-    }
-    requireEqual(receipt.auth?.publicProvenanceObserved, true, 'npm proof lacks observed public provenance')
-    const npmClaims = receipt.certificateClaims ?? {}
-    const npmIssuerClaim = npmClaims['1.3.6.1.4.1.57264.1.8'] ?? npmClaims['1.3.6.1.4.1.57264.1.1']
-    requireEqual(npmIssuerClaim, 'https://token.actions.githubusercontent.com', 'npm certificate issuer claim is invalid')
-    for (const [key, value] of Object.entries({
-      '1.3.6.1.4.1.57264.1.9': `https://github.com/${EXPECTED_REPOSITORY}/.github/workflows/release.yml@refs/heads/main`,
-      '1.3.6.1.4.1.57264.1.13': plan.sourceCommit,
-      '1.3.6.1.4.1.57264.1.14': 'refs/heads/main',
-      '1.3.6.1.4.1.57264.1.19': plan.sourceCommit,
-      '1.3.6.1.4.1.57264.1.15': EXPECTED_REPOSITORY_ID,
-      '1.3.6.1.4.1.57264.1.18': `https://github.com/${EXPECTED_REPOSITORY}/.github/workflows/release.yml@refs/heads/main`,
-      '1.3.6.1.4.1.57264.1.20': 'workflow_dispatch',
-    })) requireEqual(npmClaims[key], value, `npm certificate claim ${key} is not bound to the approved source`)
-    const provenanceText = JSON.stringify(receipt.provenance)
-    for (const marker of [EXPECTED_REPOSITORY, FOUNDATION_WORKFLOW, plan.sourceCommit]) if (!provenanceText.includes(marker)) fail(`npm provenance is missing ${marker}`)
-  } else if (kind === 'pypi') {
-    requireEqual(receipt.registry, 'pypi.org', 'PyPI proof registry mismatch')
-    requireEqual(receipt.identity, 'erpc-sdk', 'PyPI proof identity mismatch')
-    requireEqual(receipt.state === 'published' || receipt.state === 'reused' || receipt.state === 'partial-resume', true, 'PyPI proof state is invalid')
-    if (!Array.isArray(receipt.files) || receipt.files.length !== 2) fail('PyPI proof file set is incomplete')
-    const expectedFiles = new Map(plan.artifacts.filter(item => item.kind.startsWith('pypi')).map(item => [item.filename, item.sha256]))
-    const seen = new Set()
-    for (const file of receipt.files) {
-      if (seen.has(file.filename) || !expectedFiles.has(file.filename) || file.sha256 !== expectedFiles.get(file.filename) || file.yanked !== false || typeof file.url !== 'string' || !file.url.startsWith('https://files.pythonhosted.org/') || !Array.isArray(file.attestations) || file.attestations.length === 0 || file.certificateClaims?.['1.3.6.1.4.1.57264.1.8'] !== 'https://token.actions.githubusercontent.com' || file.certificateClaims?.['1.3.6.1.4.1.57264.1.9'] !== `https://github.com/${EXPECTED_REPOSITORY}/.github/workflows/release.yml@refs/heads/main` || file.certificateClaims?.['1.3.6.1.4.1.57264.1.12'] !== `https://github.com/${EXPECTED_REPOSITORY}` || file.certificateClaims?.['1.3.6.1.4.1.57264.1.13'] !== plan.sourceCommit || file.certificateClaims?.['1.3.6.1.4.1.57264.1.14'] !== 'refs/heads/main' || file.certificateClaims?.['1.3.6.1.4.1.57264.1.15'] !== EXPECTED_REPOSITORY_ID || file.certificateClaims?.['1.3.6.1.4.1.57264.1.18'] !== `https://github.com/${EXPECTED_REPOSITORY}/.github/workflows/release.yml@refs/heads/main` || file.certificateClaims?.['1.3.6.1.4.1.57264.1.19'] !== plan.sourceCommit || file.certificateClaims?.['1.3.6.1.4.1.57264.1.20'] !== 'workflow_dispatch') fail('PyPI proof file or attestation binding is invalid')
-      seen.add(file.filename)
-    }
-    if (seen.size !== expectedFiles.size) fail('PyPI proof file set does not match the plan')
-    if (receipt.state === 'reused') {
-      requireEqual(receipt.auth?.requested, false, 'PyPI reuse proof cannot claim a new credential request')
-      requireEqual(receipt.auth?.uploadAttempted, false, 'PyPI reuse proof cannot claim an upload attempt')
-    } else {
-      requireEqual(receipt.auth?.requested, true, 'PyPI proof lacks an observed credential request')
-      requireEqual(receipt.auth?.uploadAttempted, true, 'PyPI proof lacks an observed upload attempt')
-      if (!['success', 'failure', 'skipped'].includes(receipt.auth?.uploadOutcome)) fail('PyPI proof upload outcome is invalid')
-    }
-    requireEqual(receipt.auth?.attestationsVerified, true, 'PyPI proof lacks attestation verification evidence')
-  } else if (kind === 'rubygems') {
-    requireEqual(receipt.registry, 'rubygems.org', 'RubyGems proof registry mismatch')
-    requireEqual(receipt.identity, 'erpc-sdk', 'RubyGems proof identity mismatch')
-    requireEqual(receipt.state === 'published' || receipt.state === 'reused', true, 'RubyGems proof state is invalid')
-    requireEqual(receipt.sha256, artifact.sha256, 'RubyGems proof digest mismatch')
-    if (receipt.state === 'published') {
-      requireEqual(receipt.auth?.requested, true, 'RubyGems proof lacks an observed credential request')
-      requireEqual(receipt.auth?.uploadAttempted, true, 'RubyGems proof lacks an observed upload attempt')
-      requireEqual(receipt.auth?.credentialObserved, true, 'RubyGems proof lacks observed credential material')
-    } else {
-      requireEqual(receipt.auth?.requested, false, 'RubyGems reuse proof cannot claim a new credential request')
-      requireEqual(receipt.auth?.uploadAttempted, false, 'RubyGems reuse proof cannot claim an upload attempt')
-      requireEqual(receipt.auth?.credentialObserved, false, 'RubyGems reuse proof cannot claim credential material')
-    }
-    requireEqual(receipt.credentialCleanup?.envCleared, true, 'RubyGems proof lacks environment cleanup evidence')
-    requireEqual(receipt.credentialCleanup?.filesCleared, true, 'RubyGems proof lacks file cleanup evidence')
-    requireEqual(receipt.consumer?.installed, true, 'RubyGems proof lacks post-cleanup consumer evidence')
-  } else if (kind === 'rust') {
-    requireEqual(receipt.registry, 'crates.io', 'Rust proof registry mismatch')
-    requireEqual(receipt.identity, 'erpc-sdk', 'Rust proof identity mismatch')
-    requireEqual(receipt.version, '0.10.0', 'Rust proof version mismatch')
-    requireEqual(receipt.sourceCommit, FOUNDATION_RUST_SOURCE, 'Rust proof source mismatch')
-    requireEqual(receipt.foundationSourceCommit, plan.sourceCommit, 'Rust proof foundation source mismatch')
-    requireEqual(receipt.sha256, FOUNDATION_RUST_SHA256, 'Rust proof digest mismatch')
-    requireEqual(receipt.registryStatus, 200, 'Rust proof registry status is not 200')
-    requireEqual(receipt.yanked, false, 'Rust proof must observe an unyanked crate')
-    requireEqual(receipt.downloadStatus, 200, 'Rust proof download status is not 200')
-    requireEqual(receipt.auth?.requested, false, 'Rust proof cannot request credentials')
-    requireEqual(receipt.auth?.uploadAttempted, false, 'Rust proof cannot upload')
-  } else if (kind === 'tags') {
-    requireEqual(receipt.registry, 'github.com', 'Tag proof source mismatch')
-    requireEqual(receipt.tags?.release?.sha, plan.sourceCommit, 'Release tag proof target mismatch')
-    requireEqual(receipt.tags?.go?.sha, plan.sourceCommit, 'Go tag proof target mismatch')
-    requireEqual(receipt.tags?.release?.ref, `refs/tags/${FOUNDATION_TAG}`, 'Release tag proof ref mismatch')
-    requireEqual(receipt.tags?.go?.ref, `refs/tags/${FOUNDATION_GO_TAG}`, 'Go tag proof ref mismatch')
-    requireEqual(receipt.auth?.requested, true, 'Tag proof lacks an observed write credential request')
-    requireEqual(receipt.auth?.writeObserved, true, 'Tag proof lacks an observed ref write/read outcome')
-  } else if (kind === 'go') {
-    requireEqual(receipt.registry, 'proxy.golang.org', 'Go proof registry mismatch')
-    requireEqual(receipt.module, 'github.com/elsoul/erpc-sdk/packages/go', 'Go proof module mismatch')
-    requireEqual(receipt.version, 'v0.9.1', 'Go proof version mismatch')
-    requireEqual(receipt.originHash, plan.sourceCommit, 'Go proof proxy origin mismatch')
-    requireEqual(receipt.directOriginHash, plan.sourceCommit, 'Go proof direct origin mismatch')
-    requireEqual(receipt.originSubdir, 'packages/go', 'Go proof proxy subdirectory mismatch')
-    requireEqual(receipt.directOriginSubdir, 'packages/go', 'Go proof direct subdirectory mismatch')
-    if (!/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.sum) || !/^h1:[A-Za-z0-9+/]{43}=?$/.test(receipt.goModSum)) fail('Go proof checksum receipt is malformed')
-    requireArchiveSha(receipt.zipSha256, 'Go proof zip digest')
-    requireEqual(receipt.auth?.requested, false, 'Go proof cannot request publication credentials')
-    requireEqual(receipt.auth?.uploadAttempted, false, 'Go proof cannot upload')
-  } else {
-    fail(`Unknown foundation proof kind ${kind}`)
-  }
-  return receipt
-}
-
-export async function verifyFoundationProofSet({ plan, proofDirectory, manifestFile, expected }) {
-  const normalized = validateFoundationPlan(plan)
-  const required = ['npm-proof.json', 'pypi-proof.json', 'rubygems-proof.json', 'rust-proof.json', 'tag-proof.json', 'go-proof.json']
-  const entries = await readdir(proofDirectory, { withFileTypes: true })
-  if (entries.some(entry => !entry.isFile())) fail('Foundation proof directory contains a non-file member')
-  const names = entries.filter(entry => entry.isFile()).map(entry => entry.name).sort()
-  const allowedNames = [...required, 'foundation-proof-manifest.json'].sort()
-  if (names.some(name => !allowedNames.includes(name)) || names.filter(name => required.includes(name)).length !== required.length) fail('Foundation proof receipt set is incomplete or has extras')
-  let priorReceiptArtifactId
-  const receipts = {}
-  for (const [file, kind] of Object.entries({ 'npm-proof.json': 'npm', 'pypi-proof.json': 'pypi', 'rubygems-proof.json': 'rubygems', 'rust-proof.json': 'rust', 'tag-proof.json': 'tags', 'go-proof.json': 'go' })) {
-    receipts[file] = validateFoundationProofReceipt(JSON.parse(await readFile(join(proofDirectory, file), 'utf8')), { plan: normalized, kind, expected })
-  }
-  const receiptDigests = {}
-  for (const file of Object.keys(receipts)) receiptDigests[file] = sha256Hex(await readFile(join(proofDirectory, file)))
-  if (names.includes('foundation-proof-manifest.json')) {
-    const priorManifest = JSON.parse(await readFile(join(proofDirectory, 'foundation-proof-manifest.json'), 'utf8'))
-    requireEqual(priorManifest?.kind, 'erpc-sdk-foundation-proof-manifest', 'Foundation proof manifest kind mismatch')
-    requireEqual(priorManifest?.planSha256, sha256Hex(canonicalJson(normalized)), 'Foundation proof manifest plan mismatch')
-    requireEqual(priorManifest?.sourceCommit, normalized.sourceCommit, 'Foundation proof manifest source mismatch')
-    requireEqual(canonicalJson(priorManifest?.receipts), canonicalJson(receiptDigests), 'Foundation proof manifest receipt bytes mismatch')
-    if (priorManifest?.proofReceiptsArtifactId !== undefined) priorReceiptArtifactId = requirePositiveId(priorManifest.proofReceiptsArtifactId, 'Foundation proof receipts artifact ID')
-    if (expected.receiptArtifactId !== undefined && priorManifest?.proofReceiptsArtifactId !== undefined) requireEqual(String(priorManifest.proofReceiptsArtifactId), String(expected.receiptArtifactId), 'Foundation proof receipts artifact binding mismatch')
-  }
-  const receiptArtifactId = expected.receiptArtifactId === undefined ? priorReceiptArtifactId : requirePositiveId(expected.receiptArtifactId, 'Foundation proof receipts artifact ID')
-  const manifest = {
-    schemaVersion: 1,
-    kind: 'erpc-sdk-foundation-proof-manifest',
-    repository: EXPECTED_REPOSITORY,
-    sourceCommit: normalized.sourceCommit,
-    version: FOUNDATION_VERSION,
-    planSha256: sha256Hex(canonicalJson(normalized)),
-    preparedRunId: String(expected.runId),
-    preparedRunAttempt: String(expected.runAttempt),
-    preparedArtifactId: String(expected.artifactId),
-    ...(receiptArtifactId === undefined ? {} : { proofReceiptsArtifactId: String(receiptArtifactId) }),
-    receipts: receiptDigests,
-    proofAssets: FOUNDATION_PROOF_ASSETS,
-    state: 'complete',
-  }
-  await writeFile(manifestFile, `${canonicalJson(manifest)}\n`)
-  return manifest
 }
 
 /**
@@ -1550,41 +738,9 @@ export function validateWorkflowContext(context) {
   return { expectedCommit, expectedVersion, publish: publishValue, approvedSha256 }
 }
 
-export function validateFoundationWorkflowContext(context) {
-  const {
-    repository,
-    repositoryId,
-    eventName,
-    eventRef,
-    eventSha,
-    expectedCommit,
-    checkoutHead,
-    checkoutStatus,
-    expectedVersion,
-    mode,
-    workflowRef,
-    workflowSha,
-  } = context
-  requireEqual(repository, EXPECTED_REPOSITORY, 'Unexpected repository')
-  requireEqual(String(repositoryId), EXPECTED_REPOSITORY_ID, 'Unexpected repository ID')
-  requireEqual(eventName, 'workflow_dispatch', 'Foundation release must be manually dispatched')
-  requireEqual(eventRef, 'refs/heads/main', 'Foundation release must run from main')
-  requireSha(expectedCommit, 'Expected foundation commit')
-  requireSha(eventSha, 'Foundation event commit')
-  requireSha(checkoutHead, 'Foundation checkout HEAD')
-  requireEqual(expectedCommit, eventSha, 'Foundation expected commit must match event commit')
-  requireEqual(expectedCommit, checkoutHead, 'Foundation checkout HEAD must match expected commit')
-  requireEqual(checkoutStatus, '', 'Foundation checkout must be clean')
-  requireEqual(workflowRef, `${EXPECTED_REPOSITORY}/${FOUNDATION_WORKFLOW}@refs/heads/main`, 'Foundation workflow identity must bind to the approved main ref')
-  requireEqual(workflowSha, expectedCommit, 'Foundation workflow definition must bind to the approved source')
-  requireFoundationVersion(expectedVersion)
-  if (mode !== 'prepare' && mode !== 'publish') fail('Foundation mode must be prepare or publish')
-  return { expectedCommit, expectedVersion, mode }
-}
-
-const foundationCIRunIsEligible = (run, expected) =>
+const releaseSetCIRunIsEligible = (run, expected) =>
   run?.workflow_id === expected.workflowId &&
-  run?.path === FOUNDATION_CI_WORKFLOW &&
+  run?.path === RELEASE_SET_CI_WORKFLOW &&
   run?.head_sha === expected.sourceCommit &&
   run?.head_branch === 'main' &&
   (run?.event === 'push' || run?.event === 'workflow_dispatch') &&
@@ -1593,9 +749,9 @@ const foundationCIRunIsEligible = (run, expected) =>
   (run?.head_repository?.id === undefined || String(run.head_repository.id) === EXPECTED_REPOSITORY_ID) &&
   (run?.head_repository?.full_name === undefined || run.head_repository.full_name === EXPECTED_REPOSITORY)
 
-export function selectFoundationCIRun({ workflow, runs, expected }) {
+export function selectReleaseSetCIRun({ workflow, runs, expected }) {
   requirePositiveId(workflow?.id, 'CI workflow ID')
-  requireEqual(workflow?.path, FOUNDATION_CI_WORKFLOW, 'CI workflow path mismatch')
+  requireEqual(workflow?.path, RELEASE_SET_CI_WORKFLOW, 'CI workflow path mismatch')
   if (workflow?.url !== undefined && workflow.url !== `https://api.github.com/repos/${EXPECTED_REPOSITORY}/actions/workflows/${workflow.id}`) fail('CI workflow URL is not bound to the expected repository and workflow ID')
   if (!Array.isArray(runs?.workflow_runs) || !Number.isSafeInteger(runs?.total_count) || runs.total_count !== runs.workflow_runs.length || runs.total_count > 100) {
     fail('CI workflow run enumeration is missing, truncated, or malformed')
@@ -1607,10 +763,10 @@ export function selectFoundationCIRun({ workflow, runs, expected }) {
     runIds.add(id)
   }
   const sourceRuns = runs.workflow_runs.filter(run => run?.head_sha === expected.sourceCommit && String(run?.repository?.id ?? run?.repository_id) === EXPECTED_REPOSITORY_ID)
-  if (sourceRuns.some(run => run?.workflow_id === workflow.id && (run?.event === 'pull_request' || run?.head_branch !== 'main' || run?.path !== FOUNDATION_CI_WORKFLOW))) {
+  if (sourceRuns.some(run => run?.workflow_id === workflow.id && (run?.event === 'pull_request' || run?.head_branch !== 'main' || run?.path !== RELEASE_SET_CI_WORKFLOW))) {
     fail('CI proof includes an ineligible pull-request, branch, or workflow run for the release source')
   }
-  const eligible = runs.workflow_runs.filter(run => foundationCIRunIsEligible(run, { ...expected, workflowId: workflow.id }))
+  const eligible = runs.workflow_runs.filter(run => releaseSetCIRunIsEligible(run, { ...expected, workflowId: workflow.id }))
   if (eligible.length === 0) fail('No eligible main CI run exists for the exact release source')
   eligible.sort((left, right) => {
     const created = String(right.created_at ?? '').localeCompare(String(left.created_at ?? ''))
@@ -1632,8 +788,8 @@ export function selectFoundationCIRun({ workflow, runs, expected }) {
   }
 }
 
-export function validateFoundationCIProof({ workflow, runs, selection, recheck, jobs, expected }) {
-  const selected = selectFoundationCIRun({ workflow, runs, expected })
+export function validateReleaseSetCIProof({ workflow, runs, selection, recheck, jobs, expected }) {
+  const selected = selectReleaseSetCIRun({ workflow, runs, expected })
   requireEqual(selection?.id, selected.id, 'CI selected run binding mismatch')
   requireEqual(selection?.runAttempt, selected.runAttempt, 'CI selected attempt binding mismatch')
   const selectedRun = runs.workflow_runs.find(run => Number(run.id) === selected.id)
@@ -1646,7 +802,7 @@ export function validateFoundationCIProof({ workflow, runs, selection, recheck, 
   requireEqual(recheck?.status, 'completed', 'CI recheck is not completed')
   requireEqual(recheck?.conclusion, 'success', 'CI recheck did not succeed')
   if (!Array.isArray(jobs?.jobs) || !Number.isSafeInteger(jobs?.total_count) || jobs.total_count !== jobs.jobs.length || jobs.total_count > 100) fail('CI job enumeration is missing, truncated, or malformed')
-  const requiredJobs = jobs.jobs.filter(job => job?.name === FOUNDATION_CI_JOB)
+  const requiredJobs = jobs.jobs.filter(job => job?.name === RELEASE_SET_CI_JOB)
   if (requiredJobs.length !== 1) fail('CI proof must contain exactly one required-ci job')
   const job = requiredJobs[0]
   requirePositiveId(job.id, 'required-ci job ID')
@@ -1696,91 +852,6 @@ export function classifyRegistryResponse({
     return { state: 'conflict', checksum: version.checksum }
   }
   return { state: 'match', checksum: version.checksum }
-}
-
-/** Verify crate archive paths and Cargo's source provenance marker. */
-export function verifyArchiveContents({
-  fileList,
-  manifest,
-  vcsInfo,
-  expectedVersion,
-  expectedCommit,
-  archiveFile,
-  packageList,
-  archiveList,
-  suppliedManifest,
-  suppliedVcsInfo,
-  expectedArchiveSha256,
-  archivePath,
-  filePath,
-}) {
-  const rawArchiveFile = archiveFile ?? archivePath ?? filePath
-  if (rawArchiveFile !== undefined) {
-    return inspectRust011Archive({
-      filePath: rawArchiveFile,
-      packageList,
-      archiveList: archiveList ?? fileList,
-      suppliedManifest: suppliedManifest ?? manifest,
-      suppliedVcsInfo: suppliedVcsInfo ?? vcsInfo,
-      expectedVersion,
-      expectedCommit,
-      expectedArchiveSha256,
-    })
-  }
-  if (requiresRustArchiveBytes(expectedVersion)) fail(`Rust ${expectedVersion} archive verification requires raw archive bytes`)
-  const entries = String(fileList)
-    .split(/\r?\n/)
-    .map(entry => entry.trim())
-    .filter(Boolean)
-    .map(entry => entry.replace(/\/$/, ''))
-  if (entries.length === 0) fail('Crate archive is empty')
-  if (entries.some(entry => entry.startsWith('/') || entry.split('/').includes('..'))) {
-    fail('Crate archive contains an unsafe path')
-  }
-  const roots = new Set(entries.map(entry => entry.split('/')[0]))
-  const expectedRoot = `${CRATE_NAME}-${expectedVersion}`
-  if (roots.size !== 1 || !roots.has(expectedRoot)) {
-    fail(`Crate archive must contain only the ${expectedRoot} root`)
-  }
-  const requiredPaths = [
-    `${expectedRoot}/Cargo.toml`,
-    `${expectedRoot}/LICENSE`,
-    `${expectedRoot}/README.md`,
-    `${expectedRoot}/src/bitcoin.rs`,
-    `${expectedRoot}/tests/bitcoin.rs`,
-    `${expectedRoot}/.cargo_vcs_info.json`,
-  ]
-  for (const requiredPath of requiredPaths) {
-    if (!entries.includes(requiredPath)) {
-      fail(`Crate archive is missing ${requiredPath}`)
-    }
-  }
-
-  if (manifest !== undefined) {
-    const packageName = manifest.match(/^name = "([^"]+)"$/m)?.[1]
-    const packageVersion = manifest.match(/^version = "([^"]+)"$/m)?.[1]
-    if (packageName !== CRATE_NAME || packageVersion !== expectedVersion) {
-      fail('Crate Cargo.toml package name/version does not match the expected artifact')
-    }
-  }
-
-  let parsedVcs
-  try {
-    parsedVcs = JSON.parse(vcsInfo)
-  } catch {
-    fail('Crate .cargo_vcs_info.json is malformed')
-  }
-  const commit = parsedVcs?.git?.sha1 ?? parsedVcs?.git?.commit
-  if (commit !== expectedCommit) {
-    fail('Crate .cargo_vcs_info.json commit does not match the validated source')
-  }
-  if (parsedVcs?.git?.dirty !== undefined && parsedVcs.git.dirty !== false) {
-    fail('Crate .cargo_vcs_info.json must prove a clean source tree')
-  }
-  if (parsedVcs?.path_in_vcs !== 'packages/rust') {
-    fail('Crate .cargo_vcs_info.json has an unexpected path_in_vcs')
-  }
-  return { root: expectedRoot, commit, pathInVcs: parsedVcs.path_in_vcs }
 }
 
 const rust011ManifestIncludes = Object.freeze([
@@ -1928,18 +999,6 @@ const assertRust011ManifestProfile = (document, label, expectedVersion) => {
   return packageTable
 }
 
-const rust011ManifestIncludeValues = manifest => {
-  const include = manifest.match(/^include\s*=\s*\[([\s\S]*?)\]$/m)?.[1]
-  if (include === undefined) fail('Rust 0.11 archive manifest include list is missing')
-  return [...include.matchAll(/"([^"\r\n]+)"/g)].map(match => match[1])
-}
-
-const rust011PackageBody = manifest => {
-  const packageHeaders = manifest.match(/^\[package\]\s*$/gm) ?? []
-  if (packageHeaders.length !== 1) fail('Rust 0.11 archive Cargo.toml must contain exactly one [package] table')
-  return manifest.split(/^\[package\]\s*$/m)[1]?.split(/^\[[^\]]+\]\s*$/m)[0] ?? ''
-}
-
 /** Inspect the actual raw 0.11 .crate bytes, including licences and source. */
 export async function inspectRust011Archive({
   filePath,
@@ -2065,10 +1124,6 @@ export async function inspectRust011Archive({
   }
 }
 
-// Keep an explicit verification name for callers that distinguish the raw
-// current archive path from the historical text-only helper above.
-export const verifyRust011Archive = inspectRust011Archive
-
 /**
  * Select exactly one Cargo archive for the expected crate version. Cargo has
  * historically emitted both hyphenated and underscore spellings in different
@@ -2154,513 +1209,6 @@ const releaseSetExpectedBundleFiles = plan => [
   'checksums.txt',
 ]
 
-const publicationRecoveryContextPayload = context => {
-  const { contextSha256: _contextSha256, ...payload } = context ?? {}
-  return payload
-}
-
-const publicationRecoveryExpectedArtifacts = Object.freeze({
-  npm: PUBLICATION_RECOVERY_NPM_SHA256,
-  'pypi-wheel': PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256,
-  'pypi-sdist': PUBLICATION_RECOVERY_PYPI_SDIST_SHA256,
-  rubygems: PUBLICATION_RECOVERY_RUBYGEMS_SHA256,
-})
-
-const publicationRecoveryId = (value, label) => requireFuturePositiveId(value, label)
-
-const publicationRecoveryRunTuple = (value, label) => {
-  releaseSetObject(value, label)
-  return {
-    runId: publicationRecoveryId(value.runId, `${label} run ID`),
-    runAttempt: publicationRecoveryId(value.runAttempt, `${label} attempt`),
-  }
-}
-
-/**
- * Validate the live controller identity for the one approved recovery route.
- * This is intentionally separate from validateReleaseSetContext: a normal
- * release-set plan is M-valued and must continue rejecting a C-valued runtime.
- */
-export function validatePublicationRecoveryRuntimeContext(context) {
-  releaseSetKeys(context, [
-    'mode', 'repository', 'repositoryId', 'eventName', 'eventRef', 'eventSha',
-    'expectedControlCommit', 'checkoutHead', 'checkoutStatus', 'workflowRef',
-    'workflowSha', 'mainSha', 'sourceM', 'sourceMAncestor', 'deltaPaths',
-  ], 'Publication recovery runtime context')
-  requireEqual(context.mode, PUBLICATION_RECOVERY_MODE, 'Publication recovery mode is not the approved finite route')
-  requireEqual(context.repository, EXPECTED_REPOSITORY, 'Publication recovery repository mismatch')
-  requireEqual(String(context.repositoryId), EXPECTED_REPOSITORY_ID, 'Publication recovery repository ID mismatch')
-  requireEqual(context.eventName, 'workflow_dispatch', 'Publication recovery must be manually dispatched')
-  requireEqual(context.eventRef, 'refs/heads/main', 'Publication recovery must run on main')
-  requireSha(context.eventSha, 'Publication recovery event SHA')
-  requireSha(context.expectedControlCommit, 'Publication recovery control commit')
-  requireSha(context.checkoutHead, 'Publication recovery checkout HEAD')
-  requireSha(context.workflowSha, 'Publication recovery workflow SHA')
-  requireEqual(context.expectedControlCommit, context.eventSha, 'Publication recovery input must match the live event SHA')
-  requireEqual(context.expectedControlCommit, context.checkoutHead, 'Publication recovery checkout is not the reviewed controller')
-  requireEqual(context.expectedControlCommit, context.workflowSha, 'Publication recovery workflow SHA is not the reviewed controller')
-  requireEqual(context.mainSha, context.expectedControlCommit, 'Publication recovery main ref moved before the control boundary')
-  requireEqual(context.checkoutStatus, '', 'Publication recovery checkout must be clean')
-  requireEqual(context.workflowRef, `${EXPECTED_REPOSITORY}/${RELEASE_SET_WORKFLOW}@refs/heads/main`, 'Publication recovery workflow ref mismatch')
-  requireEqual(context.sourceM, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery package source M mismatch')
-  requireEqual(context.sourceMAncestor, true, 'Publication recovery source M is not an ancestor of controller C')
-  if (!Array.isArray(context.deltaPaths)) fail('Publication recovery M-to-C delta is missing')
-  const delta = [...context.deltaPaths].sort()
-  const expected = [...PUBLICATION_RECOVERY_ALLOWED_DELTA].sort()
-  requireEqual(canonicalJson(delta), canonicalJson(expected), 'Publication recovery M-to-C delta is outside the four approved files')
-  return { controlCommit: context.expectedControlCommit, sourceM: context.sourceM, deltaPaths: delta }
-}
-
-/** Build the immutable recovery context recorded outside the public asset set. */
-export function buildPublicationRecoveryContext({ runtime, preparation, originalPublication, recoveryRun, ciProof, sourceCiProof, c1Publisher }) {
-  const checkedRuntime = validatePublicationRecoveryRuntimeContext(runtime)
-  const checkedPreparation = publicationRecoveryRunTuple(preparation, 'Publication recovery preparation')
-  requireEqual(preparation.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery preparation source mismatch')
-  requireEqual(preparation.planSha256, PUBLICATION_RECOVERY_PLAN_SHA256, 'Publication recovery preparation plan mismatch')
-  const checkedOriginal = publicationRecoveryRunTuple(originalPublication, 'Publication recovery original publication')
-  requireEqual(checkedOriginal.runId, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID, 'Publication recovery original publication run mismatch')
-  requireEqual(checkedOriginal.runAttempt, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT, 'Publication recovery original publication attempt mismatch')
-  const checkedRecovery = publicationRecoveryRunTuple(recoveryRun, 'Publication recovery run')
-  if (ciProof !== undefined) {
-    releaseSetObject(ciProof, 'Publication recovery C CI proof')
-    requireEqual(ciProof.sourceCommit, checkedRuntime.controlCommit, 'Publication recovery C CI source mismatch')
-    requireEqual(ciProof.conclusion, 'success', 'Publication recovery C CI did not succeed')
-  }
-  if (sourceCiProof !== undefined) {
-    releaseSetObject(sourceCiProof, 'Publication recovery M CI proof')
-    requireEqual(sourceCiProof.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery M CI source mismatch')
-    requireEqual(sourceCiProof.conclusion, 'success', 'Publication recovery M CI did not succeed')
-  }
-  const payload = {
-    schemaVersion: 1,
-    kind: 'erpc-sdk-publication-recovery-context',
-    mode: PUBLICATION_RECOVERY_MODE,
-    repository: EXPECTED_REPOSITORY,
-    repositoryId: EXPECTED_REPOSITORY_ID,
-    sourceM: PUBLICATION_RECOVERY_SOURCE_M,
-    controlCommit: checkedRuntime.controlCommit,
-    controlWorkflow: RELEASE_SET_WORKFLOW,
-    controlWorkflowRef: runtime.workflowRef,
-    event: { name: runtime.eventName, ref: runtime.eventRef, sha: runtime.eventSha },
-    checkout: { head: runtime.checkoutHead, status: runtime.checkoutStatus },
-    deltaPaths: [...runtime.deltaPaths].sort(),
-    planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-    preparation: { ...checkedPreparation, sourceCommit: PUBLICATION_RECOVERY_SOURCE_M, artifactId: String(preparation.artifactId), bindingArtifactId: String(preparation.bindingArtifactId), planSha256: PUBLICATION_RECOVERY_PLAN_SHA256 },
-    originalPublication: {
-      ...checkedOriginal,
-      sourceCommit: PUBLICATION_RECOVERY_SOURCE_M,
-      workflowPath: RELEASE_SET_WORKFLOW,
-      status: originalPublication.status,
-      conclusion: originalPublication.conclusion,
-      jobOutcomes: originalPublication.jobOutcomes,
-      outcomes: originalPublication.outcomes,
-    },
-    recoveryRun: checkedRecovery,
-    ciProof,
-    sourceCiProof,
-    ...(c1Publisher === undefined ? {} : { c1Publisher }),
-    registryWrites: { npm: false, pypi: c1Publisher === undefined, rubygems: false, rust: false },
-  }
-  return { ...payload, contextSha256: sha256Hex(canonicalJson(payload)) }
-}
-
-export function buildPublicationFinishContext({ baseContext, runtime, recoveryRun, ciProof, sourceCiProof, c1Publisher }) {
-  validatePublicationRecoveryContext(baseContext, { requireCiProof: true })
-  const checkedRuntime = validatePublicationRecoveryRuntimeContext(runtime)
-  requireEqual(c1Publisher?.sourceCommit, PUBLICATION_FINISH_C1_SOURCE, 'Publication finish C1 source mismatch')
-  const { contextSha256: _baseContextSha256, ...basePayload } = baseContext
-  const payload = {
-    ...basePayload,
-    mode: PUBLICATION_RECOVERY_MODE,
-    controlCommit: checkedRuntime.controlCommit,
-    event: { name: runtime.eventName, ref: runtime.eventRef, sha: runtime.eventSha },
-    checkout: { head: runtime.checkoutHead, status: runtime.checkoutStatus },
-    controlWorkflowRef: runtime.workflowRef,
-    deltaPaths: [...runtime.deltaPaths].sort(),
-    recoveryRun: publicationRecoveryRunTuple(recoveryRun, 'Publication finish run'),
-    ciProof,
-    sourceCiProof,
-    c1Publisher,
-    registryWrites: { npm: false, pypi: false, rubygems: false, rust: false },
-  }
-  releaseSetObject(ciProof, 'Publication finish C2 CI proof')
-  requireEqual(ciProof.sourceCommit, checkedRuntime.controlCommit, 'Publication finish C2 CI source mismatch')
-  requireEqual(ciProof.conclusion, 'success', 'Publication finish C2 CI did not succeed')
-  return { ...payload, contextSha256: sha256Hex(canonicalJson(payload)) }
-}
-
-/**
- * Authenticate a recovery context at every read/write boundary.  The context
- * hash covers the frozen M/preparation/publication tuple and actual C run;
- * callers must pass the same object again before an effect.
- */
-export function validatePublicationRecoveryContext(context, { requireCiProof = false } = {}) {
-  releaseSetKeys(context, [
-    'schemaVersion', 'kind', 'mode', 'repository', 'repositoryId', 'sourceM',
-    'controlCommit', 'controlWorkflow', 'controlWorkflowRef', 'event', 'checkout',
-    'deltaPaths', 'planSha256', 'preparation', 'originalPublication', 'recoveryRun',
-    'ciProof', 'sourceCiProof', 'c1Publisher', 'registryWrites', 'contextSha256',
-  ], 'Publication recovery context')
-  requireEqual(context.schemaVersion, 1, 'Publication recovery context schema mismatch')
-  requireEqual(context.kind, 'erpc-sdk-publication-recovery-context', 'Publication recovery context kind mismatch')
-  requireEqual(context.mode, PUBLICATION_RECOVERY_MODE, 'Publication recovery context mode mismatch')
-  requireEqual(context.sourceM, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery context source M mismatch')
-  requireEqual(context.planSha256, PUBLICATION_RECOVERY_PLAN_SHA256, 'Publication recovery context plan mismatch')
-  requireEqual(context.controlCommit, context.event?.sha, 'Publication recovery context control/event mismatch')
-  requireEqual(context.controlCommit, context.checkout?.head, 'Publication recovery context checkout mismatch')
-  requireEqual(context.checkout?.status, '', 'Publication recovery context checkout is dirty')
-  requireEqual(context.controlWorkflow, RELEASE_SET_WORKFLOW, 'Publication recovery context workflow mismatch')
-  requireEqual(context.controlWorkflowRef, `${EXPECTED_REPOSITORY}/${RELEASE_SET_WORKFLOW}@refs/heads/main`, 'Publication recovery context workflow ref mismatch')
-  validatePublicationRecoveryRuntimeContext({
-    mode: context.mode,
-    repository: context.repository,
-    repositoryId: context.repositoryId,
-    eventName: context.event?.name,
-    eventRef: context.event?.ref,
-    eventSha: context.event?.sha,
-    expectedControlCommit: context.controlCommit,
-    checkoutHead: context.checkout?.head,
-    checkoutStatus: context.checkout?.status,
-    workflowRef: context.controlWorkflowRef,
-    workflowSha: context.controlCommit,
-    mainSha: context.controlCommit,
-    sourceM: context.sourceM,
-    sourceMAncestor: true,
-    deltaPaths: context.deltaPaths,
-  })
-  const preparation = { ...publicationRecoveryRunTuple(context.preparation, 'Publication recovery context preparation'), artifactId: publicationRecoveryId(context.preparation.artifactId, 'Publication recovery context preparation artifact'), bindingArtifactId: publicationRecoveryId(context.preparation.bindingArtifactId, 'Publication recovery context preparation binding artifact') }
-  requireEqual(preparation.runId, PUBLICATION_RECOVERY_PREPARED_RUN_ID, 'Publication recovery context preparation run mismatch')
-  requireEqual(preparation.runAttempt, PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT, 'Publication recovery context preparation attempt mismatch')
-  requireEqual(preparation.artifactId, PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID, 'Publication recovery context preparation artifact mismatch')
-  requireEqual(preparation.bindingArtifactId, PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID, 'Publication recovery context preparation binding artifact mismatch')
-  requireEqual(context.preparation.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery context preparation source mismatch')
-  requireEqual(context.preparation.planSha256, PUBLICATION_RECOVERY_PLAN_SHA256, 'Publication recovery context preparation digest mismatch')
-  const original = publicationRecoveryRunTuple(context.originalPublication, 'Publication recovery context original publication')
-  requireEqual(original.runId, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID, 'Publication recovery context original publication run mismatch')
-  requireEqual(original.runAttempt, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT, 'Publication recovery context original publication attempt mismatch')
-  requireEqual(context.originalPublication.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery context original publication source mismatch')
-  requireEqual(context.originalPublication.workflowPath, RELEASE_SET_WORKFLOW, 'Publication recovery context original publication workflow mismatch')
-  requireEqual(context.originalPublication.status, 'completed', 'Publication recovery original publication is not terminal')
-  requireEqual(context.originalPublication.conclusion, 'failure', 'Publication recovery original publication outcome mismatch')
-  validatePublicationRecoveryOriginalPublication({
-    run: { id: Number(original.runId), run_attempt: Number(original.runAttempt), repository: { full_name: EXPECTED_REPOSITORY, id: Number(EXPECTED_REPOSITORY_ID) }, path: RELEASE_SET_WORKFLOW, head_branch: 'main', head_sha: PUBLICATION_RECOVERY_SOURCE_M, event: 'workflow_dispatch', status: context.originalPublication.status, conclusion: context.originalPublication.conclusion },
-    jobs: context.originalPublication.jobOutcomes,
-    outcomes: context.originalPublication.outcomes,
-  })
-  const recovery = publicationRecoveryRunTuple(context.recoveryRun, 'Publication recovery context run')
-  if (requireCiProof && context.ciProof === undefined) fail('Publication recovery context is missing C CI proof')
-  if (requireCiProof && context.sourceCiProof === undefined) fail('Publication recovery context is missing M CI proof')
-  if (context.ciProof !== undefined) {
-    requireEqual(context.ciProof.sourceCommit, context.controlCommit, 'Publication recovery context C CI source mismatch')
-    requireEqual(context.ciProof.conclusion, 'success', 'Publication recovery context C CI outcome mismatch')
-  }
-  if (context.sourceCiProof !== undefined) {
-    requireEqual(context.sourceCiProof.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery context M CI source mismatch')
-    requireEqual(context.sourceCiProof.conclusion, 'success', 'Publication recovery context M CI outcome mismatch')
-  }
-  if (context.c1Publisher !== undefined) {
-    releaseSetKeys(context.c1Publisher, ['sourceCommit', 'runId', 'runAttempt', 'jobId', 'ciRunId', 'ciRunAttempt', 'ciJobId', 'pypiArtifactId', 'contextArtifactId'], 'Publication recovery C1 publisher descriptor')
-    requireEqual(context.c1Publisher.sourceCommit, PUBLICATION_FINISH_C1_SOURCE, 'Publication recovery C1 publisher source mismatch')
-    requireEqual(context.c1Publisher.runId, PUBLICATION_FINISH_C1_RUN_ID, 'Publication recovery C1 publisher run mismatch')
-    requireEqual(context.c1Publisher.runAttempt, PUBLICATION_FINISH_C1_RUN_ATTEMPT, 'Publication recovery C1 publisher attempt mismatch')
-    requireEqual(context.c1Publisher.jobId, PUBLICATION_FINISH_C1_PYPI_JOB_ID, 'Publication recovery C1 publisher job mismatch')
-    requireEqual(context.c1Publisher.ciRunId, PUBLICATION_FINISH_C1_CI_RUN_ID, 'Publication recovery C1 CI run mismatch')
-    requireEqual(context.c1Publisher.ciRunAttempt, PUBLICATION_FINISH_C1_CI_RUN_ATTEMPT, 'Publication recovery C1 CI attempt mismatch')
-    requireEqual(context.c1Publisher.ciJobId, PUBLICATION_FINISH_C1_CI_JOB_ID, 'Publication recovery C1 CI job mismatch')
-    requireEqual(context.c1Publisher.pypiArtifactId, PUBLICATION_FINISH_C1_PYPI_ARTIFACT_ID, 'Publication recovery C1 proof artifact mismatch')
-    requireEqual(context.c1Publisher.contextArtifactId, PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_ID, 'Publication recovery C1 context artifact mismatch')
-  }
-  releaseSetKeys(context.registryWrites, ['npm', 'pypi', 'rubygems', 'rust'], 'Publication recovery registry-write capability')
-  requireEqual(context.registryWrites.npm, false, 'Publication recovery unexpectedly grants npm write capability')
-  requireEqual(context.registryWrites.rubygems, false, 'Publication recovery unexpectedly grants RubyGems write capability')
-  requireEqual(context.registryWrites.rust, false, 'Publication recovery unexpectedly grants Rust write capability')
-  requireEqual(context.registryWrites.pypi, context.c1Publisher === undefined, 'Publication recovery PyPI write capability mismatch')
-  requireArchiveSha(context.contextSha256, 'Publication recovery context hash')
-  requireEqual(context.contextSha256, sha256Hex(canonicalJson(publicationRecoveryContextPayload(context))), 'Publication recovery context hash mismatch')
-  return { ...context, preparation, originalPublication: original, recoveryRun: recovery }
-}
-
-/** Authenticate the observed terminal failure and its individual job outcomes. */
-export function validatePublicationRecoveryOriginalPublication({ run, jobs, outcomes }) {
-  requireEqual(run?.id, Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), 'Original publication run ID mismatch')
-  requireEqual(run?.run_attempt, Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT), 'Original publication attempt mismatch')
-  requireEqual(run?.repository?.full_name, EXPECTED_REPOSITORY, 'Original publication repository mismatch')
-  requireEqual(String(run?.repository?.id), EXPECTED_REPOSITORY_ID, 'Original publication repository ID mismatch')
-  requireEqual(run?.path, RELEASE_SET_WORKFLOW, 'Original publication workflow mismatch')
-  requireEqual(run?.head_branch, 'main', 'Original publication branch mismatch')
-  requireEqual(run?.head_sha, PUBLICATION_RECOVERY_SOURCE_M, 'Original publication source mismatch')
-  requireEqual(run?.event, 'workflow_dispatch', 'Original publication event mismatch')
-  requireEqual(run?.status, 'completed', 'Original publication is not complete')
-  requireEqual(run?.conclusion, 'failure', 'Original publication was not the recorded failure')
-  if (!Array.isArray(jobs) || jobs.length === 0) fail('Original publication job outcomes are missing')
-  const seen = new Set()
-  for (const job of jobs) {
-    const identity = `${job?.id ?? ''}/${job?.run_attempt ?? ''}`
-    if (seen.has(identity)) fail('Original publication job outcomes contain duplicate identities')
-    seen.add(identity)
-    publicationRecoveryId(job?.id, 'Original publication job ID')
-    requireEqual(job?.run_id, Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), 'Original publication job run mismatch')
-    requireEqual(job?.run_attempt, Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT), 'Original publication job attempt mismatch')
-    requireEqual(job?.status, 'completed', 'Original publication job is not terminal')
-    if (!['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'skipped'].includes(job?.conclusion)) fail('Original publication job conclusion is invalid')
-  }
-  const jobsById = new Map(jobs.map(job => [String(job.id), job]))
-  const npmJob = jobsById.get(PUBLICATION_RECOVERY_ORIGINAL_NPM_JOB_ID)
-  const pypiJob = jobsById.get(PUBLICATION_RECOVERY_ORIGINAL_PYPI_JOB_ID)
-  const rubygemsJob = jobsById.get(PUBLICATION_RECOVERY_ORIGINAL_RUBYGEMS_JOB_ID)
-  for (const [job, label] of [[npmJob, 'npm'], [pypiJob, 'PyPI'], [rubygemsJob, 'RubyGems']]) {
-    if (job === undefined || !Array.isArray(job.steps)) fail(`Original publication ${label} individual job step evidence is missing`)
-  }
-  const stepConclusion = (job, needle, label) => {
-    const matches = job.steps.filter(step => `${step?.name ?? ''}`.toLowerCase().includes(needle))
-    if (matches.length !== 1) fail(`Original publication ${label} step evidence is missing or ambiguous`)
-    return matches[0]?.conclusion
-  }
-  requireEqual(stepConclusion(npmJob, 'publish exact npm archive once', 'npm upload'), 'success', 'Original publication npm upload step evidence mismatch')
-  requireEqual(stepConclusion(npmJob, 'observe npm public bytes', 'npm observer'), 'failure', 'Original publication npm observer step evidence mismatch')
-  requireEqual(stepConclusion(pypiJob, 'publish exact missing pypi files', 'PyPI upload'), 'skipped', 'Original publication PyPI upload step evidence mismatch')
-  requireEqual(stepConclusion(pypiJob, 'observe pypi files', 'PyPI observer'), 'failure', 'Original publication PyPI observer step evidence mismatch')
-  requireEqual(stepConclusion(rubygemsJob, 'publish the exact reviewed gem once', 'RubyGems upload'), 'success', 'Original publication RubyGems upload step evidence mismatch')
-  requireEqual(rubygemsJob.conclusion, 'success', 'Original publication RubyGems job outcome mismatch')
-  releaseSetKeys(outcomes, ['npmPublished', 'rubygemsPublished', 'pypiUploadAttempted', 'pypiBeforeUploadFailure', 'npmObserverFailure', 'npmJobConclusion', 'npmUploadStepConclusion', 'npmObserverStepConclusion', 'rubygemsJobConclusion', 'rubygemsUploadStepConclusion', 'pypiJobConclusion', 'pypiUploadStepConclusion', 'pypiObserverStepConclusion'], 'Original publication outcomes')
-  requireEqual(outcomes.npmPublished, true, 'Original publication did not authenticate npm upload step success')
-  requireEqual(outcomes.npmJobConclusion, 'failure', 'Original publication npm job failure is not retained')
-  requireEqual(outcomes.npmUploadStepConclusion, 'success', 'Original publication npm upload step was not successful')
-  requireEqual(outcomes.npmObserverStepConclusion, 'failure', 'Original publication npm observer failure is not retained')
-  requireEqual(outcomes.rubygemsPublished, true, 'Original publication did not authenticate RubyGems success')
-  requireEqual(outcomes.rubygemsJobConclusion, 'success', 'Original publication RubyGems job outcome mismatch')
-  requireEqual(outcomes.rubygemsUploadStepConclusion, 'success', 'Original publication RubyGems upload step mismatch')
-  requireEqual(outcomes.pypiUploadAttempted, false, 'Original publication unexpectedly uploaded PyPI bytes')
-  requireEqual(outcomes.pypiBeforeUploadFailure, true, 'Original publication PyPI failure was not before upload')
-  requireEqual(outcomes.pypiJobConclusion, 'failure', 'Original publication PyPI job failure is not retained')
-  requireEqual(outcomes.pypiUploadStepConclusion, 'skipped', 'Original publication PyPI upload step was not actually skipped')
-  requireEqual(outcomes.pypiObserverStepConclusion, 'failure', 'Original publication PyPI observer failure is not retained')
-  return { runId: PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID, runAttempt: PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT, jobs: jobs.length, outcomes }
-}
-
-/** Authenticate the one approved C1 PyPI publication for the finish-only route. */
-export function validatePublicationFinishC1Evidence({ publicationRun, pypiJob, ciRun, ciJob, pypiProof, c1Context, pypiArtifact, contextArtifact, pypiZipSha256, contextZipSha256 }) {
-  releaseSetObject(publicationRun, 'C1 publication run')
-  requireEqual(publicationRun.id, Number(PUBLICATION_FINISH_C1_RUN_ID), 'C1 publication run ID mismatch')
-  requireEqual(publicationRun.run_attempt, Number(PUBLICATION_FINISH_C1_RUN_ATTEMPT), 'C1 publication attempt mismatch')
-  requireEqual(publicationRun.repository?.full_name, EXPECTED_REPOSITORY, 'C1 publication repository mismatch')
-  requireEqual(String(publicationRun.repository?.id), EXPECTED_REPOSITORY_ID, 'C1 publication repository ID mismatch')
-  requireEqual(publicationRun.path, RELEASE_SET_WORKFLOW, 'C1 publication workflow mismatch')
-  requireEqual(publicationRun.head_branch, 'main', 'C1 publication branch mismatch')
-  requireEqual(publicationRun.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 publication source mismatch')
-  requireEqual(publicationRun.event, 'workflow_dispatch', 'C1 publication event mismatch')
-  requireEqual(publicationRun.status, 'completed', 'C1 publication is not terminal')
-  requireEqual(publicationRun.conclusion, 'failure', 'C1 publication parent outcome mismatch')
-  releaseSetObject(pypiJob, 'C1 PyPI job')
-  requireEqual(pypiJob.id, Number(PUBLICATION_FINISH_C1_PYPI_JOB_ID), 'C1 PyPI job ID mismatch')
-  requireEqual(pypiJob.run_id, Number(PUBLICATION_FINISH_C1_RUN_ID), 'C1 PyPI job run mismatch')
-  requireEqual(pypiJob.run_attempt, Number(PUBLICATION_FINISH_C1_RUN_ATTEMPT), 'C1 PyPI job attempt mismatch')
-  requireEqual(pypiJob.name, 'Publish or reuse only the missing PyPI recovery files', 'C1 PyPI job name mismatch')
-  requireEqual(pypiJob.status, 'completed', 'C1 PyPI job is not terminal')
-  requireEqual(pypiJob.conclusion, 'success', 'C1 PyPI job did not succeed')
-  requireEqual(pypiJob.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 PyPI job source mismatch')
-  const c1Step = needle => {
-    const matches = (pypiJob.steps ?? []).filter(step => `${step?.name ?? ''}`.toLowerCase() === needle)
-    if (matches.length !== 1) fail(`C1 PyPI step evidence is missing or ambiguous: ${needle}`)
-    return matches[0].conclusion
-  }
-  requireEqual(c1Step('upload missing pypi bytes exactly once with trusted publishing'), 'success', 'C1 PyPI upload outcome mismatch')
-  requireEqual(c1Step('observe pypi bytes, attestations, and fresh consumers'), 'success', 'C1 PyPI observer outcome mismatch')
-  releaseSetObject(ciRun, 'C1 CI run')
-  requireEqual(ciRun.id, Number(PUBLICATION_FINISH_C1_CI_RUN_ID), 'C1 CI run ID mismatch')
-  requireEqual(ciRun.run_attempt, Number(PUBLICATION_FINISH_C1_CI_RUN_ATTEMPT), 'C1 CI attempt mismatch')
-  requireEqual(ciRun.path, RELEASE_SET_CI_WORKFLOW, 'C1 CI workflow mismatch')
-  requireEqual(ciRun.head_branch, 'main', 'C1 CI branch mismatch')
-  requireEqual(ciRun.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 CI source mismatch')
-  requireEqual(ciRun.event, 'push', 'C1 CI event mismatch')
-  requireEqual(ciRun.status, 'completed', 'C1 CI is not terminal')
-  requireEqual(ciRun.conclusion, 'success', 'C1 CI did not succeed')
-  requireEqual(ciRun.repository?.full_name, EXPECTED_REPOSITORY, 'C1 CI repository mismatch')
-  releaseSetObject(ciJob, 'C1 CI job')
-  requireEqual(ciJob.id, Number(PUBLICATION_FINISH_C1_CI_JOB_ID), 'C1 CI job ID mismatch')
-  requireEqual(ciJob.run_id, Number(PUBLICATION_FINISH_C1_CI_RUN_ID), 'C1 CI job run mismatch')
-  requireEqual(ciJob.run_attempt, Number(PUBLICATION_FINISH_C1_CI_RUN_ATTEMPT), 'C1 CI job attempt mismatch')
-  requireEqual(ciJob.name, FOUNDATION_CI_JOB, 'C1 CI required job mismatch')
-  requireEqual(ciJob.status, 'completed', 'C1 CI job is not terminal')
-  requireEqual(ciJob.conclusion, 'success', 'C1 CI job did not succeed')
-  requireEqual(ciJob.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 CI job source mismatch')
-  validatePublicationRecoveryContext(c1Context, { requireCiProof: true })
-  const pypiSources = Object.fromEntries(Object.entries(pypiProof.publishers ?? {}).map(([filename, publisher]) => [filename, publisher.sourceCommit]))
-  validatePublicationRecoveryReceipt(pypiProof, { kind: 'pypi', context: c1Context, pypiPublisherSources: pypiSources })
-  requireEqual(pypiProof.observer.sourceCommit, PUBLICATION_FINISH_C1_SOURCE, 'C1 PyPI proof observer source mismatch')
-  for (const file of pypiProof.files ?? []) {
-    const expected = file.filename === 'erpc_sdk-0.11.0-py3-none-any.whl' ? PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256 : file.filename === 'erpc_sdk-0.11.0.tar.gz' ? PUBLICATION_RECOVERY_PYPI_SDIST_SHA256 : undefined
-    if (expected === undefined) fail(`C1 PyPI proof contains an unknown file: ${file.filename}`)
-    requireEqual(file.sha256, expected, `C1 PyPI proof ${file.filename} digest mismatch`)
-    requireEqual(file.certificateClaims?.['1.3.6.1.4.1.57264.1.13'], PUBLICATION_FINISH_C1_SOURCE, `C1 PyPI proof ${file.filename} certificate source mismatch`)
-    const invocation = `https://github.com/${EXPECTED_REPOSITORY}/actions/runs/${PUBLICATION_FINISH_C1_RUN_ID}/attempts/${PUBLICATION_FINISH_C1_RUN_ATTEMPT}`
-    requireEqual(file.certificateClaims?.['1.3.6.1.4.1.57264.1.20'], 'workflow_dispatch', `C1 PyPI proof ${file.filename} certificate event mismatch`)
-    requireEqual(file.certificateClaims?.['1.3.6.1.4.1.57264.1.21'], invocation, `C1 PyPI proof ${file.filename} certificate invocation mismatch`)
-    requireEqual(file.publisher?.sourceCommit, PUBLICATION_FINISH_C1_SOURCE, `C1 PyPI proof ${file.filename} publisher source mismatch`)
-    requireEqual(file.publisher?.publisherRunId, PUBLICATION_FINISH_C1_RUN_ID, `C1 PyPI proof ${file.filename} publisher run mismatch`)
-    requireEqual(file.publisher?.publisherAttempt, PUBLICATION_FINISH_C1_RUN_ATTEMPT, `C1 PyPI proof ${file.filename} publisher attempt mismatch`)
-    requireEqual(file.publisher?.invocation, invocation, `C1 PyPI proof ${file.filename} publisher invocation mismatch`)
-  }
-  requireEqual(pypiArtifact?.id, Number(PUBLICATION_FINISH_C1_PYPI_ARTIFACT_ID), 'C1 PyPI proof artifact ID mismatch')
-  requireEqual(pypiArtifact?.name, `release-set-pypi-proof-${PUBLICATION_FINISH_C1_RUN_ID}-${PUBLICATION_FINISH_C1_RUN_ATTEMPT}`, 'C1 PyPI proof artifact name mismatch')
-  requireEqual(pypiArtifact?.expired, false, 'C1 PyPI proof artifact is expired')
-  requireEqual(pypiArtifact?.digest, `sha256:${PUBLICATION_FINISH_C1_PYPI_ARTIFACT_SHA256}`, 'C1 PyPI proof artifact digest mismatch')
-  requireEqual(pypiArtifact?.workflow_run?.id, Number(PUBLICATION_FINISH_C1_RUN_ID), 'C1 PyPI proof artifact producer mismatch')
-  requireEqual(pypiArtifact?.workflow_run?.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 PyPI proof artifact source mismatch')
-  requireEqual(contextArtifact?.id, Number(PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_ID), 'C1 context artifact ID mismatch')
-  requireEqual(contextArtifact?.name, `publication-recovery-context-${PUBLICATION_FINISH_C1_RUN_ID}-${PUBLICATION_FINISH_C1_RUN_ATTEMPT}`, 'C1 context artifact name mismatch')
-  requireEqual(contextArtifact?.expired, false, 'C1 context artifact is expired')
-  requireEqual(contextArtifact?.digest, `sha256:${PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_SHA256}`, 'C1 context artifact digest mismatch')
-  requireEqual(contextArtifact?.workflow_run?.id, Number(PUBLICATION_FINISH_C1_RUN_ID), 'C1 context artifact producer mismatch')
-  requireEqual(contextArtifact?.workflow_run?.head_sha, PUBLICATION_FINISH_C1_SOURCE, 'C1 context artifact source mismatch')
-  requireEqual(pypiZipSha256, PUBLICATION_FINISH_C1_PYPI_ARTIFACT_SHA256, 'C1 PyPI proof ZIP bytes mismatch')
-  requireEqual(contextZipSha256, PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_SHA256, 'C1 context ZIP bytes mismatch')
-  return { sourceCommit: PUBLICATION_FINISH_C1_SOURCE, runId: PUBLICATION_FINISH_C1_RUN_ID, runAttempt: PUBLICATION_FINISH_C1_RUN_ATTEMPT, jobId: PUBLICATION_FINISH_C1_PYPI_JOB_ID, ciRunId: PUBLICATION_FINISH_C1_CI_RUN_ID, ciRunAttempt: PUBLICATION_FINISH_C1_CI_RUN_ATTEMPT, ciJobId: PUBLICATION_FINISH_C1_CI_JOB_ID, pypiArtifactId: PUBLICATION_FINISH_C1_PYPI_ARTIFACT_ID, contextArtifactId: PUBLICATION_FINISH_C1_CONTEXT_ARTIFACT_ID }
-}
-
-/**
- * Verify the frozen plan/bundle directory before any recovery registry
- * credential is requested.  This calls the ordinary byte/profile verifier;
- * recovery only changes the accepted identity context, never archive bytes.
- */
-export async function validatePublicationRecoveryBundle({ plan, artifactDirectory, binding, bindingArtifactId, bundleZip, bindingZip, bundleMetadata, bindingMetadata, bindingDirectory } = {}) {
-  const normalized = validateReleaseSetPlan(plan)
-  requireEqual(releaseSetPlanDigest(normalized), PUBLICATION_RECOVERY_PLAN_SHA256, 'Publication recovery plan digest mismatch')
-  requireEqual(normalized.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery plan source mismatch')
-  requireEqual(normalized.versions.nonRustVersion, PUBLICATION_RECOVERY_VERSION, 'Publication recovery non-Rust version mismatch')
-  requireEqual(normalized.versions.rustVersion, PUBLICATION_RECOVERY_VERSION, 'Publication recovery Rust version mismatch')
-  requireEqual(normalized.tags.commit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery tag source must remain M')
-  const expectedArchive = publicationRecoveryExpectedArtifacts
-  for (const artifact of normalized.artifacts) requireEqual(artifact.sha256, expectedArchive[artifact.kind], `Publication recovery ${artifact.kind} archive digest mismatch`)
-  const expectedFiles = [...PUBLICATION_RECOVERY_BUNDLE_FILES].sort()
-  const actualEntries = (await readdir(artifactDirectory, { withFileTypes: true })).map(entry => entry.name).sort()
-  requireEqual(canonicalJson(actualEntries), canonicalJson(expectedFiles), 'Publication recovery bundle members are not the frozen nine files')
-  const prepared = await ingestReleaseSetBundle({ plan: normalized, artifactDirectory })
-  if (bundleZip !== undefined || bindingZip !== undefined) {
-    if (bundleZip === undefined || bindingZip === undefined || bundleMetadata === undefined || bindingMetadata === undefined || bindingDirectory === undefined) fail('Publication recovery raw ZIP evidence is incomplete')
-    requireEqual(await sha256File(bundleZip), PUBLICATION_RECOVERY_BUNDLE_ZIP_SHA256, 'Publication recovery bundle ZIP digest mismatch')
-    requireEqual(await sha256File(bindingZip), PUBLICATION_RECOVERY_BINDING_ZIP_SHA256, 'Publication recovery binding ZIP digest mismatch')
-    await verifyReleaseSetArtifactZip({ zipFile: bundleZip, metadata: bundleMetadata, expectedId: PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID, consumedDirectory: artifactDirectory, expectedName: `release-set-bundle-${PUBLICATION_RECOVERY_SOURCE_M}` })
-    await verifyReleaseSetArtifactZip({ zipFile: bindingZip, metadata: bindingMetadata, expectedId: PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID, consumedDirectory: bindingDirectory, expectedName: `release-set-binding-${PUBLICATION_RECOVERY_PREPARED_RUN_ID}-${PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT}` })
-  }
-  if (binding !== undefined) {
-    validateReleaseSetPreparationBinding(binding, { plan: normalized, expected: { runId: PUBLICATION_RECOVERY_PREPARED_RUN_ID, runAttempt: PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT, artifactId: PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID } })
-    if (bindingArtifactId !== undefined) requireEqual(String(bindingArtifactId), PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID, 'Publication recovery binding artifact ID mismatch')
-  }
-  return { plan: normalized, prepared, sourceCommit: PUBLICATION_RECOVERY_SOURCE_M, planSha256: PUBLICATION_RECOVERY_PLAN_SHA256, bundleFiles: expectedFiles }
-}
-
-const publicationRecoveryReadOnlyState = (record, kind, expectedSha256, { provenanceSource = PUBLICATION_RECOVERY_SOURCE_M } = {}) => {
-  if (!record || typeof record !== 'object') fail(`Publication recovery ${kind} public proof is missing`)
-  requireEqual(record.state === undefined ? 'observed' : record.state, 'observed', `Publication recovery ${kind} public proof is incomplete`)
-  const observed = record.observedSha256 ?? record.archive?.sha256 ?? record.download?.sha256 ?? record.descriptor?.observedSha256
-  requireEqual(observed, expectedSha256, `Publication recovery ${kind} public bytes mismatch`)
-  requireEqual(record.auth?.requested, false, `Publication recovery ${kind} requested credentials`)
-  requireEqual(record.auth?.uploadAttempted, false, `Publication recovery ${kind} attempted an upload`)
-  const source = kind === 'Rust'
-    ? record.archive?.sourceCommit ?? record.preparation?.sourceCommit
-    : record.publisher?.sourceCommit ?? record.provenance?.sourceCommit ?? record.originalProvenance?.sourceCommit ?? record.preparation?.sourceCommit
-  requireEqual(source, provenanceSource, `Publication recovery ${kind} original provenance source mismatch`)
-  return record
-}
-
-/** Classify the finite recovery preflight before the PyPI protected job. */
-export function classifyPublicationRecoveryPreflight({ npm, rubygems, rust, pypi, controlCommit = undefined, approvedPublisherSource = undefined }) {
-  const npmProof = publicationRecoveryReadOnlyState(npm, 'npm', PUBLICATION_RECOVERY_NPM_SHA256)
-  const rubyProof = publicationRecoveryReadOnlyState(rubygems, 'RubyGems', PUBLICATION_RECOVERY_RUBYGEMS_SHA256)
-  const rustProof = publicationRecoveryReadOnlyState(rust, 'Rust', RUST_011_REUSE_SHA256, { provenanceSource: RUST_011_REUSE_SOURCE })
-  requireEqual(rust?.preparation?.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery Rust preparation source must remain M')
-  if (rust?.mode !== 'reuse' || rust?.version !== PUBLICATION_RECOVERY_VERSION) fail('Publication recovery Rust proof is not immutable reuse')
-  releaseSetKeys(pypi, ['state', 'status', 'missing', 'existing', 'absenceGate'], 'Publication recovery PyPI preflight')
-  if (!['absent', 'partial', 'match'].includes(pypi.state)) fail(`Publication recovery PyPI preflight stopped in ${pypi.state}`)
-  const expectedPyPi = new Set(['erpc_sdk-0.11.0-py3-none-any.whl', 'erpc_sdk-0.11.0.tar.gz'])
-  const missing = Array.isArray(pypi.missing) ? [...new Set(pypi.missing)] : []
-  const existing = Array.isArray(pypi.existing) ? pypi.existing : []
-  for (const filename of missing) if (!expectedPyPi.has(filename)) fail(`Publication recovery PyPI missing file is not approved: ${filename}`)
-  for (const file of existing) {
-    releaseSetKeys(file, ['filename', 'sha256', 'yanked', 'attestationVerified', 'publisherSourceCommit', 'publisher'], 'Publication recovery existing PyPI file')
-    const expected = file.filename === 'erpc_sdk-0.11.0-py3-none-any.whl' ? PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256 : file.filename === 'erpc_sdk-0.11.0.tar.gz' ? PUBLICATION_RECOVERY_PYPI_SDIST_SHA256 : undefined
-    if (expected === undefined) fail(`Publication recovery PyPI existing file is not approved: ${file.filename}`)
-    requireEqual(file.sha256, expected, `Publication recovery PyPI existing ${file.filename} digest mismatch`)
-    requireEqual(file.yanked, false, `Publication recovery PyPI existing ${file.filename} is yanked`)
-    requireEqual(file.attestationVerified, true, `Publication recovery PyPI existing ${file.filename} attestation is not verified`)
-    requireEqual(file.publisherSourceCommit === PUBLICATION_RECOVERY_SOURCE_M || (controlCommit !== undefined && file.publisherSourceCommit === controlCommit) || (approvedPublisherSource !== undefined && file.publisherSourceCommit === approvedPublisherSource), true, `Publication recovery PyPI existing ${file.filename} provenance source mismatch`)
-    if (file.publisher !== undefined) {
-      requireEqual(file.publisher.sourceCommit, file.publisherSourceCommit, `Publication recovery PyPI existing ${file.filename} publisher source mismatch`)
-      publicationRecoveryId(file.publisher.publisherRunId, `Publication recovery PyPI existing ${file.filename} publisher run ID`)
-      publicationRecoveryId(file.publisher.publisherAttempt, `Publication recovery PyPI existing ${file.filename} publisher attempt`)
-    }
-  }
-  if (pypi.state === 'absent') {
-    requireEqual(pypi.absenceGate, true, 'Publication recovery PyPI absence gate is missing')
-    requireEqual(canonicalJson(missing.sort()), canonicalJson([...expectedPyPi].sort()), 'Publication recovery absent PyPI target must stage both original files')
-  }
-  if (pypi.state === 'partial' && missing.length === 0) fail('Publication recovery PyPI partial state has no missing file')
-  if (pypi.state === 'match' && missing.length !== 0) fail('Publication recovery PyPI match state has missing files')
-  return { state: pypi.state, missing: missing.sort(), npm: npmProof, rubygems: rubyProof, rust: rustProof }
-}
-
-/** Validate mixed-origin receipts produced by the recovery observers. */
-export function validatePublicationRecoveryReceipt(receipt, { kind, context, expectedSha256, pypiPublisherSource, pypiPublisherSources } = {}) {
-  validatePublicationRecoveryContext(context)
-  releaseSetObject(receipt, `Publication recovery ${kind} receipt`)
-  requireEqual(receipt.repository, EXPECTED_REPOSITORY, `Publication recovery ${kind} receipt repository mismatch`)
-  requireEqual(String(receipt.repositoryId), EXPECTED_REPOSITORY_ID, `Publication recovery ${kind} receipt repository ID mismatch`)
-  requireEqual(receipt.planSha256, PUBLICATION_RECOVERY_PLAN_SHA256, `Publication recovery ${kind} receipt plan mismatch`)
-  requireEqual(receipt.preparation?.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, `Publication recovery ${kind} preparation source mismatch`)
-  requireEqual(String(receipt.preparation?.runId), PUBLICATION_RECOVERY_PREPARED_RUN_ID, `Publication recovery ${kind} preparation run mismatch`)
-  requireEqual(String(receipt.preparation?.runAttempt), PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT, `Publication recovery ${kind} preparation attempt mismatch`)
-  requireEqual(String(receipt.preparation?.artifactId), PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID, `Publication recovery ${kind} preparation artifact mismatch`)
-  requireEqual(receipt.observer?.sourceCommit, context.controlCommit, `Publication recovery ${kind} observer source must be C`)
-  requireEqual(receipt.recoveryContextSha256, context.contextSha256, `Publication recovery ${kind} context binding mismatch`)
-  if (kind === 'pypi') {
-    requireEqual(receipt.auth?.requested === true || receipt.auth?.requested === false, true, 'Publication recovery PyPI auth state is malformed')
-    requireEqual(receipt.auth?.uploadAttempted, receipt.auth?.requested, 'Publication recovery PyPI upload/auth state mismatch')
-  } else {
-    requireEqual(receipt.auth?.requested, false, `Publication recovery ${kind} receipt requested credentials unexpectedly`)
-    requireEqual(receipt.auth?.uploadAttempted, false, `Publication recovery ${kind} receipt upload capability is not read-only`)
-  }
-  if (expectedSha256 !== undefined) {
-    const observed = receipt.descriptor?.observedSha256 ?? receipt.archive?.sha256 ?? receipt.download?.sha256 ?? receipt.observedSha256
-    requireEqual(observed, expectedSha256, `Publication recovery ${kind} receipt digest mismatch`)
-  }
-  if (kind === 'pypi') {
-    if (pypiPublisherSource === undefined && pypiPublisherSources === undefined) fail('Publication recovery PyPI publisher source is missing')
-    if (pypiPublisherSource !== undefined) requireEqual(pypiPublisherSource === context.controlCommit || pypiPublisherSource === PUBLICATION_RECOVERY_SOURCE_M || pypiPublisherSource === context.c1Publisher?.sourceCommit, true, 'Publication recovery PyPI publisher source is outside M/C1')
-    const publishers = receipt.publishers ?? {}
-    for (const [filename, publisher] of Object.entries(publishers)) {
-      const expectedSource = pypiPublisherSources?.[filename] ?? pypiPublisherSource
-      requireEqual(expectedSource === context.controlCommit || expectedSource === PUBLICATION_RECOVERY_SOURCE_M || expectedSource === context.c1Publisher?.sourceCommit, true, 'Publication recovery PyPI publisher source is outside M/C1')
-      requireEqual(publisher.sourceCommit, expectedSource, 'Publication recovery PyPI publisher source is not the authenticated M/C identity')
-      publicationRecoveryId(publisher.publisherRunId, `Publication recovery PyPI ${filename} publisher run ID`)
-      publicationRecoveryId(publisher.publisherAttempt, `Publication recovery PyPI ${filename} publisher attempt`)
-      if (context.c1Publisher !== undefined) {
-        requireEqual(publisher.sourceCommit, context.c1Publisher.sourceCommit, `Publication recovery PyPI ${filename} publisher must remain C1`)
-        requireEqual(String(publisher.publisherRunId), context.c1Publisher.runId, `Publication recovery PyPI ${filename} publisher run must remain C1`)
-        requireEqual(String(publisher.publisherAttempt), context.c1Publisher.runAttempt, `Publication recovery PyPI ${filename} publisher attempt must remain C1`)
-        const invocation = `https://github.com/${EXPECTED_REPOSITORY}/actions/runs/${context.c1Publisher.runId}/attempts/${context.c1Publisher.runAttempt}`
-        requireEqual(publisher.invocation, invocation, `Publication recovery PyPI ${filename} publisher invocation must remain C1`)
-      }
-    }
-  } else {
-    const provenanceSource = receipt.publisher?.sourceCommit ?? receipt.provenance?.certificateClaims?.['1.3.6.1.4.1.57264.1.13'] ?? receipt.originalProvenance?.sourceCommit ?? receipt.archive?.sourceCommit ?? receipt.preparation?.sourceCommit
-    requireEqual(provenanceSource, kind === 'rust' ? RUST_011_REUSE_SOURCE : PUBLICATION_RECOVERY_SOURCE_M, `Publication recovery ${kind} provenance must remain ${kind === 'rust' ? 'the immutable Rust source' : 'M'}`)
-  }
-  return receipt
-}
-
-/** Ensure a tag/Go target can only ever be M, never the recovery controller C. */
-export function validatePublicationRecoveryTagTargets({ plan, releaseTag, goTag, releaseCommit, goCommit }) {
-  releaseSetObject(plan, 'Publication recovery tag plan')
-  requireEqual(plan.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery tag plan source mismatch')
-  requireEqual(plan.tags?.commit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery tag plan target is not M')
-  requireEqual(releaseTag, plan.tags?.release, 'Publication recovery release tag name mismatch')
-  requireEqual(goTag, plan.tags?.go, 'Publication recovery Go tag name mismatch')
-  requireEqual(releaseCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery release tag target must be M')
-  requireEqual(goCommit, PUBLICATION_RECOVERY_SOURCE_M, 'Publication recovery Go tag target must be M')
-  return { releaseTag, goTag, commit: PUBLICATION_RECOVERY_SOURCE_M }
-}
-
 const releaseSetNormalizeChecksumPath = value => {
   if (typeof value !== 'string') fail('Release-set checksum filename is missing')
   let normalized = value.trim()
@@ -2716,17 +1264,8 @@ const releaseSetValidateRust = (rust, planSourceCommit) => {
     requireArchiveSha(rust.reuse.sha256, 'Rust reuse checksum')
     requireEqual(rust.reuse.sha256, rust.sha256, 'Rust reuse checksum mismatch')
     requireEqual(rust.reuse.yanked, false, 'Rust reuse must prove an unyanked intent')
-    if (rust.version === RUST_VERSION) {
-      requireEqual(rust.reuse.sourceCommit, FOUNDATION_RUST_SOURCE, 'Historical Rust reuse source mismatch')
-      requireEqual(rust.reuse.sha256, FOUNDATION_RUST_SHA256, 'Historical Rust reuse checksum mismatch')
-    } else if (rust.version === RUST_011_VERSION) {
-      requireEqual(rust.reuse.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust 0.11 reuse source mismatch')
-      requireEqual(rust.reuse.sha256, RUST_011_REUSE_SHA256, 'Rust 0.11 reuse checksum mismatch')
-      requireEqual(rust.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust 0.11 reuse archive size mismatch')
-    }
     return { ...rust }
   }
-  if (rust.version === RUST_VERSION) fail('Rust 0.10 cannot be a future publish candidate')
   if (rust.reuse !== undefined) fail('Rust publish cannot include a reuse intent')
   requireEqual(rust.sourceCommit, planSourceCommit, 'Prepared Rust source must bind to the plan source')
   releaseSetKeys(rust.archive, ['filename', 'sha256'], 'Prepared Rust archive')
@@ -2766,7 +1305,6 @@ export function validateReleaseSetPlan(plan) {
   releaseSetKeys(plan.versions, ['nonRustVersion', 'rustVersion'], 'Release-set versions')
   releaseSetVersion(plan.versions.nonRustVersion, 'Release-set non-Rust version')
   releaseSetVersion(plan.versions.rustVersion, 'Release-set Rust version')
-  if (plan.versions.nonRustVersion === FOUNDATION_VERSION) fail('Completed foundation non-Rust version cannot be a future target')
   const artifactMap = new Map()
   if (!Array.isArray(plan.artifacts) || plan.artifacts.length !== RELEASE_SET_ARTIFACT_KINDS.length) fail('Release-set artifact set is incomplete')
   for (const descriptor of plan.artifacts) {
@@ -2780,14 +1318,14 @@ export function validateReleaseSetPlan(plan) {
   requireEqual(plan.go.version, `v${plan.versions.nonRustVersion}`, 'Release-set Go version mismatch')
   requireEqual(plan.go.tag, `packages/go/v${plan.versions.nonRustVersion}`, 'Release-set Go tag mismatch')
   requireEqual(plan.go.sourceCommit, plan.sourceCommit, 'Release-set Go source mismatch')
-  const goInventory = validateGoInventory(plan.go.inventory, true)
+  const goInventory = validateGoInventory(plan.go.inventory)
   const rust = releaseSetValidateRust(plan.rust, plan.sourceCommit)
   requireEqual(rust.version, plan.versions.rustVersion, 'Release-set Rust version mismatch')
   releaseSetKeys(plan.ciProof, ['workflowPath', 'sourceCommit', 'runId', 'runAttempt', 'jobId', 'requiredJob', 'event', 'headBranch', 'status', 'conclusion'], 'Release-set CI proof')
   requireEqual(plan.ciProof.workflowPath, RELEASE_SET_CI_WORKFLOW, 'Release-set CI proof workflow mismatch')
   requireEqual(plan.ciProof.sourceCommit, plan.sourceCommit, 'Release-set CI proof source mismatch')
   for (const [value, label] of [[plan.ciProof.runId, 'Release-set CI run ID'], [plan.ciProof.runAttempt, 'Release-set CI attempt'], [plan.ciProof.jobId, 'Release-set CI job ID']]) requireFuturePositiveId(value, label)
-  requireEqual(plan.ciProof.requiredJob, FOUNDATION_CI_JOB, 'Release-set CI job mismatch')
+  requireEqual(plan.ciProof.requiredJob, RELEASE_SET_CI_JOB, 'Release-set CI job mismatch')
   requireEqual(plan.ciProof.event, 'push', 'Release-set CI event mismatch')
   requireEqual(plan.ciProof.headBranch, 'main', 'Release-set CI branch mismatch')
   requireEqual(plan.ciProof.status, 'completed', 'Release-set CI status mismatch')
@@ -2805,13 +1343,9 @@ export function validateReleaseSetPlan(plan) {
   releaseSetKeys(plan.licenseProfile, ['nonRust', 'rust'], 'Release-set license profile')
   requireEqual(plan.licenseProfile.nonRust, RELEASE_SET_NON_RUST_LICENSE_PROFILE, 'Release-set non-Rust license profile mismatch')
   releaseSetString(plan.licenseProfile.rust, 'Release-set Rust license profile')
-  const expectedRustLicense = rust.mode === 'reuse' && rust.version === RUST_VERSION ? 'MIT' : RUST_011_LICENSE_PROFILE
-  requireEqual(plan.licenseProfile.rust, expectedRustLicense, 'Release-set Rust license profile does not match the bound artifact')
+  requireEqual(plan.licenseProfile.rust, RUST_011_LICENSE_PROFILE, 'Release-set Rust license profile does not match the bound artifact')
   releaseSetKeys(plan.toolchain, ['node', 'python', 'go', 'ruby', 'rust'], 'Release-set toolchain')
-  // The published 0.11.0 bundle binds the Go 1.22 toolchain into its signed evidence.
-  const frozenPlan = plan.sourceCommit === PUBLICATION_RECOVERY_SOURCE_M
-    && sha256Hex(canonicalJson(plan)) === PUBLICATION_RECOVERY_PLAN_SHA256
-  const requiredToolchain = { node: '24', python: '3.12', go: frozenPlan ? '1.22' : '1.26', ruby: '3.1', rust: '1.85.0' }
+  const requiredToolchain = { node: '24', python: '3.12', go: '1.26', ruby: '3.1', rust: '1.85.0' }
   for (const [tool, value] of Object.entries(requiredToolchain)) requireEqual(plan.toolchain[tool], value, `Release-set ${tool} toolchain mismatch`)
   releaseSetKeys(plan.approval, ['environments', 'effects', 'publicAssets', 'bundleFiles'], 'Release-set approval')
   releaseSetKeys(plan.approval.environments, ['npm', 'pypi', 'rubygems', 'cratesIo'], 'Release-set environments')
@@ -2896,7 +1430,6 @@ export function validateReleaseSetTemplateIdentity(template, context) {
   ]) requireOptionalEqual(value, expected, label)
   releaseSetVersion(template.versions?.nonRustVersion, 'Release-set template non-Rust version')
   releaseSetVersion(template.versions?.rustVersion, 'Release-set template Rust version')
-  if (template.versions.nonRustVersion === FOUNDATION_VERSION) fail('Release-set template cannot target the historical foundation version')
   if (!Array.isArray(template.artifacts) || template.artifacts.length !== RELEASE_SET_ARTIFACT_KINDS.length) fail('Release-set template artifact set is incomplete')
   for (const artifact of template.artifacts) {
     releaseSetObject(artifact, 'Release-set template artifact')
@@ -3001,7 +1534,7 @@ export function classifyReleaseSetPreflight({ plan, responses }) {
 export function validateReleaseSetCIEvidence(evidence, expectedSourceCommit) {
   requireSha(expectedSourceCommit, 'Release-set CI expected source')
   releaseSetKeys(evidence, ['workflow', 'runs', 'selection', 'recheck', 'jobs'], 'Release-set CI evidence')
-  const validated = validateFoundationCIProof({
+  const validated = validateReleaseSetCIProof({
     workflow: evidence.workflow,
     runs: evidence.runs,
     selection: evidence.selection,
@@ -3053,7 +1586,7 @@ export async function prepareReleaseSetBundle({ template, artifactDirectory, goR
     const inspected = await inspectReleaseSetArtifactBytes(descriptor, filePath, runtimeSource)
     artifacts.push({ ...descriptor, files: inspected.members })
   }
-  const goInventory = await buildGoInventory(goRoot, { profile: 'future' })
+  const goInventory = await buildGoInventory(goRoot)
   const plan = buildReleaseSetPlan({ ...input, artifacts, go: { ...input.go, inventory: goInventory } })
   if (context !== undefined) validateReleaseSetContext(context, plan)
   const planSha256 = releaseSetPlanDigest(plan)
@@ -3149,12 +1682,6 @@ const releaseSetReadMetadata = async (filePath, kind, version, name, execution =
   return members
 }
 
-const releaseSetLicenseMember = (members, suffix, label) => {
-  const matches = members.filter(member => member === suffix || member.endsWith(`/${suffix}`))
-  if (matches.length !== 1) fail(`${label} is missing or ambiguous`)
-  return matches[0]
-}
-
 const releaseSetLicenseText = async (filePath, kind, member, execution = {}) => {
   if (kind === 'pypi-wheel') return Buffer.from(await commandBuffer('unzip', ['-p', filePath, member], execution)).toString('utf8')
   if (kind === 'rubygems') {
@@ -3216,7 +1743,6 @@ const releaseSetProfileSourceHashes = async kind => {
 
 const validateReleaseSetMixedLicenseProfile = async ({ filePath, kind, version, members, metadata, expectedSourceCommit, execution = {} }) => {
   requireSha(expectedSourceCommit, `${kind} profile source commit`)
-  if (execution.profileMode === 'legacy') return undefined
   const label = `${kind} mixed-license profile`
   if (kind === 'npm' && metadata?.license !== RELEASE_SET_NON_RUST_LICENSE_PROFILE) fail(`${label} package expression mismatch`)
   if (kind === 'rubygems' && canonicalJson(metadata?.licenses) !== canonicalJson(['MIT', 'Apache-2.0', 'BSD-3-Clause'])) fail(`${label} gem license array mismatch`)
@@ -3256,10 +1782,6 @@ const releaseSetInspectRustArchive = async (filePath, version, expectedCommit, e
 
 export async function inspectReleaseSetRustArchiveBytes({ filePath, version, sourceCommit, execution = {} }) {
   return releaseSetInspectRustArchive(filePath, version, sourceCommit, execution)
-}
-
-export async function inspectReleaseSetRubyGemBytes({ filePath, name, version, execution = {} }) {
-  return releaseSetReadMetadata(filePath, 'rubygems', version, name, execution)
 }
 
 /** Read and validate genuine prepared archive bytes; plaintext files fail closed. */
@@ -3607,7 +2129,7 @@ const npmInvoke = async (run, command, arguments_, options, stage, deadlineContr
 }
 
 const npmStrictInput = input => {
-  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'publisher', 'observer', 'workDir', 'outputFile', 'toolPaths', 'recoveryContext'], 'npm observer input')
+  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'publisher', 'observer', 'workDir', 'outputFile', 'toolPaths'], 'npm observer input')
   releaseSetKeys(input.descriptor, ['kind', 'filename', 'name', 'version', 'sha256', 'files', 'profile'], 'npm observer descriptor')
   requireEqual(input.descriptor.kind, 'npm', 'npm observer descriptor kind mismatch')
   requireEqual(input.descriptor.name, '@elsoul/erpc-sdk', 'npm observer package identity mismatch')
@@ -3635,11 +2157,6 @@ const npmStrictInput = input => {
   requireFuturePositiveId(input.observer.runAttempt, 'npm observer attempt')
   requireEqual(input.observer.workflowPath, RELEASE_SET_WORKFLOW, 'npm observer workflow mismatch')
   requireSha(input.observer.sourceCommit, 'npm observer source')
-  if (input.recoveryContext !== undefined) {
-    validatePublicationRecoveryContext(input.recoveryContext)
-    requireEqual(input.recoveryContext.sourceM, input.preparation.sourceCommit, 'npm observer recovery source/preparation mismatch')
-    requireEqual(input.observer.sourceCommit, input.recoveryContext.controlCommit, 'npm observer recovery observer source mismatch')
-  }
   releaseSetKeys(input.toolPaths, ['node', 'npmCli', 'python'], 'npm observer tool paths')
   for (const [name, value] of Object.entries(input.toolPaths)) npmSafePath(value, `npm observer ${name} path`)
   return input
@@ -3754,7 +2271,6 @@ export async function observeNpmRelease(input, adapters = {}) {
   await inspectReleaseSetArtifactBytes(input.descriptor, archivePath, input.publisher.sourceCommit, {
     execFile: archiveExecutor,
     commandMap: { python3: input.toolPaths.python },
-    profileMode: input.descriptor.profile === 'legacy' ? 'legacy' : 'future',
   })
 
   const auditDirectory = await mkdtemp(join(workDir, 'audit-consumer-'))
@@ -3825,7 +2341,7 @@ export async function observeNpmRelease(input, adapters = {}) {
     publisher: { ...input.publisher, invocation: expectedInvocation }, observer: input.observer, provenance: { certificateClaims: claims, subject: subject[0], workflow, invocation: predicate.runDetails.metadata.invocationId },
     toolVersions: { node: String(nodeVersion.stdout).trim(), npm: String(npmVersion.stdout).trim(), python: String(pythonVersion.stdout).trim() },
     consumer: { audit: { exitCode: audit.exitCode, invalid: auditPayload.invalid.length, missing: auditPayload.missing.length, verifiedTargetCount: targets.length }, smoke: { exitCodes: { install: smokeInstall.exitCode, require: smokeRequire.exitCode, import: smokeImport.exitCode }, packageRoot: 'external-consumer/node_modules/@elsoul/erpc-sdk' } },
-    auth: { requested: false, uploadAttempted: false }, ...(input.recoveryContext === undefined ? {} : { recoveryContextSha256: input.recoveryContext.contextSha256 }), observedAt: new Date().toISOString(),
+    auth: { requested: false, uploadAttempted: false }, observedAt: new Date().toISOString(),
   }
   const temporaryOutput = `${outputFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`
   await writeFile(temporaryOutput, `${canonicalJson(receipt)}\n`, { flag: 'wx' })
@@ -3889,7 +2405,7 @@ print(json.dumps(verified[0], sort_keys=True))
 `
 
 const pypiStrictInput = input => {
-  releaseSetKeys(input, ['descriptors', 'planSha256', 'preparation', 'publishers', 'observer', 'workDir', 'outputFile', 'toolPaths', 'recoveryContext', 'publisherSources', 'waitForAllFiles'], 'PyPI observer input')
+  releaseSetKeys(input, ['descriptors', 'planSha256', 'preparation', 'publishers', 'observer', 'workDir', 'outputFile', 'toolPaths', 'waitForAllFiles'], 'PyPI observer input')
   releaseSetKeys(input.descriptors, ['pypi-wheel', 'pypi-sdist'], 'PyPI observer descriptors')
   for (const kind of pypiExpectedKinds) {
     const descriptor = input.descriptors[kind]
@@ -3909,20 +2425,12 @@ const pypiStrictInput = input => {
   for (const [value, label] of [[input.preparation.runId, 'PyPI observer preparation run ID'], [input.preparation.runAttempt, 'PyPI observer preparation attempt'], [input.preparation.artifactId, 'PyPI observer preparation artifact ID'], [input.preparation.bindingArtifactId, 'PyPI observer preparation binding artifact ID']]) requireFuturePositiveId(value, label)
   const publisherKeys = pypiExpectedKinds.map(kind => input.descriptors[kind].filename)
   releaseSetObject(input.publishers, 'PyPI observer publishers')
-  const recoveryControlSource = input.recoveryContext === undefined ? undefined : validatePublicationRecoveryContext(input.recoveryContext).controlCommit
-  if (input.publisherSources !== undefined) releaseSetObject(input.publisherSources, 'PyPI observer publisher source map')
-  if (input.publisherSources !== undefined && Object.keys(input.publisherSources).some(filename => !publisherKeys.includes(filename))) fail('PyPI observer publisher source map contains an unknown file')
-  const publisherSource = input.recoveryContext === undefined ? input.preparation.sourceCommit : recoveryControlSource
-  const recoveryPublisherSources = new Set([input.preparation.sourceCommit, recoveryControlSource, input.recoveryContext?.c1Publisher?.sourceCommit].filter(Boolean))
-  if (input.recoveryContext !== undefined) requireEqual(input.recoveryContext.sourceM, input.preparation.sourceCommit, 'PyPI observer recovery source/preparation mismatch')
   if (Object.keys(input.publishers).some(filename => !publisherKeys.includes(filename))) fail('PyPI observer publishers contain an unknown file')
   for (const [filename, publisher] of Object.entries(input.publishers)) {
     releaseSetKeys(publisher, ['repository', 'repositoryId', 'sourceCommit', 'workflowPath', 'ref', 'event', 'environment', 'publisherRunId', 'publisherAttempt'], `PyPI observer publisher ${filename}`)
     requireEqual(publisher.repository, EXPECTED_REPOSITORY, `PyPI observer publisher ${filename} repository mismatch`)
     requireEqual(String(publisher.repositoryId), EXPECTED_REPOSITORY_ID, `PyPI observer publisher ${filename} repository ID mismatch`)
-    const expectedPublisherSource = input.publisherSources?.[filename] ?? publisherSource
-    requireEqual(recoveryPublisherSources.has(expectedPublisherSource), true, `PyPI observer publisher ${filename} source is outside M/C1`)
-    requireEqual(publisher.sourceCommit, expectedPublisherSource, `PyPI observer publisher ${filename} source mismatch`)
+    requireEqual(publisher.sourceCommit, input.preparation.sourceCommit, `PyPI observer publisher ${filename} source mismatch`)
     requireEqual(publisher.workflowPath, RELEASE_SET_WORKFLOW, `PyPI observer publisher ${filename} workflow mismatch`)
     requireEqual(publisher.ref, 'refs/heads/main', `PyPI observer publisher ${filename} ref mismatch`)
     requireEqual(publisher.event, 'workflow_dispatch', `PyPI observer publisher ${filename} event mismatch`)
@@ -4013,7 +2521,7 @@ export async function observePyPIRelease(input, adapters = {}) {
       npmCheckDeadline(now, deadline)
     }
     const bytes = npmResponseBody(response); const observedSha256 = sha256Hex(bytes); requireEqual(observedSha256, file.digests.sha256, `PyPI ${file.filename} downloaded digest mismatch`); requireEqual(observedSha256, file.descriptor.sha256, `PyPI ${file.filename} prepared digest mismatch`)
-    const archivePath = join(workDir, file.filename); await writeFile(archivePath, bytes); await inspectReleaseSetArtifactBytes(file.descriptor, archivePath, publisher.sourceCommit, { execFile: archiveExecutor, commandMap: { python3: input.toolPaths.python }, profileMode: file.descriptor.profile === 'legacy' ? 'legacy' : 'future' })
+    const archivePath = join(workDir, file.filename); await writeFile(archivePath, bytes); await inspectReleaseSetArtifactBytes(file.descriptor, archivePath, publisher.sourceCommit, { execFile: archiveExecutor, commandMap: { python3: input.toolPaths.python } })
     const provenanceUrl = pypiProvenanceUrl(version, file.filename)
     let provenanceResponse
     while (true) {
@@ -4069,7 +2577,7 @@ export async function observePyPIRelease(input, adapters = {}) {
   const sdistVenv = await mkdtemp(join(workDir, 'sdist-venv-')); await npmInvoke(run, input.toolPaths.python, ['-m', 'venv', sdistVenv], { cwd: workDir, env: isolatedEnv }, 'pypi-sdist-venv', deadlineControl); const sdistPython = join(sdistVenv, 'bin', 'python'); await npmInvoke(run, sdistPython, ['-m', 'pip', 'install', join(sdistBuild, builtWheels[0].name)], { cwd: workDir, env: isolatedEnv }, 'pypi-sdist-install', deadlineControl)
   const sdistImport = await npmInvoke(run, sdistPython, ['-c', 'import erpc_sdk, importlib.metadata, json; print(json.dumps({"origin": erpc_sdk.__file__, "version": importlib.metadata.version("erpc-sdk")}))'], { cwd: workDir, env: isolatedEnv }, 'pypi-sdist-consumer', deadlineControl); const sdistProof = await pypiConsumerProof(sdistImport, sdistPython, version, 'sdist')
   npmCheckDeadline(now, deadline)
-  const receipt = { schemaVersion: 1, kind: 'pypi-public-observation', state: 'observed', complete: true, repository: EXPECTED_REPOSITORY, repositoryId: EXPECTED_REPOSITORY_ID, planSha256: input.planSha256, preparation: input.preparation, version, publishers: Object.fromEntries(observations.map(file => [file.filename, file.publisher])), observer: input.observer, metadata: { url: metadataUrl, status: metadataResponse.status, bodySha256: sha256Hex(npmResponseBody(metadataResponse)) }, files: observations, consumers: { wheel: { exitCode: wheelImport.exitCode, proof: wheelProof }, sdist: { exitCode: sdistImport.exitCode, proof: sdistProof } }, auth: { requested: false, uploadAttempted: false }, ...(input.recoveryContext === undefined ? {} : { recoveryContextSha256: input.recoveryContext.contextSha256 }), observedAt: new Date().toISOString() }
+  const receipt = { schemaVersion: 1, kind: 'pypi-public-observation', state: 'observed', complete: true, repository: EXPECTED_REPOSITORY, repositoryId: EXPECTED_REPOSITORY_ID, planSha256: input.planSha256, preparation: input.preparation, version, publishers: Object.fromEntries(observations.map(file => [file.filename, file.publisher])), observer: input.observer, metadata: { url: metadataUrl, status: metadataResponse.status, bodySha256: sha256Hex(npmResponseBody(metadataResponse)) }, files: observations, consumers: { wheel: { exitCode: wheelImport.exitCode, proof: wheelProof }, sdist: { exitCode: sdistImport.exitCode, proof: sdistProof } }, auth: { requested: false, uploadAttempted: false }, observedAt: new Date().toISOString() }
   const temporaryOutput = `${outputFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`
   await writeFile(temporaryOutput, `${canonicalJson(receipt)}\n`, { flag: 'wx' })
   await rename(temporaryOutput, outputFile)
@@ -4282,7 +2790,7 @@ const rubyConsumerProof = async (result, runtime, version, gemHome) => {
 }
 
 const rubyStrictInput = input => {
-  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile', 'toolPaths', 'recoveryContext'], 'RubyGems observer input')
+  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile', 'toolPaths'], 'RubyGems observer input')
   releaseSetKeys(input.descriptor, ['kind', 'filename', 'name', 'version', 'sha256', 'files', 'profile'], 'RubyGems observer descriptor')
   requireEqual(input.descriptor.kind, 'rubygems', 'RubyGems observer descriptor kind mismatch')
   requireEqual(input.descriptor.name, 'erpc-sdk', 'RubyGems observer package identity mismatch')
@@ -4300,12 +2808,7 @@ const rubyStrictInput = input => {
   requireFuturePositiveId(input.observer.runAttempt, 'RubyGems observer attempt')
   requireEqual(input.observer.workflowPath, RELEASE_SET_WORKFLOW, 'RubyGems observer workflow mismatch')
   requireSha(input.observer.sourceCommit, 'RubyGems observer source')
-  if (input.recoveryContext === undefined) requireEqual(input.observer.sourceCommit, input.preparation.sourceCommit, 'RubyGems observer source mismatch')
-  else {
-    const context = validatePublicationRecoveryContext(input.recoveryContext)
-    requireEqual(input.recoveryContext.sourceM, input.preparation.sourceCommit, 'RubyGems observer recovery source/preparation mismatch')
-    requireEqual(input.observer.sourceCommit, context.controlCommit, 'RubyGems observer recovery observer source mismatch')
-  }
+  requireEqual(input.observer.sourceCommit, input.preparation.sourceCommit, 'RubyGems observer source mismatch')
   releaseSetKeys(input.toolPaths, ['ruby31', 'ruby34'], 'RubyGems observer tool paths')
   for (const [name, value] of Object.entries(input.toolPaths)) npmSafePath(value, `RubyGems observer ${name} path`)
   return input
@@ -4401,7 +2904,7 @@ export async function observeRubyGemsRelease(input, adapters = {}) {
     rubyCheckDeadline(now, deadline)
     return result
   }
-  const archiveEvidence = await inspectReleaseSetArtifactBytes(input.descriptor, gemPath, input.preparation.sourceCommit, { execFile: archiveExecutor, commandMap: { ruby: input.toolPaths.ruby34 }, profileMode: input.descriptor.profile === 'legacy' ? 'legacy' : 'future' })
+  const archiveEvidence = await inspectReleaseSetArtifactBytes(input.descriptor, gemPath, input.preparation.sourceCommit, { execFile: archiveExecutor, commandMap: { ruby: input.toolPaths.ruby34 } })
   const consumers = {}
   for (const runtime of runtimes) {
     const isolated = runtimeRoots.get(runtime.key)
@@ -4432,7 +2935,6 @@ export async function observeRubyGemsRelease(input, adapters = {}) {
     archive: { filename: archiveEvidence.filename, sha256: archiveEvidence.sha256, members: archiveEvidence.members },
     consumers,
     auth: { requested: false, uploadAttempted: false },
-    ...(input.recoveryContext === undefined ? {} : { recoveryContextSha256: input.recoveryContext.contextSha256 }),
     observedAt: new Date().toISOString(),
   }
   const temporaryOutput = `${outputFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`
@@ -4462,11 +2964,6 @@ const rustObserverDescriptor = descriptor => {
     requireEqual(descriptor.reuse.sourceCommit, descriptor.sourceCommit, 'Rust observer reuse source mismatch')
     requireEqual(descriptor.reuse.sha256, descriptor.sha256, 'Rust observer reuse checksum mismatch')
     requireEqual(descriptor.reuse.yanked, false, 'Rust observer reuse is yanked')
-    if (descriptor.version === RUST_011_VERSION) {
-      requireEqual(descriptor.sourceCommit, RUST_011_REUSE_SOURCE, 'Rust observer 0.11 reuse source mismatch')
-      requireEqual(descriptor.sha256, RUST_011_REUSE_SHA256, 'Rust observer 0.11 reuse checksum mismatch')
-      requireEqual(descriptor.reuse.sizeInBytes, RUST_011_REUSE_SIZE, 'Rust observer 0.11 reuse size mismatch')
-    }
   } else {
     if (descriptor.reuse !== undefined) fail('Rust publish observer descriptor contains reuse fields')
     releaseSetKeys(descriptor.archive, ['filename', 'sha256'], 'Rust observer archive')
@@ -4477,7 +2974,7 @@ const rustObserverDescriptor = descriptor => {
 }
 
 const rustObserverInput = input => {
-  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile', 'recoveryContext'], 'Rust observer input')
+  releaseSetKeys(input, ['descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile'], 'Rust observer input')
   const descriptor = rustObserverDescriptor(input.descriptor)
   if (input.planSha256 !== undefined) requireArchiveSha(input.planSha256, 'Rust observer plan SHA-256')
   if (input.preparation !== undefined) {
@@ -4495,11 +2992,6 @@ const rustObserverInput = input => {
   requireFuturePositiveId(input.observer.runAttempt, 'Rust observer attempt')
   requireEqual(input.observer.workflowPath, RELEASE_SET_WORKFLOW, 'Rust observer workflow mismatch')
   requireSha(input.observer.sourceCommit, 'Rust observer source')
-  if (input.recoveryContext !== undefined) {
-    validatePublicationRecoveryContext(input.recoveryContext)
-    requireEqual(input.recoveryContext.sourceM, input.preparation.sourceCommit, 'Rust observer recovery source/preparation mismatch')
-    requireEqual(input.observer.sourceCommit, input.recoveryContext.controlCommit, 'Rust observer recovery observer source mismatch')
-  }
   return { ...input, descriptor }
 }
 
@@ -4615,7 +3107,6 @@ export async function observeRustArtifact(input, adapters = {}) {
     download: { requestedUrl: apiDownloadUrl, url: currentUrl, status: downloadResponse.status, redirects, sha256: observedSha256, sizeInBytes: crateBytes.length },
     archive: { filename: normalizedInput.descriptor.filename, sha256: observedSha256, members: archive, sourceCommit: normalizedInput.descriptor.sourceCommit, pathInVcs: 'packages/rust' },
     auth: { requested: false, uploadAttempted: false },
-    ...(input.recoveryContext === undefined ? {} : { recoveryContextSha256: input.recoveryContext.contextSha256 }),
     observedAt: new Date().toISOString(),
   }
   const temporaryOutput = `${outputFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`
@@ -4935,9 +3426,6 @@ const releaseSetReceiptArtifactName = (filename, runId, runAttempt) =>
 const releaseSetSnapshotArtifactName = (runId, runAttempt) =>
   `release-set-proof-receipts-${runId}-${runAttempt}`
 
-const releaseSetCheckpointArtifactName = (runId, runAttempt) =>
-  `release-set-proof-manifest-${runId}-${runAttempt}`
-
 const releaseSetRunIdentity = (value, label = 'Release-set producer') => {
   releaseSetKeys(value, ['repository', 'repositoryId', 'workflowPath', 'sourceCommit', 'runId', 'runAttempt', 'ref', 'event'], label)
   requireEqual(value.repository, EXPECTED_REPOSITORY, `${label} repository mismatch`)
@@ -5003,16 +3491,6 @@ const releaseSetValidateRunRecord = (run, identity, { current = false } = {}) =>
     fail('Release-set producer run is active or incomplete')
   }
   return { id: Number(expected.runId), runAttempt: Number(expected.runAttempt), status: run.status, conclusion: run.conclusion ?? null }
-}
-
-const releaseSetAssertBindingIdentity = (binding, expected) => {
-  const normalized = releaseSetArtifactBinding(binding)
-  requireEqual(normalized.artifactId, String(expected.artifactId), 'Release-set artifact binding ID mismatch')
-  requireEqual(normalized.artifactName, expected.artifactName, 'Release-set artifact binding name mismatch')
-  requireEqual(normalized.sha256, expected.sha256, 'Release-set artifact binding digest mismatch')
-  requireEqual(normalized.sizeInBytes, expected.sizeInBytes, 'Release-set artifact binding size mismatch')
-  requireEqual(canonicalJson(normalized.producer), canonicalJson(releaseSetRunIdentity(expected.producer, 'Release-set expected producer')), 'Release-set artifact producer mismatch')
-  return normalized
 }
 
 /** Read only the explicitly inherited descriptor used by the completion job. */
@@ -5122,43 +3600,16 @@ const githubArtifactMembers = async (zipBytes, workDir, expectedNames, stage) =>
   return { zipFile, members: members.map(member => member.name).sort(), bytes }
 }
 
-const releaseSetReceiptObserver = (value, label, plan, { observerSourceCommit = plan.sourceCommit } = {}) => {
+const releaseSetReceiptObserver = (value, label, plan) => {
   releaseSetKeys(value, ['runId', 'runAttempt', 'workflowPath', 'sourceCommit'], label)
   requireFuturePositiveId(value.runId, `${label} run ID`)
   requireFuturePositiveId(value.runAttempt, `${label} attempt`)
   requireEqual(value.workflowPath, RELEASE_SET_WORKFLOW, `${label} workflow mismatch`)
-  requireEqual(value.sourceCommit, observerSourceCommit, `${label} source mismatch`)
+  requireEqual(value.sourceCommit, plan.sourceCommit, `${label} source mismatch`)
   return { repository: EXPECTED_REPOSITORY, repositoryId: EXPECTED_REPOSITORY_ID, workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: value.sourceCommit, runId: String(value.runId), runAttempt: String(value.runAttempt), ref: 'refs/heads/main', event: 'workflow_dispatch' }
 }
 
-const validateReleaseSetRecoveryOptions = (options = {}) => {
-  const recoveryOverrideKeys = ['context', 'contextSha256', 'observerSourceCommit', 'observerSources', 'publisherSources', 'historicalReceiptFiles']
-  if (options.recovery !== true) {
-    if (recoveryOverrideKeys.some(key => options[key] !== undefined)) fail('Release-set recovery overrides require recovery mode with the validated publication recovery context')
-    return options
-  }
-  if (options.context === undefined) fail('Release-set recovery requires the validated publication recovery context')
-  const suppliedContext = options.context
-  if (suppliedContext.kind === recovery0120.kind) return validate0120Options(options)
-  const context = validatePublicationRecoveryContext(suppliedContext, { requireCiProof: true })
-  requireArchiveSha(options.contextSha256, 'Release-set recovery context hash')
-  requireEqual(options.contextSha256, context.contextSha256, 'Release-set recovery context hash is not authenticated')
-  requireEqual(options.observerSourceCommit, context.controlCommit, 'Release-set recovery observer source is not authenticated')
-  for (const [label, sources] of [['observer', options.observerSources], ['publisher', options.publisherSources]]) {
-    if (sources === undefined) continue
-    releaseSetObject(sources, `Release-set recovery ${label} source map`)
-    const approved = new Set([context.controlCommit, context.sourceM, context.c1Publisher?.sourceCommit].filter(Boolean))
-    for (const source of Object.values(sources)) requireEqual(approved.has(source), true, `Release-set recovery ${label} source is outside the authenticated M/C1 cohort`)
-  }
-  return { ...options, context: suppliedContext, contextSha256: context.contextSha256, observerSourceCommit: context.controlCommit }
-}
-
-const releaseSetReceiptCommon = (receipt, kind, plan, preparation, options = {}) => {
-  options = validateReleaseSetRecoveryOptions(options)
-  if (options.recovery) {
-    requireArchiveSha(options.contextSha256, `${kind} recovery context hash`)
-    requireSha(options.observerSourceCommit, `${kind} recovery observer source`)
-  }
+const releaseSetReceiptCommon = (receipt, kind, plan, preparation) => {
   releaseSetObject(receipt, `${kind} release receipt`)
   for (const key of ['schemaVersion', 'kind', 'state', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt']) if (!Object.hasOwn(receipt, key)) fail(`${kind} release receipt is missing ${key}`)
   requireEqual(receipt.schemaVersion, 1, `${kind} receipt schema mismatch`)
@@ -5169,36 +3620,21 @@ const releaseSetReceiptCommon = (receipt, kind, plan, preparation, options = {})
   requireEqual(receipt.planSha256, releaseSetPlanDigest(plan), `${kind} receipt plan mismatch`)
   const checkedPreparation = releaseSetPreparationTuple(receipt.preparation, `${kind} receipt preparation`)
   requireEqual(canonicalJson(checkedPreparation), canonicalJson(releaseSetPreparationTuple(preparation, `${kind} expected preparation`)), `${kind} receipt preparation mismatch`)
-  const observer = releaseSetReceiptObserver(receipt.observer, `${kind} receipt observer`, plan, { ...options, observerSourceCommit: options.observerSources?.[kind === 'rubygems-public-observation' ? 'rubygems-proof.json' : kind === 'npm-public-observation' ? 'npm-proof.json' : kind === 'pypi-public-observation' ? 'pypi-proof.json' : kind === 'rust-artifact-observation' ? 'rust-proof.json' : kind === 'tag-public-observation' ? 'tag-proof.json' : 'go-proof.json'] ?? options.observerSourceCommit })
-  releaseSetKeys(receipt.auth, ['requested', 'uploadAttempted', ...(options.recovery && kind === 'pypi-public-observation' ? ['uploadOutcome'] : [])], `${kind} receipt auth`)
-  if (options.recovery && kind === 'pypi-public-observation') {
-    requireEqual(receipt.auth.requested === true || receipt.auth.requested === false, true, `${kind} receipt auth state is malformed`)
-    requireEqual(receipt.auth.uploadAttempted, receipt.auth.requested, `${kind} receipt upload/auth state mismatch`)
-  } else {
-    requireEqual(receipt.auth.requested, false, `${kind} receipt requested credentials`)
-    requireEqual(receipt.auth.uploadAttempted, false, `${kind} receipt attempted an upload`)
-  }
+  const observer = releaseSetReceiptObserver(receipt.observer, `${kind} receipt observer`, plan)
+  releaseSetKeys(receipt.auth, ['requested', 'uploadAttempted'], `${kind} receipt auth`)
+  requireEqual(receipt.auth.requested, false, `${kind} receipt requested credentials`)
+  requireEqual(receipt.auth.uploadAttempted, false, `${kind} receipt attempted an upload`)
   if (typeof receipt.observedAt !== 'string' || Number.isNaN(Date.parse(receipt.observedAt))) fail(`${kind} receipt timestamp is invalid`)
-  if (options.recovery) {
-    const filename = kind === 'rubygems-public-observation' ? 'rubygems-proof.json' : kind === 'npm-public-observation' ? 'npm-proof.json' : kind === 'pypi-public-observation' ? 'pypi-proof.json' : kind === 'rust-artifact-observation' ? 'rust-proof.json' : kind === 'tag-public-observation' ? 'tag-proof.json' : 'go-proof.json'
-    if (options.context.kind === recovery0120.kind) {
-      bind0120Receipt(filename, receipt, Buffer.from(canonicalJson(receipt) + '\n'), releaseSetPlanDigest(plan), options.context)
-    }
-    const historical = options.historicalReceiptFiles?.includes(filename) === true
-    if (receipt.recoveryContextSha256 === undefined) {
-      if (!historical || options.observerSources?.[filename] !== plan.sourceCommit) fail(`${kind} receipt lacks an authenticated recovery context`)
-    } else requireEqual(receipt.recoveryContextSha256, options.contextSha256, `${kind} receipt recovery context mismatch`)
-  }
   return { observer, preparation: checkedPreparation }
 }
 
 const releaseSetExpectedGoInventory = plan => Object.fromEntries(plan.go.inventory.files.map(file => [file.path, file.sha256]))
 
-const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recoveryOptions = {} }) => {
+const releaseSetValidateReceipt = (receipt, filename, { plan, preparation }) => {
   const artifactByKind = Object.fromEntries(plan.artifacts.map(artifact => [artifact.kind, artifact]))
   if (filename === 'npm-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'descriptor', 'registry', 'publisher', 'provenance', 'toolVersions', 'consumer', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'npm receipt')
-    releaseSetReceiptCommon(receipt, 'npm-public-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'descriptor', 'registry', 'publisher', 'provenance', 'toolVersions', 'consumer'], 'npm receipt')
+    releaseSetReceiptCommon(receipt, 'npm-public-observation', plan, preparation)
     releaseSetKeys(receipt.descriptor, ['kind', 'filename', 'name', 'version', 'expectedSha256', 'observedSha256', 'observedSRI'], 'npm receipt descriptor')
     const expected = artifactByKind.npm
     requireEqual(receipt.descriptor.kind, expected.kind, 'npm receipt descriptor kind mismatch')
@@ -5223,8 +3659,8 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     requireEqual(receipt.provenance?.certificateClaims?.['1.3.6.1.4.1.57264.1.21'], receipt.publisher.invocation, 'npm receipt provenance invocation mismatch')
     if (receipt.consumer?.audit?.exitCode !== 0 || receipt.consumer?.audit?.invalid !== 0 || receipt.consumer?.audit?.missing !== 0 || !(receipt.consumer?.audit?.verifiedTargetCount > 0) || receipt.consumer?.smoke?.exitCodes?.install !== 0 || receipt.consumer?.smoke?.exitCodes?.require !== 0 || receipt.consumer?.smoke?.exitCodes?.import !== 0) fail('npm receipt consumer proof is incomplete')
   } else if (filename === 'pypi-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'version', 'publishers', 'metadata', 'files', 'consumers', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'PyPI receipt')
-    releaseSetReceiptCommon(receipt, 'pypi-public-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'version', 'publishers', 'metadata', 'files', 'consumers'], 'PyPI receipt')
+    releaseSetReceiptCommon(receipt, 'pypi-public-observation', plan, preparation)
     requireEqual(receipt.complete, true, 'PyPI receipt is incomplete')
     requireEqual(receipt.version, plan.versions.nonRustVersion, 'PyPI receipt version mismatch')
     const expectedFiles = new Map(plan.artifacts.filter(artifact => artifact.kind.startsWith('pypi')).map(artifact => [artifact.filename, artifact]))
@@ -5237,28 +3673,11 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
       requireEqual(file.sha256, expectedFiles.get(file.filename).sha256, `PyPI receipt ${file.filename} digest mismatch`)
       requireEqual(receipt.publishers[file.filename] !== undefined, true, `PyPI receipt ${file.filename} publisher missing`)
       requireEqual(canonicalJson(file.publisher), canonicalJson(receipt.publishers[file.filename]), `PyPI receipt ${file.filename} publisher mismatch`)
-      if (recoveryOptions.recovery) {
-        const expectedPublisher = recoveryOptions.publisherSources?.[file.filename]
-        if (expectedPublisher !== undefined) requireEqual(file.publisher.sourceCommit, expectedPublisher, `PyPI receipt ${file.filename} publisher source mismatch`)
-        else requireEqual(file.publisher.sourceCommit === plan.sourceCommit || file.publisher.sourceCommit === recoveryOptions.observerSourceCommit || file.publisher.sourceCommit === recoveryOptions.context?.c1Publisher?.sourceCommit, true, `PyPI receipt ${file.filename} publisher source is outside M/C1`)
-        requireFuturePositiveId(file.publisher.publisherRunId, `PyPI receipt ${file.filename} publisher run ID`)
-        requireFuturePositiveId(file.publisher.publisherAttempt, `PyPI receipt ${file.filename} publisher attempt`)
-        requireEqual(file.certificateClaims?.['1.3.6.1.4.1.57264.1.13'], file.publisher.sourceCommit, `PyPI receipt ${file.filename} certificate source mismatch`)
-        if (recoveryOptions.context?.c1Publisher !== undefined) {
-          const c1 = recoveryOptions.context.c1Publisher
-          requireEqual(file.publisher.sourceCommit, c1.sourceCommit, `PyPI receipt ${file.filename} publisher must remain C1`)
-          requireEqual(String(file.publisher.publisherRunId), c1.runId, `PyPI receipt ${file.filename} publisher run must remain C1`)
-          requireEqual(String(file.publisher.publisherAttempt), c1.runAttempt, `PyPI receipt ${file.filename} publisher attempt must remain C1`)
-          const invocation = `https://github.com/${EXPECTED_REPOSITORY}/actions/runs/${c1.runId}/attempts/${c1.runAttempt}`
-          requireEqual(file.publisher.invocation, invocation, `PyPI receipt ${file.filename} publisher invocation must remain C1`)
-          requireEqual(file.certificateClaims?.['1.3.6.1.4.1.57264.1.21'], invocation, `PyPI receipt ${file.filename} certificate invocation must remain C1`)
-        }
-      }
     }
     if (seen.size !== expectedFiles.size || receipt.consumers?.wheel?.exitCode !== 0 || receipt.consumers?.sdist?.exitCode !== 0) fail('PyPI receipt consumer proof is incomplete')
   } else if (filename === 'rubygems-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'version', 'metadata', 'download', 'archive', 'consumers', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'RubyGems receipt')
-    releaseSetReceiptCommon(receipt, 'rubygems-public-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'version', 'metadata', 'download', 'archive', 'consumers'], 'RubyGems receipt')
+    releaseSetReceiptCommon(receipt, 'rubygems-public-observation', plan, preparation)
     requireEqual(receipt.complete, true, 'RubyGems receipt is incomplete')
     requireEqual(receipt.version, plan.versions.nonRustVersion, 'RubyGems receipt version mismatch')
     const expected = artifactByKind.rubygems
@@ -5271,8 +3690,8 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
       if (proof?.exitCode !== 0 || proof.base64Version !== '0.2.0' || proof.digestKeccakVersion !== '0.0.7' || !Array.isArray(proof.nativeExtensionFiles) || proof.nativeExtensionFiles.length === 0) fail(`RubyGems receipt ${runtime} consumer proof is incomplete`)
     }
   } else if (filename === 'rust-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'registry', 'mode', 'version', 'metadata', 'download', 'archive', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'Rust receipt')
-    releaseSetReceiptCommon(receipt, 'rust-artifact-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'registry', 'mode', 'version', 'metadata', 'download', 'archive'], 'Rust receipt')
+    releaseSetReceiptCommon(receipt, 'rust-artifact-observation', plan, preparation)
     requireEqual(receipt.complete, true, 'Rust receipt is incomplete')
     requireEqual(receipt.registry, 'crates.io', 'Rust receipt registry mismatch')
     requireEqual(receipt.mode, plan.rust.mode, 'Rust receipt mode mismatch')
@@ -5284,8 +3703,8 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     if (plan.rust.reuse?.sizeInBytes !== undefined) requireEqual(receipt.download?.sizeInBytes, plan.rust.reuse.sizeInBytes, 'Rust receipt download size mismatch')
     if (plan.rust.mode === 'reuse') requireEqual(receipt.archive?.sourceCommit, plan.rust.sourceCommit, 'Rust receipt reuse source mismatch')
   } else if (filename === 'tag-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'tags', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'Tag receipt')
-    releaseSetReceiptCommon(receipt, 'tag-public-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'tags'], 'Tag receipt')
+    releaseSetReceiptCommon(receipt, 'tag-public-observation', plan, preparation)
     requireEqual(receipt.complete, true, 'Tag receipt is incomplete')
     releaseSetTagRead(receipt.tags?.release, 'Release tag receipt')
     releaseSetTagRead(receipt.tags?.go, 'Go tag receipt')
@@ -5294,8 +3713,8 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
     requireEqual(receipt.tags.release.sha, plan.sourceCommit, 'Release tag receipt source mismatch')
     requireEqual(receipt.tags.go.sha, plan.sourceCommit, 'Go tag receipt source mismatch')
   } else if (filename === 'go-proof.json') {
-    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'registry', 'module', 'version', 'tag', 'sourceCommit', 'planSha256', 'preparation', 'observer', 'tooling', 'proxy', 'direct', 'auth', 'observedAt', ...(recoveryOptions.recovery ? ['recoveryContextSha256'] : [])], 'Go receipt')
-    releaseSetReceiptCommon(receipt, 'go-public-observation', plan, preparation, recoveryOptions)
+    releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'registry', 'module', 'version', 'tag', 'sourceCommit', 'planSha256', 'preparation', 'observer', 'tooling', 'proxy', 'direct', 'auth', 'observedAt'], 'Go receipt')
+    releaseSetReceiptCommon(receipt, 'go-public-observation', plan, preparation)
     requireEqual(receipt.complete, true, 'Go receipt is incomplete')
     requireEqual(receipt.module, plan.go.module, 'Go receipt module mismatch')
     requireEqual(receipt.version, plan.go.version, 'Go receipt version mismatch')
@@ -5314,17 +3733,7 @@ const releaseSetValidateReceipt = (receipt, filename, { plan, preparation, recov
   return receipt
 }
 
-// A finite recovery can authenticate individual receipts before it creates
-// either immutable tag. Whole snapshots undergo the same checks again.
-export function validate0120Receipt(bytes, filename, plan, preparation, options) {
-  const checked = validate0120Options(options)
-  const receipt = JSON.parse(bytes.toString('utf8'))
-  bind0120Receipt(filename, receipt, bytes, releaseSetPlanDigest(plan), checked.context)
-  return releaseSetValidateReceipt(receipt, filename, { plan, preparation, recoveryOptions: checked })
-}
-
-export function validateReleaseSetProofReceipts({ plan, preparation, receipts, receiptBytes, recoveryOptions = {} }) {
-  recoveryOptions = validateReleaseSetRecoveryOptions(recoveryOptions)
+export function validateReleaseSetProofReceipts({ plan, preparation, receipts, receiptBytes }) {
   const normalized = validateReleaseSetPlan(plan)
   const checkedPreparation = releaseSetPreparationTuple(preparation, 'Release-set proof preparation')
   if (!receipts || typeof receipts !== 'object' || Array.isArray(receipts)) fail('Release-set proof receipts are missing')
@@ -5338,10 +3747,7 @@ export function validateReleaseSetProofReceipts({ plan, preparation, receipts, r
     if (!Buffer.isBuffer(bytes)) fail(`Release-set ${filename} raw bytes are invalid`)
     let parsed = value
     if (parsed === undefined) { try { parsed = JSON.parse(bytes.toString('utf8')) } catch { fail(`Release-set ${filename} JSON is invalid`) } }
-    if (recoveryOptions.context?.kind === recovery0120.kind) {
-      bind0120Receipt(filename, parsed, bytes, releaseSetPlanDigest(normalized), recoveryOptions.context)
-    }
-    releaseSetValidateReceipt(parsed, filename, { plan: normalized, preparation: checkedPreparation, recoveryOptions })
+    releaseSetValidateReceipt(parsed, filename, { plan: normalized, preparation: checkedPreparation })
     digests[filename] = sha256Hex(bytes)
     normalizedReceipts[filename] = parsed
   }
@@ -5381,96 +3787,9 @@ export function validateReleaseSetProofManifest(manifest, { plan, preparation } 
   return { ...manifest, repositoryId: EXPECTED_REPOSITORY_ID, preparation: checkedPreparation, snapshot, receipts: Object.fromEntries(Object.entries(receiptDigests).sort()), receiptArtifacts: Object.fromEntries(Object.entries(receiptArtifacts).sort()) }
 }
 
-/** Validate the finite C2 staging checkpoint that is carried into the operator and verify-only phases. */
-export function validatePublicationRecoveryStagingCheckpoint(checkpoint, { plan, context } = {}) {
-  releaseSetKeys(checkpoint, ['schemaVersion', 'kind', 'state', 'repository', 'repositoryId', 'sourceCommit', 'planSha256', 'contextSha256', 'stagingRunId', 'stagingRunAttempt', 'release', 'assets', 'manifest', 'manifestSha256', 'snapshot', 'receiptArtifacts', 'descriptor'], 'Publication recovery staging checkpoint')
-  requireEqual(checkpoint.schemaVersion, 1, 'Publication recovery staging checkpoint schema mismatch')
-  requireEqual(checkpoint.kind, 'erpc-sdk-publication-staging-checkpoint', 'Publication recovery staging checkpoint kind mismatch')
-  requireEqual(checkpoint.state, 'awaiting-operator-publication', 'Publication recovery staging checkpoint state mismatch')
-  requireEqual(checkpoint.repository, EXPECTED_REPOSITORY, 'Publication recovery staging checkpoint repository mismatch')
-  requireEqual(String(checkpoint.repositoryId), EXPECTED_REPOSITORY_ID, 'Publication recovery staging checkpoint repository ID mismatch')
-  requireSha(checkpoint.sourceCommit, 'Publication recovery staging checkpoint source')
-  requireEqual(checkpoint.planSha256, PUBLICATION_RECOVERY_PLAN_SHA256, 'Publication recovery staging checkpoint plan mismatch')
-  requireArchiveSha(checkpoint.contextSha256, 'Publication recovery staging checkpoint context hash')
-  const stagingRunId = requireFuturePositiveId(checkpoint.stagingRunId, 'Publication recovery staging checkpoint run ID')
-  const stagingRunAttempt = requireFuturePositiveId(checkpoint.stagingRunAttempt, 'Publication recovery staging checkpoint attempt')
-  if (context !== undefined) {
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    requireEqual(checkpoint.sourceCommit, context.controlCommit, 'Publication recovery staging checkpoint source/context mismatch')
-    requireEqual(checkpoint.planSha256, context.planSha256, 'Publication recovery staging checkpoint plan/context mismatch')
-    requireEqual(checkpoint.contextSha256, context.contextSha256, 'Publication recovery staging checkpoint context hash mismatch')
-    requireEqual(stagingRunId, context.recoveryRun.runId, 'Publication recovery staging checkpoint run/context mismatch')
-    requireEqual(stagingRunAttempt, context.recoveryRun.runAttempt, 'Publication recovery staging checkpoint attempt/context mismatch')
-  }
+export function buildReleaseSetProofManifest({ plan, preparation, snapshot, receipts, receiptBytes, receiptArtifacts }) {
   const normalized = validateReleaseSetPlan(plan)
-  requireEqual(checkpoint.planSha256, releaseSetPlanDigest(normalized), 'Publication recovery staging checkpoint plan digest mismatch')
-  const release = releaseSetObject(checkpoint.release, 'Publication recovery staging checkpoint release')
-  releaseSetKeys(release, ['id', 'tag', 'title', 'bodySha256', 'targetCommitish', 'draft', 'prerelease', 'assetsUrl'], 'Publication recovery staging checkpoint release')
-  requireEqual(String(release.id), PUBLICATION_FINISH_DRAFT_RELEASE_ID, 'Publication recovery staging checkpoint Release ID mismatch')
-  requireEqual(release.tag, normalized.tags.release, 'Publication recovery staging checkpoint Release tag mismatch')
-  requireEqual(release.title, normalized.githubRelease.title, 'Publication recovery staging checkpoint Release title mismatch')
-  requireEqual(release.bodySha256, normalized.githubRelease.bodySha256, 'Publication recovery staging checkpoint Release body mismatch')
-  requireEqual(release.targetCommitish, normalized.sourceCommit, 'Publication recovery staging checkpoint Release target mismatch')
-  requireEqual(release.draft, true, 'Publication recovery staging checkpoint Release must remain a draft')
-  requireEqual(release.prerelease, false, 'Publication recovery staging checkpoint Release prerelease mismatch')
-  if (typeof release.assetsUrl !== 'string' || !release.assetsUrl.startsWith(`${githubApiOrigin}/repos/${EXPECTED_REPOSITORY}/releases/${PUBLICATION_FINISH_DRAFT_RELEASE_ID}/assets`)) fail('Publication recovery staging checkpoint Release assets URL is invalid')
-  const checkedManifest = validateReleaseSetProofManifest(checkpoint.manifest, { plan: normalized, preparation: context?.preparation })
-  const manifestSha256 = sha256Hex(Buffer.from(`${canonicalJson(checkedManifest)}\n`))
-  requireEqual(checkpoint.manifestSha256, manifestSha256, 'Publication recovery staging checkpoint manifest digest mismatch')
-  requireArchiveSha(checkpoint.manifestSha256, 'Publication recovery staging checkpoint manifest SHA-256')
-  const checkedSnapshot = releaseSetArtifactBinding(checkpoint.snapshot, 'Publication recovery staging checkpoint snapshot')
-  requireEqual(canonicalJson(checkedSnapshot), canonicalJson(checkedManifest.snapshot), 'Publication recovery staging checkpoint snapshot mismatch')
-  requireEqual(checkedSnapshot.producer.sourceCommit, checkpoint.sourceCommit, 'Publication recovery staging checkpoint snapshot producer source mismatch')
-  requireEqual(checkedSnapshot.producer.runId, stagingRunId, 'Publication recovery staging checkpoint snapshot producer run mismatch')
-  requireEqual(checkedSnapshot.producer.runAttempt, stagingRunAttempt, 'Publication recovery staging checkpoint snapshot producer attempt mismatch')
-  releaseSetKeys(checkpoint.receiptArtifacts, RELEASE_SET_RECEIPT_FILENAMES, 'Publication recovery staging checkpoint receipt artifacts')
-  const checkedReceiptArtifacts = Object.fromEntries(RELEASE_SET_RECEIPT_FILENAMES.map(filename => [filename, releaseSetArtifactBinding(checkpoint.receiptArtifacts[filename], `Publication recovery staging checkpoint ${filename} artifact`)]))
-  requireEqual(canonicalJson(checkedReceiptArtifacts), canonicalJson(checkedManifest.receiptArtifacts), 'Publication recovery staging checkpoint receipt artifacts mismatch')
-  for (const filename of RELEASE_SET_RECEIPT_FILENAMES) {
-    const producer = checkedReceiptArtifacts[filename].producer
-    if (filename === 'rubygems-proof.json') {
-      requireEqual(producer.sourceCommit, PUBLICATION_RECOVERY_SOURCE_M, `Publication recovery staging checkpoint ${filename} producer source mismatch`)
-      requireEqual(producer.runId, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID, `Publication recovery staging checkpoint ${filename} producer run mismatch`)
-      requireEqual(producer.runAttempt, PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT, `Publication recovery staging checkpoint ${filename} producer attempt mismatch`)
-    } else {
-      requireEqual(producer.sourceCommit, checkpoint.sourceCommit, `Publication recovery staging checkpoint ${filename} producer source mismatch`)
-      requireEqual(producer.runId, stagingRunId, `Publication recovery staging checkpoint ${filename} producer run mismatch`)
-      requireEqual(producer.runAttempt, stagingRunAttempt, `Publication recovery staging checkpoint ${filename} producer attempt mismatch`)
-    }
-  }
-  const expectedAssets = new Map(normalized.approval.publicAssets.map(asset => [asset.role, asset.filename]))
-  if (!Array.isArray(checkpoint.assets) || checkpoint.assets.length !== expectedAssets.size) fail('Publication recovery staging checkpoint asset set is incomplete')
-  const seenAssets = new Set()
-  const staticHashes = new Map(normalized.artifacts.map(artifact => [artifact.filename, artifact.sha256]))
-  staticHashes.set('release-body.md', sha256Hex(normalized.githubRelease.body))
-  staticHashes.set('go-inventory.json', sha256Hex(`${canonicalJson(normalized.go.inventory)}\n`))
-  for (const asset of checkpoint.assets) {
-    releaseSetKeys(asset, ['role', 'filename', 'id', 'sha256', 'sizeInBytes', 'apiDigest', 'apiSize'], 'Publication recovery staging checkpoint asset')
-    if (seenAssets.has(asset.filename) || expectedAssets.get(asset.role) !== asset.filename) fail('Publication recovery staging checkpoint asset inventory mismatch')
-    seenAssets.add(asset.filename)
-    requireFuturePositiveId(asset.id, `Publication recovery staging checkpoint ${asset.filename} asset ID`)
-    requireArchiveSha(asset.sha256, `Publication recovery staging checkpoint ${asset.filename} SHA-256`)
-    if (!Number.isSafeInteger(asset.sizeInBytes) || asset.sizeInBytes <= 0) fail(`Publication recovery staging checkpoint ${asset.filename} size is invalid`)
-    if (asset.apiDigest !== undefined) requireEqual(asset.apiDigest, `sha256:${asset.sha256}`, `Publication recovery staging checkpoint ${asset.filename} API digest mismatch`)
-    if (asset.apiSize !== undefined) requireEqual(asset.apiSize, asset.sizeInBytes, `Publication recovery staging checkpoint ${asset.filename} API size mismatch`)
-    const staticSha = staticHashes.get(asset.filename)
-    if (staticSha !== undefined) requireEqual(asset.sha256, staticSha, `Publication recovery staging checkpoint ${asset.filename} prepared bytes mismatch`)
-    const receiptSha = checkedManifest.receipts[asset.filename]
-    if (receiptSha !== undefined) requireEqual(asset.sha256, receiptSha, `Publication recovery staging checkpoint ${asset.filename} manifest bytes mismatch`)
-    if (asset.filename === 'release-set-proof-manifest.json') requireEqual(asset.sha256, manifestSha256, 'Publication recovery staging checkpoint public manifest bytes mismatch')
-  }
-  if (seenAssets.size !== expectedAssets.size) fail('Publication recovery staging checkpoint asset inventory is incomplete')
-  const descriptor = githubObserverDescriptor(checkpoint.descriptor)
-  requireEqual(descriptor.releaseId, Number(PUBLICATION_FINISH_DRAFT_RELEASE_ID), 'Publication recovery staging checkpoint descriptor Release ID mismatch')
-  requireEqual(descriptor.releaseTag, normalized.tags.release, 'Publication recovery staging checkpoint descriptor tag mismatch')
-  requireEqual(descriptor.sourceCommit, normalized.sourceCommit, 'Publication recovery staging checkpoint descriptor source mismatch')
-  return { ...checkpoint, repositoryId: EXPECTED_REPOSITORY_ID, stagingRunId, stagingRunAttempt, release, manifest: checkedManifest, manifestSha256, snapshot: checkedSnapshot, receiptArtifacts: checkedReceiptArtifacts, assets: checkpoint.assets, descriptor }
-}
-
-export function buildReleaseSetProofManifest({ plan, preparation, snapshot, receipts, receiptBytes, receiptArtifacts, recoveryOptions = {} }) {
-  recoveryOptions = validateReleaseSetRecoveryOptions(recoveryOptions)
-  const normalized = validateReleaseSetPlan(plan)
-  const checked = validateReleaseSetProofReceipts({ plan: normalized, preparation, receipts, receiptBytes, recoveryOptions })
+  const checked = validateReleaseSetProofReceipts({ plan: normalized, preparation, receipts, receiptBytes })
   const snapshotBinding = releaseSetArtifactBinding(snapshot, 'Release-set proof snapshot')
   requireEqual(snapshotBinding.artifactName, releaseSetSnapshotArtifactName(snapshotBinding.producer.runId, snapshotBinding.producer.runAttempt), 'Release-set proof snapshot name mismatch')
   if (!receiptArtifacts || typeof receiptArtifacts !== 'object' || Array.isArray(receiptArtifacts)) fail('Release-set proof receipt artifact bindings are missing')
@@ -5516,8 +3835,7 @@ const githubObserveReleaseSetArtifact = async ({ request, binding, expectedProdu
 }
 
 /** Authenticate a bounded subset of original one-member receipt artifacts before tag or Release effects. */
-export async function observeReleaseSetReceiptArtifacts({ plan, preparation, receiptArtifacts, filenames, observer, workDir, request, now = () => performance.now(), currentProducer = true, recoveryOptions = {} }) {
-  recoveryOptions = validateReleaseSetRecoveryOptions(recoveryOptions)
+export async function observeReleaseSetReceiptArtifacts({ plan, preparation, receiptArtifacts, filenames, observer, workDir, request, now = () => performance.now(), currentProducer = true }) {
   const normalized = validateReleaseSetPlan(plan)
   const checkedPreparation = releaseSetPreparationTuple(preparation, 'Release-set receipt preparation')
   const names = filenames === undefined ? ['npm-proof.json', 'pypi-proof.json', 'rubygems-proof.json'] : [...filenames]
@@ -5536,9 +3854,8 @@ export async function observeReleaseSetReceiptArtifacts({ plan, preparation, rec
     const bytes = observed.extracted.bytes.get(filename)
     let receipt
     try { receipt = JSON.parse(bytes.toString('utf8')) } catch { fail(`Release-set ${filename} receipt JSON is invalid`) }
-    releaseSetValidateReceipt(receipt, filename, { plan: normalized, preparation: checkedPreparation, recoveryOptions })
-    const expectedObserverSource = recoveryOptions.observerSources?.[filename] ?? recoveryOptions.observerSourceCommit
-    const receiptObserver = releaseSetReceiptObserver(receipt.observer, `Release-set ${filename} receipt observer`, normalized, { observerSourceCommit: expectedObserverSource })
+    releaseSetValidateReceipt(receipt, filename, { plan: normalized, preparation: checkedPreparation })
+    const receiptObserver = releaseSetReceiptObserver(receipt.observer, `Release-set ${filename} receipt observer`, normalized)
     requireEqual(canonicalJson(receiptObserver), canonicalJson(observed.binding.producer), `Release-set ${filename} producer lineage mismatch`)
     receipts[filename] = receipt; receiptBytes[filename] = bytes; actualBindings[filename] = observed.binding
   }
@@ -5559,8 +3876,7 @@ const releaseSetSelector = selector => {
 }
 
 /** Authenticate the six source receipts and the immutable receipt-only snapshot. */
-export async function observeReleaseSetProofSnapshot({ plan, preparation, selector, observer, workDir, request, now = () => performance.now(), currentProducer = true, recoveryOptions = {} }) {
-  recoveryOptions = validateReleaseSetRecoveryOptions(recoveryOptions)
+export async function observeReleaseSetProofSnapshot({ plan, preparation, selector, observer, workDir, request, now = () => performance.now(), currentProducer = true }) {
   const normalized = validateReleaseSetPlan(plan)
   const checkedPreparation = releaseSetPreparationTuple(preparation, 'Release-set snapshot preparation')
   const checkedSelector = releaseSetSelector(selector)
@@ -5585,7 +3901,7 @@ export async function observeReleaseSetProofSnapshot({ plan, preparation, select
     const validated = validateReleaseSetProofManifest(manifest, { plan: normalized, preparation: checkedPreparation })
     const nestedRoot = join(root, 'checkpoint-lineage')
     await mkdir(nestedRoot)
-    const nested = await observeReleaseSetProofSnapshot({ plan: normalized, preparation: checkedPreparation, selector: { mode: 'current', snapshot: validated.snapshot, receiptArtifacts: validated.receiptArtifacts }, observer: undefined, workDir: nestedRoot, request, now, currentProducer: false, recoveryOptions })
+    const nested = await observeReleaseSetProofSnapshot({ plan: normalized, preparation: checkedPreparation, selector: { mode: 'current', snapshot: validated.snapshot, receiptArtifacts: validated.receiptArtifacts }, observer: undefined, workDir: nestedRoot, request, now, currentProducer: false })
     requireEqual(canonicalJson(nested.manifest), canonicalJson(validated), 'Release-set checkpoint manifest lineage changed')
     return { ...nested, checkpointManifestBytes: bytes }
   }
@@ -5614,16 +3930,14 @@ export async function observeReleaseSetProofSnapshot({ plan, preparation, select
     receiptBytes[filename] = bytes
     actualReceiptBindings[filename] = observed.binding
   }
-  const checkedReceipts = validateReleaseSetProofReceipts({ plan: normalized, preparation: checkedPreparation, receipts, receiptBytes, recoveryOptions })
+  const checkedReceipts = validateReleaseSetProofReceipts({ plan: normalized, preparation: checkedPreparation, receipts, receiptBytes })
   for (const filename of RELEASE_SET_RECEIPT_FILENAMES) {
-    const receiptObserver = releaseSetReceiptObserver(checkedReceipts.receipts[filename].observer, `Release-set ${filename} receipt observer`, normalized, { ...recoveryOptions, observerSourceCommit: recoveryOptions.observerSources?.[filename] ?? recoveryOptions.observerSourceCommit })
+    const receiptObserver = releaseSetReceiptObserver(checkedReceipts.receipts[filename].observer, `Release-set ${filename} receipt observer`, normalized)
     requireEqual(canonicalJson(receiptObserver), canonicalJson(actualReceiptBindings[filename].producer), `Release-set ${filename} producer lineage mismatch`)
   }
-  const manifest = buildReleaseSetProofManifest({ plan: normalized, preparation: checkedPreparation, snapshot: snapshot.binding, receipts: checkedReceipts.receipts, receiptBytes, receiptArtifacts: actualReceiptBindings, recoveryOptions })
+  const manifest = buildReleaseSetProofManifest({ plan: normalized, preparation: checkedPreparation, snapshot: snapshot.binding, receipts: checkedReceipts.receipts, receiptBytes, receiptArtifacts: actualReceiptBindings })
   return { selector: checkedSelector, snapshot: snapshot.binding, receiptArtifacts: actualReceiptBindings, receipts: checkedReceipts.receipts, receiptBytes, receiptDigests: checkedReceipts.receiptDigests, manifest, producerRuns: Object.fromEntries(observedProducerRuns) }
 }
-
-/** Bind a caller descriptor to the authenticated preparation plan and bytes before GitHub reads. */
 
 const githubObserverAsset = asset => {
   releaseSetKeys(asset, ['role', 'filename', 'sha256', 'sizeInBytes'], 'GitHub observer asset')
@@ -5653,7 +3967,7 @@ const githubObserverDescriptor = descriptor => {
 }
 
 const githubObserverInput = input => {
-  releaseSetKeys(input, ['plan', 'descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile', 'snapshot', 'publicRead', 'requireSnapshot', 'recoveryOptions'], 'GitHub observer input')
+  releaseSetKeys(input, ['plan', 'descriptor', 'planSha256', 'preparation', 'observer', 'workDir', 'outputFile', 'snapshot', 'publicRead', 'requireSnapshot'], 'GitHub observer input')
   const descriptor = githubObserverDescriptor(input.descriptor)
   if (input.plan !== undefined) validateReleaseSetPlan(input.plan)
   if (input.planSha256 !== undefined) requireArchiveSha(input.planSha256, 'GitHub observer plan SHA-256')
@@ -5719,32 +4033,6 @@ const githubApplyReleaseSetDynamicHashes = (descriptor, evidence) => {
     return { ...asset, sha256: sha256Hex(bytes), sizeInBytes: bytes.length }
   })
   return { descriptor: { ...checked, assets } }
-}
-
-const githubObserverSnapshot = async (snapshot, request, deadlineControl, workDir) => {
-  releaseSetKeys(snapshot, ['manifestUrl', 'manifestSha256', 'archiveUrl', 'archiveId', 'archiveSha256', 'members'], 'GitHub observer snapshot')
-  if (typeof snapshot.manifestUrl !== 'string' || !snapshot.manifestUrl.startsWith(`${githubApiOrigin}/`)) fail('GitHub observer snapshot manifest URL is invalid')
-  if (typeof snapshot.archiveUrl !== 'string' || !snapshot.archiveUrl.startsWith(`${githubApiOrigin}/repos/${EXPECTED_REPOSITORY}/actions/artifacts/`)) fail('GitHub observer snapshot archive URL is invalid')
-  requireFuturePositiveId(snapshot.archiveId, 'GitHub observer snapshot archive ID')
-  requireArchiveSha(snapshot.manifestSha256, 'GitHub observer snapshot manifest SHA-256')
-  requireArchiveSha(snapshot.archiveSha256, 'GitHub observer snapshot archive SHA-256')
-  if (!Array.isArray(snapshot.members) || snapshot.members.length === 0) fail('GitHub observer snapshot members are empty')
-  const manifestResponse = await githubObserverRequest(request, snapshot.manifestUrl, deadlineControl, 'snapshot-manifest')
-  if (manifestResponse.status !== 200) fail(`github-observe-snapshot-manifest-http-${manifestResponse.status}`)
-  const manifestBytes = npmResponseBody(manifestResponse); requireEqual(sha256Hex(manifestBytes), snapshot.manifestSha256, 'GitHub observer snapshot manifest bytes mismatch')
-  let manifest
-  try { manifest = JSON.parse(manifestBytes.toString('utf8')) } catch { fail('github-observe-snapshot-manifest-json-invalid') }
-  if (manifest?.sourceCommit !== undefined) requireSha(manifest.sourceCommit, 'GitHub observer snapshot source commit')
-  const archiveResponse = await githubObserverRequest(request, snapshot.archiveUrl, deadlineControl, 'snapshot-archive', 'application/vnd.github+json')
-  if (archiveResponse.status !== 200) fail(`github-observe-snapshot-archive-http-${archiveResponse.status}`)
-  const archiveBytes = npmResponseBody(archiveResponse); requireEqual(sha256Hex(archiveBytes), snapshot.archiveSha256, 'GitHub observer snapshot archive bytes mismatch')
-  const archivePath = join(workDir, 'github-proof-snapshot.zip'); await writeFile(archivePath, archiveBytes, { flag: 'wx' })
-  const members = await archiveEntries(archivePath, 'zip')
-  const expected = new Map(snapshot.members.map(member => { releaseSetKeys(member, ['path', 'sha256'], 'GitHub observer snapshot member'); return [safeRelativePath(member.path), requireArchiveSha(member.sha256, `GitHub observer snapshot member ${member.path}`)] }))
-  for (const [member, expectedSha] of expected) requireEqual(manifest?.receipts?.[member], expectedSha, `GitHub observer snapshot manifest ${member} binding mismatch`)
-  if (new Set(expected.keys()).size !== expected.size || members.length !== expected.size || members.some(member => !expected.has(member))) fail('GitHub observer snapshot member set mismatch')
-  for (const [member, expectedSha] of expected) requireEqual(sha256Hex(await commandBuffer('unzip', ['-p', archivePath, member])), expectedSha, `GitHub observer snapshot member ${member} mismatch`)
-  return { manifestSha256: snapshot.manifestSha256, archiveId: Number(snapshot.archiveId), archiveSha256: snapshot.archiveSha256, members: [...expected.keys()].sort() }
 }
 
 const githubObserverHeaders = Object.freeze({ 'user-agent': RELEASE_USER_AGENT, accept: 'application/vnd.github+json' })
@@ -5950,10 +4238,6 @@ export async function observeGitHubRelease(input, adapters = {}) {
   if ((await readdir(workDir, { withFileTypes: true })).length !== 0) fail('github-observe-work-directory-not-fresh')
   const deadlineControl = { now, deadline: now() + 600_000 }
   let snapshotEvidence
-  let legacySnapshot
-  if (normalized.plan === undefined && normalized.snapshot !== undefined) {
-    legacySnapshot = await githubObserverSnapshot(normalized.snapshot, request, deadlineControl, workDir)
-  }
   if (normalized.plan !== undefined && normalized.snapshot !== undefined && normalized.snapshot.mode !== 'preserved-manifest') {
     if (normalized.plan === undefined) fail('Release-set GitHub observer requires the validated plan for snapshot lineage')
     snapshotEvidence = await observeReleaseSetProofSnapshot({
@@ -5965,7 +4249,6 @@ export async function observeGitHubRelease(input, adapters = {}) {
       request,
       now,
       currentProducer: normalized.snapshot.mode === 'current',
-      recoveryOptions: input.recoveryOptions ?? {},
     })
     normalized.descriptor = githubApplyReleaseSetDynamicHashes(normalized.descriptor, snapshotEvidence).descriptor
   }
@@ -6004,12 +4287,12 @@ export async function observeGitHubRelease(input, adapters = {}) {
     let manifest
     try { manifest = JSON.parse(manifestBytes.toString('utf8')) } catch { fail('Release-set public manifest JSON is invalid') }
     const validatedManifest = validateReleaseSetProofManifest(manifest, { plan: normalized.plan, preparation: normalized.preparation })
-    const nested = await observeReleaseSetProofSnapshot({ plan: normalized.plan, preparation: normalized.preparation, selector: { mode: 'current', snapshot: validatedManifest.snapshot, receiptArtifacts: validatedManifest.receiptArtifacts }, workDir, request, now, currentProducer: false, recoveryOptions: input.recoveryOptions ?? {} })
+    const nested = await observeReleaseSetProofSnapshot({ plan: normalized.plan, preparation: normalized.preparation, selector: { mode: 'current', snapshot: validatedManifest.snapshot, receiptArtifacts: validatedManifest.receiptArtifacts }, workDir, request, now, currentProducer: false })
     requireEqual(Buffer.compare(Buffer.from(`${canonicalJson(nested.manifest)}\n`), manifestBytes), 0, 'Release-set public manifest bytes changed')
     snapshotEvidence = nested
     normalized.descriptor = githubApplyReleaseSetDynamicHashes(normalized.descriptor, snapshotEvidence).descriptor
   }
-  const snapshot = snapshotEvidence === undefined ? legacySnapshot : {
+  const snapshot = snapshotEvidence === undefined ? undefined : {
     mode: snapshotEvidence.selector.mode,
     artifactId: snapshotEvidence.snapshot.artifactId,
     artifactName: snapshotEvidence.snapshot.artifactName,
@@ -6067,7 +4350,7 @@ export async function observeGitHubRelease(input, adapters = {}) {
       ? await githubObserverPublicRead(input.publicRead ?? {}, normalized.descriptor, release, observation.assets, anonymousRequest, deadlineControl)
       : { complete: false, anonymous: true, reason: 'anonymous-read-unavailable' }
     : undefined
-  const complete = (snapshotEvidence !== undefined || legacySnapshot !== undefined || normalized.plan === undefined) && !snapshotRequired && !release.draft && missing.length === 0 && observation.assets.length === normalized.descriptor.assets.length && (publicRead?.anonymous === true && publicRead?.complete === true)
+  const complete = (snapshotEvidence !== undefined || normalized.plan === undefined) && !snapshotRequired && !release.draft && missing.length === 0 && observation.assets.length === normalized.descriptor.assets.length && (publicRead?.anonymous === true && publicRead?.complete === true)
   const receipt = { schemaVersion: 1, kind: 'github-public-observation', state, complete, snapshotRequired, repository: EXPECTED_REPOSITORY, repositoryId: EXPECTED_REPOSITORY_ID, release, assets: observation.assets.sort((a, b) => a.filename.localeCompare(b.filename)), missingAssets: missing, snapshot, publicRead, planSha256: input.planSha256, preparation: input.preparation, observer: input.observer, auth: { requested: false, uploadAttempted: false }, observedAt: new Date().toISOString() }
   if (!complete) return receipt
   const temporaryOutput = `${outputFile}.tmp-${process.pid}-${Math.random().toString(16).slice(2)}`
@@ -6151,7 +4434,7 @@ const optionalReleaseSetEnv = name => process.env[name] === undefined || process
 const run = async arguments_ => {
   if (arguments_[0] === '--release-set-ci-select') {
     requireExactInternalMode(arguments_, '--release-set-ci-select')
-    const selection = selectFoundationCIRun({
+    const selection = selectReleaseSetCIRun({
       workflow: JSON.parse(await readFile(env('RELEASE_SET_CI_WORKFLOW_FILE'), 'utf8')),
       runs: JSON.parse(await readFile(env('RELEASE_SET_CI_RUNS_FILE'), 'utf8')),
       expected: { sourceCommit: env('EXPECTED_COMMIT') },
@@ -6203,286 +4486,12 @@ const run = async arguments_ => {
     return
   }
 
-  if (arguments_[0] === '--release-set-context') {
-    requireExactInternalMode(arguments_, '--release-set-context')
-    const plan = JSON.parse(await readFile(env('RELEASE_SET_PLAN_FILE'), 'utf8'))
-    validateReleaseSetContext({
-      repository: env('REPOSITORY'),
-      repositoryId: env('REPOSITORY_ID'),
-      eventName: env('EVENT_NAME'),
-      eventRef: env('EVENT_REF'),
-      eventSha: env('EVENT_SHA'),
-      expectedCommit: env('EXPECTED_COMMIT'),
-      checkoutHead: env('CHECKOUT_HEAD'),
-      checkoutStatus: env('CHECKOUT_STATUS'),
-      workflowRef: env('WORKFLOW_REF'),
-      workflowSha: env('WORKFLOW_SHA'),
-    }, plan)
-    console.log('release-set-context-passed')
-    return
-  }
-
   if (arguments_[0] === '--release-set-validate') {
     requireExactInternalMode(arguments_, '--release-set-validate')
     const plan = JSON.parse(await readFile(env('RELEASE_SET_PLAN_FILE'), 'utf8'))
     const digest = releaseSetPlanDigest(plan)
     if (optionalReleaseSetEnv('RELEASE_SET_PLAN_SHA256') !== undefined) requireEqual(optionalReleaseSetEnv('RELEASE_SET_PLAN_SHA256'), digest, 'Release-set reviewed plan digest mismatch')
     console.log(`release-set-plan=${digest}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-context') {
-    requireExactInternalMode(arguments_, '--publication-recovery-context')
-    const runtime = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_RUNTIME_FILE'), 'utf8'))
-    const originalRun = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLICATION_RUN_FILE'), 'utf8'))
-    const jobsPayload = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLICATION_JOBS_FILE'), 'utf8'))
-    const jobs = Array.isArray(jobsPayload) ? jobsPayload : jobsPayload.jobs
-    const outcomes = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLICATION_OUTCOMES_FILE'), 'utf8'))
-    validatePublicationRecoveryOriginalPublication({ run: originalRun, jobs, outcomes })
-    const preparation = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PREPARATION_FILE'), 'utf8'))
-    const ciProof = process.env.PUBLICATION_RECOVERY_CI_PROOF_FILE === undefined
-      ? undefined
-      : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_CI_PROOF_FILE, 'utf8'))
-    const sourceCiProof = process.env.PUBLICATION_RECOVERY_SOURCE_CI_PROOF_FILE === undefined
-      ? undefined
-      : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_SOURCE_CI_PROOF_FILE, 'utf8'))
-    const context = process.env.PUBLICATION_RECOVERY_FINISH_MODE !== 'true' || process.env.PUBLICATION_RECOVERY_BASE_CONTEXT_FILE === undefined || process.env.PUBLICATION_RECOVERY_BASE_CONTEXT_FILE === ''
-      ? buildPublicationRecoveryContext({
-        runtime,
-        preparation,
-        originalPublication: { runId: String(originalRun.id), runAttempt: String(originalRun.run_attempt), sourceCommit: originalRun.head_sha, workflowPath: originalRun.path, status: originalRun.status, conclusion: originalRun.conclusion, jobOutcomes: jobs, outcomes },
-        recoveryRun: { runId: env('GITHUB_RUN_ID'), runAttempt: env('GITHUB_RUN_ATTEMPT') },
-        ciProof,
-        sourceCiProof,
-      })
-      : buildPublicationFinishContext({
-        baseContext: JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_BASE_CONTEXT_FILE, 'utf8')),
-        runtime,
-        recoveryRun: { runId: env('GITHUB_RUN_ID'), runAttempt: env('GITHUB_RUN_ATTEMPT') },
-        ciProof,
-        sourceCiProof,
-        c1Publisher: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_C1_PUBLISHER_FILE'), 'utf8')),
-      })
-    validatePublicationRecoveryContext(context, { requireCiProof: ciProof !== undefined })
-    await writeFile(env('PUBLICATION_RECOVERY_CONTEXT_OUTPUT_FILE'), `${canonicalJson(context)}\n`)
-    console.log(`publication-recovery-context=${context.contextSha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-context-verify') {
-    requireExactInternalMode(arguments_, '--publication-recovery-context-verify')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: process.env.PUBLICATION_RECOVERY_REQUIRE_CI_PROOF === 'true' })
-    console.log(`publication-recovery-context-verified=${context.contextSha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-bundle') {
-    requireExactInternalMode(arguments_, '--publication-recovery-bundle')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8'))
-    const binding = process.env.PUBLICATION_RECOVERY_BINDING_FILE === undefined
-      ? undefined
-      : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_BINDING_FILE, 'utf8'))
-    const evidence = await validatePublicationRecoveryBundle({ plan, artifactDirectory: env('PUBLICATION_RECOVERY_ARTIFACT_DIR'), binding, bindingArtifactId: process.env.PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID, bundleZip: process.env.PUBLICATION_RECOVERY_BUNDLE_ZIP_FILE, bindingZip: process.env.PUBLICATION_RECOVERY_BINDING_ZIP_FILE, bundleMetadata: process.env.PUBLICATION_RECOVERY_BUNDLE_METADATA_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_BUNDLE_METADATA_FILE, 'utf8')), bindingMetadata: process.env.PUBLICATION_RECOVERY_BINDING_METADATA_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_BINDING_METADATA_FILE, 'utf8')), bindingDirectory: process.env.PUBLICATION_RECOVERY_BINDING_DIR })
-    if (process.env.PUBLICATION_RECOVERY_BUNDLE_OUTPUT_FILE !== undefined) await writeFile(process.env.PUBLICATION_RECOVERY_BUNDLE_OUTPUT_FILE, `${canonicalJson(evidence)}\n`)
-    console.log(`publication-recovery-bundle=${evidence.planSha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-preflight') {
-    requireExactInternalMode(arguments_, '--publication-recovery-preflight')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const result = classifyPublicationRecoveryPreflight({ ...JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PREFLIGHT_INPUT_FILE'), 'utf8')), controlCommit: context.controlCommit, approvedPublisherSource: context.c1Publisher?.sourceCommit })
-    await writeFile(env('PUBLICATION_RECOVERY_PREFLIGHT_OUTPUT_FILE'), `${canonicalJson(result)}\n`)
-    console.log(`publication-recovery-preflight=${canonicalJson({ state: result.state, missing: result.missing })}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-receipt') {
-    requireExactInternalMode(arguments_, '--publication-recovery-receipt')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    const kind = env('PUBLICATION_RECOVERY_RECEIPT_KIND')
-    const receipt = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_RECEIPT_FILE'), 'utf8'))
-    const expected = kind === 'npm' ? PUBLICATION_RECOVERY_NPM_SHA256 : kind === 'rubygems' ? PUBLICATION_RECOVERY_RUBYGEMS_SHA256 : kind === 'rust' ? RUST_011_REUSE_SHA256 : undefined
-    validatePublicationRecoveryReceipt(receipt, { kind, context, expectedSha256: expected, pypiPublisherSource: kind === 'pypi' ? context.controlCommit : undefined })
-    console.log(`publication-recovery-receipt=${kind}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-npm-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-npm-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observeNpmRelease({
-      descriptor: plan.artifacts.find(artifact => artifact.kind === 'npm'),
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      publisher: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLISHER_FILE'), 'utf8')),
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      recoveryContext: context,
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-      toolPaths: { node: env('PUBLICATION_RECOVERY_NODE'), npmCli: env('PUBLICATION_RECOVERY_NPM_CLI'), python: env('PUBLICATION_RECOVERY_PYTHON') },
-    })
-    console.log(`publication-recovery-npm=${receipt.descriptor.observedSha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-pypi-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-pypi-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observePyPIRelease({
-      descriptors: { 'pypi-wheel': plan.artifacts.find(artifact => artifact.kind === 'pypi-wheel'), 'pypi-sdist': plan.artifacts.find(artifact => artifact.kind === 'pypi-sdist') },
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      publishers: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLISHERS_FILE'), 'utf8')),
-      publisherSources: process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE, 'utf8')),
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      recoveryContext: context,
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-      toolPaths: { python: env('PUBLICATION_RECOVERY_PYTHON') },
-    })
-    console.log(`publication-recovery-pypi=${receipt.version}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-pypi-existing-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-pypi-existing-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observePyPIRelease({
-      descriptors: { 'pypi-wheel': plan.artifacts.find(artifact => artifact.kind === 'pypi-wheel'), 'pypi-sdist': plan.artifacts.find(artifact => artifact.kind === 'pypi-sdist') },
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      publishers: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PUBLISHERS_FILE'), 'utf8')),
-      publisherSources: process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE, 'utf8')),
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      recoveryContext: context,
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-      toolPaths: { python: env('PUBLICATION_RECOVERY_PYTHON') },
-    })
-    const enriched = { ...receipt, recoveryContextSha256: context.contextSha256 }
-    await writeFile(env('PUBLICATION_RECOVERY_OUTPUT_FILE'), `${canonicalJson(enriched)}\n`)
-    console.log(`publication-recovery-pypi-existing=${receipt.version}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-rubygems-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-rubygems-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observeRubyGemsRelease({
-      descriptor: plan.artifacts.find(artifact => artifact.kind === 'rubygems'),
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      recoveryContext: context,
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-      toolPaths: { ruby31: env('PUBLICATION_RECOVERY_RUBY31'), ruby34: env('PUBLICATION_RECOVERY_RUBY34') },
-    })
-    console.log(`publication-recovery-rubygems=${receipt.download.sha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-rust-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-rust-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observeRustArtifact({
-      descriptor: plan.rust,
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      recoveryContext: context,
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-    })
-    console.log(`publication-recovery-rust=${receipt.download.sha256}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-go-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-go-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receipt = await observeGoModule({
-      descriptor: plan.go,
-      planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-      preparation: context.preparation,
-      observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit },
-      workDir: env('PUBLICATION_RECOVERY_WORK_DIR'),
-      outputFile: env('PUBLICATION_RECOVERY_OUTPUT_FILE'),
-      toolPaths: { go: env('PUBLICATION_RECOVERY_GO'), git: env('PUBLICATION_RECOVERY_GIT'), python3: env('PUBLICATION_RECOVERY_PYTHON') },
-    })
-    console.log(`publication-recovery-go=${receipt.sourceCommit}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-snapshot') {
-    requireExactInternalMode(arguments_, '--publication-recovery-snapshot')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const snapshot = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_SNAPSHOT_BINDING_FILE'), 'utf8'))
-    const receiptArtifacts = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_RECEIPT_ARTIFACTS_FILE'), 'utf8'))
-    const publisherSources = process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE, 'utf8'))
-    const observerSources = process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE, 'utf8'))
-    const token = await readReleaseSetGithubReadTokenFd(process.env.PUBLICATION_RECOVERY_READ_TOKEN_FD)
-    const request = githubCapabilityRequest(npmDefaultRequest, token)
-    const result = await observeReleaseSetProofSnapshot({ plan, preparation: context.preparation, selector: { mode: 'current', snapshot, receiptArtifacts }, observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit }, workDir: env('PUBLICATION_RECOVERY_SNAPSHOT_WORK_DIR'), request, currentProducer: true, recoveryOptions: { recovery: true, context, contextSha256: context.contextSha256, observerSourceCommit: context.controlCommit, observerSources, publisherSources, historicalReceiptFiles: ['rubygems-proof.json'] } })
-    validateReleaseSetProofManifest(result.manifest, { plan, preparation: context.preparation })
-    await writeFile(env('PUBLICATION_RECOVERY_MANIFEST_OUTPUT_FILE'), `${canonicalJson(result.manifest)}\n`)
-    const receiptDir = npmSafePath(env('PUBLICATION_RECOVERY_RECEIPT_OUTPUT_DIR'), 'Publication recovery receipt output directory')
-    for (const [filename, bytes] of Object.entries(result.receiptBytes)) await writeFile(join(receiptDir, filename), bytes, { flag: 'wx' })
-    console.log(`publication-recovery-snapshot=${sha256Hex(canonicalJson(result.manifest))}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-receipts') {
-    requireExactInternalMode(arguments_, '--publication-recovery-receipts')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const receiptArtifacts = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_RECEIPT_ARTIFACTS_FILE'), 'utf8'))
-    const publisherSources = process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE, 'utf8'))
-    const observerSources = process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE, 'utf8'))
-    const token = await readReleaseSetGithubReadTokenFd(process.env.PUBLICATION_RECOVERY_READ_TOKEN_FD)
-    const filenames = process.env.PUBLICATION_RECOVERY_RECEIPT_FILENAMES === undefined ? ['npm-proof.json', 'pypi-proof.json', 'rubygems-proof.json'] : process.env.PUBLICATION_RECOVERY_RECEIPT_FILENAMES.split(',').filter(Boolean)
-    const result = await observeReleaseSetReceiptArtifacts({ plan, preparation: context.preparation, receiptArtifacts, filenames, observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit }, workDir: env('PUBLICATION_RECOVERY_RECEIPT_WORK_DIR'), request: githubCapabilityRequest(npmDefaultRequest, token), currentProducer: true, recoveryOptions: { recovery: true, context, contextSha256: context.contextSha256, observerSourceCommit: context.controlCommit, observerSources, publisherSources, historicalReceiptFiles: ['rubygems-proof.json'] } })
-    await writeFile(env('PUBLICATION_RECOVERY_RECEIPT_OBSERVATION_FILE'), `${canonicalJson({ receipts: result.receipts, receiptArtifacts: result.receiptArtifacts, producerRuns: result.producerRuns })}\n`)
-    console.log(`publication-recovery-receipts=${sha256Hex(canonicalJson(result.receipts))}`)
-    return
-  }
-
-  if (arguments_[0] === '--publication-recovery-github-observe') {
-    requireExactInternalMode(arguments_, '--publication-recovery-github-observe')
-    const context = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_CONTEXT_FILE'), 'utf8'))
-    validatePublicationRecoveryContext(context, { requireCiProof: true })
-    const plan = validateReleaseSetPlan(JSON.parse(await readFile(env('PUBLICATION_RECOVERY_PLAN_FILE'), 'utf8')))
-    const descriptor = JSON.parse(await readFile(env('PUBLICATION_RECOVERY_GITHUB_DESCRIPTOR_FILE'), 'utf8'))
-    await validateGitHubReleaseDescriptor({ plan, descriptor, artifactDirectory: env('PUBLICATION_RECOVERY_ARTIFACT_DIR') })
-    const preserved = process.env.PUBLICATION_RECOVERY_SNAPSHOT_MODE === 'preserved-manifest'
-    const snapshot = preserved ? { mode: 'preserved-manifest' } : { mode: 'current', snapshot: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_SNAPSHOT_BINDING_FILE'), 'utf8')), receiptArtifacts: JSON.parse(await readFile(env('PUBLICATION_RECOVERY_RECEIPT_ARTIFACTS_FILE'), 'utf8')) }
-    const publisherSources = process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_PUBLISHER_SOURCES_FILE, 'utf8'))
-    const observerSources = process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE === undefined ? undefined : JSON.parse(await readFile(process.env.PUBLICATION_RECOVERY_OBSERVER_SOURCES_FILE, 'utf8'))
-    const token = await readReleaseSetGithubReadTokenFd(process.env.PUBLICATION_RECOVERY_READ_TOKEN_FD)
-    const receipt = await observeGitHubRelease({ plan, descriptor, planSha256: PUBLICATION_RECOVERY_PLAN_SHA256, preparation: context.preparation, observer: { runId: env('PUBLICATION_RECOVERY_OBSERVER_RUN_ID'), runAttempt: env('PUBLICATION_RECOVERY_OBSERVER_ATTEMPT'), workflowPath: RELEASE_SET_WORKFLOW, sourceCommit: context.controlCommit }, workDir: env('PUBLICATION_RECOVERY_GITHUB_WORK_DIR'), outputFile: env('PUBLICATION_RECOVERY_GITHUB_OUTPUT_FILE'), snapshot, requireSnapshot: true, recoveryOptions: { recovery: true, context, contextSha256: context.contextSha256, observerSourceCommit: context.controlCommit, observerSources, publisherSources, historicalReceiptFiles: ['rubygems-proof.json'] } }, { githubReadToken: token, anonymousRequest: githubAnonymousDefaultRequest })
-    if (receipt.complete !== true || receipt.state !== 'matching-public' || receipt.publicRead?.complete !== true) fail('publication-recovery-github-observation-incomplete')
-    await writeFile(env('PUBLICATION_RECOVERY_GITHUB_OUTPUT_FILE'), `${canonicalJson(receipt)}\n`)
-    console.log(`publication-recovery-github=${sha256Hex(canonicalJson(receipt))}`)
     return
   }
 
@@ -6532,27 +4541,6 @@ const run = async arguments_ => {
     return
   }
 
-  if (arguments_[0] === '--release-set-ingest') {
-    requireExactInternalMode(arguments_, '--release-set-ingest')
-    const plan = JSON.parse(await readFile(env('RELEASE_SET_PLAN_FILE'), 'utf8'))
-    const normalized = validateReleaseSetPlan(plan)
-    requireEqual(releaseSetPlanDigest(normalized), env('RELEASE_SET_PLAN_SHA256'), 'Release-set plan digest mismatch')
-    const binding = JSON.parse(await readFile(env('RELEASE_SET_BINDING_FILE'), 'utf8'))
-    validateReleaseSetPreparationBinding(binding, {
-      plan: normalized,
-      expected: {
-        runId: process.env.RELEASE_SET_PREPARED_RUN_ID,
-        runAttempt: process.env.RELEASE_SET_PREPARED_RUN_ATTEMPT,
-        artifactId: process.env.RELEASE_SET_PREPARED_ARTIFACT_ID,
-        bindingArtifactId: process.env.RELEASE_SET_PREPARED_BINDING_ARTIFACT_ID,
-      },
-    })
-    const result = await ingestReleaseSetBundle({ plan: normalized, artifactDirectory: env('RELEASE_SET_ARTIFACT_DIR') })
-    if (process.env.RELEASE_SET_PREPARED_EVIDENCE_FILE) await writeFile(process.env.RELEASE_SET_PREPARED_EVIDENCE_FILE, `${canonicalJson(result)}\n`)
-    console.log('release-set-prepared-bytes-verified')
-    return
-  }
-
   if (arguments_[0] === '--release-set-verify') {
     requireExactInternalMode(arguments_, '--release-set-verify')
     const plan = JSON.parse(await readFile(env('RELEASE_SET_PLAN_FILE'), 'utf8'))
@@ -6588,11 +4576,6 @@ const run = async arguments_ => {
     if (process.env.RELEASE_SET_PREPARED_EVIDENCE_FILE) await writeFile(process.env.RELEASE_SET_PREPARED_EVIDENCE_FILE, `${canonicalJson(result)}\n`)
     console.log('release-set-authenticated-preparation-verified')
     return
-  }
-
-  if (arguments_[0] === '--release-set-observe') {
-    requireExactInternalMode(arguments_, '--release-set-observe')
-    fail('Future public observation remains unavailable until checkpoint B')
   }
 
   if (arguments_[0] === '--release-set-npm-observe') {
@@ -6820,169 +4803,6 @@ const run = async arguments_ => {
     return
   }
 
-  if (arguments_[0] === '--foundation-guard') {
-    requireExactInternalMode(arguments_, '--foundation-guard')
-    validateFoundationWorkflowContext({
-      repository: env('REPOSITORY'),
-      repositoryId: env('REPOSITORY_ID'),
-      eventName: env('EVENT_NAME'),
-      eventRef: env('EVENT_REF'),
-      eventSha: env('EVENT_SHA'),
-      expectedCommit: env('EXPECTED_COMMIT'),
-      checkoutHead: env('CHECKOUT_HEAD'),
-      checkoutStatus: env('CHECKOUT_STATUS'),
-      expectedVersion: env('EXPECTED_VERSION'),
-      mode: env('FOUNDATION_MODE'),
-      workflowRef: env('WORKFLOW_REF'),
-      workflowSha: env('WORKFLOW_SHA'),
-    })
-    console.log('foundation-source-guard-passed')
-    return
-  }
-
-  if (arguments_[0] === '--foundation-describe-artifacts') {
-    requireExactInternalMode(arguments_, '--foundation-describe-artifacts')
-    const descriptors = await describeFoundationArtifacts(env('FOUNDATION_ARTIFACT_DIR'))
-    await writeFile(env('FOUNDATION_ARTIFACT_METADATA_FILE'), `${canonicalJson(descriptors)}\n`)
-    console.log('foundation-artifacts-described')
-    return
-  }
-
-  if (arguments_[0] === '--foundation-go-inventory') {
-    requireExactInternalMode(arguments_, '--foundation-go-inventory')
-    const inventory = await buildGoInventory(env('FOUNDATION_GO_ROOT'))
-    await writeFile(env('FOUNDATION_GO_INVENTORY_FILE'), `${canonicalJson(inventory)}\n`)
-    console.log('foundation-go-inventory-built')
-    return
-  }
-
-  if (arguments_[0] === '--foundation-plan') {
-    requireExactInternalMode(arguments_, '--foundation-plan')
-    const plan = buildFoundationPlan({
-      sourceSha: env('FOUNDATION_SOURCE_SHA'),
-      artifacts: JSON.parse(await readFile(env('FOUNDATION_ARTIFACT_METADATA_FILE'), 'utf8')),
-      goInventory: JSON.parse(await readFile(env('FOUNDATION_GO_INVENTORY_FILE'), 'utf8')),
-      rustReceipt: JSON.parse(await readFile(env('FOUNDATION_RUST_RECEIPT_FILE'), 'utf8')),
-      registryPreflight: JSON.parse(await readFile(env('FOUNDATION_PREFLIGHT_FILE'), 'utf8')),
-    })
-    const planText = `${canonicalJson(plan)}\n`
-    await writeFile(env('FOUNDATION_PLAN_FILE'), planText)
-    await writeFile(env('FOUNDATION_BODY_FILE'), plan.githubRelease.body)
-    await writeFile(env('FOUNDATION_PLAN_DIGEST_FILE'), `${sha256Hex(canonicalJson(plan))}\n`)
-    console.log(`foundation-plan=${sha256Hex(canonicalJson(plan))}`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-ci-select') {
-    requireExactInternalMode(arguments_, '--foundation-ci-select')
-    const workflow = JSON.parse(await readFile(env('FOUNDATION_CI_WORKFLOW_FILE'), 'utf8'))
-    const runs = JSON.parse(await readFile(env('FOUNDATION_CI_RUNS_FILE'), 'utf8'))
-    const selection = selectFoundationCIRun({ workflow, runs, expected: { sourceCommit: env('FOUNDATION_SOURCE_SHA') } })
-    await writeFile(env('FOUNDATION_CI_SELECTION_FILE'), `${canonicalJson(selection)}\n`)
-    console.log(`foundation-ci-selection=${canonicalJson(selection)}`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-ci-proof') {
-    requireExactInternalMode(arguments_, '--foundation-ci-proof')
-    const evidence = validateFoundationCIProof({
-      workflow: JSON.parse(await readFile(env('FOUNDATION_CI_WORKFLOW_FILE'), 'utf8')),
-      runs: JSON.parse(await readFile(env('FOUNDATION_CI_RUNS_FILE'), 'utf8')),
-      selection: JSON.parse(await readFile(env('FOUNDATION_CI_SELECTION_FILE'), 'utf8')),
-      recheck: JSON.parse(await readFile(env('FOUNDATION_CI_RECHECK_FILE'), 'utf8')),
-      jobs: JSON.parse(await readFile(env('FOUNDATION_CI_JOBS_FILE'), 'utf8')),
-      expected: { sourceCommit: env('FOUNDATION_SOURCE_SHA') },
-    })
-    await writeFile(env('FOUNDATION_CI_EVIDENCE_FILE'), `${canonicalJson(evidence)}\n`)
-    console.log(`foundation-ci-proof=${canonicalJson(evidence)}`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-preparation') {
-    requireExactInternalMode(arguments_, '--foundation-preparation')
-    const observed = validateFoundationPreparationMetadata({
-      run: JSON.parse(await readFile(env('FOUNDATION_PREPARATION_RUN_FILE'), 'utf8')),
-      artifact: JSON.parse(await readFile(env('FOUNDATION_PREPARATION_ARTIFACT_FILE'), 'utf8')),
-      bindingArtifact: JSON.parse(await readFile(env('FOUNDATION_PREPARATION_BINDING_ARTIFACT_FILE'), 'utf8')),
-      expected: {
-        runId: env('FOUNDATION_PREPARED_RUN_ID'),
-        runAttempt: env('FOUNDATION_PREPARED_RUN_ATTEMPT'),
-        artifactId: env('FOUNDATION_PREPARED_ARTIFACT_ID'),
-        bindingArtifactId: env('FOUNDATION_PREPARED_BINDING_ARTIFACT_ID'),
-        sourceCommit: env('FOUNDATION_SOURCE_SHA'),
-      },
-    })
-    console.log(`foundation-preparation=${canonicalJson(observed)}`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-verify') {
-    requireExactInternalMode(arguments_, '--foundation-verify')
-    const plan = JSON.parse(await readFile(env('FOUNDATION_PLAN_FILE'), 'utf8'))
-    const normalized = validateFoundationPlan(plan)
-    requireEqual(normalized.sourceCommit, env('FOUNDATION_SOURCE_SHA'), 'Foundation plan source does not match this checkout')
-    const planDigest = sha256Hex(canonicalJson(normalized))
-    requireEqual(planDigest, env('FOUNDATION_PLAN_SHA256'), 'Foundation plan digest does not match approval input')
-    const binding = JSON.parse(await readFile(env('FOUNDATION_BINDING_FILE'), 'utf8'))
-    validateFoundationBinding(binding, {
-      sourceCommit: normalized.sourceCommit,
-      planSha256: planDigest,
-      runId: process.env.FOUNDATION_PREPARED_RUN_ID,
-      runAttempt: process.env.FOUNDATION_PREPARED_RUN_ATTEMPT,
-      artifactId: process.env.FOUNDATION_PREPARED_ARTIFACT_ID,
-    })
-    await verifyFoundationBundle({ plan: normalized, artifactDirectory: env('FOUNDATION_ARTIFACT_DIR') })
-    console.log('foundation-bundle-verified')
-    return
-  }
-
-  if (arguments_[0] === '--foundation-proof-verify') {
-    requireExactInternalMode(arguments_, '--foundation-proof-verify')
-    const plan = JSON.parse(await readFile(env('FOUNDATION_PLAN_FILE'), 'utf8'))
-    const manifest = await verifyFoundationProofSet({
-      plan,
-      proofDirectory: env('FOUNDATION_PROOF_DIR'),
-      manifestFile: env('FOUNDATION_PROOF_MANIFEST_FILE'),
-      expected: {
-        runId: env('FOUNDATION_PREPARED_RUN_ID'),
-        runAttempt: env('FOUNDATION_PREPARED_RUN_ATTEMPT'),
-        artifactId: env('FOUNDATION_PREPARED_ARTIFACT_ID'),
-        receiptArtifactId: process.env.FOUNDATION_PROOF_RECEIPTS_ARTIFACT_ID || undefined,
-      },
-    })
-    console.log(`foundation-proofs=${sha256Hex(canonicalJson(manifest))}`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-registry') {
-    requireExactInternalMode(arguments_, '--foundation-registry')
-    const result = classifyFoundationRegistryResponse({
-      registry: env('FOUNDATION_REGISTRY'),
-      status: env('REGISTRY_STATUS'),
-      body: await readFile(env('REGISTRY_RESPONSE_FILE'), 'utf8'),
-      expectedVersion: process.env.EXPECTED_VERSION ?? FOUNDATION_VERSION,
-      expectedArtifacts: process.env.EXPECTED_ARTIFACTS ? JSON.parse(process.env.EXPECTED_ARTIFACTS) : [],
-      expectedSha256: process.env.EXPECTED_SHA256 || undefined,
-    })
-    console.log(result.state)
-    if (process.env.FOUNDATION_REGISTRY === 'rust' && result.state !== 'match') fail(`Rust reuse registry check stopped in ${result.state} state`)
-    if (!['absent', 'match', 'partial'].includes(result.state)) fail(`Foundation registry check stopped in ${result.state} state`)
-    return
-  }
-
-  if (arguments_[0] === '--foundation-pypi-proof') {
-    requireExactInternalMode(arguments_, '--foundation-pypi-proof')
-    const downloads = validateFoundationPyPIResponse({
-      body: await readFile(env('REGISTRY_RESPONSE_FILE'), 'utf8'),
-      expectedVersion: env('EXPECTED_VERSION'),
-      expectedFiles: JSON.parse(env('EXPECTED_ARTIFACTS')),
-      expectedSha256: JSON.parse(env('EXPECTED_SHA256S')),
-    })
-    await writeFile(env('FOUNDATION_DOWNLOADS_FILE'), `${downloads.map(file => `${file.filename}\t${file.url}\t${file.sha256}`).join('\n')}\n`)
-    console.log('foundation-pypi-proof-passed')
-    return
-  }
-
   if (arguments_[0] === '--workflow-guard') {
     requireExactInternalMode(arguments_, '--workflow-guard')
     validateWorkflowContext({
@@ -7018,31 +4838,19 @@ const run = async arguments_ => {
 
   if (arguments_[0] === '--archive-check') {
     requireExactInternalMode(arguments_, '--archive-check')
-    const expectedVersion = env('EXPECTED_VERSION')
-    if (requiresRustArchiveBytes(expectedVersion)) {
-      const archive = await inspectRust011Archive({
-        filePath: env('ARCHIVE_FILE'),
-        packageList: process.env.PACKAGE_LIST_FILE === undefined ? undefined : await readFile(env('PACKAGE_LIST_FILE'), 'utf8'),
-        archiveList: process.env.ARCHIVE_LIST_FILE === undefined ? undefined : await readFile(env('ARCHIVE_LIST_FILE'), 'utf8'),
-        suppliedManifest: process.env.MANIFEST_FILE === undefined ? undefined : await readFile(env('MANIFEST_FILE'), 'utf8'),
-        suppliedVcsInfo: process.env.VCS_INFO_FILE === undefined ? undefined : await readFile(env('VCS_INFO_FILE'), 'utf8'),
-        expectedVersion,
-        expectedCommit: env('EXPECTED_COMMIT'),
-        expectedArchiveSha256: process.env.APPROVED_SHA256 || undefined,
-      })
-      if (process.env.ARCHIVE_RESULT_FILE !== undefined) await writeFile(env('ARCHIVE_RESULT_FILE'), `${canonicalJson(archive)}\n`)
-      console.log(`archive_sha256=${archive.sha256}`)
-      console.log(`Rust 0.11 archive provenance and distribution contents passed (${archive.members.length} members).`)
-    } else {
-      verifyArchiveContents({
-        fileList: await readFile(env('ARCHIVE_LIST_FILE'), 'utf8'),
-        manifest: await readFile(env('MANIFEST_FILE'), 'utf8'),
-        vcsInfo: await readFile(env('VCS_INFO_FILE'), 'utf8'),
-        expectedVersion,
-        expectedCommit: env('EXPECTED_COMMIT'),
-      })
-      console.log('Published crate archive provenance and required files passed.')
-    }
+    const archive = await inspectRust011Archive({
+      filePath: env('ARCHIVE_FILE'),
+      packageList: process.env.PACKAGE_LIST_FILE === undefined ? undefined : await readFile(env('PACKAGE_LIST_FILE'), 'utf8'),
+      archiveList: process.env.ARCHIVE_LIST_FILE === undefined ? undefined : await readFile(env('ARCHIVE_LIST_FILE'), 'utf8'),
+      suppliedManifest: process.env.MANIFEST_FILE === undefined ? undefined : await readFile(env('MANIFEST_FILE'), 'utf8'),
+      suppliedVcsInfo: process.env.VCS_INFO_FILE === undefined ? undefined : await readFile(env('VCS_INFO_FILE'), 'utf8'),
+      expectedVersion: env('EXPECTED_VERSION'),
+      expectedCommit: env('EXPECTED_COMMIT'),
+      expectedArchiveSha256: process.env.APPROVED_SHA256 || undefined,
+    })
+    if (process.env.ARCHIVE_RESULT_FILE !== undefined) await writeFile(env('ARCHIVE_RESULT_FILE'), `${canonicalJson(archive)}\n`)
+    console.log(`archive_sha256=${archive.sha256}`)
+    console.log(`Rust 0.11 archive provenance and distribution contents passed (${archive.members.length} members).`)
     return
   }
 
