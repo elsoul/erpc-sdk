@@ -124,11 +124,3 @@ func validateSolanaBatch(calls []BatchCall) error {
 	}
 	return nil
 }
-
-func decodeRaw[T any](raw json.RawMessage) (T, error) {
-	var result T
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return result, sdkError(ErrorInvalidResponse, "ERPC returned an unexpected result shape")
-	}
-	return result, nil
-}

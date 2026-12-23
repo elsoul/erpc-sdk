@@ -5,7 +5,6 @@ package erpc
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,7 +18,7 @@ type localRPCConfig struct {
 
 func localRPCConfigFor(runtime *mayanSwiftV2LocalRuntime, facts bridgeDirection) (localRPCConfig, error) {
 	if runtime == nil || runtime.client == nil || runtime.client.config.get().localBuild == nil {
-		return localRPCConfig{}, localError(BridgeLocalRPCRequired)
+		return localRPCConfig{}, bridgeError(BridgeLocalRPCRequired)
 	}
 	var endpoint *RPCEndpointConfig
 	if facts.sourceChainID == bridgeEthereumChainID {
@@ -28,31 +27,28 @@ func localRPCConfigFor(runtime *mayanSwiftV2LocalRuntime, facts bridgeDirection)
 		endpoint = runtime.client.config.get().localBuild.SolanaRPC
 	}
 	if endpoint == nil || endpoint.HTTPURL == "" {
-		return localRPCConfig{}, localError(BridgeLocalRPCRequired)
+		return localRPCConfig{}, bridgeError(BridgeLocalRPCRequired)
 	}
 	parsed, err := url.Parse(endpoint.HTTPURL)
 	if err != nil || parsed.Host == "" || parsed.User != nil || (strings.ToLower(parsed.Scheme) != "http" && strings.ToLower(parsed.Scheme) != "https") {
-		return localRPCConfig{}, localError(BridgeSourceRPCInvalidResponse)
+		return localRPCConfig{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
 	if parsed.Path == "" {
 		parsed.Path = "/"
 	}
 	parsed.RawPath = ""
-	headers := endpoint.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
-	return localRPCConfig{Endpoint: parsed, Headers: headers}, nil
+	return localRPCConfig{Endpoint: parsed, Headers: endpoint.Headers.Clone()}, nil
 }
 
 func localRPCRequestBody(method, params string) string {
 	return `{"jsonrpc":"2.0","id":1,"method":` + strconv.Quote(method) + `,"params":` + params + `}`
 }
 
+// localRPCRequest returns the result of one call.
 func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, config localRPCConfig, method, params string) (*bridgeJSONNode, error) {
 	if runtime == nil || runtime.client == nil || runtime.client.config.get().httpClient == nil {
-		return nil, localError(BridgeSourceRPCTransport)
+		return nil, bridgeError(BridgeSourceRPCTransport)
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -62,7 +58,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 	body := localRPCRequestBody(method, params)
 	request, err := newRequest(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
 	if err != nil {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Content-Type", "application/json")
@@ -71,82 +67,40 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 			request.Header.Add(name, value)
 		}
 	}
-	response, err := runtime.client.config.get().httpClient.Do(request)
+	response, err := localSend(ctx, runtime.client.config.get().httpClient, request, BridgeSourceRPCTransport)
 	if err != nil {
-		var bridgeErr *BridgeError
-		if errors.As(err, &bridgeErr) && bridgeErr != nil {
-			return nil, bridgeErr
-		}
-		if ctx.Err() != nil {
-			if ctx.Err() == context.DeadlineExceeded {
-				return nil, bridgeError(BridgeTimeout)
-			}
-			return nil, bridgeError(BridgeAborted)
-		}
-		if requestContext.Err() == context.DeadlineExceeded {
-			return nil, bridgeError(BridgeTimeout)
-		}
-		if requestContext.Err() == context.Canceled {
-			return nil, bridgeError(BridgeAborted)
-		}
-		return nil, localError(BridgeSourceRPCTransport)
+		return nil, err
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if response.Body != nil {
 			_ = response.Body.Close()
 		}
-		return nil, localError(BridgeSourceRPCTransport)
+		return nil, bridgeError(BridgeSourceRPCTransport)
 	}
-	responseBody, err := localHTTPResponseBody(requestContext, response, BridgeSourceRPCTransport, localMaxLocalResponseBytes)
-	if err != nil {
-		if bridgeCode(err) != "" {
-			return nil, err
-		}
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	root, err := parseBridgeJSON(responseBody)
-	if err != nil || root == nil || root.objectEntries == nil {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	jsonrpc, err := localString(root, "jsonrpc", false)
-	if err != nil || jsonrpc != "2.0" {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	idNode, err := localRequiredNode(root, "id")
-	if err != nil {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	idNumber, ok := idNode.value.(json.Number)
-	if !ok || idNumber.String() != "1" {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	if value, present := localObjectValue(root, "error"); present && value != nil {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	if _, present := localObjectValue(root, "result"); !present {
-		return nil, localError(BridgeSourceRPCInvalidResponse)
-	}
-	return root, nil
-}
-
-func localRPCResultNode(root *bridgeJSONNode) (*bridgeJSONNode, error) {
-	return localRequiredNode(root, "result")
-}
-
-func localHexBytesFromProvider(value string) ([]byte, error) {
-	bytes, err := localCanonicalHexBytes(value, true)
+	_, root, err := localReadObject(requestContext, response, BridgeSourceRPCTransport, BridgeSourceRPCInvalidResponse)
 	if err != nil {
 		return nil, err
 	}
-	return bytes, nil
-}
-
-func mustLocalRPCResult(root *bridgeJSONNode) *bridgeJSONNode {
-	result, _ := localRPCResultNode(root)
-	if result == nil {
-		return &bridgeJSONNode{}
+	jsonrpc, err := bridgeProviderString(root, "jsonrpc", false)
+	if err != nil || jsonrpc != "2.0" {
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
-	return result
+	idNode, err := bridgeRequiredNode(root, "id")
+	if err != nil {
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	idNumber, ok := idNode.value.(json.Number)
+	if !ok || idNumber.String() != "1" {
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	if value, present := bridgeObjectValue(root, "error"); present && value != nil {
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	result, present := bridgeObjectNode(root, "result")
+	if !present {
+		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	return result, nil
 }
 
 func localScalarString(node *bridgeJSONNode) string {

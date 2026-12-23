@@ -57,11 +57,7 @@ func NewCloudClient(config CloudConfig) (*CloudClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	headers := config.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
-	resolved := resolvedConfig{headers: headers, timeout: timeout, httpClient: withoutRedirects(config.HTTPClient)}
+	resolved := resolvedConfig{headers: cloneHeaders(config.Headers), timeout: timeout, httpClient: withoutRedirects(config.HTTPClient)}
 	transport := newRESTTransport(token, endpoint, resolved)
 	return &CloudClient{
 		Catalog: &CloudCatalogClient{transport: transport}, Credit: &CloudCreditClient{transport: transport},

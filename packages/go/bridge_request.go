@@ -39,7 +39,6 @@ const (
 	bridgeSolanaJupiterV6          = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
 	bridgeEthereumEURCForwarderSel = "0x30dedc57"
 	bridgeEthereumUSDCForwarderSel = "0xe4269fc4"
-	bridgeEthereumForwarderSel     = bridgeEthereumEURCForwarderSel
 	bridgeMayanUSDCMint            = "A9mUU4qviSctJVPJdBJWkb28deg915LYJKrzQ19ji3FM"
 )
 
@@ -62,55 +61,39 @@ var bridgeDirectUSDCDependencies = []string{
 	"mayan-explorer-indexer",
 }
 
-func validateBridgeQuoteRequest(request MayanSwiftV2QuoteRequest) (MayanSwiftV2QuoteRequest, bridgeDirection, error) {
-	amount, err := normalizePositiveUint64(request.AmountIn, BridgeInvalidArgument)
-	if err != nil {
-		return MayanSwiftV2QuoteRequest{}, bridgeDirection{}, err
+func validateBridgeQuoteRequest(request MayanSwiftV2QuoteRequest) (bridgeDirection, error) {
+	if _, err := parsePositiveUint64(request.AmountIn, BridgeInvalidArgument); err != nil {
+		return bridgeDirection{}, err
 	}
 	if request.SlippageBps > 500 {
-		return MayanSwiftV2QuoteRequest{}, bridgeDirection{}, bridgeError(BridgeInvalidArgument)
+		return bridgeDirection{}, bridgeError(BridgeInvalidArgument)
 	}
 	facts, err := bridgeDirectionFacts(request.SourceChainID, request.DestinationChainID, request.SourceTokenDeploymentID, request.DestinationTokenDeploymentID)
 	if err != nil {
-		return MayanSwiftV2QuoteRequest{}, bridgeDirection{}, err
+		return bridgeDirection{}, err
 	}
 	if err := validateBridgeCapability(facts); err != nil {
-		return MayanSwiftV2QuoteRequest{}, bridgeDirection{}, err
+		return bridgeDirection{}, err
 	}
-	request.AmountIn = amount
-	return request, facts, nil
+	return facts, nil
 }
 
-func normalizePositiveUint64(value string, code BridgeErrorCode) (string, error) {
-	if value == "" || len(value) > 20 || (len(value) > 1 && value[0] == '0') {
-		return "", bridgeError(code)
-	}
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return "", bridgeError(code)
-		}
-	}
+// parseCanonicalUint64 reads a decimal that has no sign and no leading zero.
+func parseCanonicalUint64(value string, code BridgeErrorCode) (uint64, error) {
 	parsed, err := strconv.ParseUint(value, 10, 64)
-	if err != nil || parsed == 0 {
-		return "", bridgeError(code)
+	if err != nil || len(value) > 1 && value[0] == '0' {
+		return 0, bridgeError(code)
 	}
-	return value, nil
+	return parsed, nil
 }
 
-func normalizeCanonicalUint64(value string, code BridgeErrorCode) (string, uint64, error) {
-	if value == "" || len(value) > 20 || (len(value) > 1 && value[0] == '0') {
-		return "", 0, bridgeError(code)
+// parsePositiveUint64 is parseCanonicalUint64 without zero.
+func parsePositiveUint64(value string, code BridgeErrorCode) (uint64, error) {
+	parsed, err := parseCanonicalUint64(value, code)
+	if err == nil && parsed == 0 {
+		err = bridgeError(code)
 	}
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return "", 0, bridgeError(code)
-		}
-	}
-	parsed, err := strconv.ParseUint(value, 10, 64)
-	if err != nil {
-		return "", 0, bridgeError(code)
-	}
-	return value, parsed, nil
+	return parsed, err
 }
 
 func isEVMAddress(value string) bool {
@@ -118,7 +101,7 @@ func isEVMAddress(value string) bool {
 		return false
 	}
 	for _, character := range value[2:] {
-		if !bridgeIsHexDigit(byte(character)) {
+		if !isHexDigit(byte(character)) {
 			return false
 		}
 	}
@@ -144,10 +127,6 @@ func normalizeEVMAddress(value string, code BridgeErrorCode) (string, error) {
 	return "0x" + strings.ToLower(value[2:]), nil
 }
 
-func bridgeIsHexDigit(value byte) bool {
-	return value >= '0' && value <= '9' || value >= 'a' && value <= 'f' || value >= 'A' && value <= 'F'
-}
-
 func providerAddressEquals(value, expected string) bool {
 	if isEVMAddress(value) {
 		return strings.EqualFold(value, expected)
@@ -155,8 +134,10 @@ func providerAddressEquals(value, expected string) bool {
 	return value == expected
 }
 
-func providerWireStandard(f bridgeDirection) string {
-	if f.sourceChainID == bridgeEthereumChainID {
+// providerWireStandard is the name the provider gives the token standard of a
+// chain.
+func providerWireStandard(chainID string) string {
+	if chainID == bridgeEthereumChainID {
 		return "erc20"
 	}
 	return "spl"
@@ -167,7 +148,7 @@ func isHexSized(value string, hexDigits int) bool {
 		return false
 	}
 	for i := 2; i < len(value); i++ {
-		if !bridgeIsHexDigit(value[i]) {
+		if !isHexDigit(value[i]) {
 			return false
 		}
 	}

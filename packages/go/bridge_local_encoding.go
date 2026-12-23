@@ -4,17 +4,13 @@ package erpc
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"math/big"
 	"strings"
 
 	"golang.org/x/crypto/sha3"
 )
-
-func localBytesToHex(value []byte) string { return hex.EncodeToString(value) }
 
 func localSHA256Hex(value []byte) string {
 	digest := sha256.Sum256(value)
@@ -60,17 +56,8 @@ func localWordUint(value uint64) []byte {
 	return word
 }
 
-func localWordBigUint(value *big.Int) ([]byte, error) {
-	if value == nil || value.Sign() < 0 || value.BitLen() > 256 {
-		return nil, errors.New("uint256")
-	}
-	word := make([]byte, 32)
-	value.FillBytes(word)
-	return word, nil
-}
-
 func localWordAddress(value string) ([]byte, error) {
-	normalized, err := localNormalizeEVMAddress(value)
+	normalized, err := normalizeEVMAddress(value, BridgeLocalPlanInvalid)
 	if err != nil {
 		return nil, err
 	}
@@ -79,13 +66,6 @@ func localWordAddress(value string) ([]byte, error) {
 		return nil, errors.New("address")
 	}
 	return localConcat(make([]byte, 12), bytes), nil
-}
-
-func localWordBytes32(value []byte) ([]byte, error) {
-	if len(value) != 32 {
-		return nil, errors.New("bytes32")
-	}
-	return append([]byte(nil), value...), nil
 }
 
 func localPad32(value []byte) []byte {
@@ -139,32 +119,29 @@ func localWriteUint64LE(value uint64) []byte {
 	return result
 }
 
-func localBase64Decode(value string, maximum int, allowEmpty bool) ([]byte, error) {
-	if value == "" && allowEmpty {
+// localBase64Decode decodes at most maximum bytes. An empty value has none.
+func localBase64Decode(value string, maximum int) ([]byte, error) {
+	if value == "" {
 		return []byte{}, nil
 	}
-	if value == "" || len(value) > maximum*2 || len(value)%4 != 0 {
+	if len(value) > maximum*2 {
 		return nil, errors.New("base64")
 	}
-	decoded, err := base64.StdEncoding.DecodeString(value)
-	if err != nil || len(decoded) > maximum || base64.StdEncoding.EncodeToString(decoded) != value {
+	decoded, ok := bridgeBase64Decode(value)
+	if !ok || len(decoded) > maximum {
 		return nil, errors.New("base64")
 	}
 	return decoded, nil
 }
 
-func localCanonicalHexBytes(value string, allowEmpty bool) ([]byte, error) {
+// localCanonicalHexBytes decodes at least one byte, written after 0x.
+func localCanonicalHexBytes(value string) ([]byte, error) {
 	if !strings.HasPrefix(value, "0x") {
 		return nil, errors.New("hex")
 	}
 	bytes, err := localHexToBytes(value)
-	if err != nil || (!allowEmpty && len(bytes) == 0) {
+	if err != nil || len(bytes) == 0 {
 		return nil, errors.New("hex")
-	}
-	for _, character := range value[2:] {
-		if !bridgeIsHexDigit(byte(character)) {
-			return nil, errors.New("hex")
-		}
 	}
 	return bytes, nil
 }

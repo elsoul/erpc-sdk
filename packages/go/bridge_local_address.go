@@ -10,39 +10,15 @@ import (
 	"filippo.io/edwards25519"
 )
 
-func localNormalizeEVMAddress(value string) (string, error) {
-	return normalizeEVMAddress(value, BridgeLocalPlanInvalid)
-}
-
-func localCanonicalSolanaAddress(value string) (string, []byte, error) {
-	bytes, ok := bridgeBase58Decode(value, 32)
-	if !ok || bridgeBase58Encode(bytes) != value {
-		return "", nil, localError(BridgeLocalPlanInvalid)
-	}
-	return value, bytes, nil
-}
-
-func localUint64String(value string, positive bool) (string, uint64, error) {
-	if positive {
-		normalized, err := normalizePositiveUint64(value, BridgeLocalPlanInvalid)
-		if err != nil {
-			return "", 0, err
-		}
-		parsed, parseErr := strconv.ParseUint(normalized, 10, 64)
-		if parseErr != nil {
-			return "", 0, localError(BridgeLocalPlanInvalid)
-		}
-		return normalized, parsed, nil
-	}
-	return normalizeCanonicalUint64(value, BridgeLocalPlanInvalid)
-}
-
 func localNativeAddressBytes(value, chain string) ([]byte, error) {
 	if chain == bridgeEthereumChainID {
 		return localWordAddress(value)
 	}
-	_, bytes, err := localCanonicalSolanaAddress(value)
-	return bytes, err
+	bytes, ok := bridgeBase58Decode(value, 32)
+	if !ok {
+		return nil, bridgeError(BridgeLocalPlanInvalid)
+	}
+	return bytes, nil
 }
 
 func localIsOnCurveZIP215(value []byte) bool {
@@ -84,12 +60,9 @@ func localFindProgramAddress(seeds [][]byte, programID string) (string, uint8, e
 }
 
 func localAssociatedTokenAddress(owner, mint string, allowOwnerOffCurve bool) (string, error) {
-	ownerAddress, ownerBytes, err := localCanonicalSolanaAddress(owner)
-	if err != nil || ownerAddress == "" {
-		return "", errors.New("ata")
-	}
-	_, mintBytes, err := localCanonicalSolanaAddress(mint)
-	if err != nil {
+	ownerBytes, ownerOK := bridgeBase58Decode(owner, 32)
+	mintBytes, mintOK := bridgeBase58Decode(mint, 32)
+	if !ownerOK || !mintOK {
 		return "", errors.New("ata")
 	}
 	if !allowOwnerOffCurve && !localIsOnCurveZIP215(ownerBytes) {
@@ -97,6 +70,17 @@ func localAssociatedTokenAddress(owner, mint string, allowOwnerOffCurve bool) (s
 	}
 	address, _, err := localFindProgramAddress([][]byte{ownerBytes, mustBase58Bytes(localSolanaTokenProgram), mintBytes}, localSolanaAssociatedTokenProgram)
 	return address, err
+}
+
+// localStateAccounts returns the account that holds an order on Solana, and its
+// USDC token account.
+func localStateAccounts(orderHash string, facts bridgeDirection) (state, stateToken string, err error) {
+	state, _, err = localFindProgramAddress([][]byte{[]byte("STATE_SOURCE"), mustLocalHexBytes(orderHash), localWriteUint16LE(2)}, bridgeSolanaSwiftProgram)
+	if err != nil {
+		return "", "", err
+	}
+	stateToken, err = localAssociatedTokenAddress(state, facts.sourceUSDCAddress, true)
+	return state, stateToken, err
 }
 
 func mustBase58Bytes(value string) []byte {

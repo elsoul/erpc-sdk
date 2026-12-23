@@ -272,13 +272,9 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 		return resolvedConfig{}, err
 	}
 	httpClient := withoutRedirects(config.HTTPClient)
-	headers := config.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
 	return resolvedConfig{
 		apiKey: key, endpoint: endpoint, accountEndpoint: account,
-		userEndpoint: user, headers: headers, timeout: timeout,
+		userEndpoint: user, headers: cloneHeaders(config.Headers), timeout: timeout,
 		httpClient: httpClient, avalancheEndpoint: avalanche,
 		baseEndpoint: base, arbitrumEndpoint: arbitrum,
 		polygonEndpoint: polygon, bscEndpoint: bsc, optimismEndpoint: optimism,
@@ -299,17 +295,9 @@ func (config Config) String() string {
 	if strings.TrimSpace(config.APIKey) != "" {
 		apiKey = "[REDACTED]"
 	}
-	baseEndpoint := config.BaseEndpoint
-	if baseEndpoint == "" {
-		baseEndpoint = DefaultBaseEndpoint
-	}
-	arbitrumEndpoint := config.ArbitrumEndpoint
-	if arbitrumEndpoint == "" {
-		arbitrumEndpoint = DefaultArbitrumEndpoint
-	}
 	return fmt.Sprintf("Config{APIKey:%q, Endpoint:%q, AvalancheEndpoint:%q, BaseEndpoint:%q, ArbitrumEndpoint:%q, PolygonEndpoint:%q, BscEndpoint:%q, OptimismEndpoint:%q, KaiaEndpoint:%q, SoneiumEndpoint:%q, MonadEndpoint:%q, HyperliquidEndpoint:%q, ArcEndpoint:%q, RobinhoodEndpoint:%q, NearEndpoint:%q, TronEndpoint:%q, SuiEndpoint:%q, AccountEndpoint:%q, UserEndpoint:%q, HeaderNames:%q, Timeout:%s, SolanaRPC:%v, EthereumRPC:%v, AvalancheCRPC:%v, BitcoinRPC:%s, BaseRPC:%s, ArbitrumRPC:%s, PolygonRPC:%s, BscRPC:%s, OptimismRPC:%s, KaiaRPC:%s, SoneiumRPC:%s, MonadRPC:%s, HyperliquidRPC:%s, ArcRPC:%s, RobinhoodRPC:%s, NearRPC:%s, TronRPC:%s, TronHTTP:%s, SuiGRPCWeb:%s}",
 		apiKey, publicOriginEndpoint(config.Endpoint), publicOriginEndpoint(config.AvalancheEndpoint),
-		publicOriginEndpoint(baseEndpoint), publicOriginEndpoint(arbitrumEndpoint),
+		publicOriginEndpoint(defaultString(config.BaseEndpoint, DefaultBaseEndpoint)), publicOriginEndpoint(defaultString(config.ArbitrumEndpoint, DefaultArbitrumEndpoint)),
 		c1ConfigOrigin(config.PolygonEndpoint, "client-polygon-rpc"), c1ConfigOrigin(config.BscEndpoint, "client-bsc-rpc"),
 		c1ConfigOrigin(config.OptimismEndpoint, "client-optimism-rpc"), c1ConfigOrigin(config.KaiaEndpoint, "client-kaia-rpc"),
 		c1ConfigOrigin(config.SoneiumEndpoint, "client-soneium-rpc"), c1ConfigOrigin(config.MonadEndpoint, "client-monad-rpc"),
@@ -334,11 +322,7 @@ func (config Config) Format(state fmt.State, verb rune) {
 
 func c1ConfigOrigin(value, clientContractID string) string {
 	if value == "" {
-		value, err := generatedC1PublicDefault(clientContractID)
-		if err != nil {
-			return "[REDACTED]"
-		}
-		return publicOriginEndpoint(value)
+		value, _ = generatedC1PublicDefault(clientContractID)
 	}
 	return publicOriginEndpoint(value)
 }

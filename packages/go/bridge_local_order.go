@@ -53,7 +53,7 @@ func localSourceSwapPlanProjection(plan MayanSwiftV2LocalSourceSwapPlan) map[str
 	return map[string]any{
 		"kind":                        plan.Kind,
 		"instructions":                instructions,
-		"addressLookupTableAddresses": append([]string(nil), plan.AddressLookupTableAddresses...),
+		"addressLookupTableAddresses": append([]string{}, plan.AddressLookupTableAddresses...),
 		"rawResponseSha256":           plan.RawResponseSHA256,
 	}
 }
@@ -126,4 +126,38 @@ func localOrderHash(quote MayanSwiftV2Quote, facts bridgeDirection, swapperAddre
 		return "", err
 	}
 	return "0x" + localKeccakHex(preimage), nil
+}
+
+// localOrder holds the canonical addresses and nonce of an order, and the
+// hashes that bind a plan to it.
+type localOrder struct {
+	context          MayanSwiftV2LocalContext
+	rawQuoteSHA256   string
+	orderHash        string
+	quoteBindingHash string
+}
+
+// localReadOrder checks an order whose quote is already checked. It returns
+// code, unless the quote has expired since.
+func localReadOrder(context MayanSwiftV2LocalContext, facts bridgeDirection, parsed localParsedQuote, quoteValidity uint64, clock func() int64, code BridgeErrorCode) (localOrder, error) {
+	context, err := localNormalizeContextAddresses(context, facts)
+	if err != nil {
+		return localOrder{}, bridgeError(code)
+	}
+	if err := localValidateDestinationMinimumCompatibility(context.Quote.MinimumAmountOut); err != nil {
+		return localOrder{}, bridgeError(code)
+	}
+	if err := bridgeQuoteDeadline(context.Quote.Deadline, quoteValidity, clock); err != nil {
+		return localOrder{}, err
+	}
+	rawQuoteSHA256 := localSHA256Hex([]byte(context.Quote.RawSignedQuoteJSON))
+	orderHash, err := localOrderHash(context.Quote, facts, context.SwapperAddress, context.DestinationAddress, context.OrderNonce, parsed.cancelFee, parsed.refundFee, parsed.mode)
+	if err != nil {
+		return localOrder{}, bridgeError(code)
+	}
+	binding, err := localQuoteBindingHash(facts, context.Quote, rawQuoteSHA256, context.OrderNonce, context.SwapperAddress, context.DestinationAddress)
+	if err != nil {
+		return localOrder{}, bridgeError(code)
+	}
+	return localOrder{context: context, rawQuoteSHA256: rawQuoteSHA256, orderHash: orderHash, quoteBindingHash: binding}, nil
 }

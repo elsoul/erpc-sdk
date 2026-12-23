@@ -201,7 +201,7 @@ func (p *bridgeJSONParser) string() (string, error) {
 					return "", bridgeError(BridgeProviderInvalidResponse)
 				}
 				for i := p.index + 1; i <= p.index+4; i++ {
-					if !bridgeIsHexDigit(p.source[i]) {
+					if !isHexDigit(p.source[i]) {
 						return "", bridgeError(BridgeProviderInvalidResponse)
 					}
 				}

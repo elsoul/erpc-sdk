@@ -7,11 +7,7 @@ type c1BitcoinFacts struct {
 }
 
 func (facts c1BitcoinFacts) wire(publicName string) (string, error) {
-	method, ok := facts.methods[publicName]
-	if !ok || method == "" {
-		return "", sdkError(ErrorConfig, "Bitcoin method is absent from the accepted contract")
-	}
-	return method, nil
+	return c1MethodFacts(facts).wire("Bitcoin", publicName)
 }
 
 // BitcoinClient exposes the Bitcoin JSON-RPC namespace.

@@ -3,6 +3,7 @@ package erpc
 // The EVM call that creates an order.
 
 import (
+	"encoding/hex"
 	"errors"
 	"strconv"
 )
@@ -45,22 +46,22 @@ func localBuildEVMOrderCall(quote MayanSwiftV2Quote, facts bridgeDirection, plan
 	if err != nil {
 		return "", err
 	}
+	swiftContract, err := localWordAddress(facts.swiftContract)
+	if err != nil {
+		return "", err
+	}
 	swiftHead = append(swiftHead, sourceUSDCWord, localWordUint(amountIn))
 	swiftHead = append(swiftHead, orderWords...)
 	swiftCall := localConcat([]byte{0xa3, 0xa3, 0x08, 0x34}, localEncodeABIWithDynamics(swiftHead, [][]byte{{}}))
 	if plan.SourceSwap.Kind == "none" {
-		swiftTarget, err := localWordAddress(facts.swiftContract)
-		if err != nil {
-			return "", err
-		}
-		outerHead := [][]byte{sourceUSDCWord, localWordUint(amountIn), localWordUint(0), localWordUint(0), localWordUint(0), make([]byte, 32), make([]byte, 32), swiftTarget}
+		outerHead := [][]byte{sourceUSDCWord, localWordUint(amountIn), localWordUint(0), localWordUint(0), localWordUint(0), make([]byte, 32), make([]byte, 32), swiftContract}
 		outer := localEncodeABIWithDynamics(outerHead, [][]byte{swiftCall})
-		return "0xe4269fc4" + localBytesToHex(outer), nil
+		return bridgeEthereumUSDCForwarderSel + hex.EncodeToString(outer), nil
 	}
 	if plan.SourceSwap.Kind != "evm-router" {
 		return "", errors.New("plan")
 	}
-	routerData, err := localCanonicalHexBytes(plan.SourceSwap.Calldata, false)
+	routerData, err := localCanonicalHexBytes(plan.SourceSwap.Calldata)
 	if err != nil || len(routerData) > localMaxRouterCalldataBytes {
 		return "", errors.New("router")
 	}
@@ -72,14 +73,6 @@ func localBuildEVMOrderCall(quote MayanSwiftV2Quote, facts bridgeDirection, plan
 	if err != nil {
 		return "", err
 	}
-	middleAddress, err := localWordAddress(facts.sourceUSDCAddress)
-	if err != nil {
-		return "", err
-	}
-	swiftAddress, err := localWordAddress(facts.swiftContract)
-	if err != nil {
-		return "", err
-	}
 	sourceTokenAddress, err := localWordAddress(facts.sourceTokenAddress)
 	if err != nil {
 		return "", err
@@ -87,8 +80,8 @@ func localBuildEVMOrderCall(quote MayanSwiftV2Quote, facts bridgeDirection, plan
 	routerOffset := uint64(13 * 32)
 	swiftOffset := routerOffset + 32 + uint64(len(localPad32(routerData)))
 	outerHead := [][]byte{
-		sourceTokenAddress, localWordUint(amountIn), localWordUint(0), localWordUint(0), localWordUint(0), make([]byte, 32), make([]byte, 32), routerAddress, localWordUint(routerOffset), middleAddress, localWordUint(minimum), swiftAddress, localWordUint(swiftOffset),
+		sourceTokenAddress, localWordUint(amountIn), localWordUint(0), localWordUint(0), localWordUint(0), make([]byte, 32), make([]byte, 32), routerAddress, localWordUint(routerOffset), sourceUSDCWord, localWordUint(minimum), swiftContract, localWordUint(swiftOffset),
 	}
 	outer := localConcat(append(append(outerHead, localEncodeABIBytes(routerData)), localEncodeABIBytes(swiftCall))...)
-	return "0x30dedc57" + localBytesToHex(outer), nil
+	return bridgeEthereumEURCForwarderSel + hex.EncodeToString(outer), nil
 }

@@ -11,13 +11,6 @@ import (
 	"strings"
 )
 
-func localProviderStandard(chain string) string {
-	if chain == bridgeEthereumChainID {
-		return "erc20"
-	}
-	return "spl"
-}
-
 func localParsePlainDecimal(value string) (*big.Int, error) {
 	if value == "" || (len(value) > 1 && value[0] == '0' && value[1] != '.') {
 		return nil, errors.New("decimal")
@@ -155,73 +148,34 @@ func localValidateRouteQuote(quote MayanSwiftV2Quote, quoteValidity uint64, cloc
 		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, err
 	}
 	if err := validateBridgeCapability(facts); err != nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
 	}
-	rawRoot, rawErr := parseBridgeJSON(normalized.RawSignedQuoteJSON)
-	if rawErr != nil || rawRoot == nil || rawRoot.objectEntries == nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localError(BridgeLocalPlanInvalid)
-	}
-	hosted, hostedErr := validateProviderQuote(rawRoot, normalized.RawSignedQuoteJSON, MayanSwiftV2QuoteRequest{
-		SourceChainID: normalized.SourceChainID, DestinationChainID: normalized.DestinationChainID,
-		SourceTokenDeploymentID: normalized.SourceTokenDeploymentID, DestinationTokenDeploymentID: normalized.DestinationTokenDeploymentID,
-		AmountIn: normalized.AmountIn, SlippageBps: normalized.SlippageBps,
-	}, facts, normalizedBridgeConfig{quoteValidity: quoteValidity}, clock)
-	if hostedErr != nil {
-		if bridgeCode(hostedErr) == BridgeQuoteExpired {
-			return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, hostedErr
-		}
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localError(BridgeLocalPlanInvalid)
-	}
-	// The hosted validator normalizes the parsed object span, while the local
-	// plan deliberately retains the caller's exact raw bytes (including any
-	// surrounding whitespace) for hashing and replay binding.
-	hostedQuote := hosted.quote
-	hostedQuote.RawSignedQuoteJSON = normalized.RawSignedQuoteJSON
-	if !bridgeQuoteEqual(hostedQuote, normalized) {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localError(BridgeLocalPlanInvalid)
-	}
-	parsed, err := localValidateRawQuote(normalized, facts)
+	root, err := parseBridgeJSON(normalized.RawSignedQuoteJSON)
 	if err != nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
+	}
+	if err := checkSignedQuote(root, normalized, facts, quoteValidity, clock, BridgeLocalPlanInvalid); err != nil {
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, err
+	}
+	parsed, err := localValidateRawQuote(root, normalized, facts)
+	if err != nil {
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
 	}
 	return normalized, facts, parsed, nil
 }
 
 func localNormalizeContextAddresses(context MayanSwiftV2LocalContext, facts bridgeDirection) (MayanSwiftV2LocalContext, error) {
-	normalized := context
-	if facts.sourceChainID == bridgeEthereumChainID {
-		address, err := localNormalizeEVMAddress(context.SwapperAddress)
-		if err != nil {
-			return MayanSwiftV2LocalContext{}, err
-		}
-		normalized.SwapperAddress = address
-	} else {
-		address, _, err := localCanonicalSolanaAddress(context.SwapperAddress)
-		if err != nil {
-			return MayanSwiftV2LocalContext{}, err
-		}
-		normalized.SwapperAddress = address
+	var err error
+	context.SwapperAddress, err = normalizeBridgeChainAddress(context.SwapperAddress, facts.sourceChainID, BridgeLocalPlanInvalid)
+	if err != nil {
+		return MayanSwiftV2LocalContext{}, err
 	}
-	if facts.destinationChainID == bridgeEthereumChainID {
-		address, err := localNormalizeEVMAddress(context.DestinationAddress)
-		if err != nil {
-			return MayanSwiftV2LocalContext{}, err
-		}
-		normalized.DestinationAddress = address
-	} else {
-		address, _, err := localCanonicalSolanaAddress(context.DestinationAddress)
-		if err != nil {
-			return MayanSwiftV2LocalContext{}, err
-		}
-		normalized.DestinationAddress = address
+	context.DestinationAddress, err = normalizeBridgeChainAddress(context.DestinationAddress, facts.destinationChainID, BridgeLocalPlanInvalid)
+	if err != nil {
+		return MayanSwiftV2LocalContext{}, err
 	}
-	if len(context.OrderNonce) != 34 || !strings.HasPrefix(context.OrderNonce, "0x") {
+	if !isHexSized(context.OrderNonce, 32) || context.OrderNonce != strings.ToLower(context.OrderNonce) {
 		return MayanSwiftV2LocalContext{}, errors.New("nonce")
 	}
-	for _, character := range context.OrderNonce[2:] {
-		if !((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f')) {
-			return MayanSwiftV2LocalContext{}, errors.New("nonce")
-		}
-	}
-	return normalized, nil
+	return context, nil
 }

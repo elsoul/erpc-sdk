@@ -16,14 +16,15 @@ func newSwapClient(ethereum, avalanche *httpRPCTransport) *SwapClient {
 	return &SwapClient{ethereum: ethereum, avalanche: avalanche}
 }
 
-func (s *SwapClient) executionTransportFor(normalized normalizedSwapRequest) (*httpRPCTransport, error) {
+// transportFor returns the transport of a chain that has swaps.
+func (s *SwapClient) transportFor(chainID string) (*httpRPCTransport, bool) {
 	ids := DexChainIDs()
-	switch normalized.chainID {
+	switch chainID {
 	case ids["ethereum"]:
-		return s.ethereum, nil
+		return s.ethereum, true
 	case ids["avalancheC"]:
-		return s.avalanche, nil
+		return s.avalanche, true
 	default:
-		return nil, executionDomainError(SwapExecutionUnsupported)
+		return nil, false
 	}
 }

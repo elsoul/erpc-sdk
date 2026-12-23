@@ -334,3 +334,10 @@ type testCookieJar struct{ value string }
 func (jar testCookieJar) Cookies(*url.URL) []*http.Cookie { return nil }
 
 func (jar testCookieJar) SetCookies(*url.URL, []*http.Cookie) {}
+
+type c1WireRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      uint64 `json:"id"`
+	Method  string `json:"method"`
+	Params  []any  `json:"params"`
+}

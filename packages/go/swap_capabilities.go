@@ -203,7 +203,8 @@ func executionInputOutputMatch(token TokenDeployment, capability swapExecutionCa
 }
 
 func isExecutionAddress(value string) bool {
-	return evmAddressPattern.MatchString(value) && strings.ToLower(value) != "0x"+strings.Repeat("0", 40)
+	_, ok := normalizeDexEVMAddress(value)
+	return ok
 }
 
 func isExecutionSelector(value string) bool {

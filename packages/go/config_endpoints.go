@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -35,25 +36,10 @@ type resolvedRPCEndpointConfig struct {
 }
 
 func resolveSealedRPCEndpoint(config *RPCEndpointConfig, namespace string) (*resolvedRPCEndpointConfig, error) {
-	if config == nil {
-		return nil, nil
-	}
-	if config.WebSocketURL != "" {
+	if config != nil && config.WebSocketURL != "" {
 		return nil, sdkError(ErrorConfig, namespace+" does not support WebSocket URLs")
 	}
-	httpURL, err := parseDirectEndpoint(config.HTTPURL, false, namespace+" HTTPURL")
-	if err != nil {
-		return nil, err
-	}
-	headers := config.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
-	return &resolvedRPCEndpointConfig{
-		httpURL:           httpURL,
-		headers:           headers,
-		redactionVariants: directRedactionVariants(httpURL, nil, headers),
-	}, nil
+	return resolveRPCEndpoint(config, namespace)
 }
 
 func resolveSuiGRPCWebEndpoint(config *SuiGRPCWebEndpointConfig, namespace string) (*resolvedSuiGRPCWebEndpoint, error) {
@@ -64,10 +50,7 @@ func resolveSuiGRPCWebEndpoint(config *SuiGRPCWebEndpointConfig, namespace strin
 	if err != nil {
 		return nil, err
 	}
-	headers := config.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
+	headers := cloneHeaders(config.Headers)
 	return &resolvedSuiGRPCWebEndpoint{
 		baseURL:    baseURL,
 		headers:    headers,
@@ -90,10 +73,7 @@ func resolveRPCEndpoint(config *RPCEndpointConfig, namespace string) (*resolvedR
 			return nil, err
 		}
 	}
-	headers := config.Headers.Clone()
-	if headers == nil {
-		headers = make(http.Header)
-	}
+	headers := cloneHeaders(config.Headers)
 	return &resolvedRPCEndpointConfig{
 		httpURL: httpURL, webSocketURL: webSocketURL, headers: headers,
 		redactionVariants: directRedactionVariants(httpURL, webSocketURL, headers),
@@ -102,37 +82,38 @@ func resolveRPCEndpoint(config *RPCEndpointConfig, namespace string) (*resolvedR
 
 func parseDirectEndpoint(value string, websocket bool, label string) (*url.URL, error) {
 	input := strings.TrimSpace(value)
-	if input == "" || strings.Contains(input, "#") {
+	if strings.Contains(input, "#") || strings.Index(input, "://") <= 0 {
 		return nil, sdkError(ErrorConfig, label+" must be an absolute URL")
 	}
-	separator := strings.Index(input, "://")
-	if separator <= 0 {
-		return nil, sdkError(ErrorConfig, label+" must be an absolute URL")
-	}
-	allowedScheme := map[string]bool{"http": true, "https": true}
-	message := "HTTP(S)"
+	schemes, message := []string{"http", "https"}, "HTTP(S)"
 	if websocket {
-		allowedScheme = map[string]bool{"ws": true, "wss": true}
-		message = "WS(S)"
+		schemes, message = []string{"ws", "wss"}, "WS(S)"
 	}
-	if !allowedScheme[strings.ToLower(input[:separator])] {
-		return nil, sdkError(ErrorConfig, label+" must be an absolute "+message+" URL")
-	}
-	authority := input[separator+3:]
-	if end := strings.IndexAny(authority, "/?#"); end >= 0 {
-		authority = authority[:end]
-	}
-	if authority == "" || strings.Contains(authority, "@") {
-		return nil, sdkError(ErrorConfig, label+" must be an absolute "+message+" URL")
-	}
-	u, err := url.Parse(input)
-	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
-		return nil, sdkError(ErrorConfig, label+" must be an absolute "+message+" URL")
-	}
-	if !allowedScheme[strings.ToLower(u.Scheme)] {
+	u, ok := parseAbsoluteURL(input, schemes)
+	if !ok {
 		return nil, sdkError(ErrorConfig, label+" must be an absolute "+message+" URL")
 	}
 	return u, nil
+}
+
+// parseAbsoluteURL parses a URL that has one of the schemes and a host, and
+// neither user information nor a fragment.
+func parseAbsoluteURL(input string, schemes []string) (*url.URL, bool) {
+	scheme, authority, _ := strings.Cut(input, "://")
+	if strings.Contains(input, "#") || !slices.Contains(schemes, strings.ToLower(scheme)) {
+		return nil, false
+	}
+	if end := strings.IndexAny(authority, "/?"); end >= 0 {
+		authority = authority[:end]
+	}
+	if authority == "" || strings.Contains(authority, "@") {
+		return nil, false
+	}
+	u, err := url.Parse(input)
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
+		return nil, false
+	}
+	return u, true
 }
 
 func parseEndpoint(value string, localHTTPOnly bool) (*url.URL, error) {
@@ -151,23 +132,8 @@ func parseEndpoint(value string, localHTTPOnly bool) (*url.URL, error) {
 }
 
 func parseC1HostedEndpoint(value, namespace string) (*url.URL, error) {
-	input := strings.TrimSpace(value)
-	separator := strings.Index(input, "://")
-	if input == "" || separator <= 0 || strings.Contains(input, "#") {
-		return nil, sdkError(ErrorConfig, namespace+" must be an absolute HTTP(S) URL")
-	}
-	if !strings.EqualFold(input[:separator], "http") && !strings.EqualFold(input[:separator], "https") {
-		return nil, sdkError(ErrorConfig, namespace+" must be an absolute HTTP(S) URL")
-	}
-	authority := input[separator+3:]
-	if end := strings.IndexAny(authority, "/?#"); end >= 0 {
-		authority = authority[:end]
-	}
-	if authority == "" || strings.Contains(authority, "@") {
-		return nil, sdkError(ErrorConfig, namespace+" must be an absolute HTTP(S) URL")
-	}
-	u, err := url.Parse(input)
-	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
+	u, ok := parseAbsoluteURL(strings.TrimSpace(value), []string{"http", "https"})
+	if !ok {
 		return nil, sdkError(ErrorConfig, namespace+" must be an absolute HTTP(S) URL")
 	}
 	u.RawQuery = ""

@@ -4,8 +4,10 @@ package erpc
 // reading an answer.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -50,13 +52,21 @@ func withoutRedirects(client *http.Client) *http.Client {
 	return &copy
 }
 
+// noRedirectHTTPClient copies a client without its redirects and its cookie jar,
+// which holds what the program keeps for other sites. A Cookie header that the
+// caller configures is still sent.
 func noRedirectHTTPClient(client *http.Client) *http.Client {
 	client = withoutRedirects(client)
-	// A direct endpoint is the complete caller-selected target. Do not let a
-	// supplied jar add ambient cookies to that target; explicit Cookie headers
-	// remain on the request itself.
 	client.Jar = nil
 	return client
+}
+
+// cloneHeaders copies headers. The copy of nil is empty and can be written to.
+func cloneHeaders(headers http.Header) http.Header {
+	if headers == nil {
+		return make(http.Header)
+	}
+	return headers.Clone()
 }
 
 func cloneURL(endpoint *url.URL) *url.URL {
@@ -97,28 +107,59 @@ func (r *errorReader) Read(buffer []byte) (int, error) {
 	return count, err
 }
 
+var errBodyLimit = errors.New("response body limit")
+
+type readResult struct {
+	count int
+	err   error
+}
+
+// readBody reads a body of at most maximum bytes. It returns when the context
+// ends, also while a read waits.
+func readBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte, error) {
+	const chunkSize = 32 * 1024
+	var output bytes.Buffer
+	var total int64
+	chunk := make([]byte, chunkSize)
+	for {
+		resultChannel := make(chan readResult, 1)
+		go func() {
+			count, err := body.Read(chunk)
+			resultChannel <- readResult{count: count, err: err}
+		}()
+		select {
+		case <-ctx.Done():
+			_ = body.Close()
+			return nil, ctx.Err()
+		case result := <-resultChannel:
+			if result.count > 0 {
+				if result.count > len(chunk) || total > maximum-int64(result.count) {
+					_ = body.Close()
+					return nil, errBodyLimit
+				}
+				total += int64(result.count)
+				_, _ = output.Write(chunk[:result.count])
+			}
+			if result.err != nil {
+				if result.err == io.EOF {
+					return output.Bytes(), nil
+				}
+				return nil, result.err
+			}
+		}
+	}
+}
+
 // unsentRequestError tells a header that net/http refuses from a failed connection.
 func unsentRequestError(request *http.Request, err error) error {
 	for name, values := range request.Header {
 		for _, value := range values {
-			if !c1ValidHeaderToken(name) || strings.ContainsFunc(value, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
+			if !c1ValidHeaderToken(name) || hasControlCharacter(value) {
 				return sdkError(ErrorConfig, "HTTP headers are invalid")
 			}
 		}
 	}
 	return sendError(request, err)
-}
-
-func c1NoRedirectHTTPClient(client *http.Client) *http.Client {
-	if client == nil {
-		client = &http.Client{}
-	}
-	copy := *client
-	copy.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-	copy.Jar = nil
-	return &copy
 }
 
 func c1OriginRoot(endpoint *url.URL) string {
@@ -186,17 +227,9 @@ func c1ValidHeaderToken(value string) bool {
 	return true
 }
 
-func c1ValidHeaderValue(value string) bool {
-	if !utf8.ValidString(value) {
-		return false
-	}
-	for _, character := range value {
-		if character == '\t' || character >= 0x20 && character != 0x7f {
-			continue
-		}
-		return false
-	}
-	return true
+// hasControlCharacter finds a control character other than a tab.
+func hasControlCharacter(value string) bool {
+	return strings.ContainsFunc(value, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f })
 }
 
 func c1HeadersValid(headers http.Header) bool {
@@ -205,7 +238,7 @@ func c1HeadersValid(headers http.Header) bool {
 			return false
 		}
 		for _, value := range values {
-			if !c1ValidHeaderValue(value) {
+			if !utf8.ValidString(value) || hasControlCharacter(value) {
 				return false
 			}
 		}

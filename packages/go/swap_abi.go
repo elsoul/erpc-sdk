@@ -17,6 +17,25 @@ func (s *SwapClient) rpcRaw(ctx context.Context, transport *httpRPCTransport, me
 	return result, nil
 }
 
+// blockHeader reads the header of a block: "latest", or a number.
+func (s *SwapClient) blockHeader(ctx context.Context, transport *httpRPCTransport, block string) (swapHeader, error) {
+	raw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{block, false})
+	if err != nil {
+		return swapHeader{}, err
+	}
+	return parseSwapHeader(raw)
+}
+
+// callContract calls a contract at the block of the selector.
+func (s *SwapClient) callContract(ctx context.Context, transport *httpRPCTransport, address, data string, selector map[string]any) (json.RawMessage, error) {
+	return s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": address, "data": data}, selector})
+}
+
+// selector names the block of a header, for reads of its state.
+func (header swapHeader) selector() map[string]any {
+	return map[string]any{"blockHash": header.hash, "requireCanonical": true}
+}
+
 func fitsSwapUint256(value *big.Int) bool {
 	return value != nil && value.Sign() >= 0 && value.Cmp(uint256Max) <= 0
 }
@@ -51,7 +70,7 @@ func parseSwapHeader(raw json.RawMessage) (swapHeader, error) {
 	if err != nil {
 		return swapHeader{}, err
 	}
-	hash, err := parseSwapHexBytes(object["hash"], 32, SwapQuoteStateStale)
+	hash, err := parseSwapHexBytes(object["hash"], 32, swapDomainError(SwapQuoteStateStale))
 	if err != nil {
 		return swapHeader{}, err
 	}
@@ -70,13 +89,12 @@ func rawString(raw json.RawMessage) (string, bool) {
 	return value, true
 }
 
-func parseSwapHexBytes(raw json.RawMessage, expectedBytes int, code SwapQuoteErrorCode) (string, error) {
+// parseSwapHexBytes reads hexadecimal bytes in lower case. It takes any number
+// of them when expectedBytes is 0.
+func parseSwapHexBytes(raw json.RawMessage, expectedBytes int, invalid error) (string, error) {
 	value, ok := rawString(raw)
-	if !ok || !hexBytesPattern.MatchString(value) || (len(value)-2)%2 != 0 {
-		return "", swapDomainError(code)
-	}
-	if expectedBytes > 0 && len(value) != expectedBytes*2+2 {
-		return "", swapDomainError(code)
+	if !ok || !hexBytesPattern.MatchString(value) || len(value)%2 != 0 || (expectedBytes > 0 && len(value) != expectedBytes*2+2) {
+		return "", invalid
 	}
 	return strings.ToLower(value), nil
 }
@@ -104,109 +122,59 @@ func parseSwapDecimalQuantity(value *string, code SwapQuoteErrorCode) (*big.Int,
 	return parsed, nil
 }
 
-func parseSwapAddressWord(raw json.RawMessage) (string, error) {
-	value, err := parseSwapHexBytes(raw, 32, SwapQuoteInvalidPoolState)
+func parseSwapAddressWord(raw json.RawMessage, invalid error) (string, error) {
+	value, err := parseSwapHexBytes(raw, 32, invalid)
 	if err != nil {
 		return "", err
 	}
 	word := value[2:]
-	if !strings.HasPrefix(word, strings.Repeat("0", 24)) || !evmAddressPattern.MatchString("0x"+word[24:]) {
-		return "", swapDomainError(SwapQuoteInvalidPoolState)
+	if !strings.HasPrefix(word, strings.Repeat("0", 24)) {
+		return "", invalid
 	}
 	return "0x" + word[24:], nil
 }
 
-func parseSwapReserves(raw json.RawMessage) (swapReserves, error) {
-	value, err := parseSwapHexBytes(raw, 96, SwapQuoteInvalidPoolState)
-	if err != nil {
-		return swapReserves{}, err
-	}
-	payload := value[2:]
-	reserve0, err := parseSwapWord(payload[:64], uint112Max)
-	if err != nil {
-		return swapReserves{}, err
-	}
-	reserve1, err := parseSwapWord(payload[64:128], uint112Max)
-	if err != nil {
-		return swapReserves{}, err
-	}
-	if _, err := parseSwapWord(payload[128:192], uint32Max); err != nil {
-		return swapReserves{}, err
-	}
-	return swapReserves{reserve0: reserve0, reserve1: reserve1}, nil
-}
-
-func parseSwapWord(payload string, maximum *big.Int) (*big.Int, error) {
-	parsed, ok := new(big.Int).SetString(payload, 16)
-	if !ok || parsed.Cmp(maximum) > 0 {
-		return nil, swapDomainError(SwapQuoteInvalidPoolState)
-	}
-	return parsed, nil
-}
-
-func encodeSwapAddressArgument(address string) (string, bool) {
-	if !evmAddressPattern.MatchString(address) {
-		return "", false
-	}
-	return strings.Repeat("0", 24) + strings.ToLower(address[2:]), true
-}
-
-func parseExecutionHexBytes(raw json.RawMessage, expectedBytes int, code SwapExecutionErrorCode) (string, error) {
-	value, ok := rawString(raw)
-	if !ok || !hexBytesPattern.MatchString(value) || (len(value)-2)%2 != 0 || (expectedBytes > 0 && len(value) != expectedBytes*2+2) {
-		return "", executionDomainError(code)
-	}
-	return strings.ToLower(value), nil
-}
-
-func parseExecutionAddressWord(raw json.RawMessage, code SwapExecutionErrorCode) (string, error) {
-	value, err := parseExecutionHexBytes(raw, 32, code)
-	if err != nil {
-		return "", err
-	}
-	word := value[2:]
-	if !strings.HasPrefix(word, strings.Repeat("0", 24)) || !evmAddressPattern.MatchString("0x"+word[24:]) {
-		return "", executionDomainError(code)
-	}
-	return "0x" + word[24:], nil
-}
-
-func parseExecutionUintWord(raw json.RawMessage, code SwapExecutionErrorCode) (*big.Int, error) {
-	value, err := parseExecutionHexBytes(raw, 32, code)
+// parseSwapWords reads one number for each maximum, and refuses a larger one.
+func parseSwapWords(raw json.RawMessage, invalid error, maximums ...*big.Int) ([]*big.Int, error) {
+	value, err := parseSwapHexBytes(raw, 32*len(maximums), invalid)
 	if err != nil {
 		return nil, err
 	}
-	parsed, ok := new(big.Int).SetString(value[2:], 16)
-	if !ok || !fitsSwapUint256(parsed) {
-		return nil, executionDomainError(code)
+	words := make([]*big.Int, len(maximums))
+	for index, maximum := range maximums {
+		parsed, ok := new(big.Int).SetString(value[2+64*index:66+64*index], 16)
+		if !ok || parsed.Cmp(maximum) > 0 {
+			return nil, invalid
+		}
+		words[index] = parsed
 	}
-	return parsed, nil
+	return words, nil
 }
 
-func parseExecutionUintArrayOfTwo(raw json.RawMessage) ([2]*big.Int, error) {
-	value, err := parseExecutionHexBytes(raw, 0, SwapExecutionInvalidSimulation)
+func parseSwapReserves(raw json.RawMessage) (swapReserves, error) {
+	words, err := parseSwapWords(raw, swapDomainError(SwapQuoteInvalidPoolState), uint112Max, uint112Max, uint32Max)
+	if err != nil {
+		return swapReserves{}, err
+	}
+	return swapReserves{reserve0: words[0], reserve1: words[1]}, nil
+}
+
+// parseSwapAmounts reads the two amounts that a router answers with.
+func parseSwapAmounts(raw json.RawMessage) ([2]*big.Int, error) {
+	invalid := executionDomainError(SwapExecutionInvalidSimulation)
+	words, err := parseSwapWords(raw, invalid, uint256Max, uint256Max, uint256Max, uint256Max)
 	if err != nil {
 		return [2]*big.Int{}, err
 	}
-	payload := value[2:]
-	if len(payload) != 256 {
-		return [2]*big.Int{}, executionDomainError(SwapExecutionInvalidSimulation)
+	if words[0].Cmp(big.NewInt(0x20)) != 0 || words[1].Cmp(big.NewInt(2)) != 0 {
+		return [2]*big.Int{}, invalid
 	}
-	offset, ok := new(big.Int).SetString(payload[:64], 16)
-	if !ok || offset.Cmp(big.NewInt(0x20)) != 0 {
-		return [2]*big.Int{}, executionDomainError(SwapExecutionInvalidSimulation)
+	return [2]*big.Int{words[2], words[3]}, nil
+}
+
+func encodeSwapAddressArgument(address string) (string, bool) {
+	if !isValidEVMAddress(address) {
+		return "", false
 	}
-	length, ok := new(big.Int).SetString(payload[64:128], 16)
-	if !ok || length.Cmp(big.NewInt(2)) != 0 {
-		return [2]*big.Int{}, executionDomainError(SwapExecutionInvalidSimulation)
-	}
-	first, ok := new(big.Int).SetString(payload[128:192], 16)
-	if !ok || !fitsSwapUint256(first) {
-		return [2]*big.Int{}, executionDomainError(SwapExecutionInvalidSimulation)
-	}
-	second, ok := new(big.Int).SetString(payload[192:256], 16)
-	if !ok || !fitsSwapUint256(second) {
-		return [2]*big.Int{}, executionDomainError(SwapExecutionInvalidSimulation)
-	}
-	return [2]*big.Int{first, second}, nil
+	return strings.Repeat("0", 24) + strings.ToLower(address[2:]), true
 }

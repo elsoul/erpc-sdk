@@ -4,9 +4,7 @@ package erpc
 // credentials in it.
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"math"
 	"strconv"
 	"unicode/utf8"
@@ -185,17 +183,7 @@ func decodeBitcoinJSON(value []byte) (any, error) {
 	if err := preflightBitcoinJSON(value); err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(value))
-	decoder.UseNumber()
-	var result any
-	if err := decoder.Decode(&result); err != nil {
-		return nil, bitcoinInvalidResponse()
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		return nil, bitcoinInvalidResponse()
-	}
-	return result, nil
+	return decodeC1JSON(value)
 }
 
 func bitcoinObject(value any) (map[string]any, bool) {
@@ -275,7 +263,7 @@ func asBitcoinString(value any) (string, error) {
 
 func asBitcoinBlockCount(value any) (uint64, error) {
 	number, ok := value.(json.Number)
-	if !ok || !bitcoinUnsignedIntegerToken(number.String()) {
+	if !ok || !isDecimalInteger(number.String()) {
 		return 0, bitcoinInvalidResponse()
 	}
 	result, err := strconv.ParseUint(number.String(), 10, 64)

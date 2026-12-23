@@ -178,28 +178,9 @@ func tokenStableCurrency(value *string) string {
 }
 
 func isValidEVMAddress(address string) bool {
-	if len(address) != 42 || address[0] != '0' || address[1] != 'x' {
-		return false
-	}
-	for index := 2; index < len(address); index++ {
-		character := address[index]
-		if !((character >= '0' && character <= '9') ||
-			(character >= 'a' && character <= 'f') ||
-			(character >= 'A' && character <= 'F')) {
-			return false
-		}
-	}
-	return true
+	return isHexSized(address, 40)
 }
 
 func isZeroEVMAddress(address string) bool {
-	if !isValidEVMAddress(address) {
-		return false
-	}
-	for index := 2; index < len(address); index++ {
-		if address[index] != '0' {
-			return false
-		}
-	}
-	return true
+	return isValidEVMAddress(address) && strings.Trim(address[2:], "0") == ""
 }

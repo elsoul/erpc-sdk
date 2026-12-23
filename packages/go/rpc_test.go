@@ -1002,12 +1002,8 @@ func TestBatchOrderAndPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := decodeRaw[string](results[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := decodeRaw[string](results[1])
-	if err != nil {
+	var first, second string
+	if err := errors.Join(json.Unmarshal(results[0], &first), json.Unmarshal(results[1], &second)); err != nil {
 		t.Fatal(err)
 	}
 	if first != "first" || second != "second" {

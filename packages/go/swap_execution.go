@@ -12,61 +12,28 @@ import (
 // a fresh quote and the configured chain RPC. It never signs, broadcasts, or
 // changes allowance state.
 func (s *SwapClient) PrepareExactInputSwap(ctx context.Context, request PrepareExactInputSwapRequest) (ExactInputSwapPreparation, error) {
+	prepared, err := s.prepareExecutionContext(ctx, request)
+	return prepared.preparation, err
+}
+
+func (s *SwapClient) prepareExecutionContext(ctx context.Context, request PrepareExactInputSwapRequest) (preparedExecutionContext, error) {
 	execution, err := normalizeExecutionRequest(request, s.currentClockSeconds)
 	if err != nil {
-		return ExactInputSwapPreparation{}, err
+		return preparedExecutionContext{}, err
 	}
 	capability, err := executionCapabilityFor(execution)
 	if err != nil {
-		return ExactInputSwapPreparation{}, err
+		return preparedExecutionContext{}, err
 	}
-	transport, err := s.executionTransportFor(execution.normalized)
-	if err != nil {
-		return ExactInputSwapPreparation{}, err
+	transport, ok := s.transportFor(execution.normalized.chainID)
+	if !ok {
+		return preparedExecutionContext{}, executionDomainError(SwapExecutionUnsupported)
 	}
-	prepared, err := s.prepareExecutionContext(ctx, execution, capability, transport)
-	if err != nil {
-		return ExactInputSwapPreparation{}, err
-	}
-	return prepared.preparation, nil
-}
-
-func (s *SwapClient) prepareExecutionContext(ctx context.Context, execution normalizedExecutionRequest, capability swapExecutionCapability, transport *httpRPCTransport) (preparedExecutionContext, error) {
-	state, err := s.readEVMState(ctx, transport, execution.normalized)
+	quote, err := s.readQuote(ctx, transport, execution.normalized)
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	if err := s.assertFreshness(state, execution.normalized.freshness); err != nil {
-		return preparedExecutionContext{}, err
-	}
-	amountOut, feeNumerator, feeDenominator, err := calculateSwapQuote(execution.normalized, state)
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	quote := ExactInputQuoteResult{
-		QuoteKind:               "exact-input",
-		ChainID:                 execution.normalized.chainID,
-		PoolDefinitionID:        execution.normalized.poolDefinitionID,
-		DexDeploymentID:         execution.normalized.pool.DexDeploymentID,
-		AdapterKind:             execution.normalized.pool.Adapter.Kind,
-		InputTokenDeploymentID:  execution.normalized.inputTokenDeploymentID,
-		OutputTokenDeploymentID: execution.normalized.outputTokenDeploymentID,
-		AmountIn:                execution.normalized.amountIn.String(),
-		AmountOut:               amountOut.String(),
-		Fee: QuoteFee{
-			Numerator:   feeNumerator.String(),
-			Denominator: feeDenominator.String(),
-		},
-		Snapshot: EvmBlockSnapshot{
-			Kind:           "evm-block",
-			BlockNumber:    state.initial.number.String(),
-			BlockHash:      state.initial.hash,
-			BlockTimestamp: state.initial.timestamp.String(),
-		},
-		TokenCatalogDigest: TOKEN_CATALOG_CONTENT_DIGEST,
-		DexCatalogDigest:   DexCatalogContentDigest,
-	}
-	if execution.deadlineValue.Cmp(state.initial.timestamp) <= 0 {
+	if execution.deadlineValue.Cmp(quote.block.timestamp) <= 0 {
 		return preparedExecutionContext{}, executionDomainError(SwapExecutionInvalidArgument)
 	}
 	inputAddress, err := executionTokenAddress(execution.normalized.input)
@@ -77,104 +44,75 @@ func (s *SwapClient) prepareExecutionContext(ctx context.Context, execution norm
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	selector := map[string]any{"blockHash": state.initial.hash, "requireCanonical": true}
+	invalid := executionDomainError(SwapExecutionInvalidSimulation)
+	selector := quote.block.selector()
 	routerCodeRaw, err := s.rpcRaw(ctx, transport, "eth_getCode", []any{capability.RouterAddress, selector})
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	routerCode, err := parseExecutionHexBytes(routerCodeRaw, 0, SwapExecutionInvalidSimulation)
+	routerCode, err := parseSwapHexBytes(routerCodeRaw, 0, invalid)
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
 	if len(routerCode) <= 2 {
-		return preparedExecutionContext{}, executionDomainError(SwapExecutionInvalidSimulation)
+		return preparedExecutionContext{}, invalid
 	}
-	routerFactoryRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": capability.RouterAddress, "data": routerFactorySelector}, selector})
+	for _, expected := range []struct{ data, address string }{
+		{routerFactorySelector, capability.FactoryAddress},
+		{capability.WrappedNativeFunctionSelector, capability.WrappedNativeTokenAddress},
+	} {
+		raw, err := s.callContract(ctx, transport, capability.RouterAddress, expected.data, selector)
+		if err != nil {
+			return preparedExecutionContext{}, err
+		}
+		address, err := parseSwapAddressWord(raw, invalid)
+		if err != nil {
+			return preparedExecutionContext{}, err
+		}
+		if address != expected.address {
+			return preparedExecutionContext{}, executionDomainError(SwapExecutionProgramMismatch)
+		}
+	}
+	amountsOutRaw, err := s.callContract(ctx, transport, capability.RouterAddress, executionGetAmountsOutData(execution.normalized.amountIn, inputAddress, outputAddress), selector)
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	routerFactory, err := parseExecutionAddressWord(routerFactoryRaw, SwapExecutionInvalidSimulation)
+	amountsOut, err := parseSwapAmounts(amountsOutRaw)
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	if routerFactory != capability.FactoryAddress {
-		return preparedExecutionContext{}, executionDomainError(SwapExecutionProgramMismatch)
+	if amountsOut[0].Cmp(execution.normalized.amountIn) != 0 || amountsOut[1].Cmp(quote.amountOut) != 0 {
+		return preparedExecutionContext{}, invalid
 	}
-	wrappedNativeRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": capability.RouterAddress, "data": capability.WrappedNativeFunctionSelector}, selector})
+	if err := s.assertStillFresh(ctx, transport, quote.block, execution.normalized.freshness); err != nil {
+		return preparedExecutionContext{}, err
+	}
+	preparation, err := buildExecutionPreparation(execution, capability, quote, inputAddress, outputAddress)
 	if err != nil {
 		return preparedExecutionContext{}, err
 	}
-	wrappedNative, err := parseExecutionAddressWord(wrappedNativeRaw, SwapExecutionInvalidSimulation)
-	if err != nil {
+	if err := assertExecutionDeadline(execution, quote.block.timestamp, big.NewInt(s.currentClockSeconds())); err != nil {
 		return preparedExecutionContext{}, err
 	}
-	if wrappedNative != capability.WrappedNativeTokenAddress {
-		return preparedExecutionContext{}, executionDomainError(SwapExecutionProgramMismatch)
-	}
-	amountsOutRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": capability.RouterAddress, "data": executionGetAmountsOutData(execution.normalized.amountIn, inputAddress, outputAddress)}, selector})
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	amountsOut, err := parseExecutionUintArrayOfTwo(amountsOutRaw)
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	quoteAmountOut, err := parseSwapDecimalQuantity(&quote.AmountOut, SwapQuoteArithmetic)
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	if amountsOut[0].Cmp(execution.normalized.amountIn) != 0 || amountsOut[1].Cmp(quoteAmountOut) != 0 {
-		return preparedExecutionContext{}, executionDomainError(SwapExecutionInvalidSimulation)
-	}
-	latestRaw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{"latest", false})
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	latest, err := parseSwapHeader(latestRaw)
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	if err := s.assertFreshness(evmSwapState{initial: state.initial, latestAfterReads: latest}, execution.normalized.freshness); err != nil {
-		return preparedExecutionContext{}, err
-	}
-	preparation, err := buildExecutionPreparation(execution, capability, quote)
-	if err != nil {
-		return preparedExecutionContext{}, err
-	}
-	if err := assertExecutionDeadline(execution, state.initial.timestamp, big.NewInt(s.currentClockSeconds())); err != nil {
-		return preparedExecutionContext{}, err
-	}
-	return preparedExecutionContext{normalized: execution, capability: capability, transport: transport, state: state, quote: quote, preparation: preparation}, nil
+	return preparedExecutionContext{normalized: execution, capability: capability, transport: transport, quote: quote, preparation: preparation}, nil
 }
 
 func executionTokenAddress(token TokenDeployment) (string, error) {
-	if token.Address == nil || !evmAddressPattern.MatchString(*token.Address) {
+	if token.Address == nil || !isValidEVMAddress(*token.Address) {
 		return "", executionDomainError(SwapExecutionInvalidSimulation)
 	}
 	return strings.ToLower(*token.Address), nil
 }
 
-func buildExecutionPreparation(execution normalizedExecutionRequest, capability swapExecutionCapability, quote ExactInputQuoteResult) (ExactInputSwapPreparation, error) {
-	quoteAmountOut, err := parseSwapDecimalQuantity(&quote.AmountOut, SwapQuoteArithmetic)
-	if err != nil {
-		return ExactInputSwapPreparation{}, err
-	}
+func buildExecutionPreparation(execution normalizedExecutionRequest, capability swapExecutionCapability, quote swapQuoteAt, inputAddress, outputAddress string) (ExactInputSwapPreparation, error) {
 	factor := new(big.Int).SetUint64(10000 - execution.slippageBps)
-	product := new(big.Int).Mul(quoteAmountOut, factor)
+	product := new(big.Int).Mul(quote.amountOut, factor)
 	if !fitsSwapUint256(product) {
 		return ExactInputSwapPreparation{}, swapDomainError(SwapQuoteArithmetic)
 	}
 	minimumAmountOut := new(big.Int).Quo(product, big.NewInt(10000))
 	if minimumAmountOut.Sign() <= 0 {
 		return ExactInputSwapPreparation{}, executionDomainError(SwapExecutionInvalidArgument)
-	}
-	inputAddress, err := executionTokenAddress(execution.normalized.input)
-	if err != nil {
-		return ExactInputSwapPreparation{}, err
-	}
-	outputAddress, err := executionTokenAddress(execution.normalized.output)
-	if err != nil {
-		return ExactInputSwapPreparation{}, err
 	}
 	data, ok := executionSwapData(execution.normalized.amountIn, minimumAmountOut, inputAddress, outputAddress, execution.recipient, execution.deadlineValue)
 	if !ok {
@@ -188,7 +126,7 @@ func buildExecutionPreparation(execution normalizedExecutionRequest, capability 
 		PreparationKind:           "evm-router-v2-exact-input",
 		ExecutionCapabilityID:     capability.SwapExecutionCapabilityID,
 		ExecutionCapabilityDigest: swapExecutionCapabilitiesContentDigest,
-		Quote:                     quote,
+		Quote:                     quote.result,
 		MinimumAmountOut:          minimumAmountOut.String(),
 		SlippageBps:               execution.slippageBps,
 		Deadline:                  execution.deadline,
@@ -196,7 +134,7 @@ func buildExecutionPreparation(execution normalizedExecutionRequest, capability 
 		Path:                      path,
 		Transaction: EvmUnsignedTransaction{
 			Kind:    "evm-unsigned-transaction",
-			ChainID: quote.ChainID,
+			ChainID: quote.result.ChainID,
 			From:    execution.sender,
 			To:      capability.RouterAddress,
 			Data:    data,
@@ -207,7 +145,7 @@ func buildExecutionPreparation(execution normalizedExecutionRequest, capability 
 			TokenAddress:      inputAddress,
 			Owner:             execution.sender,
 			Spender:           capability.RouterAddress,
-			RequiredAmount:    quote.AmountIn,
+			RequiredAmount:    quote.result.AmountIn,
 		},
 	}, nil
 }

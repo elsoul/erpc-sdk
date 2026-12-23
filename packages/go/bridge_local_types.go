@@ -37,7 +37,6 @@ const (
 	localMaxLookupTableAddresses      = 256
 	localMaxSolanaTransactionBytes    = 1232
 	localMaxLocalResponseBytes        = 1024 * 1024
-	localMaxJSONDepth                 = 32
 )
 
 // MayanSwiftV2LocalBuildConfig configures anonymous source-swap preparation
@@ -239,5 +238,3 @@ func normalizeMayanSwiftV2LocalBuildConfig(config *MayanSwiftV2LocalBuildConfig)
 	copyConfig.SolanaRPC = cloneEndpoint(config.SolanaRPC)
 	return &copyConfig, nil
 }
-
-func localError(code BridgeErrorCode) error { return bridgeError(code) }

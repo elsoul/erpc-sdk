@@ -1,10 +1,6 @@
 package erpc
 
-import (
-	"context"
-	"encoding/json"
-	"strconv"
-)
+import "context"
 
 type NearStatus struct {
 	ChainID               string
@@ -82,11 +78,7 @@ type c1NearFacts struct {
 }
 
 func (facts c1NearFacts) wire(publicName string) (string, error) {
-	method, ok := facts.methods[publicName]
-	if !ok || method == "" {
-		return "", sdkError(ErrorConfig, "NEAR method is absent from the accepted contract")
-	}
-	return method, nil
+	return c1MethodFacts(facts).wire("NEAR", publicName)
 }
 
 func newNearClient(transport *c1HTTPTransport, facts c1NearFacts) *NearClient {
@@ -94,7 +86,7 @@ func newNearClient(transport *c1HTTPTransport, facts c1NearFacts) *NearClient {
 	return &NearClient{RPC: &NearRPCClient{namespace, nearExtendedRPC{namespace}, transport, facts}}
 }
 
-func (client *NearRPCClient) call(ctx context.Context, name string, params ...any) (any, error) {
+func (client *NearRPCClient) call(ctx context.Context, name string, params any) (any, error) {
 	method, err := client.facts.wire(name)
 	if err != nil {
 		return nil, err
@@ -102,16 +94,8 @@ func (client *NearRPCClient) call(ctx context.Context, name string, params ...an
 	return client.transport.requestJSON(ctx, method, params)
 }
 
-func (client *NearRPCClient) callNamed(ctx context.Context, name string, params map[string]any) (any, error) {
-	method, err := client.facts.wire(name)
-	if err != nil {
-		return nil, err
-	}
-	return client.transport.requestNamedJSON(ctx, method, params)
-}
-
 func (client *NearRPCClient) Status(ctx context.Context) (NearStatus, error) {
-	value, err := client.call(ctx, "Status")
+	value, err := client.call(ctx, "Status", []any{})
 	if err != nil {
 		return NearStatus{}, err
 	}
@@ -123,7 +107,7 @@ func (client *NearRPCClient) Block(ctx context.Context, reference NearBlockRefer
 	if err != nil {
 		return NearBlockView{}, err
 	}
-	value, err := client.callNamed(ctx, "Block", selector)
+	value, err := client.call(ctx, "Block", selector)
 	if err != nil {
 		return NearBlockView{}, err
 	}
@@ -139,7 +123,7 @@ func (client *NearRPCClient) ViewAccount(ctx context.Context, accountID string, 
 	for key, item := range selector {
 		params[key] = item
 	}
-	value, err := client.callNamed(ctx, "ViewAccount", params)
+	value, err := client.call(ctx, "ViewAccount", params)
 	if err != nil {
 		return NearAccountView{}, err
 	}
@@ -159,11 +143,7 @@ func nearMap(value any) (map[string]any, error) {
 }
 
 func nearString(value map[string]any, key string) (string, error) {
-	result, ok := value[key].(string)
-	if !ok {
-		return "", bitcoinInvalidResponse()
-	}
-	return result, nil
+	return asBitcoinString(value[key])
 }
 
 func nearUint64(value map[string]any, key string) (uint64, error) {
@@ -195,23 +175,11 @@ func nearOptionalUint64(value map[string]any, key string) (*uint64, error) {
 	if !ok || item == nil {
 		return nil, nil
 	}
-	result, ok := item.(json.Number)
-	if !ok || !bitcoinUnsignedIntegerToken(result.String()) {
-		return nil, bitcoinInvalidResponse()
-	}
-	parsed, err := parseNearUint64(result)
+	parsed, err := asBitcoinBlockCount(item)
 	if err != nil {
 		return nil, err
 	}
 	return &parsed, nil
-}
-
-func parseNearUint64(value json.Number) (uint64, error) {
-	parsed, err := strconv.ParseUint(value.String(), 10, 64)
-	if err != nil {
-		return 0, bitcoinInvalidResponse()
-	}
-	return parsed, nil
 }
 
 func nearAdditional(value map[string]any, known ...string) map[string]any {

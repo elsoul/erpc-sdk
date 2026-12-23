@@ -4,6 +4,7 @@ package erpc
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"strconv"
 )
@@ -12,15 +13,11 @@ func localInstructionFromNode(node *bridgeJSONNode) (MayanSwiftV2LocalSourceSwap
 	if !localExactObjectKeys(node, "programId", "accounts", "data") {
 		return MayanSwiftV2LocalSourceSwapInstruction{}, errors.New("instruction")
 	}
-	programValue, err := localString(node, "programId", false)
-	if err != nil {
-		return MayanSwiftV2LocalSourceSwapInstruction{}, err
+	program, err := bridgeProviderString(node, "programId", false)
+	if err != nil || !isCanonicalSolanaAddress(program) {
+		return MayanSwiftV2LocalSourceSwapInstruction{}, errors.New("instruction")
 	}
-	program, _, err := localCanonicalSolanaAddress(programValue)
-	if err != nil {
-		return MayanSwiftV2LocalSourceSwapInstruction{}, err
-	}
-	accountsNode, err := localRequiredNode(node, "accounts")
+	accountsNode, err := bridgeRequiredNode(node, "accounts")
 	if err != nil || accountsNode.arrayItems == nil || len(accountsNode.arrayItems) > localMaxSolanaSwapAccounts {
 		return MayanSwiftV2LocalSourceSwapInstruction{}, errors.New("instruction")
 	}
@@ -29,39 +26,44 @@ func localInstructionFromNode(node *bridgeJSONNode) (MayanSwiftV2LocalSourceSwap
 		if !localExactObjectKeys(accountNode, "pubkey", "isSigner", "isWritable") {
 			return MayanSwiftV2LocalSourceSwapInstruction{}, errors.New("account")
 		}
-		pubkey, err := localString(accountNode, "pubkey", false)
+		pubkey, err := bridgeProviderString(accountNode, "pubkey", false)
+		if err != nil || !isCanonicalSolanaAddress(pubkey) {
+			return MayanSwiftV2LocalSourceSwapInstruction{}, errors.New("account")
+		}
+		isSigner, err := bridgeProviderBool(accountNode, "isSigner")
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapInstruction{}, err
 		}
-		canonical, _, err := localCanonicalSolanaAddress(pubkey)
+		isWritable, err := bridgeProviderBool(accountNode, "isWritable")
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapInstruction{}, err
 		}
-		isSigner, err := localBool(accountNode, "isSigner")
-		if err != nil {
-			return MayanSwiftV2LocalSourceSwapInstruction{}, err
-		}
-		isWritable, err := localBool(accountNode, "isWritable")
-		if err != nil {
-			return MayanSwiftV2LocalSourceSwapInstruction{}, err
-		}
-		accounts[index] = MayanSwiftV2LocalSourceSwapInstructionAccount{Pubkey: canonical, IsSigner: isSigner, IsWritable: isWritable}
+		accounts[index] = MayanSwiftV2LocalSourceSwapInstructionAccount{Pubkey: pubkey, IsSigner: isSigner, IsWritable: isWritable}
 	}
-	data, err := localString(node, "data", true)
+	data, err := bridgeProviderString(node, "data", true)
 	if err != nil {
 		return MayanSwiftV2LocalSourceSwapInstruction{}, err
 	}
-	if _, err := localBase64Decode(data, localMaxSolanaSwapDataBytes, true); err != nil {
+	if _, err := localBase64Decode(data, localMaxSolanaSwapDataBytes); err != nil {
 		return MayanSwiftV2LocalSourceSwapInstruction{}, err
 	}
 	return MayanSwiftV2LocalSourceSwapInstruction{ProgramID: program, Accounts: accounts, DataBase64: data}, nil
 }
 
-func localInstructionAccount(instruction MayanSwiftV2LocalSourceSwapInstruction, index int) (MayanSwiftV2LocalSourceSwapInstructionAccount, error) {
-	if index < 0 || index >= len(instruction.Accounts) {
-		return MayanSwiftV2LocalSourceSwapInstructionAccount{}, errors.New("account")
+// localInstructionsFromNode reads the list of instructions under key.
+func localInstructionsFromNode(node *bridgeJSONNode, key string) ([]MayanSwiftV2LocalSourceSwapInstruction, error) {
+	list, err := bridgeRequiredNode(node, key)
+	if err != nil || list.arrayItems == nil {
+		return nil, errors.New("instructions")
 	}
-	return instruction.Accounts[index], nil
+	instructions := make([]MayanSwiftV2LocalSourceSwapInstruction, len(list.arrayItems))
+	for index, item := range list.arrayItems {
+		instructions[index], err = localInstructionFromNode(item)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return instructions, nil
 }
 
 func localAssertInstructionAccount(account MayanSwiftV2LocalSourceSwapInstructionAccount, pubkey string, signer, writable bool) error {
@@ -80,7 +82,7 @@ func localValidateComputeInstructions(instructions []MayanSwiftV2LocalSourceSwap
 		if instruction.ProgramID != localSolanaComputeBudgetProgram || len(instruction.Accounts) != 0 {
 			return errors.New("compute")
 		}
-		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes, true)
+		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes)
 		if err != nil || len(data) == 0 {
 			return errors.New("compute")
 		}
@@ -112,11 +114,10 @@ func localValidateATASetup(instructions []MayanSwiftV2LocalSourceSwapInstruction
 		if instruction.ProgramID != localSolanaAssociatedTokenProgram || len(instruction.Accounts) != 6 {
 			return errors.New("setup")
 		}
-		payer, _ := localInstructionAccount(instruction, 0)
-		if err := localAssertInstructionAccount(payer, swapper, true, true); err != nil {
+		if err := localAssertInstructionAccount(instruction.Accounts[0], swapper, true, true); err != nil {
 			return err
 		}
-		owner, _ := localInstructionAccount(instruction, 2)
+		owner := instruction.Accounts[2]
 		if (owner.Pubkey != swapper && owner.Pubkey != state) || owner.IsSigner || owner.IsWritable {
 			return errors.New("setup")
 		}
@@ -141,12 +142,11 @@ func localValidateATASetup(instructions []MayanSwiftV2LocalSourceSwapInstruction
 			{5, localSolanaTokenProgram, false, false},
 		}
 		for _, check := range checks {
-			account, _ := localInstructionAccount(instruction, check.index)
-			if err := localAssertInstructionAccount(account, check.pubkey, check.signer, check.writable); err != nil {
+			if err := localAssertInstructionAccount(instruction.Accounts[check.index], check.pubkey, check.signer, check.writable); err != nil {
 				return err
 			}
 		}
-		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes, true)
+		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes)
 		if err != nil || len(data) != 0 && (len(data) != 1 || data[0] != 1) {
 			return errors.New("setup")
 		}
@@ -161,67 +161,39 @@ func localValidateJupiterInstruction(instruction MayanSwiftV2LocalSourceSwapInst
 	if instruction.ProgramID != bridgeSolanaJupiterV6 || len(instruction.Accounts) < 8 || len(instruction.Accounts) > localMaxSolanaSwapAccounts {
 		return errors.New("jupiter")
 	}
-	data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes, true)
-	if err != nil || len(data) < 8 || localBytesToHex(data[:8]) != localSolanaRouteV2Discriminator {
+	data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes)
+	if err != nil || len(data) < 8 || hex.EncodeToString(data[:8]) != localSolanaRouteV2Discriminator {
 		return errors.New("jupiter")
 	}
-	quoteResponse, err := localRequiredNode(sourceRoot, "quoteResponse")
+	quoteResponse, err := bridgeRequiredNode(sourceRoot, "quoteResponse")
 	if err != nil || quoteResponse.objectEntries == nil {
 		return errors.New("jupiter")
 	}
-	quoteResponseRaw, err := localRequiredNode(quoteResponse, "raw")
+	quoteResponseRaw, err := bridgeRequiredNode(quoteResponse, "raw")
 	if err != nil || quoteResponseRaw.objectEntries == nil {
 		return errors.New("jupiter")
 	}
-	routePlan, err := localRequiredNode(quoteResponseRaw, "routePlan")
+	routePlan, err := bridgeRequiredNode(quoteResponseRaw, "routePlan")
 	if err != nil || routePlan.arrayItems == nil || len(routePlan.arrayItems) != 1 {
 		return errors.New("jupiter")
 	}
-	routeEntry, err := localArrayNode(routePlan, 0)
-	if err != nil {
-		return err
-	}
-	swapInfo, err := localRequiredNode(routeEntry, "swapInfo")
+	swapInfo, err := bridgeRequiredNode(routePlan.arrayItems[0], "swapInfo")
 	if err != nil || swapInfo.objectEntries == nil {
 		return errors.New("jupiter")
 	}
-	quoteInput, err := localString(quoteResponse, "inputMint", false)
-	if err != nil || !providerAddressEquals(quoteInput, facts.sourceTokenAddress) {
-		return errors.New("jupiter")
+	for _, quoted := range []*bridgeJSONNode{quoteResponse, quoteResponseRaw, swapInfo} {
+		if _, err := bridgeProviderAddress(quoted, "inputMint", facts.sourceTokenAddress); err != nil {
+			return errors.New("jupiter")
+		}
+		if _, err := bridgeProviderAddress(quoted, "outputMint", facts.sourceUSDCAddress); err != nil {
+			return errors.New("jupiter")
+		}
 	}
-	quoteOutput, err := localString(quoteResponse, "outputMint", false)
-	if err != nil || !providerAddressEquals(quoteOutput, facts.sourceUSDCAddress) {
-		return errors.New("jupiter")
-	}
-	rawInput, err := localString(quoteResponseRaw, "inputMint", false)
-	if err != nil || !providerAddressEquals(rawInput, facts.sourceTokenAddress) {
-		return errors.New("jupiter")
-	}
-	rawOutput, err := localString(quoteResponseRaw, "outputMint", false)
-	if err != nil || !providerAddressEquals(rawOutput, facts.sourceUSDCAddress) {
-		return errors.New("jupiter")
-	}
-	swapInput, err := localString(swapInfo, "inputMint", false)
-	if err != nil || !providerAddressEquals(swapInput, facts.sourceTokenAddress) {
-		return errors.New("jupiter")
-	}
-	swapOutput, err := localString(swapInfo, "outputMint", false)
-	if err != nil || !providerAddressEquals(swapOutput, facts.sourceUSDCAddress) {
-		return errors.New("jupiter")
-	}
-	inAmount, err := localString(swapInfo, "inAmount", false)
+	_, inputValue, err := bridgeProviderUint64(swapInfo, "inAmount")
 	if err != nil {
 		return errors.New("jupiter")
 	}
-	outAmount, err := localString(swapInfo, "outAmount", false)
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	_, inputValue, err := localUint64String(inAmount, true)
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	_, outputValue, err := localUint64String(outAmount, true)
+	_, outputValue, err := bridgeProviderUint64(swapInfo, "outAmount")
 	if err != nil {
 		return errors.New("jupiter")
 	}
@@ -233,7 +205,7 @@ func localValidateJupiterInstruction(instruction MayanSwiftV2LocalSourceSwapInst
 	if err != nil || inputValue != quoteAmount || outputValue < minimumValue {
 		return errors.New("jupiter")
 	}
-	label, err := localString(swapInfo, "label", false)
+	label, err := bridgeProviderString(swapInfo, "label", false)
 	if err != nil {
 		return errors.New("jupiter")
 	}
@@ -249,31 +221,20 @@ func localValidateJupiterInstruction(instruction MayanSwiftV2LocalSourceSwapInst
 		return errors.New("jupiter")
 	}
 	tailBytes, err := localHexToBytes(expectedTail)
-	if err != nil || len(data) != 28+len(tailBytes) || localBytesToHex(data[28:]) != expectedTail {
+	if err != nil || len(data) != 28+len(tailBytes) || hex.EncodeToString(data[28:]) != expectedTail {
 		return errors.New("jupiter")
 	}
 	if len(instruction.Accounts) != expectedCount {
 		return errors.New("jupiter")
 	}
-	dex, err := localInstructionAccount(instruction, 10)
-	if err != nil {
+	if err := localAssertInstructionAccount(instruction.Accounts[10], expectedDex, false, false); err != nil {
 		return err
 	}
-	if err := localAssertInstructionAccount(dex, expectedDex, false, false); err != nil {
+	if err := localAssertInstructionAccount(instruction.Accounts[13], expectedPool, false, true); err != nil {
 		return err
 	}
-	pool, err := localInstructionAccount(instruction, 13)
-	if err != nil {
-		return err
-	}
-	if err := localAssertInstructionAccount(pool, expectedPool, false, true); err != nil {
-		return err
-	}
-	ammKey, err := localString(swapInfo, "ammKey", false)
+	ammKey, err := bridgeProviderString(swapInfo, "ammKey", false)
 	if err != nil || ammKey != expectedPool {
-		return errors.New("jupiter")
-	}
-	if len(data) < 28 {
 		return errors.New("jupiter")
 	}
 	inputAmount := binary.LittleEndian.Uint64(data[8:16])

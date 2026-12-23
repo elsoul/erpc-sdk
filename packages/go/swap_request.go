@@ -20,7 +20,6 @@ var (
 	nonNegativeDecimalPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
 	hexBytesPattern           = regexp.MustCompile(`^0x[0-9a-fA-F]*$`)
 	hexQuantityPattern        = regexp.MustCompile(`^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$`)
-	evmAddressPattern         = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
 	opaqueIDPattern           = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 )
 
@@ -56,7 +55,7 @@ func normalizeSwapRequest(request ExactInputQuoteRequest) (normalizedSwapRequest
 	if err != nil {
 		return normalizedSwapRequest{}, err
 	}
-	amountIn, err := parseSwapAmount(request.AmountIn)
+	amountIn, err := parsePositiveUint256(request.AmountIn, swapDomainError(SwapQuoteInvalidArgument))
 	if err != nil {
 		return normalizedSwapRequest{}, err
 	}
@@ -152,13 +151,13 @@ func normalizeSwapFreshness(value *SwapFreshness) (normalizedFreshness, error) {
 	return result, nil
 }
 
-func parseSwapAmount(value string) (*big.Int, error) {
+func parsePositiveUint256(value string, invalid error) (*big.Int, error) {
 	if len(value) > 78 || !uint256DecimalPattern.MatchString(value) {
-		return nil, swapDomainError(SwapQuoteInvalidArgument)
+		return nil, invalid
 	}
 	parsed, ok := new(big.Int).SetString(value, 10)
-	if !ok || parsed.Sign() <= 0 || parsed.Cmp(uint256Max) > 0 {
-		return nil, swapDomainError(SwapQuoteInvalidArgument)
+	if !ok || !fitsSwapUint256(parsed) {
+		return nil, invalid
 	}
 	return parsed, nil
 }
@@ -188,43 +187,21 @@ func normalizeExecutionRequest(request PrepareExactInputSwapRequest, clock func(
 	if err != nil {
 		return normalizedExecutionRequest{}, err
 	}
-	deadline, deadlineValue, err := parseExecutionDeadline(request.Deadline)
+	deadlineValue, err := parsePositiveUint256(request.Deadline, executionDomainError(SwapExecutionInvalidArgument))
 	if err != nil {
 		return normalizedExecutionRequest{}, err
 	}
 	if deadlineValue.Cmp(big.NewInt(clock())) <= 0 {
 		return normalizedExecutionRequest{}, executionDomainError(SwapExecutionInvalidArgument)
 	}
-
-	// Copy the one nested request value before quote normalization. The
-	// normalized quote retains only scalar freshness bounds, so mutations made
-	// while RPC is in flight cannot affect validation or freshness policy.
-	var freshness *SwapFreshness
-	if request.Freshness != nil {
-		copyValue := *request.Freshness
-		if request.Freshness.MaxBlockAgeSeconds != nil {
-			value := *request.Freshness.MaxBlockAgeSeconds
-			copyValue.MaxBlockAgeSeconds = &value
-		}
-		if request.Freshness.MaxBlockLag != nil {
-			value := *request.Freshness.MaxBlockLag
-			copyValue.MaxBlockLag = &value
-		}
-		if request.Freshness.MaxClockSkewSeconds != nil {
-			value := *request.Freshness.MaxClockSkewSeconds
-			copyValue.MaxClockSkewSeconds = &value
-		}
-		freshness = &copyValue
-	}
-	quoteRequest := ExactInputQuoteRequest{
+	normalized, err := normalizeSwapRequest(ExactInputQuoteRequest{
 		ChainID:                 request.ChainID,
 		PoolDefinitionID:        request.PoolDefinitionID,
 		InputTokenDeploymentID:  request.InputTokenDeploymentID,
 		OutputTokenDeploymentID: request.OutputTokenDeploymentID,
 		AmountIn:                request.AmountIn,
-		Freshness:               freshness,
-	}
-	normalized, err := normalizeSwapRequest(quoteRequest)
+		Freshness:               request.Freshness,
+	})
 	if err != nil {
 		var quoteErr *SwapQuoteError
 		if errors.As(err, &quoteErr) {
@@ -240,17 +217,14 @@ func normalizeExecutionRequest(request PrepareExactInputSwapRequest, clock func(
 		sender:        sender,
 		recipient:     recipient,
 		slippageBps:   slippageBps,
-		deadline:      deadline,
+		deadline:      request.Deadline,
 		deadlineValue: deadlineValue,
 	}, nil
 }
 
 func normalizeExecutionAddress(value string) (string, error) {
-	if !evmAddressPattern.MatchString(value) {
-		return "", executionDomainError(SwapExecutionInvalidArgument)
-	}
-	normalized := strings.ToLower(value)
-	if normalized == "0x"+strings.Repeat("0", 40) {
+	normalized, ok := normalizeDexEVMAddress(value)
+	if !ok {
 		return "", executionDomainError(SwapExecutionInvalidArgument)
 	}
 	return normalized, nil
@@ -271,6 +245,12 @@ func normalizeExecutionSlippage(value any) (uint64, error) {
 			return invalid()
 		}
 		return value, nil
+	}
+	acceptFloat := func(value float64) (uint64, error) {
+		if math.IsNaN(value) || math.Trunc(value) != value || value < 0 || value > 9999 {
+			return invalid()
+		}
+		return uint64(value), nil
 	}
 	switch typed := value.(type) {
 	case int:
@@ -294,34 +274,16 @@ func normalizeExecutionSlippage(value any) (uint64, error) {
 	case uint64:
 		return acceptUnsigned(typed)
 	case float32:
-		converted := float64(typed)
-		if math.IsNaN(converted) || math.IsInf(converted, 0) || math.Trunc(converted) != converted || converted < 0 || converted > 9999 {
-			return invalid()
-		}
-		return uint64(converted), nil
+		return acceptFloat(float64(typed))
 	case float64:
-		if math.IsNaN(typed) || math.IsInf(typed, 0) || math.Trunc(typed) != typed || typed < 0 || typed > 9999 {
-			return invalid()
-		}
-		return uint64(typed), nil
+		return acceptFloat(typed)
 	case json.Number:
-		parsed, parseErr := typed.Float64()
-		if parseErr != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || math.Trunc(parsed) != parsed || parsed < 0 || parsed > 9999 {
+		parsed, err := typed.Float64()
+		if err != nil {
 			return invalid()
 		}
-		return uint64(parsed), nil
+		return acceptFloat(parsed)
 	default:
 		return invalid()
 	}
-}
-
-func parseExecutionDeadline(value string) (string, *big.Int, error) {
-	if len(value) > 78 || !uint256DecimalPattern.MatchString(value) {
-		return "", nil, executionDomainError(SwapExecutionInvalidArgument)
-	}
-	parsed, ok := new(big.Int).SetString(value, 10)
-	if !ok || parsed.Sign() <= 0 || !fitsSwapUint256(parsed) {
-		return "", nil, executionDomainError(SwapExecutionInvalidArgument)
-	}
-	return value, parsed, nil
 }
