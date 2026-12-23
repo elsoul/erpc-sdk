@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.18.0
+## 0.18.0 — 2026-12-23
 
 - The five packages move from 0.17.0 to 0.18.0, and so does the Node.js addon
   `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. Only the TypeScript package has
