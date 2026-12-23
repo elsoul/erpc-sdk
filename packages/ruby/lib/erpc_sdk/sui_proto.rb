@@ -114,7 +114,7 @@ module ERPC
       decode_frames(body, &on_status)
     rescue InvalidResponseError, JsonRpcError, TransportError, TimeoutError
       raise
-    rescue IOError, SocketError, SystemCallError => error
+    rescue IOError, SocketError, SystemCallError, OpenSSL::SSL::SSLError => error
       raise Failure.transport(error), cause: nil
     rescue ::Timeout::Error
       raise

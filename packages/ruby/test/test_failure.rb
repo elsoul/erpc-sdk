@@ -83,10 +83,13 @@ class FailureTest < Minitest::Test
   def test_a_connection_that_is_cut_inside_an_answer_is_closed
     cut = Adapter.new(200, { "content-length" => ["100"] }, "{")
     assert_equal "closed", failure(CALLS.fetch(:bitcoin), cut, ERPC::TransportError).reason
-    cut.define_singleton_method(:request_stream) do |**, &block|
-      block.call(200, Enumerator.new { |_| raise EOFError }, { "content-type" => ["application/grpc-web+proto"] })
+    # The second is what a TLS connection raises.
+    [EOFError.new, OpenSSL::SSL::SSLError.new("SSL_read: unexpected eof while reading")].each do |cause|
+      cut.define_singleton_method(:request_stream) do |**, &block|
+        block.call(200, Enumerator.new { |_| raise cause }, { "content-type" => ["application/grpc-web+proto"] })
+      end
+      assert_equal "closed", failure(CALLS.fetch(:sui), cut, ERPC::TransportError).reason
     end
-    assert_equal "closed", failure(CALLS.fetch(:sui), cut, ERPC::TransportError).reason
   end
 
   def test_a_failed_connection_is_named_without_the_text_of_its_cause
