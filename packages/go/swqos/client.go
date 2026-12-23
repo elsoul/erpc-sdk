@@ -1,5 +1,7 @@
 package swqos
 
+// The client: connecting to the entries, what it reports about them, and closing.
+
 import (
 	"cmp"
 	"context"
@@ -8,7 +10,6 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -32,143 +33,6 @@ const (
 	// ALPN is the application protocol the entries expect.
 	ALPN = alpn
 )
-
-const (
-	defaultConnectTimeout = 5 * time.Second
-	defaultSendTimeout    = 2 * time.Second
-)
-
-// Config configures Connect.
-type Config struct {
-	// Identity authenticates the connections. Set exactly one of Identity,
-	// IdentityEnv and IdentityFile. The caller owns an Identity passed here:
-	// Client.Close does not overwrite its secret.
-	Identity *Identity
-	// IdentityEnv names the environment variable holding the identity as a
-	// Solana keypair JSON array.
-	IdentityEnv string
-	// IdentityFile is the path of a Solana keypair JSON file. A leading "~" is
-	// not expanded.
-	IdentityFile string
-	// Regions are connected to, one connection each, and a transaction is sent
-	// through the first live one in this order.
-	Regions []Region
-	// Nearest, when above 0, handshakes once with every candidate region and
-	// keeps the Nearest with the shortest handshake, fastest first; the others
-	// are closed and the kept connections are used as they are. The candidates
-	// are Regions, or every region in the data when Regions is empty. Each
-	// candidate uses one unit of the identity's connection budget. It measures
-	// the round trip from this client to each entry, not how fast an entry
-	// reaches the current leader.
-	Nearest int
-	// Endpoints overrides the QUIC address of a region. The default comes from
-	// the SDK data and can go stale when the provider moves an entry. An
-	// address is an IP and a port, with no name lookup; resolve a host name
-	// before setting it.
-	Endpoints map[Region]netip.AddrPort
-	// ConnectTimeout is the time allowed for one handshake, until the entry
-	// confirms it or closes the connection. The default is 5 seconds.
-	ConnectTimeout time.Duration
-	// SendTimeout is the time allowed for one send to get a stream and hand its
-	// bytes to QUIC. The default is 2 seconds.
-	SendTimeout time.Duration
-	// Provider is the provider to connect to. The default, and the only one
-	// today, is ErpcSwqos.
-	Provider Provider
-}
-
-// identity returns the configured identity and whether the Client owns it,
-// which is when it was read from the environment or a file.
-func (c Config) identity() (identity *Identity, owned bool, err error) {
-	given := 0
-	for _, set := range []bool{c.Identity != nil, c.IdentityEnv != "", c.IdentityFile != ""} {
-		if set {
-			given++
-		}
-	}
-	switch {
-	case given > 1:
-		var named []string
-		for name, set := range map[string]bool{"Identity": c.Identity != nil, "IdentityEnv": c.IdentityEnv != "", "IdentityFile": c.IdentityFile != ""} {
-			if set {
-				named = append(named, name)
-			}
-		}
-		slices.Sort(named)
-		return nil, false, &ConfigError{
-			Kind:    ConfigInvalidOption,
-			Option:  strings.Join(named, " and "),
-			Problem: "the identity comes from one place, so set only one of them",
-		}
-	case c.Identity != nil:
-		if c.Identity.key == nil {
-			return nil, false, &ConfigError{Kind: ConfigMissingIdentity}
-		}
-		return c.Identity, false, nil
-	case c.IdentityEnv != "":
-		identity, err = identityFromEnv(c.IdentityEnv, originConfigEnvironment)
-	case c.IdentityFile != "":
-		identity, err = identityFromFile(c.IdentityFile, originConfigFile)
-	default:
-		return nil, false, &ConfigError{Kind: ConfigMissingIdentity}
-	}
-	return identity, err == nil, err
-}
-
-// candidates returns the regions to connect to, in order.
-func (c Config) candidates() ([]Region, error) {
-	candidates := slices.Clone(c.Regions)
-	if len(candidates) == 0 && c.Nearest != 0 {
-		candidates = AllRegions()
-	}
-	if len(candidates) == 0 {
-		return nil, &ConfigError{Kind: ConfigNoRegions}
-	}
-	for index, region := range candidates {
-		if !slices.Contains(AllRegions(), region) {
-			return nil, &ConfigError{
-				Kind:    ConfigInvalidOption,
-				Option:  "Regions",
-				Region:  region,
-				Problem: "region " + string(region) + " is not in the SDK data",
-			}
-		}
-		if slices.Contains(candidates[:index], region) {
-			return nil, &ConfigError{Kind: ConfigDuplicateRegion, Region: region}
-		}
-	}
-	if c.Nearest < 0 || c.Nearest > len(candidates) {
-		return nil, &ConfigError{Kind: ConfigInvalidNearest, Requested: c.Nearest, Available: len(candidates)}
-	}
-	return candidates, nil
-}
-
-// target is where one region connects.
-type target struct {
-	region  Region
-	address netip.AddrPort
-}
-
-func (c Config) targets(candidates []Region) ([]target, error) {
-	targets := make([]target, 0, len(candidates))
-	for _, region := range candidates {
-		address, overridden := c.Endpoints[region]
-		if !overridden {
-			var err error
-			address, err = netip.ParseAddrPort(region.defaultQUICAddress())
-			if err != nil {
-				return nil, &ConfigError{Kind: ConfigInvalidAddress, Region: region, Address: region.defaultQUICAddress()}
-			}
-		}
-		if !address.IsValid() {
-			return nil, &ConfigError{Kind: ConfigInvalidAddress, Region: region, Address: address.String()}
-		}
-		// A 4-in-6 address is dialed as the IPv4 address it wraps.
-		address = netip.AddrPortFrom(address.Addr().Unmap(), address.Port())
-		targets = append(targets, target{region: region, address: address})
-	}
-	return targets, nil
-}
 
 // ConnectionInfo describes one connection.
 type ConnectionInfo struct {
@@ -259,10 +123,6 @@ type Client struct {
 	reopened lastReopen
 }
 
-// reopenFailureMemory is how long a region whose re-open failed is not
-// re-opened again.
-const reopenFailureMemory = time.Second
-
 // slot is one region's place in the send order.
 type slot struct {
 	target target
@@ -270,54 +130,6 @@ type slot struct {
 	// reopenFailure is how the last re-open of the region failed; guarded by
 	// Client.mu.
 	reopenFailure *reopenFailure
-}
-
-// reopenFailure is a failed re-open of one region and when it failed.
-type reopenFailure struct {
-	at  time.Time
-	err *ConnectError
-}
-
-// lastReopen is the latest finished re-open of the closed connections.
-type lastReopen struct {
-	mu sync.Mutex
-	// finished counts the re-opens finished so far.
-	finished uint64
-	// failure is the error the latest one returned; nil when it opened a
-	// connection or the connection budget refused it.
-	failure *ConnectError
-}
-
-// finishedCount is the number of re-opens finished so far.
-func (l *lastReopen) finishedCount() uint64 {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.finished
-}
-
-// record counts a finished re-open and keeps the error it returned, unless
-// the connection budget refused it.
-func (l *lastReopen) record(err error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.finished++
-	l.failure = nil
-	var connectError *ConnectError
-	if errors.As(err, &connectError) && connectError.Kind != ConnectBudgetExhausted {
-		l.failure = connectError
-	}
-}
-
-// failureSince is the error a send that saw seen re-opens finished gets
-// instead of re-opening: the kept error of a re-open that finished since. It
-// is nil when none finished since or the latest did not fail.
-func (l *lastReopen) failureSince(seen uint64) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.failure == nil || l.finished == seen {
-		return nil
-	}
-	return l.failure
 }
 
 // Connect opens the connections. It returns once every named region (or

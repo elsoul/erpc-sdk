@@ -1,6 +1,6 @@
 # Third-party notices
 
-Original ERPC SDK source remains under MIT. The bounded Sui gRPC-Web codec in `sui_proto.go` is a handwritten, modified projection of the pinned MystenLabs Sui API schema at commit `aa9ba2c13b2a9348059b38110e64af39849a0377`, with the Google Timestamp terms retained for the Timestamp projection.
+Original ERPC SDK source remains under MIT. The bounded Sui gRPC-Web codec in `sui_proto.go`, `sui_proto_decode.go`, and `sui_proto_reader.go` is a handwritten, modified projection of the pinned MystenLabs Sui API schema at commit `aa9ba2c13b2a9348059b38110e64af39849a0377`, with the Google Timestamp terms retained for the Timestamp projection.
 
 The Sui projection is dependency-free and covers only the three read-only unary methods in `sui.go`; unrelated schema fields and runtime APIs are intentionally omitted. Copyright (c) Mysten Labs, Inc. The Google Timestamp projection retains: Copyright 2008 Google Inc. All rights reserved. The aggregate distribution expression is `MIT AND Apache-2.0 AND BSD-3-Clause`. See `LICENSES/Apache-2.0.txt` and `LICENSES/BSD-3-Clause-Google-Protobuf.txt`.
 

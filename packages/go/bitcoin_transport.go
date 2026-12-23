@@ -1,5 +1,8 @@
 package erpc
 
+// The HTTP transport of Bitcoin, NEAR, TRON, and the EVM chains other than
+// Ethereum and Avalanche.
+
 import (
 	"bytes"
 	"context"
@@ -9,130 +12,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
-
-// c1MethodFacts is supplied by the accepted generated contract projection.
-// Keeping the source units parameterized lets codec and transport tests run
-// without creating a second production method table.
-type c1MethodFacts struct {
-	methods map[string]string
-}
-
-type generatedC1MethodSet struct {
-	MethodSetID  string                  `json:"methodSetId"`
-	Capabilities []generatedC1Capability `json:"capabilities"`
-}
-
-type generatedC1Capability struct {
-	PublicOperation string `json:"publicOperation"`
-	WireOperation   string `json:"wireOperation"`
-	PublicNames     struct {
-		Go string `json:"go"`
-	} `json:"publicNames"`
-}
-
-type generatedC1Contract struct {
-	MethodSets      []generatedC1MethodSet      `json:"methodSets"`
-	ClientContracts []generatedC1ClientContract `json:"clientContracts"`
-}
-
-var rpcNetworkContract = sync.OnceValues(func() (contract generatedC1Contract, err error) {
-	err = json.Unmarshal([]byte(rpcNetworkContractJSON), &contract)
-	return contract, err
-})
-
-type generatedC1ClientContract struct {
-	ClientContractID string                    `json:"clientContractId"`
-	MethodSetID      string                    `json:"methodSetId"`
-	EndpointModes    []generatedC1EndpointMode `json:"endpointModes"`
-}
-
-type generatedC1EndpointMode struct {
-	Mode          string  `json:"mode"`
-	DefaultTarget *string `json:"defaultTarget"`
-	PublicDefault *string `json:"publicDefault"`
-}
-
-// generatedC1Facts selects language-native method names from the accepted
-// generated projection.  It intentionally does not maintain a second Go
-// method table.
-func generatedC1Facts(methodSetID string) (c1MethodFacts, error) {
-	contract, err := rpcNetworkContract()
-	if err != nil {
-		return c1MethodFacts{}, sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-	}
-	for _, methodSet := range contract.MethodSets {
-		if methodSet.MethodSetID != methodSetID {
-			continue
-		}
-		methods := make(map[string]string, len(methodSet.Capabilities))
-		for _, capability := range methodSet.Capabilities {
-			publicName := capability.PublicNames.Go
-			if publicName == "" {
-				publicName = generatedGoName(capability.PublicOperation, capability.WireOperation)
-			}
-			if capability.WireOperation == "" || publicName == "" {
-				return c1MethodFacts{}, sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-			}
-			methods[publicName] = capability.WireOperation
-		}
-		if len(methods) == 0 {
-			return c1MethodFacts{}, sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-		}
-		return c1MethodFacts{methods: methods}, nil
-	}
-	return c1MethodFacts{}, sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-}
-
-func generatedGoName(publicOperation, wireOperation string) string {
-	if publicOperation == "view_account" || wireOperation == "query" {
-		return "ViewAccount"
-	}
-	if publicOperation == "getServiceInfo" || publicOperation == "getObject" || publicOperation == "getBalance" {
-		return strings.ToUpper(publicOperation[:1]) + publicOperation[1:]
-	}
-	if publicOperation == "status" || publicOperation == "block" {
-		return strings.ToUpper(publicOperation[:1]) + publicOperation[1:]
-	}
-	return ""
-}
-
-func generatedC1PublicDefault(clientContractID string) (string, error) {
-	contract, err := rpcNetworkContract()
-	if err != nil {
-		return "", sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-	}
-	for _, client := range contract.ClientContracts {
-		if client.ClientContractID != clientContractID {
-			continue
-		}
-		for _, mode := range client.EndpointModes {
-			if mode.Mode == "hosted" && mode.PublicDefault != nil && *mode.PublicDefault != "" {
-				return *mode.PublicDefault, nil
-			}
-		}
-		return "", sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-	}
-	return "", sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
-}
-
-func (facts c1MethodFacts) method(name string) (string, bool) {
-	method, ok := facts.methods[name]
-	return method, ok
-}
-
-func (facts c1MethodFacts) containsWire(method string) bool {
-	for _, candidate := range facts.methods {
-		if candidate == method {
-			return true
-		}
-	}
-	return false
-}
 
 // c1HTTPTransport sends one POST per call: no retry, no redirect. It is private
 // and has no Raw or Batch of its own; documentedTransport adds those.
@@ -244,110 +127,6 @@ func newC1Transport(
 	transport.redactionVariants = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
 	transport.client = c1NoRedirectHTTPClient(config.httpClient)
 	return transport
-}
-
-func c1NoRedirectHTTPClient(client *http.Client) *http.Client {
-	if client == nil {
-		client = &http.Client{}
-	}
-	copy := *client
-	copy.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-	copy.Jar = nil
-	return &copy
-}
-
-func c1OriginRoot(endpoint *url.URL) string {
-	if endpoint == nil {
-		return ""
-	}
-	return (&url.URL{Scheme: endpoint.Scheme, Host: endpoint.Host, Path: "/"}).String()
-}
-
-func removeQueryKeyFold(rawQuery, key string) string {
-	if rawQuery == "" {
-		return ""
-	}
-	parts := strings.Split(rawQuery, "&")
-	kept := make([]string, 0, len(parts))
-	for _, part := range parts {
-		name := part
-		if separator := strings.IndexByte(part, '='); separator >= 0 {
-			name = part[:separator]
-		}
-		decoded, err := url.QueryUnescape(name)
-		if err == nil {
-			name = decoded
-		}
-		if strings.EqualFold(name, key) {
-			continue
-		}
-		if part != "" {
-			kept = append(kept, part)
-		}
-	}
-	return strings.Join(kept, "&")
-}
-
-func addQueryKey(rawQuery, key, value string) string {
-	query := rawQuery
-	if query != "" {
-		query += "&"
-	}
-	return query + url.QueryEscape(key) + "=" + url.QueryEscape(value)
-}
-
-func deleteHeaderFold(headers http.Header, name string) {
-	for candidate := range headers {
-		if strings.EqualFold(candidate, name) {
-			delete(headers, candidate)
-		}
-	}
-}
-
-func c1ValidHeaderToken(value string) bool {
-	if value == "" {
-		return false
-	}
-	for _, character := range value {
-		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' {
-			continue
-		}
-		switch character {
-		case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-func c1ValidHeaderValue(value string) bool {
-	if !utf8.ValidString(value) {
-		return false
-	}
-	for _, character := range value {
-		if character == '\t' || character >= 0x20 && character != 0x7f {
-			continue
-		}
-		return false
-	}
-	return true
-}
-
-func c1HeadersValid(headers http.Header) bool {
-	for name, values := range headers {
-		if !c1ValidHeaderToken(name) {
-			return false
-		}
-		for _, value := range values {
-			if !c1ValidHeaderValue(value) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 func (transport *c1HTTPTransport) ensureConfigured() error {
