@@ -9,7 +9,6 @@ module ERPC
     INTEGER_TOKEN = /\A-?(?:0|[1-9][0-9]*)\z/.freeze
     UNSIGNED_INTEGER_TOKEN = /\A(?:0|[1-9][0-9]*)\z/.freeze
     NUMBER_TOKEN = /\A(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?\z/.freeze
-    TOKEN_DELIMITERS = " \t\r\n,:[}]".freeze
 
     # Canonicalize one original JSON number lexeme without converting it to a
     # floating point value or expanding an exponent.
@@ -23,7 +22,7 @@ module ERPC
 
       sign_token, integer_part, fraction_part, exponent_part = match.captures
       fraction_part ||= ""
-      explicit_exponent = checked_exponent(exponent_part || "0", limits: limits)
+      explicit_exponent = exponent_part ? checked_exponent(exponent_part, limits: limits) : 0
       raw_coefficient = integer_part + fraction_part
       invalid_response! if raw_coefficient.length > limits.coefficient_digits
 
@@ -51,8 +50,20 @@ module ERPC
       invalid_response! unless text.is_a?(String)
       invalid_response! unless text.encoding == Encoding::UTF_8 && text.valid_encoding?
 
-      scanner = Scanner.new(text, limits)
-      scanner.run
+      number_tokens = []
+      checked = JsonPreflight.new(text, [["result"]], depth_limit: limits.container_depth,
+                                  token_limit: limits.json_tokens, number_bytes_limit: limits.numeric_lexeme_bytes) do |raw|
+        tuple = canonicalize_number(raw, limits: limits)
+        number_tokens << BitcoinNumberToken.new(raw: raw, integer: raw.match?(INTEGER_TOKEN), tuple: tuple)
+        number_tokens.last
+      end.run
+      BitcoinPreflightResult.new(
+        token_count: checked.token_count,
+        numeric_token_count: number_tokens.length,
+        max_depth: checked.max_depth,
+        number_tokens: number_tokens,
+        root_result_token: checked.numbers[["result"]]
+      )
     rescue InvalidResponseError
       raise
     rescue StandardError

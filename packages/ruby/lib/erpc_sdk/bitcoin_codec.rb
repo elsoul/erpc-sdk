@@ -6,9 +6,9 @@ require "bigdecimal"
 require "json"
 
 require_relative "errors"
+require_relative "internal/json_preflight"
 
 require_relative "bitcoin_codec/types"
-require_relative "bitcoin_codec/scanner"
 require_relative "bitcoin_codec/codec"
 
 module ERPC

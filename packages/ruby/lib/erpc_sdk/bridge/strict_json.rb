@@ -2,21 +2,26 @@
 
 # Strict JSON reading that keeps where each value starts and ends.
 
+require_relative "../internal/json_tokens"
+
 module ERPC
   class StrictJsonParser
-    NUMBER = /\G-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.freeze
+    NUMBER = JsonTokens::NUMBER
     MAX_DEPTH = 32
+    LITERALS = { "true" => true, "false" => false, "null" => nil }.freeze
+    private_constant :LITERALS
 
     def initialize(source)
       @source = source
-      @index = 0
+      # Positions count characters, while the tokens count bytes. Only a string
+      # can hold a character of more than one byte.
+      @extra_bytes = 0
     end
 
     def parse
-      skip_whitespace
+      @tokens ||= JsonTokens.new(@source)
       result = value(0)
-      skip_whitespace
-      invalid unless @index == @source.length
+      invalid if @tokens.next_kind
       result
     rescue BridgeError => error
       ERPC.raise_safe_bridge_error(error)
@@ -28,145 +33,73 @@ module ERPC
 
     def value(depth)
       invalid if depth > MAX_DEPTH
-      start = @index
-      character = @source[@index]
-      case character
-      when "{"
-        object(start, depth)
-      when "["
-        array(start, depth)
-      when '"'
-        JsonNode.new(value: string, start: start, end: @index)
+      kind = @tokens.next_kind
+      start = position
+      case kind
+      when :object
+        entries = object(depth)
+        JsonNode.new(value: entries.transform_values(&:value), start: start, end: position, object_entries: entries)
+      when :array
+        items = array(depth)
+        JsonNode.new(value: items.map(&:value), start: start, end: position, array_items: items)
+      when :string
+        JsonNode.new(value: string, start: start, end: position)
+      when :number
+        raw = @tokens.number
+        JsonNode.new(value: finite_number(raw), start: start, end: position, raw_number: raw)
       else
-        if @source[@index, 4] == "true"
-          @index += 4
-          JsonNode.new(value: true, start: start, end: @index)
-        elsif @source[@index, 5] == "false"
-          @index += 5
-          JsonNode.new(value: false, start: start, end: @index)
-        elsif @source[@index, 4] == "null"
-          @index += 4
-          JsonNode.new(value: nil, start: start, end: @index)
-        elsif character == "-" || (character && character.match?(/[0-9]/))
-          raw = number
-          numeric = if raw.include?(".") || raw.match?(/[eE]/)
-                      Float(raw)
-                    else
-                      integer = Integer(raw, 10)
-                      invalid unless Float(raw).finite?
-                      integer
-                    end
-          invalid unless numeric.finite?
-          JsonNode.new(value: numeric, start: start, end: @index, raw_number: raw)
-        else
-          invalid
-        end
+        JsonNode.new(value: LITERALS.fetch(@tokens.literal), start: start, end: position)
       end
     end
 
-    def object(start, depth)
-      @index += 1
-      skip_whitespace
-      values = {}
+    def object(depth)
       entries = {}
-      return finish_object(start, values, entries) if @source[@index] == "}"
-
-      loop do
-        invalid unless @source[@index] == '"'
-        key = string
-        invalid if entries.key?(key)
-        skip_whitespace
-        invalid unless @source[@index] == ":"
-        @index += 1
-        skip_whitespace
-        child = value(depth + 1)
-        values[key] = child.value
-        entries[key] = child
-        skip_whitespace
-        delimiter = @source[@index]
-        return finish_object(start, values, entries) if delimiter == "}"
-        invalid unless delimiter == ","
-        @index += 1
-        skip_whitespace
+      each_item(:end_of_object) do
+        invalid unless @tokens.next_kind == :string
+        name = string
+        invalid if entries.key?(name)
+        invalid unless @tokens.next_kind == :colon
+        @tokens.pass_mark
+        entries[name] = value(depth + 1)
       end
+      entries
     end
 
-    def finish_object(start, values, entries)
-      @index += 1
-      JsonNode.new(value: values, start: start, end: @index, object_entries: entries)
+    def array(depth)
+      items = []
+      each_item(:end_of_array) { items << value(depth + 1) }
+      items
     end
 
-    def array(start, depth)
-      @index += 1
-      skip_whitespace
-      values = []
-      entries = []
-      if @source[@index] == "]"
-        @index += 1
-        return JsonNode.new(value: values, start: start, end: @index, array_items: entries)
-      end
+    # Calls the block at the start of each item of an object or an array.
+    def each_item(end_mark)
+      @tokens.pass_mark
+      return @tokens.pass_mark if @tokens.next_kind == end_mark
+
       loop do
-        child = value(depth + 1)
-        values << child.value
-        entries << child
-        skip_whitespace
-        delimiter = @source[@index]
-        if delimiter == "]"
-          @index += 1
-          return JsonNode.new(value: values, start: start, end: @index, array_items: entries)
-        end
-        invalid unless delimiter == ","
-        @index += 1
-        skip_whitespace
+        yield
+        kind = @tokens.next_kind
+        invalid unless kind == :comma || kind == end_mark
+        @tokens.pass_mark
+        break if kind == end_mark
       end
     end
 
     def string
-      start = @index
-      @index += 1
-      while @index < @source.length
-        character = @source[@index]
-        if character == '"'
-          @index += 1
-          raw = @source[start...@index]
-          begin
-            parsed = JSON.parse(raw)
-          rescue JSON::ParserError
-            invalid
-          end
-          invalid unless parsed.is_a?(String)
-          return parsed
-        end
-        if character == "\\"
-          @index += 1
-          invalid if @index >= @source.length
-          escape = @source[@index]
-          if escape == "u"
-            digits = @source[(@index + 1), 4]
-            invalid unless digits && digits.match?(/\A[0-9a-fA-F]{4}\z/)
-            @index += 5
-            next
-          end
-          invalid unless escape && '"\\/bfnrt'.include?(escape)
-          @index += 1
-          next
-        end
-        invalid if character.nil? || character.ord < 0x20
-        @index += 1
-      end
-      invalid
+      start = @tokens.position
+      escaped = @tokens.pass_string
+      raw = @tokens.since(start)
+      @extra_bytes += raw.bytesize - raw.length
+      escaped || raw.encoding != Encoding::UTF_8 ? JSON.parse(raw) : raw.byteslice(1, raw.bytesize - 2)
     end
 
-    def number
-      match = NUMBER.match(@source, @index)
-      invalid unless match
-      raw = match[0]
-      @index = match.end(0)
-      raw
+    def finite_number(raw)
+      invalid unless Float(raw).finite?
+      raw.match?(/[.eE]/) ? Float(raw) : Integer(raw, 10)
     end
 
-    def skip_whitespace
-      @index += 1 while @index < @source.length && " \n\r\t".include?(@source[@index])
+    def position
+      @tokens.position - @extra_bytes
     end
 
     def invalid
