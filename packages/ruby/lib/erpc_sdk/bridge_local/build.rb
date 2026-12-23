@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Builds the unsigned transaction, and adds local construction to the bridge
-# client.
+# Builds the unsigned transaction.
 
 module ERPC
   module MayanSwiftV2BridgeLocal
@@ -70,19 +69,5 @@ module ERPC
       alias prepareSourceSwap prepare_source_swap
       alias buildLocalUnsigned build_local_unsigned
     end
-  end
-
-  class MayanSwiftV2BridgeClient
-    def prepare_source_swap(context, options = nil, **keyword_options)
-      MayanSwiftV2BridgeLocal.prepare_source_swap(self, context, options || keyword_options)
-    end
-
-    alias prepareSourceSwap prepare_source_swap
-
-    def build_local_unsigned(request, options = nil, **keyword_options)
-      MayanSwiftV2BridgeLocal.build_local_unsigned(self, request, options || keyword_options)
-    end
-
-    alias buildLocalUnsigned build_local_unsigned
   end
 end

@@ -101,6 +101,18 @@ module ERPC
 
     alias getStatus get_status
 
+    def prepare_source_swap(context, options = nil, **keyword_options)
+      MayanSwiftV2BridgeLocal.prepare_source_swap(self, context, options || keyword_options)
+    end
+
+    alias prepareSourceSwap prepare_source_swap
+
+    def build_local_unsigned(request, options = nil, **keyword_options)
+      MayanSwiftV2BridgeLocal.build_local_unsigned(self, request, options || keyword_options)
+    end
+
+    alias buildLocalUnsigned build_local_unsigned
+
     def close
       return if @closed
 
@@ -111,6 +123,10 @@ module ERPC
     end
 
     private
+
+    def fail_bridge(code, status = nil)
+      raise BridgeError.new(code, status), cause: nil
+    end
 
     def strict_equal?(left, right)
       return false unless left.class == right.class
@@ -126,8 +142,4 @@ module ERPC
   end
 
   BridgeClient = MayanSwiftV2BridgeClient
-
-  def self.create_mayan_swift_v2_bridge_client(config = nil, http_adapter: nil, adapter: nil, **config_keywords)
-    MayanSwiftV2BridgeClient.new(config, http_adapter: http_adapter, adapter: adapter, **config_keywords)
-  end
 end

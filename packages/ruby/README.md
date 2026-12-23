@@ -10,7 +10,9 @@ gem install erpc-sdk -v 0.18.0
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
-approved native `digest-keccak` 0.0.7 runtime dependency.
+approved native `digest-keccak` 0.0.7 runtime dependency. On Ruby 3.4 or newer it is
+loaded with the first `prepare_source_swap` or `build_local_unsigned`, and a missing or
+broken copy raises `LoadError` there.
 
 This guide describes version `0.18.0`.
 
@@ -343,6 +345,14 @@ See the [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/
 `MayanSwiftV2BridgeClient` is an explicit standalone adapter for the reviewed issued EURC
 routes between Ethereum mainnet and Solana mainnet. Native USDC and the local builder need
 version `0.9.0` or later.
+
+On Ruby 3.4 or newer, `require "erpc_sdk"` does not load the adapter. Ruby loads it when
+your program first uses it. Add `require "erpc_sdk/bridge_local"` to load it at the start
+in these cases:
+
+- A server forks, and its processes should share the code.
+- The first use is in a signal handler, where Ruby cannot load it.
+- The program cannot load files later, for example after `chroot`, or it freezes `ERPC`.
 
 The adapter does not
 attach to `ERPC::Client`, inherit eRPC credentials or headers, or make any
