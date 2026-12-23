@@ -109,6 +109,8 @@ func matchesSupportedQuoteCapability(pool PoolDefinition, dex DexDeployment, inp
 				matchesToken(output, capability.token1ID, capability.token1Address, capability.token1Decimals)))
 }
 
+var swapExecutionCapabilities lazy[[]swapExecutionCapability]
+
 func generatedSwapExecutionCapabilities() []swapExecutionCapability {
 	var capabilities []swapExecutionCapability
 	if err := json.Unmarshal([]byte(swapExecutionCapabilitiesJSON), &capabilities); err != nil {
@@ -117,10 +119,8 @@ func generatedSwapExecutionCapabilities() []swapExecutionCapability {
 	return capabilities
 }
 
-var swapExecutionCapabilities = generatedSwapExecutionCapabilities()
-
 func executionCapabilityFor(normalized normalizedExecutionRequest) (swapExecutionCapability, error) {
-	for _, capability := range swapExecutionCapabilities {
+	for _, capability := range swapExecutionCapabilities.get(generatedSwapExecutionCapabilities) {
 		if capability.PoolDefinitionID != normalized.normalized.poolDefinitionID {
 			continue
 		}
@@ -208,5 +208,5 @@ func isExecutionAddress(value string) bool {
 }
 
 func isExecutionSelector(value string) bool {
-	return len(value) == 10 && hexBytesPattern.MatchString(value)
+	return isHexSized(value, 8)
 }

@@ -32,7 +32,7 @@ type resolvedRPCEndpointConfig struct {
 	httpURL           *url.URL
 	webSocketURL      *url.URL
 	headers           http.Header
-	redactionVariants []string
+	redactionVariants hidden[[]string]
 }
 
 func resolveSealedRPCEndpoint(config *RPCEndpointConfig, namespace string) (*resolvedRPCEndpointConfig, error) {
@@ -54,7 +54,7 @@ func resolveSuiGRPCWebEndpoint(config *SuiGRPCWebEndpointConfig, namespace strin
 	return &resolvedSuiGRPCWebEndpoint{
 		baseURL:    baseURL,
 		headers:    headers,
-		redactions: directRedactionVariants(baseURL, nil, headers),
+		redactions: directRedactions(baseURL, nil, headers),
 	}, nil
 }
 
@@ -76,7 +76,7 @@ func resolveRPCEndpoint(config *RPCEndpointConfig, namespace string) (*resolvedR
 	headers := cloneHeaders(config.Headers)
 	return &resolvedRPCEndpointConfig{
 		httpURL: httpURL, webSocketURL: webSocketURL, headers: headers,
-		redactionVariants: directRedactionVariants(httpURL, webSocketURL, headers),
+		redactionVariants: directRedactions(httpURL, webSocketURL, headers),
 	}, nil
 }
 
@@ -142,20 +142,6 @@ func parseC1HostedEndpoint(value, namespace string) (*url.URL, error) {
 	u.RawFragment = ""
 	u.Path = strings.TrimRight(u.Path, "/")
 	return u, nil
-}
-
-func parseGeneratedHostedEndpoint(value, clientContractID, namespace string) (*url.URL, error) {
-	if value == "" {
-		generated, err := generatedC1PublicDefault(clientContractID)
-		if err != nil {
-			// Later-cohort projection facts may be refreshed after this source
-			// lane. Keep existing clients constructible while the sibling is
-			// unavailable; an explicit endpoint still validates normally.
-			return nil, nil
-		}
-		value = generated
-	}
-	return parseC1HostedEndpoint(value, namespace)
 }
 
 func publicEndpointURL(endpoint *url.URL) string {

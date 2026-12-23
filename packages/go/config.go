@@ -215,51 +215,51 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	polygon, err := parseGeneratedHostedEndpoint(config.PolygonEndpoint, "client-polygon-rpc", "PolygonEndpoint")
+	polygon, err := parseC1HostedEndpoint(defaultString(config.PolygonEndpoint, DefaultPolygonEndpoint), "PolygonEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	bsc, err := parseGeneratedHostedEndpoint(config.BscEndpoint, "client-bsc-rpc", "BscEndpoint")
+	bsc, err := parseC1HostedEndpoint(defaultString(config.BscEndpoint, DefaultBscEndpoint), "BscEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	optimism, err := parseGeneratedHostedEndpoint(config.OptimismEndpoint, "client-optimism-rpc", "OptimismEndpoint")
+	optimism, err := parseC1HostedEndpoint(defaultString(config.OptimismEndpoint, DefaultOptimismEndpoint), "OptimismEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	kaia, err := parseGeneratedHostedEndpoint(config.KaiaEndpoint, "client-kaia-rpc", "KaiaEndpoint")
+	kaia, err := parseC1HostedEndpoint(defaultString(config.KaiaEndpoint, DefaultKaiaEndpoint), "KaiaEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	soneium, err := parseGeneratedHostedEndpoint(config.SoneiumEndpoint, "client-soneium-rpc", "SoneiumEndpoint")
+	soneium, err := parseC1HostedEndpoint(defaultString(config.SoneiumEndpoint, DefaultSoneiumEndpoint), "SoneiumEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	monad, err := parseGeneratedHostedEndpoint(config.MonadEndpoint, "client-monad-rpc", "MonadEndpoint")
+	monad, err := parseC1HostedEndpoint(defaultString(config.MonadEndpoint, DefaultMonadEndpoint), "MonadEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	hyperliquid, err := parseGeneratedHostedEndpoint(config.HyperliquidEndpoint, "client-hyperliquid-rpc", "HyperliquidEndpoint")
+	hyperliquid, err := parseC1HostedEndpoint(defaultString(config.HyperliquidEndpoint, DefaultHyperliquidEndpoint), "HyperliquidEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	arc, err := parseGeneratedHostedEndpoint(config.ArcEndpoint, "client-arc-rpc", "ArcEndpoint")
+	arc, err := parseC1HostedEndpoint(defaultString(config.ArcEndpoint, DefaultArcEndpoint), "ArcEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	robinhood, err := parseGeneratedHostedEndpoint(config.RobinhoodEndpoint, "client-robinhood-rpc", "RobinhoodEndpoint")
+	robinhood, err := parseC1HostedEndpoint(defaultString(config.RobinhoodEndpoint, DefaultRobinhoodEndpoint), "RobinhoodEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	near, err := parseGeneratedHostedEndpoint(config.NearEndpoint, "client-near-rpc", "NearEndpoint")
+	near, err := parseC1HostedEndpoint(defaultString(config.NearEndpoint, DefaultNearEndpoint), "NearEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	tron, err := parseGeneratedHostedEndpoint(config.TronEndpoint, "client-tron-rpc", "TronEndpoint")
+	tron, err := parseC1HostedEndpoint(defaultString(config.TronEndpoint, DefaultTronEndpoint), "TronEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
-	sui, err := parseGeneratedHostedEndpoint(config.SuiEndpoint, "client-sui-grpc", "SuiEndpoint")
+	sui, err := parseC1HostedEndpoint(defaultString(config.SuiEndpoint, DefaultSuiEndpoint), "SuiEndpoint")
 	if err != nil {
 		return resolvedConfig{}, err
 	}
@@ -298,12 +298,12 @@ func (config Config) String() string {
 	return fmt.Sprintf("Config{APIKey:%q, Endpoint:%q, AvalancheEndpoint:%q, BaseEndpoint:%q, ArbitrumEndpoint:%q, PolygonEndpoint:%q, BscEndpoint:%q, OptimismEndpoint:%q, KaiaEndpoint:%q, SoneiumEndpoint:%q, MonadEndpoint:%q, HyperliquidEndpoint:%q, ArcEndpoint:%q, RobinhoodEndpoint:%q, NearEndpoint:%q, TronEndpoint:%q, SuiEndpoint:%q, AccountEndpoint:%q, UserEndpoint:%q, HeaderNames:%q, Timeout:%s, SolanaRPC:%v, EthereumRPC:%v, AvalancheCRPC:%v, BitcoinRPC:%s, BaseRPC:%s, ArbitrumRPC:%s, PolygonRPC:%s, BscRPC:%s, OptimismRPC:%s, KaiaRPC:%s, SoneiumRPC:%s, MonadRPC:%s, HyperliquidRPC:%s, ArcRPC:%s, RobinhoodRPC:%s, NearRPC:%s, TronRPC:%s, TronHTTP:%s, SuiGRPCWeb:%s}",
 		apiKey, publicOriginEndpoint(config.Endpoint), publicOriginEndpoint(config.AvalancheEndpoint),
 		publicOriginEndpoint(defaultString(config.BaseEndpoint, DefaultBaseEndpoint)), publicOriginEndpoint(defaultString(config.ArbitrumEndpoint, DefaultArbitrumEndpoint)),
-		c1ConfigOrigin(config.PolygonEndpoint, "client-polygon-rpc"), c1ConfigOrigin(config.BscEndpoint, "client-bsc-rpc"),
-		c1ConfigOrigin(config.OptimismEndpoint, "client-optimism-rpc"), c1ConfigOrigin(config.KaiaEndpoint, "client-kaia-rpc"),
-		c1ConfigOrigin(config.SoneiumEndpoint, "client-soneium-rpc"), c1ConfigOrigin(config.MonadEndpoint, "client-monad-rpc"),
-		c1ConfigOrigin(config.HyperliquidEndpoint, "client-hyperliquid-rpc"), c1ConfigOrigin(config.ArcEndpoint, "client-arc-rpc"),
-		c1ConfigOrigin(config.RobinhoodEndpoint, "client-robinhood-rpc"), c1ConfigOrigin(config.NearEndpoint, "client-near-rpc"),
-		c1ConfigOrigin(config.TronEndpoint, "client-tron-rpc"), c1ConfigOrigin(config.SuiEndpoint, "client-sui-grpc"),
+		publicOriginEndpoint(defaultString(config.PolygonEndpoint, DefaultPolygonEndpoint)), publicOriginEndpoint(defaultString(config.BscEndpoint, DefaultBscEndpoint)),
+		publicOriginEndpoint(defaultString(config.OptimismEndpoint, DefaultOptimismEndpoint)), publicOriginEndpoint(defaultString(config.KaiaEndpoint, DefaultKaiaEndpoint)),
+		publicOriginEndpoint(defaultString(config.SoneiumEndpoint, DefaultSoneiumEndpoint)), publicOriginEndpoint(defaultString(config.MonadEndpoint, DefaultMonadEndpoint)),
+		publicOriginEndpoint(defaultString(config.HyperliquidEndpoint, DefaultHyperliquidEndpoint)), publicOriginEndpoint(defaultString(config.ArcEndpoint, DefaultArcEndpoint)),
+		publicOriginEndpoint(defaultString(config.RobinhoodEndpoint, DefaultRobinhoodEndpoint)), publicOriginEndpoint(defaultString(config.NearEndpoint, DefaultNearEndpoint)),
+		publicOriginEndpoint(defaultString(config.TronEndpoint, DefaultTronEndpoint)), publicOriginEndpoint(defaultString(config.SuiEndpoint, DefaultSuiEndpoint)),
 		publicOriginEndpoint(config.AccountEndpoint), publicOriginEndpoint(config.UserEndpoint),
 		headerNames(config.Headers), config.Timeout, config.SolanaRPC, config.EthereumRPC, config.AvalancheCRPC,
 		c1RPCEndpointString(config.BitcoinRPC), c1RPCEndpointString(config.BaseRPC), c1RPCEndpointString(config.ArbitrumRPC),
@@ -318,13 +318,6 @@ func (config Config) GoString() string { return config.String() }
 // Format writes the text of String for every fmt verb.
 func (config Config) Format(state fmt.State, verb rune) {
 	formatText(state, verb, config.String())
-}
-
-func c1ConfigOrigin(value, clientContractID string) string {
-	if value == "" {
-		value, _ = generatedC1PublicDefault(clientContractID)
-	}
-	return publicOriginEndpoint(value)
 }
 
 func defaultString(value, fallback string) string {

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -123,6 +124,12 @@ func credentialVariants(credential string) []string {
 // unboundedVariantLength is the length from which a value is redacted inside a
 // longer word too. A shorter one is redacted only where it stands alone.
 const unboundedVariantLength = 8
+
+// directRedactions holds the list of directRedactionVariants for a transport, and
+// builds it when an error first needs it.
+func directRedactions(httpURL, webSocketURL *url.URL, headers map[string][]string) hidden[[]string] {
+	return sync.OnceValue(func() []string { return directRedactionVariants(httpURL, webSocketURL, headers) })
+}
 
 // directRedactionVariants lists every spelling of the path, query and header
 // values of a caller-owned endpoint, any of which may be a credential.

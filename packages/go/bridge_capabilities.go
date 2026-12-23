@@ -189,12 +189,20 @@ func expectedBridgeCapability(f bridgeDirection) bridgeCapabilityRecord {
 	}
 }
 
-func bridgeCapabilityFor(f bridgeDirection) (bridgeCapabilityRecord, error) {
+var bridgeCapabilities lazy[[]bridgeCapabilityRecord]
+
+// readBridgeCapabilities reads the bridge catalog for bridgeCapabilities, which
+// every call shares, so nothing may change its records.
+func readBridgeCapabilities() []bridgeCapabilityRecord {
 	var records []bridgeCapabilityRecord
 	if err := json.Unmarshal([]byte(bridgeCapabilitiesJSON), &records); err != nil {
-		return bridgeCapabilityRecord{}, bridgeError(BridgeUnsupportedRoute)
+		return nil
 	}
-	for _, record := range records {
+	return records
+}
+
+func bridgeCapabilityFor(f bridgeDirection) (bridgeCapabilityRecord, error) {
+	for _, record := range bridgeCapabilities.get(readBridgeCapabilities) {
 		if record.BridgeCapabilityID == f.capabilityID &&
 			record.SourceChainID == f.sourceChainID && record.DestinationChainID == f.destinationChainID &&
 			record.SourceTokenDeploymentID == f.sourceTokenDeployment && record.DestinationTokenDeploymentID == f.destinationTokenDeployment {
