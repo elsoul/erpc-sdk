@@ -13,6 +13,15 @@ import { promisify } from 'node:util'
 
 import { recovery0120 } from './recovery-0120-context.mjs'
 import {
+  RUST_011_CLIENT_MODULES,
+  RUST_011_LICENSE_HASHES,
+  RUST_011_REQUIRED_EXAMPLES,
+  RUST_011_REQUIRED_TESTS,
+  RUST_011_SUI_MEMBERS,
+  RUST_ARCHIVE_PROFILES,
+  RUST_SOURCE_LICENSE_HASHES,
+} from './rust-archive-profiles.mjs'
+import {
   FOUNDATION_GO_TAG,
   FOUNDATION_RELEASE_TITLE,
   FOUNDATION_RUST_SHA256,
@@ -35,16 +44,9 @@ import {
   PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256,
   PUBLICATION_RECOVERY_PYPI_SDIST_SHA256,
   PUBLICATION_RECOVERY_ALLOWED_DELTA,
-  RUST_011_CLIENT_MODULES,
-  RUST_011_LICENSE_HASHES,
   RUST_011_REUSE_SHA256,
   RUST_011_REUSE_SIZE,
   RUST_011_REUSE_SOURCE,
-  RUST_011_REQUIRED_EXAMPLES,
-  RUST_011_REQUIRED_TESTS,
-  RUST_011_SUI_MEMBERS,
-  RUST_ARCHIVE_PROFILES,
-  RUST_SOURCE_LICENSE_HASHES,
   RELEASE_SET_ARTIFACT_KINDS,
   RELEASE_SET_KIND,
   RELEASE_SET_PUBLIC_ASSET_ROLES,
@@ -2029,12 +2031,10 @@ test('B1 canonical output boundary preserves a sentinel behind a symlinked repos
   const fixture = await mkdtemp(join(tmpdir(), 'erpc-sdk-b1-path-boundary-'))
   t.after(() => rm(fixture, { recursive: true, force: true }))
   const fakeRepo = join(fixture, 'synthetic-repository')
-  await mkdir(join(fakeRepo, 'scripts'), { recursive: true })
-  await mkdir(join(fakeRepo, 'registry'), { recursive: true })
   await mkdir(join(fakeRepo, 'work'), { recursive: true })
-  await cp(new URL('../scripts/verify-release.mjs', import.meta.url), join(fakeRepo, 'scripts', 'verify-release.mjs'))
-  await cp(new URL('../scripts/recovery-0120-context.mjs', import.meta.url), join(fakeRepo, 'scripts', 'recovery-0120-context.mjs'))
-  await cp(new URL('../registry/ruby-lockfile.mjs', import.meta.url), join(fakeRepo, 'registry', 'ruby-lockfile.mjs'))
+  for (const file of ['scripts/verify-release.mjs', 'scripts/recovery-0120-context.mjs', 'scripts/rust-archive-profiles.mjs', 'registry/ruby-lockfile.mjs']) {
+    await cp(new URL(`../${file}`, import.meta.url), join(fakeRepo, file))
+  }
   const alias = join(fixture, 'external-alias')
   await symlink(fakeRepo, alias, 'dir')
   const sentinel = join(fakeRepo, 'protected-sentinel.txt')
