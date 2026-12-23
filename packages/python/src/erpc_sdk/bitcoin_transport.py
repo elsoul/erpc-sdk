@@ -17,6 +17,7 @@ from ._http_post import (
     _with_api_key,
 )
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
+from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS as BITCOIN_RESPONSE_LIMITS
 from .bitcoin_codec import (
     BitcoinJsonValue,
     BitcoinResultProjector,
@@ -26,7 +27,14 @@ from .bitcoin_codec import (
     unwrap_bitcoin_response,
 )
 from .config import RpcEndpointConfig, hosted_redactions
+from .config import direct_endpoint_redactions as direct_endpoint_redactions
+from .errors import ErpcAbortedError as ErpcAbortedError
 from .errors import ErpcConfigError
+from .errors import ErpcHttpError as ErpcHttpError
+from .errors import ErpcInvalidResponseError as ErpcInvalidResponseError
+from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
+from .errors import ErpcTimeoutError as ErpcTimeoutError
+from .errors import ErpcTransportError as ErpcTransportError
 from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, RequestOptions, RpcBatchCall
 
 T = TypeVar("T")
