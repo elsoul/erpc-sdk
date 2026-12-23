@@ -179,7 +179,6 @@ module ERPC
       # Avalanche: the C-Chain path below `endpoint`. A native method, which has
       # a dot in its name, is sent to `endpoint` itself.
       @evm_path = evm_path
-      @public_endpoint = URLs.public_endpoint(endpoint)
       @headers = headers.to_h.dup.freeze
       @timeout = timeout
       @adapter = adapter
@@ -187,6 +186,7 @@ module ERPC
       @direct = direct
       @redactions = direct ? redactions : Redaction.hosted_variants(api_key, headers.to_h, endpoint)
       @unavailable_namespace = unavailable_namespace
+      @public_endpoint = public_form(endpoint)
       @next_id = 0
       @id_mutex = Mutex.new
     end
@@ -207,6 +207,11 @@ module ERPC
     end
 
     private
+
+    # What a program may read of the endpoint.
+    def public_form(endpoint)
+      URLs.public_endpoint(endpoint)
+    end
 
     def ensure_configured
       return if @unavailable_namespace.nil?

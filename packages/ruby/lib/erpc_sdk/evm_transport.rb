@@ -27,11 +27,14 @@ module ERPC
       end
       super(endpoint: target, headers: headers, direct: true, redactions: redactions,
             unavailable_namespace: unavailable_namespace, **options)
-      # The path of a caller's own endpoint may carry a credential.
-      @public_endpoint = unavailable_namespace ? "" : URLs.origin(target)
     end
 
     private
+
+    # The path of a caller's own endpoint may carry a credential.
+    def public_form(endpoint)
+      @unavailable_namespace ? "" : URLs.origin(endpoint)
+    end
 
     def hosted_target(endpoint, api_key)
       uri = URI.parse(endpoint)

@@ -264,12 +264,8 @@ module ERPC
     def initialize(transport, methods, parameter_mode:, batch_policy: :any, method_prefix: nil)
       @transport = transport
       prefix = method_prefix.nil? ? "" : "#{method_prefix}."
-      @wire_methods = methods.to_h do |method|
-        public_method = method.start_with?(prefix) ? method.delete_prefix(prefix) : method
-        [public_method, method]
-      end.freeze
-      @methods = @wire_methods.transform_values { true }.freeze
-      @aliases = @methods.to_h { |method, _| [snake_case(method), method] }.freeze
+      @wire_methods = methods.to_h { |method| [method.delete_prefix(prefix), method] }.freeze
+      @aliases = nil
       @parameter_mode = parameter_mode
       @batch_policy = batch_policy
     end
@@ -279,7 +275,7 @@ module ERPC
     end
 
     def request(method, params = nil, decoder: nil)
-      unless @methods.key?(method)
+      unless @wire_methods.key?(method)
         raise ConfigError, "#{method.inspect} is not in this namespace; use raw for forward-compatible methods"
       end
 
@@ -317,7 +313,7 @@ module ERPC
       return super if block
 
       string_name = name.to_s
-      method = @methods.key?(string_name) ? string_name : @aliases[string_name]
+      method = @wire_methods.key?(string_name) ? string_name : snake_case_names[string_name]
       return super unless method
 
       params = if @parameter_mode == :positional
@@ -334,7 +330,7 @@ module ERPC
 
     def respond_to_missing?(name, include_private = false)
       string_name = name.to_s
-      @methods.key?(string_name) || @aliases.key?(string_name) || super
+      @wire_methods.key?(string_name) || snake_case_names.key?(string_name) || super
     end
 
     private
@@ -349,6 +345,16 @@ module ERPC
       mapped[:params] = call[:params] if call.key?(:params)
       mapped[:params] = call["params"] if call.key?("params")
       mapped
+    end
+
+    # A client has about 30 namespaces and a program calls a few of them, so each
+    # makes this table when it is first needed.
+    def snake_case_names
+      return @aliases if @aliases
+
+      names = @wire_methods.to_h { |method, _| [snake_case(method), method] }.freeze
+      # A caller may have frozen this namespace.
+      frozen? ? names : @aliases = names
     end
 
     def snake_case(value)

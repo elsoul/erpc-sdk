@@ -2,6 +2,8 @@
 
 require "uri"
 
+require_relative "internal/percent_encoding"
+
 module ERPC
   DEFAULT_ENDPOINT = "https://edge.erpc.global"
   DEFAULT_AVALANCHE_ENDPOINT = "https://ava-rpc.erpc.global"
@@ -164,10 +166,7 @@ module ERPC
     end
 
     def escape_path(value)
-      value.to_s.b.each_byte.map do |byte|
-        character = byte.chr
-        character.match?(/[A-Za-z0-9_.~-]/) ? character : format("%%%02X", byte)
-      end.join
+      PercentEncoding.encode(value.to_s)
     end
   end
 

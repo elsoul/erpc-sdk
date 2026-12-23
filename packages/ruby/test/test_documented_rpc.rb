@@ -98,6 +98,25 @@ class DocumentedRpcTest < Minitest::Test
     assert_empty @sent
   end
 
+  def test_a_frozen_namespace_still_knows_both_styles_of_name
+    rpc = client { { "result" => 5 } }.solana.rpc.freeze
+    assert_respond_to rpc, :get_slot
+    assert_equal [5, 5], [rpc.getSlot.send, rpc.get_slot.send]
+  end
+
+  def test_a_frozen_transport_still_tells_its_endpoint
+    hosted = client { { "result" => 5 } }
+    own_node = ERPC::RpcEndpointConfig.new(http_url: "https://node.example/path")
+    own = client(ERPC::ClientConfig.new(solana_rpc: own_node)) { { "result" => 5 } }
+    {
+      hosted.solana.rpc => "https://edge.erpc.global/", hosted.base.rpc => "https://base.erpc.global/",
+      own.solana.rpc => "https://node.example/path", own.base.rpc => ""
+    }.each do |rpc, endpoint|
+      rpc.instance_variable_get(:@transport).freeze
+      assert_equal endpoint, rpc.endpoint
+    end
+  end
+
   def test_batch_keeps_call_order_and_refuses_one_above_the_limit
     erpc = client { |call| { "result" => "#{call.fetch("method")}-#{call.fetch("id")}" } }
     each_chain(erpc) do |rpc, entry, chain|
