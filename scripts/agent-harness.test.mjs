@@ -26,7 +26,7 @@ test('harness, future assets, and CI route correctly', () => {
   const ci = '.github/workflows/release.yml'; assert.deepEqual(route(registry, ci, { taskBrief: brief(ci, selected(ci)) }).requiredGates, ['cyan']);
 });
 test('CI release exact paths route through bounded release ownership', () => {
-  const targets = ['scripts/verify-release.test.mjs', 'scripts/rust-archive-profiles.mjs', 'scripts/oss-public-hosts.txt', 'docs/RELEASING.md', 'CHANGELOG.md', '.gitleaks.toml', 'scripts/tests/oss-controls.test.mjs', 'SECURITY.md', 'GOVERNANCE.md', 'CONTRIBUTING.md', 'docs/compliance/README.md', 'docs/secret-exposure-response.md', 'docs/verify-release.md'];
+  const targets = ['scripts/verify-release.test.mjs', 'scripts/release/plan.mjs', 'scripts/oss-public-hosts.txt', 'docs/RELEASING.md', 'CHANGELOG.md', '.gitleaks.toml', 'scripts/tests/oss-controls.test.mjs', 'SECURITY.md', 'GOVERNANCE.md', 'CONTRIBUTING.md', 'docs/compliance/README.md', 'docs/secret-exposure-response.md', 'docs/verify-release.md'];
   for (const target of targets) {
     const rule = selected(target);
     assert.equal(rule.id, 'ci-release');

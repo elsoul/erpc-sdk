@@ -1,6 +1,8 @@
 // What the Rust archive of each released version must contain. A row never changes
 // once its version is on crates.io, and a new release adds its own row.
 
+import { fail } from './checks.mjs'
+
 export const RUST_011_LICENSE_HASHES = Object.freeze({
   'LICENSE': 'c58b88798da8b5b47cec99517d7f7ae22864ea48dba348754f4eae7edd00da6c',
   'LICENSES/Apache-2.0.txt': 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4',
@@ -59,7 +61,7 @@ export const RUST_011_SUI_MEMBERS = Object.freeze([
   'src/sui_grpc_web.rs',
   'src/sui_proto.rs',
 ])
-export const RUST_011_REQUIRED_SOURCE_FILES = Object.freeze([
+const RUST_011_REQUIRED_SOURCE_FILES = Object.freeze([
   'src/account.rs',
   'src/arbitrum.rs',
   'src/arc.rs',
@@ -278,3 +280,9 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
   '0.17.0': RUST_0150_ARCHIVE_PROFILE,
   '0.18.0': RUST_0150_ARCHIVE_PROFILE,
 })
+
+export const rustArchiveProfile = version => {
+  const profile = Object.hasOwn(RUST_ARCHIVE_PROFILES, version) ? RUST_ARCHIVE_PROFILES[version] : undefined
+  if (profile === undefined) fail('Unsupported Rust archive version')
+  return profile
+}

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import test from 'node:test'
+
+import { sha256Hex } from './checks.mjs'
+import { makePreparedRelease } from './test-support/release-set.mjs'
+import { runVerifierCli } from './test-support/verifier.mjs'
+
+test('--release-set-github-observe leaves no receipt when its input or the release is not complete', async t => {
+  const { directory, plan, sourceCommit, strictEnv } = await makePreparedRelease(t)
+  const githubBarrierWork = join(directory, 'github-barrier-work'); const githubBarrierOutput = join(directory, 'github-barrier.json'); await mkdir(githubBarrierWork); await writeFile(githubBarrierOutput, JSON.stringify({ schemaVersion: 1, kind: 'github-public-observation', state: 'observed', complete: true }))
+  await assert.rejects(runVerifierCli(['--release-set-github-observe'], { ...strictEnv, RELEASE_SET_RUN_FILE: undefined, RELEASE_SET_GITHUB_WORK_DIR: githubBarrierWork, RELEASE_SET_GITHUB_OUTPUT_FILE: githubBarrierOutput, RELEASE_SET_GITHUB_DESCRIPTOR_FILE: join(directory, 'missing-github-descriptor.json'), RELEASE_SET_GITHUB_OBSERVER_SOURCE: sourceCommit, RELEASE_SET_GITHUB_OBSERVER_RUN_ID: '89201', RELEASE_SET_GITHUB_OBSERVER_ATTEMPT: '1', RELEASE_SET_GITHUB_OBSERVER_WORKFLOW: '.github/workflows/release.yml' }), /Missing RELEASE_SET_RUN_FILE/)
+  await assert.rejects(() => readFile(githubBarrierOutput, 'utf8'), { code: 'ENOENT' })
+  const githubCliBody = plan.githubRelease.body; const githubCliAssets = { 'go-proof.json': 'cli go proof', 'release-body.md': githubCliBody }
+  const githubCliDescriptor = { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', releaseTag: 'non-rust-v0.11.0', title: 'SDK release set: non-Rust 0.11.0 / Rust 0.11.0', bodySha256: sha256Hex(githubCliBody), sourceCommit, releaseId: '777', requirePublic: true, prerelease: false, assets: Object.entries(githubCliAssets).map(([filename, content], index) => ({ role: index === 0 ? 'go-proof' : 'release-body', filename, sha256: sha256Hex(content), sizeInBytes: Buffer.byteLength(content) })) }
+  const githubCliDescriptorFile = join(directory, 'github-cli-descriptor.json'); await writeFile(githubCliDescriptorFile, JSON.stringify(githubCliDescriptor))
+  const githubCliFixture = join(directory, 'github-cli-fetch-fixture.mjs')
+  await writeFile(githubCliFixture, `const body = ${JSON.stringify(githubCliBody)}; const assets = ${JSON.stringify(githubCliAssets)}; const source = ${JSON.stringify(sourceCommit)}; const release = { id: 777, tag_name: 'non-rust-v0.11.0', name: 'SDK release set: non-Rust 0.11.0 / Rust 0.11.0', body, draft: false, prerelease: false, target_commitish: source }; const records = [{ id: 7001, name: 'go-proof.json', digest: 'sha256:${sha256Hex(githubCliAssets['go-proof.json'])}' }, { id: 7002, name: 'release-body.md', digest: 'sha256:${sha256Hex(githubCliAssets['release-body.md'])}' }]; globalThis.fetch = async (url, options = {}) => { if (options.method && options.method !== 'GET') throw new Error('non-GET'); const value = String(url); if (value.includes('/releases?')) return new Response(JSON.stringify([release]), { status: 200 }); if (value.endsWith('/releases/777')) return new Response(JSON.stringify(release), { status: 200 }); if (value.endsWith('/releases/777/assets?per_page=100')) return new Response(JSON.stringify(records), { status: 200 }); if (value.endsWith('/releases/assets/7001')) return new Response(Buffer.from(assets['go-proof.json']), { status: 200 }); if (value.endsWith('/releases/assets/7002')) return new Response(Buffer.from(assets['release-body.md']), { status: 200 }); return new Response('missing', { status: 404 }); };\n`)
+  const githubCliWork = join(directory, 'github-cli-work'); const githubCliOutput = join(directory, 'github-cli-output.json'); await mkdir(githubCliWork); await writeFile(githubCliOutput, JSON.stringify({ schemaVersion: 1, kind: 'github-public-observation', state: 'observed', complete: true }))
+  await assert.rejects(runVerifierCli(['--release-set-github-observe'], { ...strictEnv, NODE_OPTIONS: `--import=${githubCliFixture}`, RELEASE_SET_GITHUB_WORK_DIR: githubCliWork, RELEASE_SET_GITHUB_OUTPUT_FILE: githubCliOutput, RELEASE_SET_GITHUB_DESCRIPTOR_FILE: githubCliDescriptorFile, RELEASE_SET_GITHUB_OBSERVER_SOURCE: sourceCommit, RELEASE_SET_GITHUB_OBSERVER_RUN_ID: '89201', RELEASE_SET_GITHUB_OBSERVER_ATTEMPT: '1', RELEASE_SET_GITHUB_OBSERVER_WORKFLOW: '.github/workflows/release.yml' }), /asset inventory/)
+  await assert.rejects(() => readFile(githubCliOutput, 'utf8'), { code: 'ENOENT' })
+})

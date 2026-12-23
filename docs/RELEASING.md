@@ -50,8 +50,9 @@ Every publish run passed the first time.
      only the addon has a check for this.
 
    Go has no version file. Its version is the tag `packages/go/vX.Y.Z`.
-2. For a new Rust version, set `CURRENT_RUST_VERSION` in `scripts/verify-release.mjs`,
-   and add the version to `RUST_ARCHIVE_PROFILES` in `scripts/rust-archive-profiles.mjs`.
+2. For a new Rust version, set `CURRENT_RUST_VERSION` in `scripts/release/constants.mjs`,
+   and add the version to `RUST_ARCHIVE_PROFILES` in
+   `scripts/release/rust-archive-profiles.mjs`.
 3. Add the version to the changelog. Keep the empty `## Unreleased` heading above it:
    tests in `registry/` insert a section after it.
 4. Do not update dependencies in the same change.
@@ -106,7 +107,7 @@ gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
 ```
 
 The template is a schema 2 plan, the format that `validateReleaseSetPlan` in
-`scripts/verify-release.mjs` checks, without the digests and file lists of the packages:
+`scripts/release/plan.mjs` checks, without the digests and file lists of the packages:
 the run measures those. Start from the `release-set-plan.json` of the last release. It is
 in the artifact `release-set-bundle-<commit>` of its prepare run, which GitHub keeps for
 90 days. Set the commit, both versions and every name that contains one, the text of the

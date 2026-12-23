@@ -301,7 +301,7 @@ jobs:
           gem install --no-document digest-keccak -v 0.0.7
           ruby -e 'require "rubygems"; require "base64"; require "digest/keccak"; abort "wrong Ruby" unless RUBY_VERSION.start_with?("3.4."); base64 = Gem::Specification.find_by_name("base64", "0.2.0"); keccak = Gem::Specification.find_by_name("digest-keccak", "0.0.7"); abort "wrong base64" unless base64.version.to_s == "0.2.0" && File.file?(base64.cache_file); abort "wrong digest-keccak" unless keccak.version.to_s == "0.0.7" && File.file?(keccak.cache_file); puts RbConfig.ruby; puts base64.cache_file; puts keccak.cache_file'
       - name: Run release verifier tests
-        run: node --test scripts/verify-release.test.mjs
+        run: node --test scripts/verify-release.test.mjs scripts/release/*.test.mjs
       - name: Run npm SWQoS addon release tests
         run: node --test scripts/release-typescript-swqos.test.mjs
       - name: Install the pinned Rust toolchain for catalog render checks
