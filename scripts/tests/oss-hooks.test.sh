@@ -33,6 +33,7 @@ import { appendFileSync } from 'node:fs';
 appendFileSync(process.env.HOOK_CALLS, 'go-format\n');
 BIN
 cp "$tmp/repo/scripts/check-go-format.mjs" "$tmp/repo/scripts/tests/oss-controls.test.mjs"
+printf '%s\n' "import { appendFileSync } from 'node:fs'" "appendFileSync(process.env.HOOK_CALLS, 'file-lines\\n')" > "$tmp/repo/scripts/check-file-lines.mjs"
 cd "$tmp/repo"
 git init -q
 # Isolate hook install from any machine-level configuration.
@@ -61,7 +62,7 @@ if FIXTURE_GITLEAKS_STATUS=1 git commit -qm 'must reject scanner failure' > "$tm
   echo 'FAIL pre-commit ignored gitleaks failure'; exit 1
 fi
 "$lefthook" run pre-push > "$tmp/push.log" 2>&1 || { cat "$tmp/push.log"; exit 1; }
-for want in 'gitleaks git --redact --config .gitleaks.toml --log-opts=--all .' 'selftest check-oss-hygiene' 'selftest run-gitleaks' 'selftest oss-hooks' 'corepack pnpm test' 'corepack pnpm rust:test' 'corepack pnpm python:test' 'corepack pnpm go:test' 'corepack pnpm ruby:test'; do
+for want in 'gitleaks git --redact --config .gitleaks.toml --log-opts=--all .' 'selftest check-oss-hygiene' 'selftest run-gitleaks' 'selftest oss-hooks' 'file-lines' 'corepack pnpm test' 'corepack pnpm rust:test' 'corepack pnpm python:test' 'corepack pnpm go:test' 'corepack pnpm ruby:test' 'corepack pnpm api:check typescript' 'corepack pnpm api:check rust' 'corepack pnpm api:check python' 'corepack pnpm api:check go' 'corepack pnpm api:check ruby'; do
   grep -F -- "$want" "$HOOK_CALLS" >/dev/null || { echo "missing pre-push call: $want"; exit 1; }
 done
 if FIXTURE_GITLEAKS_STATUS=1 "$lefthook" run pre-push > "$tmp/blocked.log" 2>&1; then

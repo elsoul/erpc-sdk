@@ -257,6 +257,12 @@ jobs:
             DEX_BASELINE_STATE="$(tr -d '\r\n' < "$DEX_BASELINE_PRESENT")"
             echo "dex_baseline_present=$DEX_BASELINE_STATE"
           } >> "$GITHUB_OUTPUT"
+      - name: Keep source files at 400 lines or fewer
+        env:
+          BASE_SHA: ${{ steps.baseline.outputs.base_sha }}
+        run: |
+          node --test scripts/check-file-lines.test.mjs scripts/public-api/check.test.mjs
+          node scripts/check-file-lines.mjs --base "$BASE_SHA"
       - name: Run agent harness tests
         run: |
           node --test scripts/agent-harness.test.mjs
@@ -367,6 +373,8 @@ jobs:
       - run: corepack pnpm check
       - run: corepack pnpm test
       - run: corepack pnpm build
+      - name: Compare the public API with its record
+        run: node scripts/public-api/check.mjs --language typescript
       - run: corepack pnpm pack:check
       - name: Capture TypeScript DEX parity from the built public package
         env:
@@ -470,6 +478,8 @@ jobs:
       # The package's test script builds the addon with --features test-entry first.
       - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos test
       - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build
+      - name: Compare the public API with its record
+        run: node scripts/public-api/check.mjs --language typescript-swqos
       # The release addon, built without the test entry, is what verify-package inspects.
       - run: corepack pnpm --filter @elsoul/erpc-sdk-swqos build:addon
       - name: Switch to the minimum supported Node.js version
@@ -535,6 +545,8 @@ jobs:
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
       - name: Lint the SWQoS Premium feature
         run: cargo clippy -p erpc-sdk --all-targets --features swqos --locked -- -D warnings
+      - name: Keep every future of the library sendable to another thread
+        run: cargo clippy -p erpc-sdk --lib --features swqos --locked -- -D clippy::future_not_send
       - name: Test the SWQoS Premium feature
         run: cargo test -p erpc-sdk --features swqos --locked
       - name: Build documentation
@@ -543,6 +555,8 @@ jobs:
         run: |
           cargo doc --workspace --no-deps --locked
           cargo doc -p erpc-sdk --no-deps --features swqos --locked
+      - name: Compare the public API with its record
+        run: node scripts/public-api/check.mjs --language rust
       - name: Build release artifacts
         run: cargo build --workspace --release --locked
       - name: Inspect and verify crate package
@@ -608,6 +622,9 @@ jobs:
         run: python -m mypy src
       - name: Test
         run: python -m pytest
+      - name: Compare the public API with its record
+        working-directory: .
+        run: node scripts/public-api/check.mjs --language python
       - name: Build wheel and source distribution
         run: python -m build --outdir dist
       - name: Inspect Python distributions
@@ -742,6 +759,9 @@ jobs:
           test -s "$ERPC_SDK_RANKING_PARITY_OUTPUT"
           test -s "$ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT"
           test -s "$ERPC_SDK_BRIDGE_PARITY_OUTPUT"
+      - name: Compare the public API with its record
+        working-directory: .
+        run: node scripts/public-api/check.mjs --language go
       - name: Inspect module packages
         run: go list ./...
       - name: Upload Go DEX parity
@@ -809,6 +829,8 @@ jobs:
         run: bundle exec rake check
       - name: Test
         run: bundle exec rake test
+      - name: Compare the public API with its record
+        run: bundle exec node ../../scripts/public-api/check.mjs --language ruby
       - name: Build and inspect gem
         run: |
           bundle exec rake package
@@ -922,6 +944,8 @@ jobs:
         run: bundle exec rake check
       - name: Test
         run: bundle exec rake test
+      - name: Compare the public API with its record
+        run: bundle exec node ../../scripts/public-api/check.mjs --language ruby
       - name: Build and inspect gem
         run: |
           bundle exec rake package

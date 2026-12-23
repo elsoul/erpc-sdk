@@ -38,7 +38,27 @@ cd ../..
 pnpm ruby:check
 pnpm ruby:test
 pnpm ruby:pack:check
+pnpm api:check all
+pnpm lines:check
 ```
+
+## Public API and file length
+
+Two checks protect the programs that use the SDK while its sources change.
+
+`scripts/public-api/surface/` records what a program can name in each package: names,
+types, signatures, error codes, and default values. `pnpm api:check <package>` compares a
+package with its record, where `<package>` is `typescript`, `typescript-swqos`, `rust`,
+`python`, `go`, `ruby`, or `all`. Build the TypeScript packages first. The check stays
+silent when code only moves between files, and when the token and DEX catalogs get new
+data. If you change the public API on purpose, record it with
+`pnpm api:check <package> --write`, commit the record together with the change, and
+describe the change in `CHANGELOG.md`. A line that disappears from a record breaks the
+programs that use it.
+
+A source file has at most 400 lines, and `pnpm lines:check` compares your branch with
+`origin/main`. Files that were longer when this rule came may stay, and may not grow:
+`pnpm lines:check --list` prints them. Generated files are exempt. CI runs both checks.
 
 ## Repository hygiene checks
 
@@ -57,8 +77,8 @@ explicitly disabled. `pre-commit` scans staged changes with Gitleaks and scans
 staged file contents and the staged host policy with the hygiene gate. Language
 globs select the existing TypeScript, Python and Ruby checks and Rust/Go format
 checks; those language tools check the working tree. `pre-push` scans Git history
-and tracked working-tree files, runs the gate tests, and runs all five languages'
-existing checks and tests. Install the development dependencies listed above
+and tracked working-tree files, runs the gate tests, checks the length of the source
+files, and runs all five languages' checks, tests, and public API comparison. Install the development dependencies listed above
 before pushing. Fix false positives in the relevant rule with a regression test
 and explain the change in the same commit; never use `--no-verify`.
 
@@ -119,8 +139,7 @@ messages, fixtures, snapshots, or examples.
 
 - Explain the user-visible behavior and compatibility impact.
 - Update `docs/METHODS.md` when method availability changes.
-- Add a changeset or release note when a public API changes once the release
-  process is introduced.
+- Describe a change of the public API under `## Unreleased` in `CHANGELOG.md`.
 - Ensure all checks pass from a clean install.
 
 All releases require explicit human approval.
