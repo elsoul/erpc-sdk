@@ -6,8 +6,8 @@
 
 - The five packages move from 0.18.0 to 0.18.1, and so does the Node.js addon
   `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The five packages do the same
-  work with less time and memory. Every public name, type, and default value is as before,
-  and so is the API of the addon.
+  work in less time, and all but TypeScript with less memory. Every public name, type, and
+  default value is as before, and so is the API of the addon.
 - The long source files of the five packages are split into smaller ones, one for each
   topic. The files to download are larger for it: 19 % for Python, 6 % for Rust, 4 % for
   Ruby, and 2 % for Go. The one for TypeScript is 3 % smaller.
