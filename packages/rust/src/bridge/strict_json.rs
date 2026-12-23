@@ -121,10 +121,10 @@ impl<'a> StrictJsonParser<'a> {
             self.index += 1;
             self.skip_whitespace();
             let child = self.value(depth + 1)?;
-            if entries.insert(key.clone(), child.clone()).is_some() {
+            values.insert(key.clone(), child.value.clone());
+            if entries.insert(key, child).is_some() {
                 return Err(bridge_error(BridgeErrorCode::ProviderInvalidResponse));
             }
-            values.insert(key, child.value.clone());
             self.skip_whitespace();
             match self.peek() {
                 Some(b'}') => {
