@@ -23,13 +23,19 @@ const { addresses, batchLimit, timeoutSeconds, webSockets } = await fixture<{
   readonly webSockets: Readonly<Record<string, string>>
 }>('default-values.json')
 
+/** The limit that applies when a program sets none, and one that it sets. */
+const timeLimits: readonly { name: string; limit: number; setting: { timeoutMs?: number } }[] = [
+  { name: 'the documented time', limit: timeoutSeconds * 1000, setting: {} },
+  { name: 'the time that a program sets', limit: 7_000, setting: { timeoutMs: 7_000 } },
+]
+
 const TRANSACTION = {
   sourceChainId: 'eip155:1',
   sourceTransactionHash: `0x${'1'.repeat(64)}`,
 } as const
 
-/** A quote that Mayan signed, as a request and as what a local build starts from. Its deadline is 60 seconds away. */
-const sourceSwap = async (): Promise<{
+/** The quote of a fixture case, which Mayan signed, as a request and as what a local build starts from. */
+const bridgeInput = async (id: string): Promise<{
   request: MayanSwiftV2QuoteRequest
   context: MayanSwiftV2LocalContext
 }> => {
@@ -37,14 +43,11 @@ const sourceSwap = async (): Promise<{
     readonly cases: readonly { caseId: string; context: MayanSwiftV2LocalContext & { quoteRef?: string } }[]
     readonly quotes: readonly { quoteId: string; normalizedQuote: MayanSwiftV2Quote }[]
   }>('mayan-swift-v2-local-build-cases.json')
-  const { context: { quoteRef, ...context } } = cases.find(
-    ({ caseId }) => caseId === 'prepare-eurc-ethereum-to-solana',
-  )!
+  const { context: { quoteRef, ...context } } = cases.find(({ caseId }) => caseId === id)!
   const quote = quotes.find(({ quoteId }) => quoteId === quoteRef)!.normalizedQuote
   const {
     amountIn, destinationChainId, destinationTokenDeploymentId, slippageBps, sourceChainId, sourceTokenDeploymentId,
   } = quote
-  vi.setSystemTime((Number(quote.deadline) - 60) * 1000)
   return {
     request: {
       amountIn, destinationChainId, destinationTokenDeploymentId, slippageBps, sourceChainId, sourceTokenDeploymentId,
@@ -52,6 +55,24 @@ const sourceSwap = async (): Promise<{
     context: { ...context, quote },
   }
 }
+
+/** One call to each service of a bridge, 60 seconds before the deadline of a quote. */
+const bridgeCalls = async (
+  bridge: ReturnType<typeof createMayanSwiftV2BridgeClient>,
+): Promise<Record<string, () => Promise<unknown>>> => {
+  const swap = await bridgeInput('prepare-eurc-ethereum-to-solana')
+  const { context: transfer } = await bridgeInput('prepare-usdc-solana-to-ethereum')
+  vi.setSystemTime((Number(transfer.quote.deadline) - 60) * 1000)
+  const sourceSwapPlan = await bridge.prepareSourceSwap(transfer) // This sends no request.
+  return {
+    bridgeQuote: () => bridge.quoteExactInput(swap.request),
+    bridgeStatus: () => bridge.getStatus(TRANSACTION),
+    bridgeSourceSwap: () => bridge.prepareSourceSwap(swap.context),
+    bridgeOwnNode: () => bridge.buildLocalUnsigned({ ...transfer, sourceSwapPlan }),
+  }
+}
+
+const ownNode = { solanaRpc: { httpUrl: 'https://node.example.test/' } }
 
 /** One call to each chain. */
 const chainCalls = (client: ReturnType<typeof createErpcClient>): Record<string, () => Promise<unknown>> => ({
@@ -103,8 +124,7 @@ describe('default values', () => {
     }
     const client = createErpcClient(config)
     const cloud = createErpcCloudClient({ accessToken: 'test-secret', fetch: config.fetch })
-    const bridge = createMayanSwiftV2BridgeClient({ fetch: config.fetch, localBuild: {} })
-    const swap = await sourceSwap()
+    const bridge = createMayanSwiftV2BridgeClient({ fetch: config.fetch, localBuild: ownNode })
     const { index } = client.avalanche
     const calls: Record<string, () => Promise<unknown>> = {
       ...chainCalls(client),
@@ -120,9 +140,7 @@ describe('default values', () => {
       cloudResources: () => cloud.resources.list(),
       cloudResource: () => cloud.resources.get('vps1'),
       cloudResourceStatus: () => cloud.resources.getStatus('vps1'),
-      bridgeQuote: () => bridge.quoteExactInput(swap.request),
-      bridgeStatus: () => bridge.getStatus(TRANSACTION),
-      bridgeSourceSwap: () => bridge.prepareSourceSwap(swap.context),
+      ...await bridgeCalls(bridge),
       solanaAlone: () => createErpcSolanaClient(config).rpc.getSlot().send(),
       ethereumAlone: () => createErpcEthereumClient(config).rpc.eth_chainId().send(),
       avalancheAlone: () => createErpcAvalancheClient(config).rpc.eth_chainId().send(),
@@ -135,6 +153,7 @@ describe('default values', () => {
     }
     expect(found).toEqual({
       ...addresses,
+      bridgeOwnNode: ownNode.solanaRpc.httpUrl,
       solanaAlone: addresses.solana,
       ethereumAlone: addresses.ethereum,
       avalancheAlone: addresses.avalanche,
@@ -145,7 +164,7 @@ describe('default values', () => {
     )).toEqual(Object.entries(webSockets))
   })
 
-  it('each request and each subscription times out after the documented time', async () => {
+  it.each(timeLimits)('each request and each subscription times out after $name', async ({ limit, setting }) => {
     class SilentWebSocket extends EventTarget {
       close(): void {}
     }
@@ -157,13 +176,14 @@ describe('default values', () => {
       send(): void {}
     }
     const webSocket = SilentWebSocket as unknown as typeof WebSocket
-    const config = { apiKey: 'test-secret', fetch: silent, webSocket }
+    const config = { apiKey: 'test-secret', fetch: silent, webSocket, ...setting }
     const client = createErpcClient(config)
     const openClient = createErpcClient({ ...config, webSocket: OpenWebSocket as unknown as typeof WebSocket })
-    const cloud = createErpcCloudClient({ accessToken: 'test-secret', fetch: silent })
+    const cloud = createErpcCloudClient({ accessToken: 'test-secret', fetch: silent, ...setting })
     const node = { httpUrl: 'https://node.example.test' }
     const nodeWithWebSocket = { ...node, webSocketUrl: 'wss://node.example.test' }
     const ownNodes = createErpcClient({
+      ...setting,
       fetch: silent,
       webSocket,
       arbitrumRpc: node,
@@ -212,27 +232,22 @@ describe('default values', () => {
       return failed
     })
 
-    await vi.advanceTimersByTimeAsync(timeoutSeconds * 1000 - 1)
+    await vi.advanceTimersByTimeAsync(limit - 1)
     for (const failed of ends) expect(failed).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    const timeout = expect.objectContaining({ code: 'ERPC_TIMEOUT', timeoutMs: timeoutSeconds * 1000 })
+    const timeout = expect.objectContaining({ code: 'ERPC_TIMEOUT', timeoutMs: limit })
     for (const failed of ends) expect(failed).toHaveBeenCalledWith(timeout)
   })
 
-  it('each bridge request times out after the documented time', async () => {
-    const bridge = createMayanSwiftV2BridgeClient({ fetch: silent, localBuild: {} })
-    const swap = await sourceSwap()
-    const ends = [
-      bridge.quoteExactInput(swap.request),
-      bridge.getStatus(TRANSACTION),
-      bridge.prepareSourceSwap(swap.context),
-    ].map((call) => {
+  it.each(timeLimits)('each bridge request times out after $name', async ({ limit, setting }) => {
+    const bridge = createMayanSwiftV2BridgeClient({ ...setting, fetch: silent, localBuild: ownNode })
+    const ends = Object.values(await bridgeCalls(bridge)).map((call) => {
       const failed = vi.fn()
-      call.catch(failed)
+      call().catch(failed)
       return failed
     })
 
-    await vi.advanceTimersByTimeAsync(timeoutSeconds * 1000 - 1)
+    await vi.advanceTimersByTimeAsync(limit - 1)
     for (const failed of ends) expect(failed).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     for (const failed of ends) {
