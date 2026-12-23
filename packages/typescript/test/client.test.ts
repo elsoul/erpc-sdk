@@ -26,6 +26,10 @@ import {
   SOLANA_HISTORY_METHODS,
   SOLANA_LEADER_METHODS,
   SOLANA_RPC_METHODS,
+  type AvalancheContainer,
+  type AvalanchePChainResults,
+  type AvalancheTransaction,
+  type AvalancheValidator,
   type BitcoinJsonValue,
   type EthereumBlock,
   type EthereumLog,
@@ -36,6 +40,8 @@ import {
   type JsonValue,
   type ErpcClient,
   type PendingRpcRequest,
+  type RpcMethodSpec,
+  type RpcNamespace,
   type SolanaRpcResults,
   type TypedErpcClient,
 } from '../src'
@@ -439,6 +445,8 @@ describe('ERPC client', () => {
       .getContainerByID({ id: 'tx-id' })
       .send()
     await client.avalanche.pChain.raw('platform.futureMethod', {}).send()
+    await client.avalanche.index.xChainTransactions.getIndex({ id: 'tx-id' }).send()
+    await client.avalanche.index.xChainTransactions.isAccepted({ id: 'tx-id' }).send()
 
     expect(requests.map(({ body }) => body)).toEqual([
       expect.objectContaining({
@@ -457,6 +465,8 @@ describe('ERPC client', () => {
         params: { id: 'tx-id' },
       }),
       expect.objectContaining({ method: 'platform.futureMethod', params: {} }),
+      expect.objectContaining({ method: 'index.getIndex', params: { id: 'tx-id' } }),
+      expect.objectContaining({ method: 'index.isAccepted', params: { id: 'tx-id' } }),
     ])
     expect(requests[5]?.url).toBe(
       'https://ava-rpc.erpc.global/ava/ext/index/X/tx?api-key=test-secret',
@@ -626,12 +636,22 @@ describe('ERPC client', () => {
     expectTypeOf<EthereumBlock['number']>().toEqualTypeOf<Hex | null>()
     expectTypeOf<EthereumBlock['l1BlockNumber']>().toEqualTypeOf<JsonValue>()
     expectTypeOf(typed.avalanche.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<readonly EthereumLog[]>()
+    const { index, pChain } = typed.avalanche
+    const validators = pChain.getCurrentValidators({ nodeIDs: ['NodeID-1'] })
+    expectTypeOf(validators.send).returns.resolves.toEqualTypeOf<AvalanchePChainResults['getCurrentValidators']>()
+    expectTypeOf<AvalancheValidator['weight']>().toEqualTypeOf<string>()
+    expectTypeOf<AvalancheValidator['txID']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<AvalanchePChainResults['getSubnets']['subnets']>().toBeNullable()
+    expectTypeOf<AvalancheTransaction['credentials']>().toBeNullable()
+    expectTypeOf(index.xChainTransactions.getContainerByID({ id: 'tx-id' }).send).returns.resolves.toEqualTypeOf<AvalancheContainer>()
+    expectTypeOf<ExactResult<ReturnType<typeof pChain.getFeeState>>['excess']>().toEqualTypeOf<bigint | number>()
 
     type Chain = 'avalanche' | 'ethereum' | 'solana'
     expectTypeOf<Pick<TypedErpcClient, Chain>>().toExtend<Record<Chain, Record<string, unknown>>>()
 
     // Code written against `ErpcClient` compiles as before.
-    const { ethereum, solana } = client
+    const { avalanche, ethereum, solana } = client
+    expectTypeOf(avalanche.pChain.getHeight().send).returns.resolves.toEqualTypeOf<JsonValue>()
     expectTypeOf(ethereum.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<JsonValue>()
     expectTypeOf(solana.rpc.getSlot()).toExtend<PendingRpcRequest<unknown>>()
     let call = solana.rpc.getSupply()
@@ -639,6 +659,8 @@ describe('ERPC client', () => {
     expectTypeOf<ExactResult<typeof call>>().toEqualTypeOf<ExactJsonValue>()
     expectTypeOf<ExactIntegers<readonly JsonValue[]>>().toEqualTypeOf<readonly ExactJsonValue[]>()
     expectTypeOf<ExactIntegers<BitcoinJsonValue>>().toEqualTypeOf<BitcoinJsonValue>()
+    type Schema = { optional?: RpcMethodSpec<readonly [], string> }
+    expectTypeOf<RpcNamespace<Schema>['optional']>().toBeFunction()
   })
 
   it('returns an empty batch without making a request', async () => {

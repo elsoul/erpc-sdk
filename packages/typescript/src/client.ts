@@ -100,7 +100,7 @@ export interface ErpcClient {
 }
 
 /**
- * An `ErpcClient` whose Solana, Ethereum and Avalanche C-Chain results name their
+ * An `ErpcClient` whose Solana, Ethereum and Avalanche results name their
  * documented fields. `ErpcClient` types most of them as `JsonValue`. Create it with
  * `createTypedErpcClient(config)`.
  */

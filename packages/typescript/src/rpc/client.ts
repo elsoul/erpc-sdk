@@ -149,9 +149,10 @@ export interface RpcNamespaceBase<TSchema> {
   ): PendingRpcRequest<RpcResult<TSchema[TMethod]>>
 }
 
+// Over `keyof TSchema`, so that an editor shows what the schema says about a method.
 export type RpcNamespace<TSchema extends SchemaConstraint<TSchema>> =
   RpcNamespaceBase<TSchema> & {
-    readonly [TMethod in MethodName<TSchema>]: MethodFunction<TSchema[TMethod]>
+    readonly [TMethod in keyof TSchema]-?: MethodFunction<TSchema[TMethod]>
   }
 
 export interface CreateRpcNamespaceConfig {
