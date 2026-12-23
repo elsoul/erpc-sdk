@@ -95,7 +95,7 @@ jobs:
         run: node scripts/verify-release.mjs --scope rust --expected-version "$EXPECTED_VERSION"
 
       - name: Run release verifier behavior tests
-        run: node --test scripts/verify-release.test.mjs
+        run: node --test scripts/verify-release.test.mjs scripts/release/*.test.mjs
 
       - name: Verify method parity and agent harness
         run: |
