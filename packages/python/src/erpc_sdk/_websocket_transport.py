@@ -8,13 +8,9 @@ import itertools
 import json
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
-from typing import Any, cast
-
-from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import WebSocketException
+from typing import TYPE_CHECKING, cast
 
 from ._http_request import _run_with_deadline
-from ._log_privacy import WEBSOCKET_LOGGER
 from .config import hosted_redactions
 from .errors import (
     ErpcAbortedError,
@@ -29,24 +25,13 @@ from .errors import (
 from .transport import strip_url_query
 from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcId, JsonRpcParams, JsonValue, RequestOptions
 
+if TYPE_CHECKING:
+    from websockets.asyncio.client import ClientConnection
+
 Notification = dict[str, JsonValue]
 NotificationListener = Callable[[Notification], object]
 # Called with whether the connection was lost, and not closed by the caller.
 EndListener = Callable[[bool], object]
-
-
-class _DirectConnect(connect):
-    """Connects to the given host only.
-
-    The base class follows a handshake redirect, which would hand the caller's
-    subscriptions and transactions to a host they never configured.
-    """
-
-    def __init__(self, uri: str, **options: Any) -> None:
-        super().__init__(uri, logger=WEBSOCKET_LOGGER, **options)
-
-    def process_redirect(self, exc: Exception) -> Exception | str:
-        return exc
 
 
 def _notify(listener: NotificationListener, notification: Notification) -> None:
@@ -98,6 +83,9 @@ class WebSocketJsonRpcTransport:
         async with self._connect_lock:
             if self._connection is not None:
                 return self._connection
+            # Loaded here, because a program that opens no subscription never needs it.
+            from ._websocket_connection import CONNECTION_ERRORS, _DirectConnect
+
             connection_error: ErpcTransportError | ErpcTimeoutError | None = None
             try:
                 async with asyncio.timeout(self._timeout):
@@ -106,7 +94,7 @@ class WebSocketJsonRpcTransport:
                     )
             except TimeoutError:
                 connection_error = ErpcTimeoutError(self._timeout)
-            except (OSError, WebSocketException):
+            except CONNECTION_ERRORS:
                 connection_error = ErpcTransportError("Unable to reach ERPC WebSocket")
             if connection_error is not None:
                 raise connection_error
@@ -121,6 +109,8 @@ class WebSocketJsonRpcTransport:
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> JsonValue:
         connection = await self._ensure_connection()
+        from ._websocket_connection import CONNECTION_ERRORS
+
         request_id = next(self._ids)
         body: dict[str, object] = {
             "jsonrpc": "2.0",
@@ -140,7 +130,7 @@ class WebSocketJsonRpcTransport:
                 response = await _run_with_deadline(future, self._timeout, options)
             except (ErpcAbortedError, ErpcTimeoutError):
                 raise
-            except (OSError, WebSocketException):
+            except CONNECTION_ERRORS:
                 request_error = ErpcTransportError("Unable to reach ERPC WebSocket")
         finally:
             self._pending.pop(request_id, None)
@@ -167,6 +157,8 @@ class WebSocketJsonRpcTransport:
         return cast(JsonValue, response["result"])
 
     async def _read(self, connection: ClientConnection) -> None:
+        from ._websocket_connection import CONNECTION_ERRORS
+
         error: ErpcTransportError | None = ErpcTransportError("ERPC WebSocket connection closed")
         try:
             async for raw in connection:
@@ -188,7 +180,7 @@ class WebSocketJsonRpcTransport:
         except asyncio.CancelledError:
             error = None
             raise
-        except (OSError, WebSocketException):
+        except CONNECTION_ERRORS:
             pass
         finally:
             if self._connection is connection:

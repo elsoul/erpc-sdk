@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from functools import cache as _cache
 from typing import Generic, Literal, TypeVar, cast
 
 from .errors import ErpcBatchPolicyError, ErpcConfigError
@@ -235,6 +236,7 @@ _HEAVY_SOLANA_METHODS = {
 }
 
 
+@_cache  # A client has 700 methods, and most chains share their names.
 def _snake_case(value: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", value).lower()
 
