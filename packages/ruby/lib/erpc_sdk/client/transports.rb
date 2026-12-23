@@ -36,32 +36,36 @@ module ERPC
       legacy_http(URLs.with_path(config.avalanche_endpoint, path), namespace)
     end
 
+    def rest(endpoint, namespace)
+      if config.api_key.nil?
+        RestTransport.new(
+          endpoint: URLs.unavailable_endpoint(namespace),
+          timeout: config.timeout,
+          adapter: adapter,
+          unavailable_namespace: namespace
+        )
+      else
+        RestTransport.new(
+          credential: config.api_key,
+          endpoint: endpoint,
+          headers: config.headers,
+          timeout: config.timeout,
+          adapter: adapter
+        )
+      end
+    end
+
     private
 
     attr_reader :config, :adapter, :websocket_factory
 
     def choose_http
       @solana = selected_http(config.solana_rpc, config.endpoint, "solana.rpc")
-      @solana_das = if config.solana_rpc || config.api_key
-                      solana
-                    else
-                      unavailable_http("solana.das")
-                    end
-      @solana_history = if config.solana_rpc || config.api_key
-                          solana
-                        else
-                          unavailable_http("solana.history")
-                        end
-      @solana_leaders = if config.solana_rpc || config.api_key
-                          solana
-                        else
-                          unavailable_http("solana.leaders")
-                        end
-      @solana_analytics = if config.solana_rpc || config.api_key
-                            solana
-                          else
-                            unavailable_http("solana.analytics")
-                          end
+      configured = config.solana_rpc || config.api_key
+      @solana_das = shared_http(solana, configured, "solana.das")
+      @solana_history = shared_http(solana, configured, "solana.history")
+      @solana_leaders = shared_http(solana, configured, "solana.leaders")
+      @solana_analytics = shared_http(solana, configured, "solana.analytics")
       @ethereum = selected_http(
         config.ethereum_rpc,
         URLs.with_path(config.endpoint, "/eth"),
@@ -77,26 +81,10 @@ module ERPC
         URLs.with_path(config.avalanche_endpoint, "/ava"),
         "avalanche.avax"
       )
-      @avalanche_x_chain = if config.api_key
-                             avalanche_avax
-                           else
-                             unavailable_http("avalanche.x_chain")
-                           end
-      @avalanche_p_chain = if config.api_key
-                             avalanche_avax
-                           else
-                             unavailable_http("avalanche.p_chain")
-                           end
-      @avalanche_proposer_vm = if config.api_key
-                                 avalanche_avax
-                               else
-                                 unavailable_http("avalanche.proposer_vm")
-                               end
-      @avalanche_info = if config.api_key
-                          avalanche_avax
-                        else
-                          unavailable_http("avalanche.info")
-                        end
+      @avalanche_x_chain = shared_http(avalanche_avax, config.api_key, "avalanche.x_chain")
+      @avalanche_p_chain = shared_http(avalanche_avax, config.api_key, "avalanche.p_chain")
+      @avalanche_proposer_vm = shared_http(avalanche_avax, config.api_key, "avalanche.proposer_vm")
+      @avalanche_info = shared_http(avalanche_avax, config.api_key, "avalanche.info")
     end
 
     def choose_websockets
@@ -166,6 +154,12 @@ module ERPC
 
     def selected_http(override, endpoint, namespace, evm_path = "")
       override.nil? ? legacy_http(endpoint, namespace, evm_path) : direct_http(override)
+    end
+
+    # Namespaces of one network share its transport. Without one, each of them
+    # is not configured under its own name.
+    def shared_http(transport, configured, namespace)
+      configured ? transport : unavailable_http(namespace)
     end
 
     def unavailable_websocket(namespace)

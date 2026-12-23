@@ -7,6 +7,8 @@ require "json"
 
 require_relative "dex_catalog"
 require_relative "generated/swap_execution_capabilities"
+require_relative "internal/cancellation"
+require_relative "internal/nested"
 
 require_relative "swap/errors"
 require_relative "swap/types"

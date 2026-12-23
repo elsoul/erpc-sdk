@@ -7,22 +7,40 @@ module ERPC
   class SwapClient
     private
 
-    def parse_execution_hex_bytes(value, expected_bytes: nil, code: SwapExecutionErrorCode::INVALID_SIMULATION)
-      return execution_domain_error(code) unless value.is_a?(String) && value.start_with?("0x")
+    # Whole bytes in hex, in lower case, or nil for anything else.
+    def hex_bytes(value, expected_bytes)
+      return unless value.is_a?(String) && value.start_with?("0x")
 
       hex = value[2..]
-      return execution_domain_error(code) unless hex && hex.match?(/\A[0-9a-fA-F]*\z/) && hex.length.even?
-      return execution_domain_error(code) if expected_bytes && hex.length != expected_bytes * 2
+      return unless hex.match?(/\A[0-9a-fA-F]*\z/) && hex.length.even?
+      return if expected_bytes && hex.length != expected_bytes * 2
 
       "0x#{hex.downcase}"
     end
 
-    def parse_execution_address_word(value, code: SwapExecutionErrorCode::INVALID_SIMULATION)
-      parsed = parse_execution_hex_bytes(value, expected_bytes: 32, code: code)
-      word = parsed[2..]
-      return execution_domain_error(code) unless word[0, 24] == "0" * 24
+    # The address in an ABI word, or nil when the word holds more than that.
+    def address_of_word(word)
+      "0x#{word[26, 40]}" if word[2, 24] == "0" * 24
+    end
 
-      "0x#{word[24, 40]}"
+    # The number of up to 256 bits that a decimal text without a sign or leading
+    # zeros stands for, or nil for anything else.
+    def canonical_decimal(value)
+      return unless value.is_a?(String) &&
+        value.length.between?(1, UINT256_DECIMAL_MAX_LENGTH) &&
+        value.match?(/\A[0-9]+\z/) &&
+        (value.length == 1 || value[0] != "0")
+
+      parsed = Integer(value, 10)
+      parsed unless parsed > UINT256_MAX
+    end
+
+    def parse_execution_hex_bytes(value, expected_bytes: nil, code: SwapExecutionErrorCode::INVALID_SIMULATION)
+      hex_bytes(value, expected_bytes) || execution_domain_error(code)
+    end
+
+    def parse_execution_address_word(value, code: SwapExecutionErrorCode::INVALID_SIMULATION)
+      address_of_word(parse_execution_hex_bytes(value, expected_bytes: 32, code: code)) || execution_domain_error(code)
     end
 
     def parse_execution_uint_word(value, code: SwapExecutionErrorCode::INVALID_SIMULATION)
@@ -50,17 +68,7 @@ module ERPC
     end
 
     def parse_decimal_quantity(value, code)
-      return domain_error(code) unless value.is_a?(String) &&
-        value.length.between?(1, UINT256_DECIMAL_MAX_LENGTH) &&
-        value.match?(/\A[0-9]+\z/) &&
-        (value.length == 1 || value[0] != "0")
-
-      parsed = Integer(value, 10)
-      return domain_error(code) if parsed > UINT256_MAX
-
-      parsed
-    rescue ArgumentError
-      domain_error(code)
+      parse_canonical_decimal(value, positive: false, code: code)
     end
 
     def rpc_request(transport, method, params)
@@ -83,12 +91,7 @@ module ERPC
     end
 
     def parse_hex_bytes(value, expected_bytes:, code:)
-      return domain_error(code) unless value.is_a?(String) && value.start_with?("0x")
-      hex = value[2..]
-      return domain_error(code) unless hex && hex.match?(/\A[0-9a-fA-F]*\z/) && hex.length.even?
-      return domain_error(code) if expected_bytes && hex.length != expected_bytes * 2
-
-      "0x#{hex.downcase}"
+      hex_bytes(value, expected_bytes) || domain_error(code)
     end
 
     def parse_block_header(value)
@@ -101,11 +104,8 @@ module ERPC
     end
 
     def parse_address_word(value)
-      parsed = parse_hex_bytes(value, expected_bytes: 32, code: "SWAP_INVALID_POOL_STATE")
-      word = parsed[2..]
-      return domain_error("SWAP_INVALID_POOL_STATE") unless word[0, 24] == "0" * 24
-
-      "0x#{word[24, 40]}"
+      address_of_word(parse_hex_bytes(value, expected_bytes: 32, code: "SWAP_INVALID_POOL_STATE")) ||
+        domain_error("SWAP_INVALID_POOL_STATE")
     end
 
     def parse_uint_word(word, maximum, code:)

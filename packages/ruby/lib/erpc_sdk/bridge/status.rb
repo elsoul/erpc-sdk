@@ -7,7 +7,7 @@ module ERPC
     private
 
     def normalize_status_request(value)
-      request = require_record(deep_dup(value), BridgeErrorCode::INVALID_ARGUMENT)
+      request = require_record(Nested.deep_dup(value), BridgeErrorCode::INVALID_ARGUMENT)
       exact_keys(request, %w[sourceChainId sourceTransactionHash], BridgeErrorCode::INVALID_ARGUMENT)
       chain_id = require_string(request["sourceChainId"], BridgeErrorCode::INVALID_ARGUMENT)
       tx_hash = require_string(request["sourceTransactionHash"], BridgeErrorCode::INVALID_ARGUMENT)

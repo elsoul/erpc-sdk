@@ -60,16 +60,7 @@ module ERPC
     private
 
     def check_execution_options(options)
-      return if options.nil?
-
-      cancelled = if options.is_a?(Hash)
-                    options[:cancelled] || options["cancelled"] || options[:aborted] || options["aborted"]
-                  elsif options.respond_to?(:cancelled?)
-                    options.cancelled?
-                  elsif options.respond_to?(:aborted?)
-                    options.aborted?
-                  end
-      return unless cancelled
+      return unless Cancellation.requested?(options)
 
       reason = if options.is_a?(Hash)
                  options[:reason] || options["reason"]
@@ -77,16 +68,6 @@ module ERPC
       raise reason if reason.is_a?(Exception)
 
       raise TransportError, "Swap operation was cancelled", cause: nil
-    end
-
-    def deep_freeze(value)
-      case value
-      when Hash
-        value.each { |key, child| deep_freeze(key); deep_freeze(child) }
-      when Array
-        value.each { |child| deep_freeze(child) }
-      end
-      value.freeze
     end
   end
 end

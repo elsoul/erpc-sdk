@@ -36,8 +36,8 @@ module ERPC
     MAX_QUOTES = 16
     UINT64_MAX = (1 << 64) - 1
     MAX_SAFE_INTEGER = (1 << 53) - 1
-    BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-    BASE58_INDEX = BASE58_ALPHABET.each_char.with_index.to_h.freeze
+    BASE58_ALPHABET = Base58::ALPHABET
+    BASE58_INDEX = Base58::INDEX
     BASE_DEPENDENCIES = [
       "mayan-hosted-quote-api",
       "mayan-hosted-transaction-builder",
