@@ -82,14 +82,19 @@ class SharedHelpersTest < Minitest::Test
     assert(parts.all?(&:frozen?))
   end
 
-  def test_every_solana_namespace_asks_the_endpoint_of_the_client
+  def test_namespaces_that_share_a_transport_ask_the_endpoint_of_the_client
     adapter = FakeHttpAdapter.new { |request| ERPC::HttpResponse.new(status: 200, body: JSON.generate("jsonrpc" => "2.0", "id" => JSON.parse(request[:body])["id"], "result" => true)) }
-    own_node = ERPC::RpcEndpointConfig.new(http_url: "https://node.example/solana")
-    { "https://node.example/solana" => { solana_rpc: own_node }, "https://edge.erpc.global/?api-key=key" => { api_key: "key" } }.each do |url, settings|
+    own_node = { solana_rpc: ERPC::RpcEndpointConfig.new(http_url: "https://node.example/solana") }
+    solana = %i[rpc das history leaders analytics]
+    [
+      [own_node, :solana, solana, "https://node.example/solana"],
+      [{ api_key: "key" }, :solana, solana, "https://edge.erpc.global/?api-key=key"],
+      [{ api_key: "key" }, :avalanche, %i[avax x_chain p_chain proposer_vm info], "https://ava-rpc.erpc.global/ava?api-key=key"]
+    ].each do |settings, network, names, url|
       client = ERPC::Client.new(ERPC::ClientConfig.new(**settings), http_adapter: adapter)
-      %i[rpc das history leaders analytics].each do |name|
-        assert client.solana.public_send(name).raw("any").send, name
-        assert_equal url, adapter.requests.pop.fetch(:url).to_s, name
+      names.each do |name|
+        assert client.public_send(network).public_send(name).raw("any").send, name
+        assert_equal url, adapter.requests.pop.fetch(:url).to_s, "#{network}.#{name}"
       end
     end
   end
