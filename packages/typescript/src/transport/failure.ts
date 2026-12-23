@@ -91,11 +91,16 @@ const REASONS: ReadonlyArray<readonly [ErpcTransportReason, RegExp, string]> = [
   ['tls', /CERT|LEAF_SIGNATURE|^(ERR_(SSL|TLS)_.*|EPROTO|HOSTNAME_MISMATCH)$/u, 'the TLS connection failed'],
 ]
 
+/** Cloudflare Workers gives this text, and no code, for a refused and for a closed connection. */
+const WORKERS_CONNECTION_LOST = 'Network connection lost.'
+
 const errorCodes = (error: unknown, depth = 0): readonly string[] => {
   if (typeof error !== 'object' || error === null || depth > 4) return []
-  const { cause, code, errors } = error as { cause?: unknown; code?: unknown; errors?: unknown }
+  const { cause, code, errors, message } =
+    error as { cause?: unknown; code?: unknown; errors?: unknown; message?: unknown }
   return [
     ...(typeof code === 'string' ? [code] : []),
+    ...(message === WORKERS_CONNECTION_LOST ? ['ConnectionClosed'] : []),
     ...errorCodes(cause, depth + 1),
     ...(Array.isArray(errors) ? errors.flatMap((item) => errorCodes(item, depth + 1)) : []),
   ]

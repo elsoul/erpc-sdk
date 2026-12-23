@@ -86,6 +86,15 @@ describe('what an error says about a failed request', () => {
     expect((error as { reason?: string }).reason).toBe(reason)
   })
 
+  it.each([
+    ['Network connection lost.', 'closed'],
+    [`Network connection lost. ${KEY}`, undefined],
+  ])('reads the text of Cloudflare Workers, which gives no code: %s', async (text, reason) => {
+    const error = await failure(transports[0]![1], () => { throw new Error(text) })
+    expect((error as { reason?: string }).reason).toBe(reason)
+    expect((error as Error).message).not.toContain(KEY)
+  })
+
   it('names why a connection failed, without the text of the cause', async () => {
     const cause = Object.assign(new Error(`getaddrinfo ENOTFOUND ${KEY}`), { code: 'ENOTFOUND' })
     const lookup = await failure(transports[0]![1], () => { throw new TypeError('fetch failed', { cause }) })

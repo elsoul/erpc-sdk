@@ -22,6 +22,9 @@
 - TypeScript: an editor strikes out the seven Avalanche methods that newer versions of
   AvalancheGo do not have, and names the method to use instead if there is one. They
   are still sent.
+- TypeScript: in Cloudflare Workers, the error of a connection that was refused or
+  closed has the reason `closed`. Until now it had no reason there, because Workers
+  gives a text and no code. A host name that is not found still has none.
 
 ## 0.17.0 — 2026-12-23
 
