@@ -27,7 +27,8 @@ The following notice is retained for the local bridge construction boundary
 reviewed from Mayan Finance swap-sdk commit
 c4c98031aaad9264d17630d7b4de0cb18688cf78 (SHA-256:
 a5b74ba954fd256feffa4c25251a0cbbfb7002af43278e3e4e6268a2e8208865).
-Adapted local path: packages/ruby/lib/erpc_sdk/bridge_local.rb. The Ruby
+Adapted local path: packages/ruby/lib/erpc_sdk/bridge_local.rb and the files it
+loads from packages/ruby/lib/erpc_sdk/bridge_local/. The Ruby
 implementation adds bounded serialization, hashing, validation, and read-only
 transport integration; no signing or custody code is included.
 

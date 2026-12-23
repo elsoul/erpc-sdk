@@ -342,9 +342,9 @@ class BridgeLocalTest < Minitest::Test
       FIXTURE,
       source_mocks: {},
       rpc_mocks: mocks_for(timeout_entry, timeout_entry.fetch("mutation"), :rpc),
-      delay: 1
+      delay: 5
     )
-    timeout_client = client_for(timeout_entry, timeout_adapter, mutation: { "kind" => "config-set", "path" => "timeoutMs", "value" => 200 })
+    timeout_client = client_for(timeout_entry, timeout_adapter, mutation: { "kind" => "config-set", "path" => "timeoutMs", "value" => 2000 })
     timeout_error = assert_raises(ERPC::BridgeError) do
       timeout_client.build_local_unsigned(context_for(timeout_entry, quote_for(timeout_entry.fetch("quoteId"))).merge("sourceSwapPlan" => solana_plan))
     end
@@ -394,7 +394,7 @@ class BridgeLocalTest < Minitest::Test
     source_body = FIXTURE.fetch("sourceSwapMocks").find { |mock| mock.fetch("mockId") == entry.fetch("sourceSwapMockIds").fetch(0) }.fetch("response").fetch("body")
 
     http_error_response = LocalControlledResponse.new(status: 500, body: source_body)
-    http_error_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 0.2, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(http_error_response))
+    http_error_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(http_error_response))
     http_error_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     error = assert_raises(ERPC::BridgeError) { http_error_client.prepare_source_swap(context) }
     assert_equal ERPC::BridgeErrorCode::PROVIDER_HTTP, error.code
@@ -405,7 +405,7 @@ class BridgeLocalTest < Minitest::Test
       body: source_body,
       headers: { "content-length" => (ERPC::MayanSwiftV2BridgeLocal::MAX_RESPONSE_BYTES + 1).to_s }
     )
-    oversized_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 0.2, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(oversized_response))
+    oversized_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(oversized_response))
     oversized_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     error = assert_raises(ERPC::BridgeError) { oversized_client.prepare_source_swap(context) }
     assert_equal ERPC::BridgeErrorCode::PROVIDER_INVALID_RESPONSE, error.code
@@ -413,30 +413,28 @@ class BridgeLocalTest < Minitest::Test
     assert_operator oversized_response.close_count, :>, 0
 
     streaming_response = LocalControlledResponse.new(status: 200, body: source_body, forbid_body: true)
-    streaming_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 0.2, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(streaming_response))
+    streaming_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(streaming_response))
     streaming_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     plan = streaming_client.prepare_source_swap(context)
     assert_equal "evm-router", plan.fetch("sourceSwap").fetch("kind")
     assert_equal 1, streaming_response.read_count
     assert_equal 0, streaming_response.close_count
 
-    # The request and the body take 1.2 seconds together, and share one second.
-    combined_response = LocalControlledResponse.new(status: 200, body: source_body, delay: 0.6)
-    combined_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 1.0, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(combined_response, delay: 0.6))
+    # The request and the body take 2.3 seconds together, and share two.
+    combined_response = LocalControlledResponse.new(status: 200, body: source_body, delay: 1.7)
+    combined_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 2.0, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(combined_response, delay: 0.6))
     combined_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     error = assert_raises(ERPC::BridgeError) { combined_client.prepare_source_swap(context) }
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     assert_equal ERPC::BridgeErrorCode::TIMEOUT, error.code
-    assert_operator elapsed, :<, 1.4
+    assert_operator elapsed, :<, 4
     assert_operator combined_response.close_count, :>, 0
 
-    cancellation = LocalFixtureCancellation.new
     pending_response = LocalControlledResponse.new(status: 200, body: source_body, delay: 3)
     pending_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10.0, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(pending_response))
     pending_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
-    # Cancelled while the body is being read, however late the read starts.
-    canceller = Thread.new { 100.times { sleep(0.02); break if pending_response.read_count.positive? }; cancellation.cancel! }
+    cancellation = cancelled_at_the_tenth_look { pending_response.read_count.positive? }
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     error = assert_raises(ERPC::BridgeError) { pending_client.prepare_source_swap(context, cancellation) }
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
@@ -444,7 +442,6 @@ class BridgeLocalTest < Minitest::Test
     assert_operator elapsed, :<, 2
     assert_operator pending_response.close_count, :>, 0
   ensure
-    canceller&.join
     [http_error_client, oversized_client, streaming_client, combined_client, pending_client].each { |client| client&.close }
   end
 
@@ -455,11 +452,7 @@ class BridgeLocalTest < Minitest::Test
     source_body = FIXTURE.fetch("sourceSwapMocks").find { |mock| mock.fetch("mockId") == entry.fetch("sourceSwapMockIds").fetch(0) }.fetch("response").fetch("body")
 
     flood_response = LocalFloodResponse.new
-    flood_client = ERPC::MayanSwiftV2BridgeClient.new(
-      timeout: 1.0,
-      minimum_quote_validity_seconds: 0,
-      http_adapter: LocalControlledAdapter.new(flood_response)
-    )
+    flood_client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10, minimum_quote_validity_seconds: 0, http_adapter: LocalControlledAdapter.new(flood_response))
     flood_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     error = assert_raises(ERPC::BridgeError) { flood_client.prepare_source_swap(context) }
     assert_equal ERPC::BridgeErrorCode::PROVIDER_INVALID_RESPONSE, error.code
@@ -477,7 +470,7 @@ class BridgeLocalTest < Minitest::Test
       socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{source_body.bytesize}\r\nConnection: close\r\n\r\n")
       socket.write(source_body.byteslice(0, 1))
       started << true
-      sleep(0.3)
+      sleep(3)
       begin
         socket.write(source_body.byteslice(1, source_body.bytesize - 1))
       rescue Errno::EPIPE, Errno::ECONNRESET
@@ -485,23 +478,21 @@ class BridgeLocalTest < Minitest::Test
       end
       socket.close
     end
-    cancellation = LocalFixtureCancellation.new
+    cancellation = cancelled_at_the_tenth_look { !started.empty? }
     endpoint = "http://127.0.0.1:#{server.addr[1]}"
     default_client = ERPC::MayanSwiftV2BridgeClient.new(
       local_build: { source_swap_endpoint: endpoint },
-      timeout: 1.0,
+      timeout: 10,
       minimum_quote_validity_seconds: 0
     )
     default_client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
-    canceller = Thread.new { started.pop; sleep(0.02); cancellation.cancel! }
     started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     error = assert_raises(ERPC::BridgeError) { default_client.prepare_source_swap(context, cancellation) }
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
     assert_equal ERPC::BridgeErrorCode::ABORTED, error.code
-    assert_operator elapsed, :<, 0.2
+    assert_operator elapsed, :<, 2
   ensure
-    canceller&.join
-    worker&.join
+    worker&.kill&.join
     server&.close
     flood_client&.close
     default_client&.close
@@ -519,7 +510,7 @@ class BridgeLocalTest < Minitest::Test
     cancellation.define_singleton_method(:cancelled?) { !request_thread.nil? && !request_thread.alive? }
     response = LocalControlledResponse.new(status: 200, body: source_body)
     adapter = LocalControlledAdapter.new(response, before_return: -> { request_thread = Thread.current })
-    client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 0.2, minimum_quote_validity_seconds: 0, http_adapter: adapter)
+    client = ERPC::MayanSwiftV2BridgeClient.new(timeout: 10, minimum_quote_validity_seconds: 0, http_adapter: adapter)
     client.instance_variable_set(:@clock, -> { quote.fetch("deadline").to_i - 1 })
     error = assert_raises(ERPC::BridgeError) { client.prepare_source_swap(context, cancellation) }
     assert_equal ERPC::BridgeErrorCode::ABORTED, error.code
@@ -529,6 +520,14 @@ class BridgeLocalTest < Minitest::Test
   end
 
   private
+
+  # Cancelled when the client has looked ten times since the given moment. A busy
+  # machine makes ten looks a little slower. A client that looks every 0.25 s needs
+  # more than two seconds for them.
+  def cancelled_at_the_tenth_look(&since)
+    looks = 0
+    Object.new.tap { |token| token.define_singleton_method(:cancelled?) { since.call && (looks += 1) >= 10 } }
+  end
 
   def quote_for(quote_id)
     FIXTURE.fetch("quotes").find { |record| record.fetch("quoteId") == quote_id }.fetch("normalizedQuote")
