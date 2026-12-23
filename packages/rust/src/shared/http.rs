@@ -7,6 +7,14 @@ pub(crate) fn http_client() -> reqwest::Result<Client> {
     Client::builder().redirect(Policy::none()).build()
 }
 
+/// Creates an HTTP client like [`http_client`], but each request opens its own connection.
+pub(crate) fn http_client_without_reuse() -> reqwest::Result<Client> {
+    Client::builder()
+        .redirect(Policy::none())
+        .pool_max_idle_per_host(0)
+        .build()
+}
+
 /// Reads a response body, or returns `None` when it has more bytes than `limit`.
 pub(crate) async fn limited_body(
     mut response: Response,
