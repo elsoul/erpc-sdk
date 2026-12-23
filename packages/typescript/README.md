@@ -161,7 +161,7 @@ that waits for its turn:
 ```ts
 import { createErpcClient } from '@elsoul/erpc-sdk'
 
-/** Starts at most `perSecond` requests in a second, evenly spaced. */
+/** Spaces out the requests: one starts every `1 / perSecond` seconds. */
 const paced = (perSecond: number): typeof fetch => {
   let next = 0
   return async (input, init) => {
@@ -173,11 +173,13 @@ const paced = (perSecond: number): typeof fetch => {
   }
 }
 
-const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY!, fetch: paced(20) })
+// For a plan with 20 requests in a second.
+const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY!, fetch: paced(18) })
 ```
 
-The wait counts toward `timeoutMs`. A call whose time ends while it waits fails with
-`ErpcTimeoutError` and is not sent.
+Timers and the network are not exact, so stay about a tenth below the limit. The wait
+counts toward `timeoutMs`: a call whose time ends while it waits is not sent, and fails
+with `ErpcTimeoutError` when its turn comes.
 
 The SDK does not repeat a call that failed. [Common
 tasks](https://erpc.global/en/doc/erpc-sdk/common-tasks/) has an example that repeats a

@@ -1,9 +1,11 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   createErpcAvalancheClient,
+  createErpcClient,
   createErpcEthereumClient,
   createErpcSolanaClient,
   createTypedErpcClient,
+  ErpcTimeoutError,
   type ErpcClientConfig,
   type TypedErpcClient,
 } from '../src'
@@ -183,6 +185,7 @@ describe('clients for one chain', () => {
         { [direct]: { ...HTTP_ONLY, headers: { 'x-node': 1 } } },
         { apiKey: 'key', [hosted]: 'host.example' },
         { apiKey: 'key', [hosted]: 'ftp://host.example' },
+        { apiKey: 'key', [hosted]: 'ftp://host.example', timeoutMs: 0 },
       ]) {
         const config = wrong as unknown as ErpcClientConfig
         const refusal = error(create, config)
@@ -190,5 +193,45 @@ describe('clients for one chain', () => {
         expect(refusal).toBe(error(createTypedErpcClient, config))
       }
     }
+  })
+
+  it('takes a setting of null as one that is left out', () => {
+    const none = { fetch: null, headers: null, timeoutMs: null, webSocket: null }
+    const config = { apiKey: 'key', avalancheEndpoint: null, endpoint: null, ...none }
+    for (const create of [
+      createErpcClient,
+      createErpcSolanaClient,
+      createErpcEthereumClient,
+      createErpcAvalancheClient,
+    ]) {
+      expect(error(create, config as unknown as ErpcClientConfig)).toBe('accepted')
+    }
+  })
+
+  it('ends a call after timeoutMs', async () => {
+    const fetch: typeof globalThis.fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error))
+      })
+    const config = { apiKey: 'key', fetch, timeoutMs: 20 }
+    for (const call of [
+      createErpcSolanaClient(config).rpc.getSlot(),
+      createErpcEthereumClient(config).rpc.eth_chainId(),
+      createErpcAvalancheClient(config).rpc.eth_chainId(),
+    ]) {
+      await expect(call.send()).rejects.toBeInstanceOf(ErpcTimeoutError)
+    }
+  }, 2_000)
+
+  it('names the subscriptions that have no endpoint', async () => {
+    const solana = createErpcSolanaClient({ solanaRpc: HTTP_ONLY })
+    const ethereum = createErpcEthereumClient({ ethereumRpc: HTTP_ONLY })
+    const avalanche = createErpcAvalancheClient({ avalancheCRpc: HTTP_ONLY })
+    await expect(solana.subscriptions.accountSubscribe('address', () => {}))
+      .rejects.toMatchObject({ namespace: 'solana.subscriptions' })
+    await expect(ethereum.subscriptions.subscribe('newHeads', () => {}))
+      .rejects.toMatchObject({ namespace: 'ethereum.subscriptions' })
+    await expect(avalanche.subscriptions.subscribe('newHeads', () => {}))
+      .rejects.toMatchObject({ namespace: 'avalanche.subscriptions' })
   })
 })

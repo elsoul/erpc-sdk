@@ -21,7 +21,7 @@ export interface ErpcSolanaClient extends SolanaClient {
   readonly subscriptions: SolanaSubscriptions
 }
 
-export interface TypedErpcSolanaClient extends Omit<ErpcSolanaClient, 'rpc'> {
+export type TypedErpcSolanaClient = Omit<ErpcSolanaClient, 'rpc'> & {
   readonly rpc: TypedSolanaRpc
 }
 

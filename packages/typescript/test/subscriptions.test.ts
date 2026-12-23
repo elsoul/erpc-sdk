@@ -193,23 +193,27 @@ describe('WebSocket subscriptions', () => {
     expect(MockWebSocket.instances.map(({ readyState }) => readyState)).toEqual([3, 3])
   })
 
-  it('keeps the path of a direct Base WebSocket URL out of the endpoint and errors', async () => {
+  it('keeps the path and the headers of a direct Base WebSocket out of the endpoint and errors', async () => {
     class RefusingWebSocket extends MockWebSocket {
       override send(data: string): void {
         const { id } = JSON.parse(data) as { readonly id: number }
-        const error = { code: -32000, message: 'no path-secret' }
+        const error = { code: -32000, message: 'no path-secret, no header-secret' }
         queueMicrotask(() => this.dispatchEvent(
           new MessageEvent('message', { data: JSON.stringify({ jsonrpc: '2.0', id, error }) }),
         ))
       }
     }
     const { base, close } = createErpcClient({
-      baseRpc: { httpUrl: 'https://node.example', webSocketUrl: 'wss://node.example/path-secret' },
+      baseRpc: {
+        headers: { 'x-node-key': 'header-secret' },
+        httpUrl: 'https://node.example',
+        webSocketUrl: 'wss://node.example/path-secret',
+      },
       webSocket: RefusingWebSocket as unknown as typeof WebSocket,
     })
     expect(base.subscriptions.rpc.endpoint).toBe('wss://node.example/')
     await expect(base.subscriptions.subscribe('newHeads', () => undefined))
-      .rejects.toMatchObject({ message: 'no [REDACTED]' })
+      .rejects.toMatchObject({ message: 'no [REDACTED], no [REDACTED]' })
     close()
   })
 

@@ -25,7 +25,7 @@ export interface ErpcEthereumClient extends EthereumClient {
   readonly subscriptions: EthereumSubscriptions
 }
 
-export interface TypedErpcEthereumClient extends Omit<ErpcEthereumClient, 'rpc'> {
+export type TypedErpcEthereumClient = Omit<ErpcEthereumClient, 'rpc'> & {
   readonly rpc: TypedEthereumRpc<typeof ETHEREUM_EXTRA_RPC_METHODS>
 }
 

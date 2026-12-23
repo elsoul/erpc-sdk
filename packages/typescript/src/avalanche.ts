@@ -21,7 +21,7 @@ export interface ErpcAvalancheClient extends AvalancheClient {
   readonly subscriptions: EthereumSubscriptions
 }
 
-export interface TypedErpcAvalancheClient extends Omit<ErpcAvalancheClient, 'rpc'> {
+export type TypedErpcAvalancheClient = Omit<ErpcAvalancheClient, 'rpc'> & {
   readonly rpc: TypedEthereumRpc<typeof AVALANCHE_EXTRA_RPC_METHODS>
 }
 

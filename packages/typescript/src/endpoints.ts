@@ -122,7 +122,8 @@ export const resolveApiKey = (value: unknown): string | undefined => {
   return value.trim() || undefined
 }
 
-export const resolveTimeout = (timeoutMs = DEFAULT_TIMEOUT_MS): number => {
+export const resolveTimeout = (value: number | undefined): number => {
+  const timeoutMs = value ?? DEFAULT_TIMEOUT_MS
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) return timeoutMs
   throw new ErpcConfigError('timeoutMs must be a positive finite number')
 }

@@ -255,7 +255,7 @@ for (const [catalog, expectedLength, label] of additionalCatalogs) {
 // in every program, unless the call that makes it is marked `/* @__PURE__ */`.
 const { build } = createRequire(require.resolve('tsup'))('esbuild')
 const byteLimits = {
-  ErpcHttpError: 4_000,
+  ErpcHttpError: 3_000,
   createErpcSolanaClient: 36_000,
   createErpcEthereumClient: 36_000,
   createErpcAvalancheClient: 36_000,
