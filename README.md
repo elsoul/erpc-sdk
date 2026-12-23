@@ -1104,6 +1104,11 @@ need no key. `endpoint` and the `<chain>Endpoint` settings, such as
 Default endpoints and timeout values are exported for applications that need to
 inspect them.
 
+In versions after 0.17.0, a program that reads only Solana, Ethereum, or Avalanche can
+create [the client of that chain
+alone](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/README.md#a-program-that-reads-one-chain),
+which is about a seventh of the size.
+
 </details>
 
 ## Development

@@ -648,7 +648,7 @@ function renderTypeScript(catalog) {
     `export const TOKEN_CATALOG_VERSION = ${q(catalog.catalogVersion)} as const;`,
     `export const TOKEN_CATALOG_AS_OF_DATE = ${q(catalog.manualAsOf)} as const;`,
     `export const TOKEN_CATALOG_CONTENT_DIGEST = ${q(catalog.contentDigest)} as const;`,
-    `export const TOKEN_CHAIN_IDS = deepFreeze(${tsValue({ ethereumMainnet: TOKEN_CHAIN_IDS.ethereum, solanaMainnet: TOKEN_CHAIN_IDS.solana, avalancheCMainnet: TOKEN_CHAIN_IDS.avalancheC, baseMainnet: TOKEN_CHAIN_IDS.base })}) as {`,
+    `export const TOKEN_CHAIN_IDS = /* @__PURE__ */ deepFreeze(${tsValue({ ethereumMainnet: TOKEN_CHAIN_IDS.ethereum, solanaMainnet: TOKEN_CHAIN_IDS.solana, avalancheCMainnet: TOKEN_CHAIN_IDS.avalancheC, baseMainnet: TOKEN_CHAIN_IDS.base })}) as {`,
     `  readonly ethereumMainnet: ${q(TOKEN_CHAIN_IDS.ethereum)};`,
     `  readonly solanaMainnet: ${q(TOKEN_CHAIN_IDS.solana)};`,
     `  readonly avalancheCMainnet: ${q(TOKEN_CHAIN_IDS.avalancheC)};`,
@@ -656,12 +656,12 @@ function renderTypeScript(catalog) {
     "};",
     "export type TokenChainId = (typeof TOKEN_CHAIN_IDS)[keyof typeof TOKEN_CHAIN_IDS];",
     "",
-    `export const tokens = deepFreeze(${tsValue(groupValue)} as const);`,
-    `export const TOKEN_ASSETS: readonly TokenAsset[] = deepFreeze(${tsValue(assets)}) as readonly TokenAsset[];`,
-    `export const TOKEN_DEPLOYMENTS: readonly TokenDeployment[] = deepFreeze(${tsValue(deployments)}) as readonly TokenDeployment[];`,
-    "export const TOKEN_ALIASES: readonly TokenAlias[] = deepFreeze([",
+    `export const tokens = /* @__PURE__ */ deepFreeze(${tsValue(groupValue)} as const);`,
+    `export const TOKEN_ASSETS: readonly TokenAsset[] = /* @__PURE__ */ deepFreeze(${tsValue(assets)}) as readonly TokenAsset[];`,
+    `export const TOKEN_DEPLOYMENTS: readonly TokenDeployment[] = /* @__PURE__ */ deepFreeze(${tsValue(deployments)}) as readonly TokenDeployment[];`,
+    "export const TOKEN_ALIASES: readonly TokenAlias[] = /* @__PURE__ */ (() => deepFreeze([",
     ...orderedAliases(catalog).map((alias) => `  { namespace: ${q(alias.namespace)}, name: ${q(alias.name)}, deploymentId: ${tokenAliasReference(alias, "typescript")} },`),
-    "]) as readonly TokenAlias[];",
+    "]) as readonly TokenAlias[])();",
   ];
   return lines.join("\n") + "\n";
 }

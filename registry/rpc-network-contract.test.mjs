@@ -37,7 +37,7 @@ import {
 const clone = (value) => structuredClone(value);
 
 const EXPECTED_RENDER_HASHES = Object.freeze({
-  typescript: "78fb0eaca8ff2abfe3b641d1b8cbea20e77c118f20492ff0acad77ea96d59b02",
+  typescript: "edd619a07ecb274e7479ab52676b06aade56551446bd114ef68e746516ba6105",
   rust: "037107a5c381a31d7bb3350d20b09792dbf3f475e2a6c61934462c16011de7cd",
   python: "a3bc01f9ecbb12b0e5e606e8266c1b008ba6708ce0a102a959e2e9b1c87230d2",
   go: "394ee0e0e5403b1acb8fd5a75d4989b6d75f12275ff123099858308138864b8c",

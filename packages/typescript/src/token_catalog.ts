@@ -47,58 +47,59 @@ export interface ListTokenDeploymentsOptions {
   readonly stableCurrency?: StableCurrency
 }
 
-const EMPTY_DEPLOYMENTS: readonly TokenDeployment[] = Object.freeze([])
+const EMPTY_DEPLOYMENTS: readonly TokenDeployment[] = /* @__PURE__ */ Object.freeze([])
 
-const assetsById = new Map<string, TokenAsset>(
-  TOKEN_ASSETS.map((asset) => [asset.assetId, asset]),
+const assetsById = /* @__PURE__ */ new Map<string, TokenAsset>(
+  /* @__PURE__ */ TOKEN_ASSETS.map((asset) => [asset.assetId, asset]),
 )
 
-const deploymentsById = new Map<string, TokenDeployment>(
-  TOKEN_DEPLOYMENTS.map((deployment) => [deployment.deploymentId, deployment]),
+const deploymentsById = /* @__PURE__ */ new Map<string, TokenDeployment>(
+  /* @__PURE__ */ TOKEN_DEPLOYMENTS.map((deployment) => [deployment.deploymentId, deployment]),
 )
 
-const deploymentsBySymbol = new Map<string, readonly TokenDeployment[]>()
-for (const deployment of TOKEN_DEPLOYMENTS) {
-  const key = `${deployment.chainId}\u0000${deployment.symbol}`
-  const existing = deploymentsBySymbol.get(key)
-  if (existing) {
-    deploymentsBySymbol.set(key, [...existing, deployment])
-  } else {
-    deploymentsBySymbol.set(key, [deployment])
+const groupBySymbol = (): ReadonlyMap<string, readonly TokenDeployment[]> => {
+  const groups = new Map<string, readonly TokenDeployment[]>()
+  for (const deployment of TOKEN_DEPLOYMENTS) {
+    const key = `${deployment.chainId}\u0000${deployment.symbol}`
+    groups.set(key, [...groups.get(key) ?? [], deployment])
   }
-}
-
-for (const [key, deployments] of deploymentsBySymbol) {
-  deploymentsBySymbol.set(
-    key,
-    Object.freeze(
-      [...deployments].sort((left, right) =>
-        left.deploymentId < right.deploymentId
-          ? -1
-          : left.deploymentId > right.deploymentId
-            ? 1
-            : 0,
+  for (const [key, deployments] of groups) {
+    groups.set(
+      key,
+      Object.freeze(
+        [...deployments].sort((left, right) =>
+          left.deploymentId < right.deploymentId
+            ? -1
+            : left.deploymentId > right.deploymentId
+              ? 1
+              : 0,
+        ),
       ),
-    ),
-  )
+    )
+  }
+  return groups
 }
 
-const deploymentsByAddress = new Map<string, TokenDeployment>()
-for (const deployment of TOKEN_DEPLOYMENTS) {
-  if (deployment.address === null || deployment.address === '') continue
+const indexByAddress = (): ReadonlyMap<string, TokenDeployment> => {
+  const index = new Map<string, TokenDeployment>()
+  for (const deployment of TOKEN_DEPLOYMENTS) {
+    if (deployment.address === null || deployment.address === '') continue
 
-  const normalizedAddress = isEvmChain(deployment.chainId)
-    ? normalizeEvmAddress(deployment.address)
-    : deployment.address
-  if (normalizedAddress === undefined || isZeroEvmAddress(normalizedAddress)) {
-    continue
-  }
+    const normalizedAddress = isEvmChain(deployment.chainId)
+      ? normalizeEvmAddress(deployment.address)
+      : deployment.address
+    if (normalizedAddress === undefined || isZeroEvmAddress(normalizedAddress)) {
+      continue
+    }
 
-  const key = `${deployment.chainId}\u0000${normalizedAddress}`
-  if (!deploymentsByAddress.has(key)) {
-    deploymentsByAddress.set(key, deployment)
+    const key = `${deployment.chainId}\u0000${normalizedAddress}`
+    if (!index.has(key)) index.set(key, deployment)
   }
+  return index
 }
+
+const deploymentsBySymbol = /* @__PURE__ */ groupBySymbol()
+const deploymentsByAddress = /* @__PURE__ */ indexByAddress()
 
 /**
  * Return an asset by its opaque, exact asset ID.

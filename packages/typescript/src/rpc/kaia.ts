@@ -1,10 +1,12 @@
 import { KAIA_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const KAIA_RPC_METHODS: readonly string[] = Object.freeze([
-  ...KAIA_DOCUMENTED_METHODS,
-])
+export const KAIA_RPC_METHODS = /* @__PURE__ */ listMethods(KAIA_DOCUMENTED_METHODS)
 
 export interface KaiaRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

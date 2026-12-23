@@ -1,10 +1,12 @@
 import { MONAD_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const MONAD_RPC_METHODS: readonly string[] = Object.freeze([
-  ...MONAD_DOCUMENTED_METHODS,
-])
+export const MONAD_RPC_METHODS = /* @__PURE__ */ listMethods(MONAD_DOCUMENTED_METHODS)
 
 export interface MonadRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

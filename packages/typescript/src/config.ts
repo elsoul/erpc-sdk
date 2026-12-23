@@ -1,5 +1,35 @@
+import {
+  DEFAULT_AVALANCHE_ENDPOINT,
+  DEFAULT_ENDPOINT,
+  directHeaders,
+  explicitAuthority,
+  hasUserInfo,
+  normalizeLegacyEndpoint,
+  parseDirectUrl,
+  requireFetch,
+  resolveApiKey,
+  resolveRpcEndpoint,
+  resolveTimeout,
+  type ResolvedRpcEndpointConfig,
+  type RpcEndpointConfig,
+} from './endpoints'
 import { ErpcConfigError } from './errors'
-import { RPC_NETWORK_CONTRACT } from './generated/rpc_network_contract'
+import {
+  DEFAULT_ARBITRUM_ENDPOINT,
+  DEFAULT_ARC_ENDPOINT,
+  DEFAULT_BASE_ENDPOINT,
+  DEFAULT_BSC_ENDPOINT,
+  DEFAULT_HYPERLIQUID_ENDPOINT,
+  DEFAULT_KAIA_ENDPOINT,
+  DEFAULT_MONAD_ENDPOINT,
+  DEFAULT_NEAR_ENDPOINT,
+  DEFAULT_OPTIMISM_ENDPOINT,
+  DEFAULT_POLYGON_ENDPOINT,
+  DEFAULT_ROBINHOOD_ENDPOINT,
+  DEFAULT_SONEIUM_ENDPOINT,
+  DEFAULT_SUI_ENDPOINT,
+  DEFAULT_TRON_ENDPOINT,
+} from './generated/rpc_network_contract'
 import type { ArbitrumRpcEndpointConfig } from './rpc/arbitrum'
 import type { BitcoinRpcEndpointConfig } from './rpc/bitcoin'
 import type { BscRpcEndpointConfig } from './rpc/bsc'
@@ -14,69 +44,36 @@ import type { SoneiumRpcEndpointConfig } from './rpc/soneium'
 import type { RobinhoodRpcEndpointConfig } from './rpc/robinhood'
 import type { SuiGrpcWebEndpointConfig } from './rpc/sui'
 import type { TronHttpEndpointConfig, TronRpcEndpointConfig } from './rpc/tron'
-import { wrapFetch } from './transport/fetch'
 
-interface GeneratedEndpointMode {
-  readonly mode: string
-  readonly publicDefault: string | null
+export {
+  DEFAULT_AVALANCHE_ENDPOINT,
+  DEFAULT_ENDPOINT,
+  DEFAULT_TIMEOUT_MS,
+  type ResolvedRpcEndpointConfig,
+  type RpcEndpointConfig,
+} from './endpoints'
+export {
+  DEFAULT_ARBITRUM_ENDPOINT,
+  DEFAULT_ARC_ENDPOINT,
+  DEFAULT_BASE_ENDPOINT,
+  DEFAULT_BSC_ENDPOINT,
+  DEFAULT_HYPERLIQUID_ENDPOINT,
+  DEFAULT_KAIA_ENDPOINT,
+  DEFAULT_MONAD_ENDPOINT,
+  DEFAULT_NEAR_ENDPOINT,
+  DEFAULT_OPTIMISM_ENDPOINT,
+  DEFAULT_POLYGON_ENDPOINT,
+  DEFAULT_ROBINHOOD_ENDPOINT,
+  DEFAULT_SONEIUM_ENDPOINT,
+  DEFAULT_SUI_ENDPOINT,
+  DEFAULT_TRON_ENDPOINT,
 }
 
-interface GeneratedClientContract {
-  readonly clientContractId: string
-  readonly endpointModes: readonly GeneratedEndpointMode[]
-}
-
-interface GeneratedContract {
-  readonly clientContracts: readonly GeneratedClientContract[]
-}
-
-const generatedContract = RPC_NETWORK_CONTRACT as unknown as GeneratedContract
-
-const generatedPublicDefault = (clientContractId: string): string => {
-  const client = generatedContract.clientContracts.find(
-    (candidate) => candidate.clientContractId === clientContractId,
-  )
-  const value = client?.endpointModes.find((mode) => mode.mode === 'hosted')?.publicDefault
-  if (value === null || value === undefined) {
-    throw new Error(`Missing generated public endpoint: ${clientContractId}`)
-  }
-  return value
-}
-
-export const DEFAULT_ENDPOINT = 'https://edge.erpc.global'
-export const DEFAULT_AVALANCHE_ENDPOINT = 'https://ava-rpc.erpc.global'
-export const DEFAULT_BASE_ENDPOINT = generatedPublicDefault('client-base-rpc')
-export const DEFAULT_ARBITRUM_ENDPOINT = generatedPublicDefault('client-arbitrum-rpc')
-export const DEFAULT_POLYGON_ENDPOINT = generatedPublicDefault('client-polygon-rpc')
-export const DEFAULT_BSC_ENDPOINT = generatedPublicDefault('client-bsc-rpc')
-export const DEFAULT_OPTIMISM_ENDPOINT = generatedPublicDefault('client-optimism-rpc')
-export const DEFAULT_KAIA_ENDPOINT = generatedPublicDefault('client-kaia-rpc')
-export const DEFAULT_SONEIUM_ENDPOINT = generatedPublicDefault('client-soneium-rpc')
-export const DEFAULT_MONAD_ENDPOINT = generatedPublicDefault('client-monad-rpc')
-export const DEFAULT_HYPERLIQUID_ENDPOINT = generatedPublicDefault('client-hyperliquid-rpc')
-export const DEFAULT_ARC_ENDPOINT = generatedPublicDefault('client-arc-rpc')
-export const DEFAULT_ROBINHOOD_ENDPOINT = generatedPublicDefault('client-robinhood-rpc')
-export const DEFAULT_NEAR_ENDPOINT = generatedPublicDefault('client-near-rpc')
-export const DEFAULT_TRON_ENDPOINT = generatedPublicDefault('client-tron-rpc')
-export const DEFAULT_SUI_ENDPOINT = generatedPublicDefault('client-sui-grpc')
 export const DEFAULT_ACCOUNT_ENDPOINT = 'https://solana-rpc.erpc.global'
 export const DEFAULT_USER_ENDPOINT = 'https://user-api.erpc.global'
-export const DEFAULT_TIMEOUT_MS = 30_000
-
-export interface RpcEndpointConfig {
-  readonly headers?: Readonly<Record<string, string>>
-  readonly httpUrl: string
-  readonly webSocketUrl?: string
-}
 
 /** Caller-owned Base endpoints. Subscriptions need `webSocketUrl`. */
 export interface BaseRpcEndpointConfig extends RpcEndpointConfig {}
-
-export interface ResolvedRpcEndpointConfig {
-  readonly headers: Readonly<Record<string, string>>
-  readonly httpUrl: URL
-  readonly webSocketUrl?: URL
-}
 
 export interface ResolvedBitcoinRpcEndpointConfig {
   readonly headers: Readonly<Record<string, string>>
@@ -184,23 +181,6 @@ export interface ResolvedErpcClientConfig {
   readonly webSocket?: typeof globalThis.WebSocket
 }
 
-const requireFetch = (provided?: typeof globalThis.fetch) => {
-  const implementation = provided ?? globalThis.fetch
-  if (typeof implementation !== 'function') {
-    throw new ErpcConfigError(
-      'A Fetch API implementation is required in this runtime',
-    )
-  }
-  return wrapFetch(implementation)
-}
-
-const normalizeLegacyEndpoint = (endpoint: URL): URL => {
-  endpoint.search = ''
-  endpoint.hash = ''
-  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') || '/'
-  return endpoint
-}
-
 const normalizeHostedEndpoint = (value: unknown, namespace: string): URL => {
   if (typeof value !== 'string') {
     throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
@@ -224,88 +204,6 @@ const normalizeHostedEndpoint = (value: unknown, namespace: string): URL => {
     throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
   }
   return normalizeLegacyEndpoint(endpoint)
-}
-
-const explicitAuthority = (value: string): boolean =>
-  /^[a-z][a-z\d+.-]*:\/\//iu.test(value)
-
-const hasUserInfo = (value: string): boolean => {
-  const separator = value.indexOf('://')
-  if (separator === -1) return false
-  const authorityAndPath = value.slice(separator + 3)
-  const authority = authorityAndPath.split(/[/?#]/u, 1)[0] ?? ''
-  return authority.length === 0 || authority.includes('@')
-}
-
-const parseDirectUrl = (
-  value: unknown,
-  namespace: string,
-  kind: 'HTTP(S)' | 'WS(S)',
-): URL => {
-  if (typeof value !== 'string') {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
-  const input = value.trim()
-  if (!input || !explicitAuthority(input) || input.includes('#') || hasUserInfo(input)) {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
-
-  let url: URL
-  try {
-    url = new URL(input)
-  } catch {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
-
-  const allowed = kind === 'HTTP(S)'
-    ? url.protocol === 'http:' || url.protocol === 'https:'
-    : url.protocol === 'ws:' || url.protocol === 'wss:'
-  if (!allowed || !url.hostname || url.username || url.password) {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
-  return url
-}
-
-const directHeaders = (
-  value: unknown,
-  namespace: string,
-): Readonly<Record<string, string>> => {
-  if (value === undefined) return {}
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ErpcConfigError(`${namespace} headers must be string values`)
-  }
-  const result: Record<string, string> = {}
-  for (const [name, header] of Object.entries(value)) {
-    if (typeof header !== 'string') {
-      throw new ErpcConfigError(`${namespace} headers must be string values`)
-    }
-    result[name] = header
-  }
-  return Object.freeze(result)
-}
-
-const resolveRpcEndpoint = (
-  value: unknown,
-  namespace: string,
-): ResolvedRpcEndpointConfig => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ErpcConfigError(`${namespace} must define an HTTP(S) URL`)
-  }
-  const config = value as Record<string, unknown>
-  const httpUrl = parseDirectUrl(config.httpUrl, `${namespace}.httpUrl`, 'HTTP(S)')
-  const webSocketUrl = config.webSocketUrl === undefined
-    ? undefined
-    : parseDirectUrl(
-      config.webSocketUrl,
-      `${namespace}.webSocketUrl`,
-      'WS(S)',
-    )
-  const headers = directHeaders(config.headers, namespace)
-  return {
-    headers,
-    httpUrl,
-    ...(webSocketUrl === undefined ? {} : { webSocketUrl }),
-  }
 }
 
 const resolveSealedRpcEndpoint = (
@@ -339,13 +237,7 @@ const resolveSuiGrpcWebEndpoint = (
 export const resolveConfig = (
   config: ErpcClientConfig,
 ): ResolvedErpcClientConfig => {
-  const configuredApiKey = config.apiKey === undefined
-    ? undefined
-    : typeof config.apiKey === 'string'
-      ? config.apiKey.trim()
-      : (() => {
-          throw new ErpcConfigError('apiKey must be a string')
-        })()
+  const apiKey = resolveApiKey(config.apiKey)
 
   const solanaRpc = config.solanaRpc === undefined
     ? undefined
@@ -424,10 +316,9 @@ export const resolveConfig = (
     tronRpc !== undefined ||
     tronHttp !== undefined ||
     suiGrpcWeb !== undefined
-  if (!configuredApiKey && !hasDirectRpc) {
+  if (apiKey === undefined && !hasDirectRpc) {
     throw new ErpcConfigError('apiKey must not be empty')
   }
-  const apiKey = configuredApiKey || undefined
 
   let endpoint: URL
   let avalancheEndpoint: URL
@@ -580,10 +471,7 @@ export const resolveConfig = (
     throw new ErpcConfigError('userEndpoint must use HTTP or HTTPS')
   }
 
-  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    throw new ErpcConfigError('timeoutMs must be a positive finite number')
-  }
+  const timeoutMs = resolveTimeout(config.timeoutMs)
 
   return {
     accountEndpoint,
@@ -631,22 +519,4 @@ export const resolveConfig = (
       ? {}
       : { webSocket: config.webSocket }),
   }
-}
-
-export const endpointWithPath = (endpoint: URL, path: string): URL => {
-  const url = new URL(endpoint)
-  const base = endpoint.pathname.replace(/\/+$/, '')
-  url.pathname = `${base}/${path.replace(/^\/+/, '')}`
-  return url
-}
-
-export const websocketUrl = (
-  endpoint: URL,
-  apiKey: string,
-  path = '',
-): URL => {
-  const url = endpointWithPath(endpoint, path)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  url.searchParams.set('api-key', apiKey)
-  return url
 }

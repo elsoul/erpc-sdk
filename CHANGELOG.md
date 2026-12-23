@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- TypeScript: a bundler leaves out the parts of the package that a program does not use.
+  Minified with esbuild, one error class is 3 KB instead of 136 KB, and `createErpcClient`
+  is 185 KB instead of 262 KB. Until now the network contract, the token, DEX, and
+  ranking catalogs, and most of the method lists were in every program.
+- TypeScript: `createErpcSolanaClient`, `createErpcEthereumClient`, and
+  `createErpcAvalancheClient` create the client of one chain, about 26 KB. Each is the
+  same as that part of `createTypedErpcClient`, with the same settings and errors.
+- Docs: the TypeScript guide shows how to limit the rate of requests.
+
 ## 0.17.0 — 2026-12-23
 
 - The five packages move from 0.16.1 to 0.17.0, and so does the Node.js addon

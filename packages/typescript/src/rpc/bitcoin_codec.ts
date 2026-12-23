@@ -6,13 +6,12 @@ import {
   credentialVariants,
   redactString,
 } from '../errors'
+import { listMethods } from './documented'
 import type { JsonRpcId, JsonRpcErrorObject } from './types'
 
-export const BITCOIN_RPC_METHODS: readonly string[] = Object.freeze([
-  ...BITCOIN_DOCUMENTED_METHODS,
-])
+export const BITCOIN_RPC_METHODS = /* @__PURE__ */ listMethods(BITCOIN_DOCUMENTED_METHODS)
 
-export const BITCOIN_RESPONSE_LIMITS = Object.freeze({
+export const BITCOIN_RESPONSE_LIMITS = /* @__PURE__ */ Object.freeze({
   maxBodyBytes: 67_108_864,
   maxDepth: 64,
   maxTokens: 1_000_000,

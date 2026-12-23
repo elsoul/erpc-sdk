@@ -48,7 +48,7 @@ const deepFreeze = <T>(value: T): Readonly<T> => {
 export const TOKEN_CATALOG_VERSION = "1.1.0" as const;
 export const TOKEN_CATALOG_AS_OF_DATE = "2026-09-26" as const;
 export const TOKEN_CATALOG_CONTENT_DIGEST = "cca180df1846def0ec98f4e55b84cc46614c60d7a8c4a91c66dc9715c710ba73" as const;
-export const TOKEN_CHAIN_IDS = deepFreeze({
+export const TOKEN_CHAIN_IDS = /* @__PURE__ */ deepFreeze({
   "ethereumMainnet": "eip155:1",
   "solanaMainnet": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
   "avalancheCMainnet": "eip155:43114",
@@ -61,7 +61,7 @@ export const TOKEN_CHAIN_IDS = deepFreeze({
 };
 export type TokenChainId = (typeof TOKEN_CHAIN_IDS)[keyof typeof TOKEN_CHAIN_IDS];
 
-export const tokens = deepFreeze({
+export const tokens = /* @__PURE__ */ deepFreeze({
   "avalancheC": {
     "AUSD": "deployment-0035",
     "AVAX": "deployment-0003",
@@ -144,7 +144,7 @@ export const tokens = deepFreeze({
     "ZUSD": "deployment-0050"
   }
 } as const);
-export const TOKEN_ASSETS: readonly TokenAsset[] = deepFreeze([
+export const TOKEN_ASSETS: readonly TokenAsset[] = /* @__PURE__ */ deepFreeze([
   {
     "assetId": "asset-0001",
     "name": "Ether",
@@ -538,7 +538,7 @@ export const TOKEN_ASSETS: readonly TokenAsset[] = deepFreeze([
     "economicReferenceAssetId": null
   }
 ]) as readonly TokenAsset[];
-export const TOKEN_DEPLOYMENTS: readonly TokenDeployment[] = deepFreeze([
+export const TOKEN_DEPLOYMENTS: readonly TokenDeployment[] = /* @__PURE__ */ deepFreeze([
   {
     "deploymentId": "deployment-0001",
     "assetId": "asset-0001",
@@ -1708,7 +1708,7 @@ export const TOKEN_DEPLOYMENTS: readonly TokenDeployment[] = deepFreeze([
     "replacedByDeploymentId": null
   }
 ]) as readonly TokenDeployment[];
-export const TOKEN_ALIASES: readonly TokenAlias[] = deepFreeze([
+export const TOKEN_ALIASES: readonly TokenAlias[] = /* @__PURE__ */ (() => deepFreeze([
   { namespace: "avalancheC", name: "AUSD", deploymentId: tokens.avalancheC.AUSD },
   { namespace: "avalancheC", name: "AVAX", deploymentId: tokens.avalancheC.AVAX },
   { namespace: "avalancheC", name: "DISCOVERED_0A7F98C8752F15EE", deploymentId: tokens.avalancheC.DISCOVERED_0A7F98C8752F15EE },
@@ -1782,4 +1782,4 @@ export const TOKEN_ALIASES: readonly TokenAlias[] = deepFreeze([
   { namespace: "solana", name: "WSOL", deploymentId: tokens.solana.WSOL },
   { namespace: "solana", name: "WSOL_TOKEN_2022", deploymentId: tokens.solana.WSOL_TOKEN_2022 },
   { namespace: "solana", name: "ZUSD", deploymentId: tokens.solana.ZUSD },
-]) as readonly TokenAlias[];
+]) as readonly TokenAlias[])();

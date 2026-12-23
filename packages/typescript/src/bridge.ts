@@ -44,7 +44,7 @@ export type BridgeErrorCode =
 
 export const BRIDGE_ERROR_MESSAGES: Readonly<
   Record<BridgeErrorCode, string>
-> = Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
   BRIDGE_INVALID_ARGUMENT: 'Bridge request is invalid',
   BRIDGE_UNSUPPORTED_ROUTE: 'Bridge route is unsupported',
   BRIDGE_PROVIDER_AUTH_REQUIRED: 'Bridge provider authentication is required',
@@ -348,7 +348,7 @@ const EVM_SIGNATURE = /^0x[0-9a-fA-F]{130}$/u
 const HEX_BYTES = /^0x[0-9a-fA-F]*$/u
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-const DEPENDENCIES = Object.freeze([
+const DEPENDENCIES = /* @__PURE__ */ Object.freeze([
   'mayan-hosted-quote-api',
   'mayan-hosted-transaction-builder',
   'mayan-hosted-source-swap-builder',
@@ -357,7 +357,7 @@ const DEPENDENCIES = Object.freeze([
   'wormhole-guardian-messaging',
   'mayan-explorer-indexer',
 ])
-const DIRECT_USDC_DEPENDENCIES = Object.freeze([
+const DIRECT_USDC_DEPENDENCIES = /* @__PURE__ */ Object.freeze([
   'mayan-hosted-quote-api',
   'mayan-hosted-transaction-builder',
   'swift-auction-solvers',
@@ -377,14 +377,17 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-const parsedCapabilities = JSON.parse(BRIDGE_CAPABILITIES_JSON) as unknown
-const BRIDGE_CAPABILITIES: readonly BridgeCapability[] = deepFreeze(
-  (Array.isArray(parsedCapabilities)
-    ? parsedCapabilities
-    : isRecord(parsedCapabilities) && Array.isArray(parsedCapabilities.capabilities)
-      ? parsedCapabilities.capabilities
-      : []) as BridgeCapability[],
-)
+const readCapabilities = (): readonly BridgeCapability[] => {
+  const parsed = JSON.parse(BRIDGE_CAPABILITIES_JSON) as unknown
+  return deepFreeze(
+    (Array.isArray(parsed)
+      ? parsed
+      : isRecord(parsed) && Array.isArray(parsed.capabilities)
+        ? parsed.capabilities
+        : []) as BridgeCapability[],
+  )
+}
+const BRIDGE_CAPABILITIES = /* @__PURE__ */ readCapabilities()
 
 const fail = (code: BridgeErrorCode, status?: number): never => {
   throw new BridgeError(code, status)

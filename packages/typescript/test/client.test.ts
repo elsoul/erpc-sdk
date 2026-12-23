@@ -627,6 +627,9 @@ describe('ERPC client', () => {
     expectTypeOf<EthereumBlock['l1BlockNumber']>().toEqualTypeOf<JsonValue>()
     expectTypeOf(typed.avalanche.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<readonly EthereumLog[]>()
 
+    type Chain = 'avalanche' | 'ethereum' | 'solana'
+    expectTypeOf<Pick<TypedErpcClient, Chain>>().toExtend<Record<Chain, Record<string, unknown>>>()
+
     // Code written against `ErpcClient` compiles as before.
     const { ethereum, solana } = client
     expectTypeOf(ethereum.rpc.eth_getLogs().send).returns.resolves.toEqualTypeOf<JsonValue>()

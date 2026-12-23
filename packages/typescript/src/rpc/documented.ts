@@ -31,6 +31,10 @@ const RESULT_CHECKS: Readonly<
   'nullable-json': () => true,
 }
 
+/** The public list of a chain's method names. */
+export const listMethods = (methods: readonly string[]): readonly string[] =>
+  Object.freeze([...methods])
+
 /** Drops omitted trailing arguments; an omitted middle one is sent as null. */
 export const positionalParams = (args: readonly unknown[]): readonly unknown[] => {
   let length = args.length

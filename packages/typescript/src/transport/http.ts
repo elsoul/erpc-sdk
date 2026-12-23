@@ -9,7 +9,7 @@ import {
   hostedRedactionVariants,
   redactJsonRpcError,
 } from '../errors'
-import { endpointWithPath } from '../config'
+import { endpointWithPath } from '../endpoints'
 import { parseExactIntegers } from './exact_json'
 import { httpError, transportError } from './failure'
 import { requestJson } from './request_json'

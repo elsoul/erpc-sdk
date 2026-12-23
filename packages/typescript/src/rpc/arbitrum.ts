@@ -1,10 +1,12 @@
 import { ARBITRUM_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const ARBITRUM_RPC_METHODS: readonly string[] = Object.freeze([
-  ...ARBITRUM_DOCUMENTED_METHODS,
-])
+export const ARBITRUM_RPC_METHODS = /* @__PURE__ */ listMethods(ARBITRUM_DOCUMENTED_METHODS)
 
 export interface ArbitrumRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

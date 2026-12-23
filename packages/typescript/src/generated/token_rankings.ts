@@ -6,7 +6,7 @@ export interface TokenRankingCoverage { readonly chainId: string; readonly total
 export interface TokenRankingMetadata { readonly schemaVersion: 1; readonly metric: TokenRankingMetric | null; readonly asOf: string | null; readonly contentDigest: string; readonly status: TokenRankingStatus; readonly coverage: readonly TokenRankingCoverage[]; readonly sourceIds: readonly string[]; }
 export interface TokenRanking { readonly rank: number; readonly chainId: string; readonly deploymentIds: readonly string[]; readonly metric: TokenRankingMetric; readonly valueNumerator: string; readonly valueDenominator: string; readonly quoteCurrency: 'native' | 'USD'; readonly quoteDeploymentId: string | null; readonly observedAt: string; readonly sourceId: string; readonly sourceAssetId: string | null; }
 const deepFreeze = <T>(value: T): Readonly<T> => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child); } return value as Readonly<T>; };
-export const TOKEN_RANKINGS_METADATA = deepFreeze({
+export const TOKEN_RANKINGS_METADATA = /* @__PURE__ */ deepFreeze({
   "schemaVersion": 1,
   "metric": "onchain-total-supply-value-native",
   "asOf": "2026-09-16T16:41:59Z",
@@ -41,7 +41,7 @@ export const TOKEN_RANKINGS_METADATA = deepFreeze({
     "rpc-solana-mainnet"
   ]
 }) as TokenRankingMetadata;
-export const TOKEN_RANKINGS = deepFreeze([
+export const TOKEN_RANKINGS = /* @__PURE__ */ deepFreeze([
   {
     "rank": 1,
     "chainId": "eip155:1",
@@ -178,8 +178,8 @@ export const TOKEN_RANKINGS = deepFreeze([
     "sourceAssetId": null
   }
 ]) as readonly TokenRanking[];
-export const TOKEN_RANKINGS_CONTENT_DIGEST = TOKEN_RANKINGS_METADATA.contentDigest;
-export const TOKEN_RANKINGS_BY_CHAIN = deepFreeze({
+export const TOKEN_RANKINGS_CONTENT_DIGEST: string = "26d1dc0a1091c8bfcb475c22877d1ce4ee7384462a184c9d4fc509c57110c0ea";
+export const TOKEN_RANKINGS_BY_CHAIN = /* @__PURE__ */ deepFreeze({
   "eip155:1": [
     {
       "rank": 1,

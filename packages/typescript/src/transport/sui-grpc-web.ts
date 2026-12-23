@@ -9,7 +9,7 @@ import {
   hostedRedactionVariants,
   redactJsonRpcError,
 } from '../errors'
-import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
+import { SUI_RELEASED_PATHS } from '../generated/rpc_network_contract'
 import { SUI_RPC_V2_METHODS } from '../generated/sui_rpc_v2'
 import {
   SUI_RESPONSE_LIMIT,
@@ -20,34 +20,11 @@ import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
 
 export const SUI_GRPC_WEB_CONTENT_TYPE = 'application/grpc-web+proto'
-interface GeneratedCapability {
-  readonly publicOperation: string
-  readonly wireOperation: string
-}
-interface GeneratedMethodSet {
-  readonly methodSetId: string
-  readonly capabilities?: readonly GeneratedCapability[]
-}
-interface GeneratedContract { readonly methodSets: readonly GeneratedMethodSet[] }
-const generatedMethodSet = (RPC_NETWORK_CONTRACT as unknown as GeneratedContract).methodSets
-  .find((candidate) => candidate.methodSetId === 'sui-unary3')
-if (generatedMethodSet?.capabilities === undefined) throw new Error('Missing generated Sui method set')
-const generatedMethod = (publicOperation: string): string => {
-  const method = generatedMethodSet.capabilities?.find(
-    (candidate) => candidate.publicOperation === publicOperation,
-  )?.wireOperation
-  if (method === undefined) throw new Error(`Missing generated Sui method: ${publicOperation}`)
-  return method
-}
-const releasedMethods = [
-  generatedMethod('getServiceInfo'),
-  generatedMethod('getObject'),
-  generatedMethod('getBalance'),
-] as const
-export const SUI_GRPC_WEB_METHODS = Object.freeze([
-  ...releasedMethods,
-  ...SUI_RPC_V2_METHODS.map(([, path]) => path).filter((path) => !releasedMethods.includes(path)),
+const listPaths = () => Object.freeze([
+  ...SUI_RELEASED_PATHS,
+  ...SUI_RPC_V2_METHODS.map(([, path]) => path).filter((path) => !SUI_RELEASED_PATHS.includes(path)),
 ] as const)
+export const SUI_GRPC_WEB_METHODS = /* @__PURE__ */ listPaths()
 
 export interface SuiGrpcWebTransportConfig {
   readonly apiKey?: string

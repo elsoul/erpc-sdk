@@ -41,7 +41,7 @@ export type SwapQuoteErrorCode =
 
 export const SWAP_QUOTE_ERROR_MESSAGES: Readonly<
   Record<SwapQuoteErrorCode, string>
-> = Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
   SWAP_INVALID_ARGUMENT: 'Swap request is invalid',
   SWAP_UNSUPPORTED_CHAIN: 'Swap chain is unsupported',
   SWAP_UNKNOWN_POOL: 'Swap pool is unknown',
@@ -79,7 +79,7 @@ export type SwapExecutionErrorCode =
 
 export const SWAP_EXECUTION_ERROR_MESSAGES: Readonly<
   Record<SwapExecutionErrorCode, string>
-> = Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
   SWAP_EXECUTION_INVALID_ARGUMENT: 'Swap execution request is invalid',
   SWAP_UNSUPPORTED_EXECUTION:
     'Swap execution is unsupported for the selected records',
@@ -289,8 +289,8 @@ interface SupportedQuoteCapability {
 // Swap eligibility is deliberately a handwritten, reviewed boundary. Catalog
 // growth can add lookup and ranking records without granting RPC quote access.
 const SUPPORTED_QUOTE_CAPABILITIES: readonly SupportedQuoteCapability[] =
-  Object.freeze([
-    Object.freeze({
+  /* @__PURE__ */ Object.freeze([
+    /* @__PURE__ */ Object.freeze({
       chainId: 'eip155:1',
       dexDeploymentId: 'dex-deployment-0001',
       factoryAddress: '0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f',
@@ -308,7 +308,7 @@ const SUPPORTED_QUOTE_CAPABILITIES: readonly SupportedQuoteCapability[] =
       feeNumerator: '3',
       feeDenominator: '1000',
     }),
-    Object.freeze({
+    /* @__PURE__ */ Object.freeze({
       chainId: 'eip155:43114',
       dexDeploymentId: 'dex-deployment-0002',
       factoryAddress: '0x9ad6c38be94206ca50bb0d90783181662f0cfa10',
@@ -401,7 +401,7 @@ const matchesSupportedQuoteCapability = (
       ))
   )
 }
-const DEFAULT_FRESHNESS: NormalizedFreshness = Object.freeze({
+const DEFAULT_FRESHNESS: NormalizedFreshness = /* @__PURE__ */ Object.freeze({
   maxBlockAgeSeconds: 120,
   maxBlockLag: 3,
   maxClockSkewSeconds: 5,
@@ -1702,8 +1702,8 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-const EXECUTION_CAPABILITIES = deepFreeze(
-  JSON.parse(SWAP_EXECUTION_CAPABILITIES_JSON) as SwapExecutionCapability[],
+const EXECUTION_CAPABILITIES = /* @__PURE__ */ deepFreeze(
+  /* @__PURE__ */ JSON.parse(SWAP_EXECUTION_CAPABILITIES_JSON) as SwapExecutionCapability[],
 )
 
 /** Internal constructor used by the configured client and package tests. */

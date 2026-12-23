@@ -1,10 +1,12 @@
 import { ROBINHOOD_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const ROBINHOOD_RPC_METHODS: readonly string[] = Object.freeze([
-  ...ROBINHOOD_DOCUMENTED_METHODS,
-])
+export const ROBINHOOD_RPC_METHODS = /* @__PURE__ */ listMethods(ROBINHOOD_DOCUMENTED_METHODS)
 
 export interface RobinhoodRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

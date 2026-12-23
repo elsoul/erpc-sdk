@@ -1,10 +1,12 @@
 import { OPTIMISM_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const OPTIMISM_RPC_METHODS: readonly string[] = Object.freeze([
-  ...OPTIMISM_DOCUMENTED_METHODS,
-])
+export const OPTIMISM_RPC_METHODS = /* @__PURE__ */ listMethods(OPTIMISM_DOCUMENTED_METHODS)
 
 export interface OptimismRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

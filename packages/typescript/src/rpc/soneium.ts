@@ -1,10 +1,12 @@
 import { SONEIUM_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const SONEIUM_RPC_METHODS: readonly string[] = Object.freeze([
-  ...SONEIUM_DOCUMENTED_METHODS,
-])
+export const SONEIUM_RPC_METHODS = /* @__PURE__ */ listMethods(SONEIUM_DOCUMENTED_METHODS)
 
 export interface SoneiumRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>
