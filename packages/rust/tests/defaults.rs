@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use erpc_sdk::{
-    ErpcClient, ErpcClientConfig, ErpcCloudClientConfig, ErpcError, MayanSwiftV2BridgeConfig,
-    MayanSwiftV2LocalBuildConfig, RpcBatchCall,
+    ErpcClient, ErpcClientConfig, ErpcCloudClient, ErpcCloudClientConfig, ErpcError,
+    MayanSwiftV2BridgeConfig, MayanSwiftV2LocalBuildConfig, MonthlyApiKeyUsageParams, RpcBatchCall,
 };
 use serde_json::{Value, json};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
@@ -30,6 +30,7 @@ fn each_service_is_asked_at_its_documented_address_and_for_the_documented_time()
     assert_eq!(cloud.timeout, timeout(&defaults));
 
     let client = ErpcClient::new(config.clone()).unwrap();
+    let index = &client.avalanche.index;
     let source_swap = MayanSwiftV2LocalBuildConfig::new().source_swap_endpoint;
     // Some addresses are the base of the documented one: the path of the call follows.
     for (name, address, path) in [
@@ -40,6 +41,14 @@ fn each_service_is_asked_at_its_documented_address_and_for_the_documented_time()
             "avalanche",
             client.avalanche.rpc.endpoint(),
             "/ext/bc/C/rpc",
+        ),
+        ("avalancheCChainBlocks", index.c_chain_blocks.endpoint(), ""),
+        ("avalanchePChainBlocks", index.p_chain_blocks.endpoint(), ""),
+        ("avalancheXChainBlocks", index.x_chain_blocks.endpoint(), ""),
+        (
+            "avalancheXChainTransactions",
+            index.x_chain_transactions.endpoint(),
+            "",
         ),
         ("base", client.base.rpc.endpoint(), ""),
         ("arbitrum", client.arbitrum.rpc.endpoint(), ""),
@@ -68,6 +77,62 @@ fn each_service_is_asked_at_its_documented_address_and_for_the_documented_time()
             defaults["addresses"][name],
             format!("{address}{path}"),
             "{name}"
+        );
+    }
+    for (name, endpoint) in [
+        ("solana", client.solana.subscriptions.endpoint()),
+        ("ethereum", client.ethereum.subscriptions.endpoint()),
+        ("avalanche", client.avalanche.subscriptions.endpoint()),
+        ("base", client.base.subscriptions().endpoint()),
+    ] {
+        assert_eq!(defaults["webSockets"][name], endpoint, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn each_rest_call_goes_to_its_documented_path() {
+    // This server answers every request with 404.
+    let server = MockServer::start().await;
+    let client = ErpcClient::new(
+        ErpcClientConfig::new("test-secret")
+            .with_account_endpoint(server.uri())
+            .with_user_endpoint(server.uri()),
+    )
+    .unwrap();
+    let cloud =
+        ErpcCloudClient::new(ErpcCloudClientConfig::new("test-secret").with_endpoint(server.uri()))
+            .unwrap();
+    let month = MonthlyApiKeyUsageParams::default;
+    let results = [
+        client.account.get_token_balance().await.err(),
+        client.usage.get_monthly_api_key_usage(month()).await.err(),
+        cloud.usage.get_monthly_api_key_usage(month()).await.err(),
+        cloud.catalog.list().await.err(),
+        cloud.credit.get().await.err(),
+        cloud.resources.list().await.err(),
+        cloud.resources.get("vps1").await.err(),
+        cloud.resources.get_status("vps1").await.err(),
+    ];
+    assert!(results.iter().all(Option::is_some));
+    let addresses = &defaults()["addresses"];
+    let documented = [
+        "account",
+        "usage",
+        "cloudUsage",
+        "cloudCatalog",
+        "cloudCredit",
+        "cloudResources",
+        "cloudResource",
+        "cloudResourceStatus",
+    ]
+    .map(|name| addresses[name].as_str().unwrap());
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), documented.len());
+    for (request, address) in requests.iter().zip(documented) {
+        assert!(
+            address.ends_with(&format!(".erpc.global{}", request.url.path())),
+            "{address}: {}",
+            request.url
         );
     }
 }

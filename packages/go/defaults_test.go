@@ -6,12 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // What applies when a program leaves a field at zero. The record of the public
@@ -21,6 +27,7 @@ type defaultValues struct {
 	Addresses      map[string]string `json:"addresses"`
 	BatchLimit     int               `json:"batchLimit"`
 	TimeoutSeconds int               `json:"timeoutSeconds"`
+	WebSockets     map[string]string `json:"webSockets"`
 }
 
 func readFixture(t *testing.T, name string, value any) {
@@ -37,6 +44,40 @@ func readFixture(t *testing.T, name string, value any) {
 type jsonRPC interface {
 	Batch(context.Context, []BatchCall) ([]json.RawMessage, error)
 	Request(context.Context, string, any, any) error
+}
+
+// One call to each chain, and to each index of Avalanche.
+func chainCalls(ctx context.Context, client *Client) map[string]func() error {
+	rpc := func(rpc jsonRPC, method string) func() error {
+		return func() error { return rpc.Request(ctx, method, []any{}, new(any)) }
+	}
+	index := client.Avalanche.Index
+	return map[string]func() error{
+		"solana":      rpc(client.Solana.RPC, "getSlot"),
+		"ethereum":    rpc(client.Ethereum.RPC, "eth_chainId"),
+		"bitcoin":     rpc(client.Bitcoin.RPC, "getblockcount"),
+		"avalanche":   rpc(client.Avalanche.RPC, "eth_chainId"),
+		"base":        rpc(client.Base.RPC, "eth_chainId"),
+		"arbitrum":    rpc(client.Arbitrum.RPC, "eth_chainId"),
+		"polygon":     rpc(client.Polygon.RPC, "eth_chainId"),
+		"bsc":         rpc(client.Bsc.RPC, "eth_chainId"),
+		"optimism":    rpc(client.Optimism.RPC, "eth_chainId"),
+		"kaia":        rpc(client.Kaia.RPC, "eth_chainId"),
+		"soneium":     rpc(client.Soneium.RPC, "eth_chainId"),
+		"monad":       rpc(client.Monad.RPC, "eth_chainId"),
+		"hyperliquid": rpc(client.Hyperliquid.RPC, "eth_chainId"),
+		"arc":         rpc(client.Arc.RPC, "eth_chainId"),
+		"robinhood":   rpc(client.Robinhood.RPC, "eth_chainId"),
+		"near":        rpc(client.Near.RPC, "status"),
+		"tron":        rpc(client.Tron.RPC, "eth_chainId"),
+		"sui":         func() error { _, err := client.Sui.GRPC.GetServiceInfo(ctx); return err },
+
+		"avalancheCChainBlocks":       rpc(index.CChainBlocks, "getLastAccepted"),
+		"avalanchePChainBlocks":       rpc(index.PChainBlocks, "getLastAccepted"),
+		"avalancheXChainBlocks":       rpc(index.XChainBlocks, "getLastAccepted"),
+		"avalancheXChainTransactions": rpc(index.XChainTransactions, "getLastAccepted"),
+		"tronWallet":                  func() error { _, err := client.Tron.Wallet.GetNowBlock(ctx); return err },
+	}
 }
 
 func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *testing.T) {
@@ -75,28 +116,7 @@ func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *test
 	bridge, bridgeWithLocalBuild := newBridge(nil), newBridge(&MayanSwiftV2LocalBuildConfig{})
 
 	ctx := context.Background()
-	rpc := func(rpc jsonRPC, method string) func() error {
-		return func() error { return rpc.Request(ctx, method, []any{}, new(any)) }
-	}
 	calls := map[string]func() error{
-		"solana":      rpc(client.Solana.RPC, "getSlot"),
-		"ethereum":    rpc(client.Ethereum.RPC, "eth_chainId"),
-		"bitcoin":     rpc(client.Bitcoin.RPC, "getblockcount"),
-		"avalanche":   rpc(client.Avalanche.RPC, "eth_chainId"),
-		"base":        rpc(client.Base.RPC, "eth_chainId"),
-		"arbitrum":    rpc(client.Arbitrum.RPC, "eth_chainId"),
-		"polygon":     rpc(client.Polygon.RPC, "eth_chainId"),
-		"bsc":         rpc(client.Bsc.RPC, "eth_chainId"),
-		"optimism":    rpc(client.Optimism.RPC, "eth_chainId"),
-		"kaia":        rpc(client.Kaia.RPC, "eth_chainId"),
-		"soneium":     rpc(client.Soneium.RPC, "eth_chainId"),
-		"monad":       rpc(client.Monad.RPC, "eth_chainId"),
-		"hyperliquid": rpc(client.Hyperliquid.RPC, "eth_chainId"),
-		"arc":         rpc(client.Arc.RPC, "eth_chainId"),
-		"robinhood":   rpc(client.Robinhood.RPC, "eth_chainId"),
-		"near":        rpc(client.Near.RPC, "status"),
-		"tron":        rpc(client.Tron.RPC, "eth_chainId"),
-		"sui":         func() error { _, err := client.Sui.GRPC.GetServiceInfo(ctx); return err },
 		"account":     func() error { _, err := client.Account.GetTokenBalance(ctx); return err },
 		"usage":       func() error { _, err := client.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
 		"cloudUsage":  func() error { _, err := cloud.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
@@ -113,6 +133,12 @@ func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *test
 			return err
 		},
 	}
+	maps.Copy(calls, chainCalls(ctx, client))
+	calls["cloudCatalog"] = func() error { _, err := cloud.Catalog.List(ctx); return err }
+	calls["cloudCredit"] = func() error { _, err := cloud.Credit.Get(ctx); return err }
+	calls["cloudResources"] = func() error { _, err := cloud.Resources.List(ctx); return err }
+	calls["cloudResource"] = func() error { _, err := cloud.Resources.Get(ctx, "vps1"); return err }
+	calls["cloudResourceStatus"] = func() error { _, err := cloud.Resources.GetStatus(ctx, "vps1"); return err }
 	defaults.Addresses["bridgeSourceSwapWithLocalBuild"] = defaults.Addresses["bridgeSourceSwap"]
 	for name, address := range defaults.Addresses {
 		asked, limit = "", 0
@@ -125,6 +151,108 @@ func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *test
 		if limit.Round(time.Second) != time.Duration(defaults.TimeoutSeconds)*time.Second {
 			t.Errorf("%s: the request may take %s, want %d s", name, limit, defaults.TimeoutSeconds)
 		}
+	}
+}
+
+// ownNodes returns the settings of a client that asks its own node for each chain.
+func ownNodes(host string) Config {
+	config := Config{SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: "http://" + host}}
+	for fields, i := reflect.ValueOf(&config).Elem(), 0; i < fields.NumField(); i++ {
+		if fields.Field(i).Type() == reflect.TypeFor[*RPCEndpointConfig]() {
+			fields.Field(i).Set(reflect.ValueOf(&RPCEndpointConfig{HTTPURL: "http://" + host}))
+		}
+	}
+	node := &RPCEndpointConfig{HTTPURL: "http://" + host, WebSocketURL: "ws://" + host}
+	config.SolanaRPC, config.EthereumRPC, config.AvalancheCRPC, config.BaseRPC = node, node, node, node
+	return config
+}
+
+func TestEachRequestMayTakeTheTimeLimitOfTheClient(t *testing.T) {
+	const timeout = 7 * time.Second
+	var limit time.Duration
+	httpClient := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		deadline, _ := request.Context().Deadline()
+		limit = time.Until(deadline)
+		return nil, errors.New("recorded")
+	})}
+	for kind, config := range map[string]Config{
+		"hosted":    {APIKey: "test-secret"},
+		"own nodes": ownNodes("node.example.test"),
+	} {
+		config.HTTPClient, config.Timeout = httpClient, timeout
+		client, err := NewClient(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, call := range chainCalls(context.Background(), client) {
+			if kind == "own nodes" && strings.Contains(name, "Chain") {
+				continue // An own node has no index of Avalanche.
+			}
+			limit = 0
+			if call() == nil || limit.Round(time.Second) != timeout {
+				t.Errorf("%s, %s: the request may take %s, want %s", kind, name, limit, timeout)
+			}
+		}
+	}
+}
+
+func TestEachSubscriptionMayTakeTheTimeLimitOfTheClient(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	host := silent.Addr().String()
+	url := "http://" + host
+	open := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil); err == nil {
+			defer func() { _ = conn.Close() }()
+			for err == nil {
+				_, _, err = conn.ReadMessage() // No request gets an answer.
+			}
+		}
+	}))
+	defer open.Close()
+	for kind, config := range map[string]Config{
+		"hosted":    {APIKey: "test-secret", Endpoint: url, AvalancheEndpoint: url, BaseEndpoint: url},
+		"own nodes": ownNodes(host),
+		"open":      ownNodes(strings.TrimPrefix(open.URL, "http://")),
+	} {
+		config.Timeout = 50 * time.Millisecond
+		client, err := NewClient(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for name, subscribe := range map[string]func() (*Subscription, error){
+			"solana":    func() (*Subscription, error) { return client.Solana.Subscriptions.AccountSubscribe(ctx, "address") },
+			"ethereum":  func() (*Subscription, error) { return client.Ethereum.Subscriptions.Subscribe(ctx, "newHeads") },
+			"avalanche": func() (*Subscription, error) { return client.Avalanche.Subscriptions.Subscribe(ctx, "newHeads") },
+			"base":      func() (*Subscription, error) { return client.Base.Subscriptions.Subscribe(ctx, "newHeads") },
+		} {
+			if _, err := subscribe(); err == nil || ctx.Err() != nil {
+				t.Errorf("%s, %s: the time limit does not end the subscription: %v", kind, name, err)
+			}
+		}
+	}
+}
+
+func TestEachWebSocketIsOpenedAtItsDocumentedAddress(t *testing.T) {
+	var defaults defaultValues
+	readFixture(t, "default-values.json", &defaults)
+	client, err := NewClient(Config{APIKey: "test-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := map[string]string{
+		"solana":    client.Solana.Subscriptions.Endpoint(),
+		"ethereum":  client.Ethereum.Subscriptions.Endpoint(),
+		"avalanche": client.Avalanche.Subscriptions.Endpoint(),
+		"base":      client.Base.Subscriptions.Endpoint(),
+	}
+	if !reflect.DeepEqual(opened, defaults.WebSockets) {
+		t.Errorf("opened at %v, want %v", opened, defaults.WebSockets)
 	}
 }
 

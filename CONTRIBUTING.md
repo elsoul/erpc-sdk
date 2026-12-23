@@ -60,10 +60,11 @@ A name after `~` is private, and a public signature mentions it: the record chan
 you rename it, and no program breaks.
 
 A default value that is set inside a function is not in the record. Tests hold these
-values. `registry/fixtures/default-values.json` lists the address of each service, the time
-limit, and the size of a batch, and the `defaults` tests of the five packages compare their
-clients with it. For quotes, all five packages replay the `default-` cases in
-`registry/fixtures/swap-quote-cases.json`. A new default of this kind needs a test there.
+values. `registry/fixtures/default-values.json` lists the address of each service and of each
+WebSocket, the time limit, and the size of a batch, and the `defaults` tests of the five
+packages compare their clients with it. For quotes, all five packages replay the `default-`
+cases in `registry/fixtures/swap-quote-cases.json`. A new default of this kind needs a test
+there.
 
 Old imports keep working when you split a file. In Python, import a moved name as itself
 (`from ._http import MAX_BYTES as MAX_BYTES`), because a type checker hides a name that is

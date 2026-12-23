@@ -2,28 +2,36 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
+import socket
 import time
 from collections.abc import Callable
+from dataclasses import fields
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from websockets.asyncio.server import serve
 
 from erpc_sdk import (
     BridgeError,
+    BridgeErrorCode,
     ErpcClient,
     ErpcClientConfig,
     ErpcCloudClient,
     ErpcCloudClientConfig,
     ErpcInvalidResponseError,
     ErpcNotConfiguredError,
+    ErpcTimeoutError,
     ErpcTransportError,
     MayanSwiftV2BridgeClient,
     NearRpcClient,
     RpcEndpointConfig,
+    SuiGrpcWebEndpointConfig,
 )
 from erpc_sdk.near_transport import NearHttpTransport
 from erpc_sdk.types import RpcBatchCall
@@ -50,17 +58,44 @@ def _source_swap() -> dict[str, Any]:
     return {**context, "quote": quote["normalizedQuote"]}
 
 
-@pytest.mark.asyncio
-async def test_each_service_is_asked_at_its_documented_address(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    asked = ""
+_EVM_CHAINS = (
+    "ethereum",
+    "avalanche",
+    "base",
+    "arbitrum",
+    "polygon",
+    "bsc",
+    "optimism",
+    "kaia",
+    "soneium",
+    "monad",
+    "hyperliquid",
+    "arc",
+    "robinhood",
+    "tron",
+)
 
-    def record(request: httpx.Request) -> httpx.Response:
-        nonlocal asked
-        asked = f"{request.url.scheme}://{request.url.host}{request.url.path}"
-        raise httpx.ConnectError("recorded")
 
+def _chain_calls(client: ErpcClient) -> dict[str, Callable[[], Any]]:
+    """One call to each chain."""
+    return {
+        **{name: getattr(client, name).rpc.eth_chain_id for name in _EVM_CHAINS},
+        "solana": client.solana.rpc.get_slot,
+        "bitcoin": client.bitcoin.rpc.get_block_count,
+        "near": client.near.rpc.status,
+        "sui": client.sui.grpc.get_service_info,
+        "tronWallet": client.tron.wallet.get_now_block,
+        "solanaWebSocket": partial(client.solana.subscriptions.account_subscribe, "address"),
+        "ethereumWebSocket": partial(client.ethereum.subscriptions.subscribe, "newHeads"),
+        "avalancheWebSocket": partial(client.avalanche.subscriptions.subscribe, "newHeads"),
+        "baseWebSocket": partial(client.base.subscriptions.subscribe, "newHeads"),
+    }
+
+
+def _bridge_calls(
+    bridge: MayanSwiftV2BridgeClient, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Callable[[], Any]]:
+    """One call to each service of the bridge, 60 seconds before the deadline of a quote."""
     source_swap = _source_swap()
     quote = source_swap["quote"]
     monkeypatch.setattr(time, "time", lambda: int(quote["deadline"]) - 60)
@@ -76,35 +111,133 @@ async def test_each_service_is_asked_at_its_documented_address(
         )
     }
     status = {"sourceChainId": "eip155:1", "sourceTransactionHash": "0x" + "1" * 64}
+    return {
+        "bridgeQuote": lambda: bridge.quote_exact_input(request),
+        "bridgeStatus": lambda: bridge.get_status(status),
+        "bridgeSourceSwap": lambda: bridge.prepare_source_swap(source_swap),
+    }
+
+
+async def _answer(call: Callable[[], Any]) -> Any:
+    pending = call()
+    return await (pending if inspect.isawaitable(pending) else pending.send())
+
+
+@pytest.mark.asyncio
+async def test_each_service_is_asked_at_its_documented_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = ""
+
+    def record(request: httpx.Request) -> httpx.Response:
+        nonlocal asked
+        asked = f"{request.url.scheme}://{request.url.host}{request.url.path}"
+        raise httpx.ConnectError("recorded")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(record)) as http:
         client = ErpcClient(ErpcClientConfig("test-secret"), http_client=http)
         cloud = ErpcCloudClient(ErpcCloudClientConfig("test-secret"), http_client=http)
         bridge = MayanSwiftV2BridgeClient(http_client=http)
         near = NearRpcClient(NearHttpTransport(api_key="test-secret", http_client=http))
+        index = client.avalanche.index
         calls: dict[str, Callable[[], Any]] = {
-            "solana": client.solana.rpc.get_slot,
-            "bitcoin": client.bitcoin.rpc.get_block_count,
-            "near": client.near.rpc.status,
+            **_chain_calls(client),
+            "avalancheCChainBlocks": lambda: index.c_chain_blocks.raw("index.getLastAccepted"),
+            "avalanchePChainBlocks": lambda: index.p_chain_blocks.raw("index.getLastAccepted"),
+            "avalancheXChainBlocks": lambda: index.x_chain_blocks.raw("index.getLastAccepted"),
+            "avalancheXChainTransactions": lambda: index.x_chain_transactions.raw(
+                "index.getLastAccepted"
+            ),
             "nearAlone": near.status,
-            "sui": client.sui.grpc.get_service_info,
             "account": client.account.get_token_balance,
             "usage": client.usage.get_monthly_api_key_usage,
             "cloudUsage": cloud.usage.get_monthly_api_key_usage,
-            "bridgeQuote": lambda: bridge.quote_exact_input(request),
-            "bridgeStatus": lambda: bridge.get_status(status),
-            "bridgeSourceSwap": lambda: bridge.prepare_source_swap(source_swap),
+            "cloudCatalog": cloud.catalog.list,
+            "cloudCredit": cloud.credit.get,
+            "cloudResources": cloud.resources.list,
+            "cloudResource": lambda: cloud.resources.get("vps1"),
+            "cloudResourceStatus": lambda: cloud.resources.get_status("vps1"),
+            **_bridge_calls(bridge, monkeypatch),
         }
         found: dict[str, str] = {}
         documented = {**_DEFAULTS["addresses"], "nearAlone": _DEFAULTS["addresses"]["near"]}
         for name in documented:
-            call = calls.get(name) or getattr(client, name).rpc.eth_chain_id
             asked = ""
             with pytest.raises((BridgeError, ErpcTransportError)):
-                pending = call()
-                await (pending if inspect.isawaitable(pending) else pending.send())
+                await _answer(calls[name])
             found[name] = asked
+        sockets = {
+            name: getattr(client, name).subscriptions._transport.endpoint
+            for name in _DEFAULTS["webSockets"]
+        }
     assert found == documented
+    assert sockets == _DEFAULTS["webSockets"]
+
+
+@pytest.mark.asyncio
+async def test_the_time_limit_of_a_client_ends_each_of_its_requests() -> None:
+    limit = 0.05
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        address = f"127.0.0.1:{silent.getsockname()[1]}"
+        url = f"http://{address}"
+        node = RpcEndpointConfig(url)
+        node_with_websocket = RpcEndpointConfig(url, websocket_url=f"ws://{address}")
+        own_nodes: dict[str, Any] = {
+            field.name: node
+            for field in fields(ErpcClientConfig)
+            if field.name.endswith(("_rpc", "_http"))
+        }
+        for name in ("solana_rpc", "ethereum_rpc", "avalanche_c_rpc", "base_rpc"):
+            own_nodes[name] = node_with_websocket
+        own_nodes["sui_grpc_web"] = SuiGrpcWebEndpointConfig(url)
+        hosts: dict[str, Any] = {
+            field.name: url for field in fields(ErpcClientConfig) if field.name.endswith("endpoint")
+        }
+        async with (
+            ErpcClient(ErpcClientConfig("test-secret", timeout=limit, **hosts)) as hosted,
+            ErpcClient(ErpcClientConfig(timeout=limit, **own_nodes)) as own,
+            ErpcCloudClient(ErpcCloudClientConfig("test-secret", url, timeout=limit)) as cloud,
+        ):
+            calls = {
+                **_chain_calls(hosted),
+                **{f"own {name}": call for name, call in _chain_calls(own).items()},
+                "index": lambda: hosted.avalanche.index.x_chain_blocks.raw("index.getLastAccepted"),
+                "account": hosted.account.get_token_balance,
+                "usage": hosted.usage.get_monthly_api_key_usage,
+                "cloud": cloud.credit.get,
+            }
+            errors = await asyncio.gather(*map(_answer, calls.values()), return_exceptions=True)
+    limits = [getattr(error, "timeout", error) for error in errors]
+    assert dict(zip(calls, limits, strict=True)) == dict.fromkeys(calls, limit)
+
+
+@pytest.mark.asyncio
+async def test_the_time_limit_of_a_client_ends_a_subscription_without_an_answer() -> None:
+    async with serve(lambda connection: connection.wait_closed(), "127.0.0.1", 0) as server:
+        address = f"127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        node = RpcEndpointConfig(f"http://{address}", websocket_url=f"ws://{address}")
+        async with ErpcClient(ErpcClientConfig(timeout=0.5, ethereum_rpc=node)) as client:
+            async with asyncio.timeout(5):
+                with pytest.raises(ErpcTimeoutError) as raised:
+                    await client.ethereum.subscriptions.subscribe("newHeads")
+    assert raised.value.timeout == 0.5
+
+
+@pytest.mark.asyncio
+async def test_the_time_limit_of_a_bridge_client_ends_each_of_its_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def silent(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(silent)) as http:
+        bridge = MayanSwiftV2BridgeClient({"timeout": 0.05}, http_client=http)
+        for call in _bridge_calls(bridge, monkeypatch).values():
+            async with asyncio.timeout(5):
+                with pytest.raises(BridgeError) as raised:
+                    await call()
+            assert raised.value.code == BridgeErrorCode.TIMEOUT
 
 
 @pytest.mark.asyncio
