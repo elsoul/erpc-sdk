@@ -5,15 +5,13 @@ use serde_json::Value;
 
 use crate::bridge::{MayanSwiftV2Allowance, MayanSwiftV2Quote, MayanSwiftV2UnsignedTransaction};
 
-pub(super) const DEFAULT_SOURCE_SWAP_ENDPOINT: &str = "https://price-api.mayan.finance/v3";
+pub(super) use crate::bridge::{
+    ETHEREUM_CHAIN_ID, ETHEREUM_FORWARDER, SOLANA_CHAIN_ID, SOLANA_JUPITER_V6, SOLANA_SWIFT_PROGRAM,
+};
+
 pub(super) const MAYAN_REFERENCE_COMMIT: &str = "c4c98031aaad9264d17630d7b4de0cb18688cf78";
 pub(super) const MAYAN_ORACLE_SDK_VERSION: &str = "15_2_2";
-pub(super) const ETHEREUM_CHAIN_ID: &str = "eip155:1";
-pub(super) const SOLANA_CHAIN_ID: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
-pub(super) const ETHEREUM_FORWARDER: &str = "0x337685fdab40d39bd02028545a4ffa7d287cc3e2";
 pub(super) const ETHEREUM_FORWARDER_PROVIDER: &str = "0x337685fdaB40D39bd02028545a4FfA7D287cC3E2";
-pub(super) const SOLANA_SWIFT_PROGRAM: &str = "mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny";
-pub(super) const SOLANA_JUPITER_V6: &str = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 pub(super) const SOLANA_TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 pub(super) const SOLANA_ASSOCIATED_TOKEN_PROGRAM: &str =
     "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
@@ -38,7 +36,6 @@ pub(super) const SOLANA_RAYDIUM_CLMM_PROGRAM: &str = "CAMMCzo5YL8w4VFF8KVHrK22GG
 pub(super) const SOLANA_RAYDIUM_CLMM_POOL: &str = "2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w";
 pub(super) const SOLANA_INIT_ORDER_DISCRIMINATOR: &str = "204c290c27a284db";
 pub(super) const EVM_SOURCE_SWAP_SELECTOR: &str = "0x3f0bde25";
-pub(super) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 pub(super) const MAX_ROUTER_CALLDATA_BYTES: usize = 16_384;
 pub(super) const MAX_SOLANA_SWAP_ACCOUNTS: usize = 64;
 pub(super) const MAX_SOLANA_SWAP_DATA_BYTES: usize = 4096;

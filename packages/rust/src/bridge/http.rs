@@ -1,4 +1,6 @@
-//! Calls to the provider: the endpoint path, the time limit, cancellation, and the response size limit.
+//! Calls to the provider, and the size limit of a response.
+
+use std::pin::pin;
 
 use reqwest::{Response, header::HeaderValue};
 use tokio_util::sync::CancellationToken;
@@ -6,18 +8,12 @@ use url::Url;
 
 use super::{
     client::MayanSwiftV2BridgeClient,
-    errors::{BridgeErrorCode, BridgeResult, bridge_error, bridge_error_status},
+    errors::{BridgeErrorCode, BridgeResult, bridge_error, bridge_error_status, interrupted},
     strict_json::{ProviderResponse, parse_provider_response},
 };
+use crate::shared::{http::limited_body, limits::limited};
 
 pub(super) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
-
-pub(super) fn endpoint_with_path(base: &Url, path: &str) -> Url {
-    let mut endpoint = base.clone();
-    let prefix = endpoint.path().trim_end_matches('/');
-    endpoint.set_path(&format!("{prefix}/{}", path.trim_start_matches('/')));
-    endpoint
-}
 
 #[derive(Clone, Copy)]
 pub(super) enum ProviderOperation {
@@ -36,9 +32,6 @@ impl MayanSwiftV2BridgeClient {
         operation: ProviderOperation,
         cancellation: Option<&CancellationToken>,
     ) -> BridgeResult<ProviderResponse> {
-        if cancellation.is_some_and(CancellationToken::is_cancelled) {
-            return Err(bridge_error(BridgeErrorCode::Aborted));
-        }
         let mut request = self
             .config
             .http_client
@@ -80,37 +73,31 @@ impl MayanSwiftV2BridgeClient {
             if status != 200 && status != 201 {
                 return Err(bridge_error_status(BridgeErrorCode::ProviderHttp, status));
             }
-            let body = read_response_body(response).await?;
+            let body = read_text(
+                response,
+                BridgeErrorCode::ProviderTransport,
+                BridgeErrorCode::ProviderInvalidResponse,
+            )
+            .await?;
             parse_provider_response(body)
         };
-        let timed = tokio::time::timeout(self.config.timeout, operation);
-        if let Some(cancellation) = cancellation {
-            tokio::select! {
-                biased;
-                () = cancellation.cancelled() => Err(bridge_error(BridgeErrorCode::Aborted)),
-                result = timed => result.map_err(|_| bridge_error(BridgeErrorCode::Timeout))?,
-            }
-        } else {
-            timed
-                .await
-                .map_err(|_| bridge_error(BridgeErrorCode::Timeout))?
-        }
+        limited(self.config.timeout, cancellation, pin!(operation))
+            .await
+            .map_err(interrupted)?
     }
 }
 
-async fn read_response_body(mut response: Response) -> BridgeResult<String> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+/// Reads a response body as text of at most [`MAX_RESPONSE_BYTES`].
+pub(crate) async fn read_text(
+    response: Response,
+    unreadable: BridgeErrorCode,
+    invalid: BridgeErrorCode,
+) -> BridgeResult<String> {
+    limited_body(response, MAX_RESPONSE_BYTES)
         .await
-        .map_err(|_| bridge_error(BridgeErrorCode::ProviderTransport))?
-    {
-        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err(bridge_error(BridgeErrorCode::ProviderInvalidResponse));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    String::from_utf8(bytes).map_err(|_| bridge_error(BridgeErrorCode::ProviderInvalidResponse))
+        .map_err(|_| bridge_error(unreadable))?
+        .and_then(|body| String::from_utf8(body).ok())
+        .ok_or_else(|| bridge_error(invalid))
 }
 
 pub(super) fn percent_encode_path_segment(value: &str) -> String {

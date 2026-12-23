@@ -5,12 +5,15 @@ use serde_json::Value;
 use sha2::{Digest as Sha2Digest, Sha256};
 
 use super::{
-    encoding::{hex_to_bytes, local_error},
-    types::{ETHEREUM_CHAIN_ID, SOLANA_ASSOCIATED_TOKEN_PROGRAM, SOLANA_TOKEN_PROGRAM, UINT64_MAX},
+    encoding::{hex_to_bytes, local_error, local_word_address, write_u16_le},
+    types::{
+        ETHEREUM_CHAIN_ID, SOLANA_ASSOCIATED_TOKEN_PROGRAM, SOLANA_SWIFT_PROGRAM,
+        SOLANA_TOKEN_PROGRAM,
+    },
 };
-use crate::bridge::{
-    BridgeErrorCode, BridgeResult, decode_base58, encode_base58, is_evm_address,
-    normalize_evm_address,
+use crate::{
+    bridge::{BridgeErrorCode, BridgeResult, positive_uint64},
+    shared::encoding::{canonical_uint64, decode_base58, encode_base58, same_address},
 };
 
 pub(super) fn canonical_solana_address(value: &str, code: BridgeErrorCode) -> BridgeResult<String> {
@@ -26,18 +29,10 @@ pub(super) fn local_uint64(
     positive: bool,
     code: BridgeErrorCode,
 ) -> BridgeResult<u64> {
-    if value.is_empty()
-        || value.len() > 20
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return Err(local_error(code));
+    if positive {
+        return positive_uint64(value, code);
     }
-    let parsed = value.parse::<u128>().map_err(|_| local_error(code))?;
-    if parsed > UINT64_MAX || (positive && parsed == 0) {
-        return Err(local_error(code));
-    }
-    u64::try_from(parsed).map_err(|_| local_error(code))
+    canonical_uint64(value).ok_or_else(|| local_error(code))
 }
 
 pub(super) fn local_value_string(
@@ -65,14 +60,7 @@ pub(super) fn local_required_value<'a>(
 }
 
 pub(super) fn local_address_equals(value: Option<&Value>, expected: &str) -> bool {
-    let Some(Value::String(value)) = value else {
-        return false;
-    };
-    if is_evm_address(expected) {
-        is_evm_address(value) && value.eq_ignore_ascii_case(expected)
-    } else {
-        value == expected
-    }
+    matches!(value, Some(Value::String(value)) if same_address(value, expected))
 }
 
 pub(super) fn local_native_address_bytes(
@@ -81,11 +69,7 @@ pub(super) fn local_native_address_bytes(
     code: BridgeErrorCode,
 ) -> BridgeResult<Vec<u8>> {
     if chain_id == ETHEREUM_CHAIN_ID {
-        let address = normalize_evm_address(value, code)?;
-        let bytes = hex_to_bytes(&address).map_err(|_| local_error(code))?;
-        let mut output = vec![0_u8; 12];
-        output.extend(bytes);
-        Ok(output)
+        local_word_address(value, code)
     } else {
         Ok(decode_base58(&canonical_solana_address(value, code)?, 32)
             .map_err(|_| local_error(code))?)
@@ -144,4 +128,25 @@ pub(super) fn associated_token_address(
         SOLANA_ASSOCIATED_TOKEN_PROGRAM,
         code,
     )
+}
+
+/// The account that holds the state of one order.
+pub(super) fn swift_state_address(order_hash: &str, code: BridgeErrorCode) -> BridgeResult<String> {
+    let order_hash = hex_to_bytes(order_hash).map_err(|()| local_error(code))?;
+    find_program_address(
+        &[b"STATE_SOURCE", &order_hash, &write_u16_le(2)],
+        SOLANA_SWIFT_PROGRAM,
+        code,
+    )
+}
+
+/// The state account of one order, and its token account.
+pub(super) fn swift_state_accounts(
+    order_hash: &str,
+    mint: &str,
+    code: BridgeErrorCode,
+) -> BridgeResult<(String, String)> {
+    let state = swift_state_address(order_hash, code)?;
+    let token_account = associated_token_address(&state, mint, true, code)?;
+    Ok((state, token_account))
 }

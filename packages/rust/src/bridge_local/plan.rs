@@ -3,10 +3,8 @@
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    address::{
-        associated_token_address, canonical_solana_address, find_program_address, local_uint64,
-    },
-    encoding::{hex_to_bytes, local_error, sha256_hex, write_u16_le},
+    address::{canonical_solana_address, swift_state_accounts},
+    encoding::{local_error, sha256_hex},
     order::{hash_order, parse_local_quote, plan_hash, quote_binding_hash},
     route::{local_destination_minimum_compatibility, local_route, validate_local_raw_quote},
     source_swap::{build_source_swap_url, fetch_source_swap},
@@ -14,29 +12,44 @@ use super::{
     types::{
         ETHEREUM_CHAIN_ID, MayanSwiftV2LocalBuildRequest, MayanSwiftV2LocalContext,
         MayanSwiftV2LocalSourceSwapPlan, MayanSwiftV2SourceSwapPlan, ParsedLocalQuote,
-        SOLANA_CHAIN_ID, SOLANA_SWIFT_PROGRAM,
+        SOLANA_CHAIN_ID,
     },
 };
-use crate::bridge::{
-    BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient,
-    MayanSwiftV2Quote, normalize_evm_address, parse_provider_response,
+use crate::{
+    bridge::{
+        BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient,
+        MayanSwiftV2Quote, ensure_quote_deadline, normalize_evm_address, parse_provider_response,
+    },
+    shared::encoding::is_hex_text,
 };
 
 pub(super) fn local_quote_deadline_check(
     client: &MayanSwiftV2BridgeClient,
     quote: &MayanSwiftV2Quote,
 ) -> BridgeResult<()> {
-    let deadline = local_uint64(&quote.deadline, true, BridgeErrorCode::QuoteExpired)?;
-    let now = client
-        .now_seconds()
-        .map_err(|_| local_error(BridgeErrorCode::QuoteExpired))?;
-    let minimum = now
-        .checked_add(client.local_minimum_quote_validity_seconds())
-        .ok_or_else(|| local_error(BridgeErrorCode::QuoteExpired))?;
-    if deadline < minimum {
-        return Err(local_error(BridgeErrorCode::QuoteExpired));
+    ensure_quote_deadline(&quote.deadline, client)
+        .map_err(|_| local_error(BridgeErrorCode::QuoteExpired))
+}
+
+/// Checks that an order nonce is 16 bytes as lower-case hex.
+pub(super) fn validate_order_nonce(order_nonce: &str, code: BridgeErrorCode) -> BridgeResult<()> {
+    if !is_hex_text(order_nonce, 32) || order_nonce.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Err(local_error(code));
     }
     Ok(())
+}
+
+/// Whether the caller sees this error as it is, not as an invalid plan or build.
+pub(super) fn local_plan_error_passthrough(code: BridgeErrorCode) -> bool {
+    matches!(
+        code,
+        BridgeErrorCode::ProviderHttp
+            | BridgeErrorCode::ProviderTransport
+            | BridgeErrorCode::ProviderInvalidResponse
+            | BridgeErrorCode::Timeout
+            | BridgeErrorCode::Aborted
+            | BridgeErrorCode::QuoteExpired
+    )
 }
 
 pub(super) fn local_normalized_addresses(
@@ -57,6 +70,19 @@ pub(super) fn local_normalized_addresses(
     Ok((swapper_address, destination_address))
 }
 
+/// The Swift state account and its token account, when the source is Solana.
+fn source_state_accounts(
+    facts: &DirectionFacts,
+    order_hash: &str,
+    code: BridgeErrorCode,
+) -> BridgeResult<(Option<String>, Option<String>)> {
+    if facts.source_chain_id != SOLANA_CHAIN_ID {
+        return Ok((None, None));
+    }
+    let (state, token_account) = swift_state_accounts(order_hash, facts.source_usdc_address, code)?;
+    Ok((Some(state), Some(token_account)))
+}
+
 /// Prepares a local source-swap plan without source-chain RPC access for direct
 /// USDC, and with one anonymous Mayan source-swap request for EURC.
 pub(crate) async fn prepare_source_swap(
@@ -73,19 +99,7 @@ pub(crate) async fn prepare_source_swap(
             &context.swapper_address,
             &context.destination_address,
         )?;
-        if context.order_nonce.len() != 34
-            || !context.order_nonce.starts_with("0x")
-            || !context.order_nonce[2..]
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-        {
-            return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
-        }
-        let nonce = hex_to_bytes(&context.order_nonce)
-            .map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-        if nonce.len() != 16 {
-            return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
-        }
+        validate_order_nonce(&context.order_nonce, BridgeErrorCode::LocalPlanInvalid)?;
         local_destination_minimum_compatibility(&context.quote.minimum_amount_out)?;
         local_quote_deadline_check(client, &context.quote)?;
         let raw_quote_sha256 = sha256_hex(context.quote.raw_signed_quote_json.as_bytes());
@@ -120,24 +134,8 @@ pub(crate) async fn prepare_source_swap(
             )?;
             let (response_text, response_root) =
                 fetch_source_swap(endpoint, client.local_timeout(), cancellation).await?;
-            let (state_address, state_token_account) = if facts.source_chain_id == SOLANA_CHAIN_ID {
-                let order_hash_bytes = hex_to_bytes(&order_hash)
-                    .map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-                let state = find_program_address(
-                    &[b"STATE_SOURCE", &order_hash_bytes, &write_u16_le(2)],
-                    SOLANA_SWIFT_PROGRAM,
-                    BridgeErrorCode::LocalPlanInvalid,
-                )?;
-                let state_token = associated_token_address(
-                    &state,
-                    facts.source_usdc_address,
-                    true,
-                    BridgeErrorCode::LocalPlanInvalid,
-                )?;
-                (Some(state), Some(state_token))
-            } else {
-                (None, None)
-            };
+            let (state_address, state_token_account) =
+                source_state_accounts(&facts, &order_hash, BridgeErrorCode::LocalPlanInvalid)?;
             let mut source_swap = validate_source_swap(
                 &context.quote,
                 &facts,
@@ -191,19 +189,7 @@ pub(crate) async fn prepare_source_swap(
     .await;
     match result {
         Ok(plan) => Ok(plan),
-        Err(error)
-            if matches!(
-                error.code(),
-                BridgeErrorCode::ProviderHttp
-                    | BridgeErrorCode::ProviderTransport
-                    | BridgeErrorCode::ProviderInvalidResponse
-                    | BridgeErrorCode::Timeout
-                    | BridgeErrorCode::Aborted
-                    | BridgeErrorCode::QuoteExpired
-            ) =>
-        {
-            Err(error)
-        }
+        Err(error) if local_plan_error_passthrough(error.code()) => Err(error),
         Err(_) => Err(local_error(BridgeErrorCode::LocalPlanInvalid)),
     }
 }
@@ -243,24 +229,8 @@ pub(super) fn validate_plan(
         }
         MayanSwiftV2LocalSourceSwapPlan::None {}
     } else {
-        let (state_address, state_token_account) = if facts.source_chain_id == SOLANA_CHAIN_ID {
-            let order_hash_bytes = hex_to_bytes(order_hash)
-                .map_err(|_| local_error(BridgeErrorCode::LocalBuildInvalid))?;
-            let state = find_program_address(
-                &[b"STATE_SOURCE", &order_hash_bytes, &write_u16_le(2)],
-                SOLANA_SWIFT_PROGRAM,
-                BridgeErrorCode::LocalBuildInvalid,
-            )?;
-            let state_token = associated_token_address(
-                &state,
-                facts.source_usdc_address,
-                true,
-                BridgeErrorCode::LocalBuildInvalid,
-            )?;
-            (Some(state), Some(state_token))
-        } else {
-            (None, None)
-        };
+        let (state_address, state_token_account) =
+            source_state_accounts(facts, order_hash, BridgeErrorCode::LocalBuildInvalid)?;
         let (raw_response, source_swap_without_raw) = match &plan.source_swap {
             MayanSwiftV2LocalSourceSwapPlan::EvmRouter {
                 raw_provider_source_swap_json,

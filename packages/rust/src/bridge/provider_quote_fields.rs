@@ -4,9 +4,10 @@ use serde_json::Value;
 
 use super::{
     errors::{BridgeErrorCode, BridgeResult, bridge_error},
-    request::{is_evm_address, normalize_canonical_uint64, normalize_positive_uint64},
+    request::positive_uint64,
     strict_json::{JsonNode, object_value},
 };
+use crate::shared::encoding::{lowercase_evm_address, same_address};
 
 pub(super) fn provider_invalid<T>() -> BridgeResult<T> {
     Err(bridge_error(BridgeErrorCode::ProviderInvalidResponse))
@@ -77,32 +78,16 @@ pub(super) fn provider_integer(node: &JsonNode, key: &str) -> BridgeResult<i64> 
 
 pub(super) fn provider_address(node: &JsonNode, key: &str, expected: &str) -> BridgeResult<String> {
     let value = provider_string(node, key, false)?;
-    let matches = if is_evm_address(expected) {
-        is_evm_address(&value) && value.eq_ignore_ascii_case(expected)
-    } else {
-        value == expected
-    };
-    if !matches {
+    if !same_address(&value, expected) {
         return provider_invalid();
     }
-    if is_evm_address(&value) {
-        Ok(format!("0x{}", &value[2..].to_ascii_lowercase()))
-    } else {
-        Ok(value)
-    }
+    Ok(lowercase_evm_address(&value).unwrap_or(value))
 }
 
-pub(super) fn provider_uint64(
-    node: &JsonNode,
-    key: &str,
-    positive: bool,
-) -> BridgeResult<(String, u64)> {
+pub(super) fn provider_uint64(node: &JsonNode, key: &str) -> BridgeResult<(String, u64)> {
     let value = provider_string(node, key, false)?;
-    if positive {
-        normalize_positive_uint64(&value, BridgeErrorCode::ProviderInvalidResponse)
-    } else {
-        normalize_canonical_uint64(&value, BridgeErrorCode::ProviderInvalidResponse)
-    }
+    let parsed = positive_uint64(&value, BridgeErrorCode::ProviderInvalidResponse)?;
+    Ok((value, parsed))
 }
 
 pub(super) fn provider_token(

@@ -15,16 +15,17 @@ use super::{
         normalize_bridge_config,
     },
     errors::{BridgeErrorCode, BridgeResult, bridge_error},
-    http::{ProviderOperation, endpoint_with_path, percent_encode_path_segment},
+    http::{ProviderOperation, percent_encode_path_segment},
     provider_quote::{ensure_quote_deadline, quote_from_response, quote_request_body},
-    quote::validate_raw_quote_for_build,
-    request::{normalize_chain_address, normalize_quote_request, normalize_status_request},
+    quote::{request_of_quote, validate_raw_quote_for_build},
+    request::{normalize_chain_address, normalize_status_request, validate_quote_request},
     status::status_from_response,
     types::{
         MayanSwiftV2Build, MayanSwiftV2BuildRequest, MayanSwiftV2Quote, MayanSwiftV2QuoteRequest,
         MayanSwiftV2Status, MayanSwiftV2StatusRequest,
     },
 };
+use crate::config::endpoint_with_path;
 
 /// Standalone optional Mayan Swift v2 bridge client.
 #[derive(Clone)]
@@ -79,7 +80,7 @@ impl MayanSwiftV2BridgeClient {
         R: Borrow<MayanSwiftV2QuoteRequest>,
     {
         let request = request.borrow().clone();
-        let (request, facts, capability) = normalize_quote_request(&request, self)?;
+        let facts = validate_quote_request(&request)?;
         let body = quote_request_body(&request, &facts);
         let endpoint = endpoint_with_path(&self.config.builder_endpoint, "/quote");
         let response = self
@@ -92,7 +93,7 @@ impl MayanSwiftV2BridgeClient {
                 cancellation,
             )
             .await?;
-        quote_from_response(&response, &request, &facts, &capability, self)
+        quote_from_response(&response, &request, &facts, self)
     }
 
     /// Builds a provider unsigned source transaction from a signed quote.
@@ -113,21 +114,9 @@ impl MayanSwiftV2BridgeClient {
         R: Borrow<MayanSwiftV2BuildRequest>,
     {
         let request = request.borrow().clone();
-        let (route_request, facts, _capability) = normalize_quote_request(
-            &MayanSwiftV2QuoteRequest {
-                source_chain_id: request.quote.source_chain_id.clone(),
-                destination_chain_id: request.quote.destination_chain_id.clone(),
-                source_token_deployment_id: request.quote.source_token_deployment_id.clone(),
-                destination_token_deployment_id: request
-                    .quote
-                    .destination_token_deployment_id
-                    .clone(),
-                amount_in: request.quote.amount_in.clone(),
-                slippage_bps: request.quote.slippage_bps,
-            },
-            self,
-        )
-        .map_err(|_| bridge_error(BridgeErrorCode::QuoteMismatch))?;
+        let route_request = request_of_quote(&request.quote);
+        let facts = validate_quote_request(&route_request)
+            .map_err(|_| bridge_error(BridgeErrorCode::QuoteMismatch))?;
         let swapper_address = normalize_chain_address(
             &request.swapper_address,
             facts.source_chain_id,
@@ -171,11 +160,7 @@ impl MayanSwiftV2BridgeClient {
                 cancellation,
             )
             .await?;
-        ensure_quote_deadline(
-            &quote.deadline,
-            self.config.minimum_quote_validity_seconds,
-            self,
-        )?;
+        ensure_quote_deadline(&quote.deadline, self)?;
         validate_build_response(&response, &quote, &facts, &swapper_address).map_err(|error| {
             if error.code() == BridgeErrorCode::ProviderInvalidResponse {
                 bridge_error(BridgeErrorCode::BuildInvalid)
@@ -264,10 +249,6 @@ impl MayanSwiftV2BridgeClient {
 
     pub(crate) fn local_timeout(&self) -> Duration {
         self.config.timeout
-    }
-
-    pub(crate) fn local_minimum_quote_validity_seconds(&self) -> u64 {
-        self.config.minimum_quote_validity_seconds
     }
 
     #[cfg(test)]

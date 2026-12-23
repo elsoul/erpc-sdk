@@ -3,8 +3,8 @@
 use super::errors::{BridgeErrorCode, BridgeResult, bridge_error};
 use crate::token_catalog::{TokenStandard, TokenStatus, get_token_deployment};
 
-pub(super) const ETHEREUM_CHAIN_ID: &str = "eip155:1";
-pub(super) const SOLANA_CHAIN_ID: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+pub(crate) const ETHEREUM_CHAIN_ID: &str = "eip155:1";
+pub(crate) const SOLANA_CHAIN_ID: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const ETHEREUM_NAME: &str = "ethereum";
 const SOLANA_NAME: &str = "solana";
 const ETHEREUM_EURC_DEPLOYMENT_ID: &str = "deployment-0011";
@@ -16,7 +16,7 @@ const SOLANA_EURC_ADDRESS: &str = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr"
 const ETHEREUM_USDC_ADDRESS: &str = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
 const SOLANA_USDC_ADDRESS: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const ETHEREUM_SWIFT_CONTRACT: &str = "0x40ffe85a28dc9993541449464d7529a922142960";
-const SOLANA_SWIFT_PROGRAM: &str = "mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny";
+pub(crate) const SOLANA_SWIFT_PROGRAM: &str = "mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny";
 const MAYAN_USDC_MINT: &str = "A9mUU4qviSctJVPJdBJWkb28deg915LYJKrzQ19ji3FM";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -15,6 +15,7 @@ use super::{
     },
     wire::validate_solana_transaction,
 };
+use crate::shared::encoding::is_hex_bytes;
 
 pub(super) fn build_request_body(
     quote: &MayanSwiftV2Quote,
@@ -62,14 +63,6 @@ fn numeric_zero(value: Option<&Value>) -> bool {
     }
 }
 
-fn hex_bytes(value: &str) -> bool {
-    value.len() >= 2
-        && value.as_bytes()[0] == b'0'
-        && value.as_bytes()[1] == b'x'
-        && (value.len() - 2) % 2 == 0
-        && value.as_bytes()[2..].iter().all(u8::is_ascii_hexdigit)
-}
-
 fn validate_evm_build_result(
     wrapper: &JsonNode,
     swapper_address: &str,
@@ -100,7 +93,10 @@ fn validate_evm_build_result(
     } else {
         13
     };
-    if !hex_bytes(&data) || !data.starts_with(selector) || data.len() < 2 + 8 + minimum_words * 64 {
+    if !is_hex_bytes(&data)
+        || !data.starts_with(selector)
+        || data.len() < 2 + 8 + minimum_words * 64
+    {
         return Err(bridge_error(BridgeErrorCode::BuildInvalid));
     }
     Ok(MayanSwiftV2UnsignedTransaction::Evm(

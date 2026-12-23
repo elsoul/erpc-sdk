@@ -80,7 +80,7 @@ impl Inner {
             handshake,
             rtt: connection.rtt(),
             server_identity: tls::peer_public_key(&connection)
-                .map(|key| crate::bridge::encode_base58(&key)),
+                .map(|key| crate::shared::encoding::encode_base58(&key)),
             open: true,
         };
         Ok(Live {

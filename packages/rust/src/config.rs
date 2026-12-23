@@ -22,7 +22,8 @@ pub use defaults::{
 };
 pub use endpoints::{RpcEndpointConfig, SuiGrpcWebEndpointConfig};
 pub(crate) use endpoints_redaction::{
-    hosted_redaction_secrets, redaction_secrets_for_endpoint, redaction_secrets_for_headers,
+    header_names, hosted_redaction_secrets, redaction_secrets_for_endpoint,
+    redaction_secrets_for_headers,
 };
-pub(crate) use endpoints_resolve::ResolvedRpcEndpoint;
+pub(crate) use endpoints_resolve::{ResolvedRpcEndpoint, parse_headers};
 pub(crate) use endpoints_url::{debug_origin, endpoint, endpoint_with_path, origin, websocket_url};

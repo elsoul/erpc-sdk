@@ -4,10 +4,11 @@ mod transports;
 
 use std::sync::Arc;
 
+use url::Url;
+
 use self::transports::{
-    avalanche_index_transports, bitcoin_rpc_transport, direct_rpc_transport,
-    documented_rpc_transport, hosted_transport, legacy_rpc_transport, sui_grpc_web_transport,
-    websocket_transport,
+    avalanche_index_transports, bitcoin_rpc_transport, rest_transport, rpc_transport,
+    sui_grpc_web_transport, websocket_transport,
 };
 use crate::{
     AccountClient, ArbitrumClient, ArcClient, AvalancheClient, BaseClient, BitcoinClient,
@@ -21,7 +22,7 @@ use crate::{
         OPTIMISM_BATCH_LIMIT, POLYGON_BATCH_LIMIT, ROBINHOOD_BATCH_LIMIT, SONEIUM_BATCH_LIMIT,
         TRON_BATCH_LIMIT,
     },
-    rest::RestTransport,
+    rpc::DEFAULT_BATCH_LIMIT,
 };
 
 /// A configured ERPC client containing all public service clients.
@@ -77,8 +78,11 @@ impl ErpcClient {
     pub fn new(config: ErpcClientConfig) -> Result<Self> {
         let resolved = ResolvedErpcClientConfig::try_from(config)?;
         let http = ResolvedErpcClientConfig::http_client()?;
-        let documented = |direct: &Option<ResolvedRpcEndpoint>, hosted, namespace, limit| {
-            documented_rpc_transport(&resolved, direct.as_ref(), hosted, &http, namespace, limit)
+        let rpc = |direct: &Option<ResolvedRpcEndpoint>, hosted: &Url, namespace, limit| {
+            rpc_transport(&resolved, direct.as_ref(), hosted, &http, namespace, limit)
+        };
+        let documented = |direct: &_, hosted: &_, namespace, limit| {
+            Arc::new(rpc(direct, hosted, namespace, limit))
         };
         let base_transport = documented(
             &resolved.base_rpc,
@@ -176,39 +180,36 @@ impl ErpcClient {
         };
         let sui_transport = sui_grpc_web_transport(&resolved, &http)?;
         let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http)?;
-        let solana_transport = resolved.solana_rpc.as_ref().map_or_else(
-            || legacy_rpc_transport(&resolved, resolved.endpoint.clone(), &http, "solana.rpc"),
-            |endpoint| direct_rpc_transport(endpoint, &http, "solana.rpc", resolved.timeout),
+        let solana_transport = Arc::new(rpc(
+            &resolved.solana_rpc,
+            &resolved.endpoint,
+            "solana.rpc",
+            DEFAULT_BATCH_LIMIT,
+        ));
+        let ethereum_transport = Arc::new(rpc(
+            &resolved.ethereum_rpc,
+            &endpoint_with_path(&resolved.endpoint, "/eth"),
+            "ethereum.rpc",
+            DEFAULT_BATCH_LIMIT,
+        ));
+        let avalanche_endpoint = endpoint_with_path(&resolved.avalanche_endpoint, "/ava");
+        let avalanche_c_transport = rpc(
+            &resolved.avalanche_c_rpc,
+            &avalanche_endpoint,
+            "avalanche.rpc",
+            DEFAULT_BATCH_LIMIT,
         );
-        let ethereum_transport = resolved.ethereum_rpc.as_ref().map_or_else(
-            || {
-                legacy_rpc_transport(
-                    &resolved,
-                    endpoint_with_path(&resolved.endpoint, "/eth"),
-                    &http,
-                    "ethereum.rpc",
-                )
-            },
-            |endpoint| direct_rpc_transport(endpoint, &http, "ethereum.rpc", resolved.timeout),
-        );
-        let avalanche_c_transport = resolved.avalanche_c_rpc.as_ref().map_or_else(
-            || {
-                let transport = hosted_transport(
-                    &resolved,
-                    endpoint_with_path(&resolved.avalanche_endpoint, "/ava"),
-                    &http,
-                    "avalanche.rpc",
-                );
-                Arc::new(transport.with_evm_path("/ext/bc/C/rpc"))
-            },
-            |endpoint| direct_rpc_transport(endpoint, &http, "avalanche.rpc", resolved.timeout),
-        );
-        let avalanche_native_transport = legacy_rpc_transport(
-            &resolved,
-            endpoint_with_path(&resolved.avalanche_endpoint, "/ava"),
-            &http,
+        let avalanche_c_transport = Arc::new(if resolved.avalanche_c_rpc.is_some() {
+            avalanche_c_transport
+        } else {
+            avalanche_c_transport.with_evm_path("/ext/bc/C/rpc")
+        });
+        let avalanche_native_transport = Arc::new(rpc(
+            &None,
+            &avalanche_endpoint,
             "avalanche.native",
-        );
+            DEFAULT_BATCH_LIMIT,
+        ));
         let avalanche_index = avalanche_index_transports(&resolved, &http);
         let solana_ws = Arc::new(websocket_transport(
             &resolved,
@@ -241,29 +242,8 @@ impl ErpcClient {
             )?
             .with_origin_endpoint(),
         );
-        let (account_rest, user_rest) = if let Some(api_key) = &resolved.api_key {
-            (
-                RestTransport::new(
-                    api_key.clone(),
-                    resolved.account_endpoint.clone(),
-                    resolved.headers.clone(),
-                    resolved.timeout,
-                    http.clone(),
-                ),
-                RestTransport::new(
-                    api_key.clone(),
-                    resolved.user_endpoint.clone(),
-                    resolved.headers.clone(),
-                    resolved.timeout,
-                    http.clone(),
-                ),
-            )
-        } else {
-            (
-                RestTransport::unavailable("account", resolved.timeout, http.clone()),
-                RestTransport::unavailable("usage", resolved.timeout, http.clone()),
-            )
-        };
+        let account_rest = rest_transport(&resolved, &resolved.account_endpoint, &http, "account");
+        let user_rest = rest_transport(&resolved, &resolved.user_endpoint, &http, "usage");
         let swap = SwapClient::new(
             Arc::clone(&ethereum_transport),
             Arc::clone(&avalanche_c_transport),

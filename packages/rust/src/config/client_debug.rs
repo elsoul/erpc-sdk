@@ -2,7 +2,10 @@
 
 use std::fmt;
 
-use super::{client::ErpcClientConfig, endpoints::RpcEndpointConfig, endpoints_url::debug_origin};
+use super::{
+    client::ErpcClientConfig, endpoints::RpcEndpointConfig, endpoints_redaction::header_names,
+    endpoints_url::debug_origin,
+};
 
 impl fmt::Debug for ErpcClientConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -21,340 +24,106 @@ impl fmt::Debug for ErpcClientConfig {
             .field("avalanche_c_rpc", &self.avalanche_c_rpc)
             .field("bitcoin_rpc", &self.bitcoin_rpc)
             .field("base_endpoint", &debug_origin(&self.base_endpoint))
-            .field("base_rpc", &self.base_rpc.as_ref().map(BaseRpcDebug))
+            .field(
+                "base_rpc",
+                &ChainRpcDebug::of("BaseRpcEndpointConfig", self.base_rpc.as_ref()),
+            )
             .field("arbitrum_endpoint", &debug_origin(&self.arbitrum_endpoint))
             .field(
                 "arbitrum_rpc",
-                &self.arbitrum_rpc.as_ref().map(ArbitrumRpcDebug),
+                &ChainRpcDebug::of("ArbitrumRpcEndpointConfig", self.arbitrum_rpc.as_ref()),
             )
             .field("polygon_endpoint", &debug_origin(&self.polygon_endpoint))
             .field(
                 "polygon_rpc",
-                &self.polygon_rpc.as_ref().map(PolygonRpcDebug),
+                &ChainRpcDebug::of("PolygonRpcEndpointConfig", self.polygon_rpc.as_ref()),
             )
             .field("bsc_endpoint", &debug_origin(&self.bsc_endpoint))
-            .field("bsc_rpc", &self.bsc_rpc.as_ref().map(BscRpcDebug))
+            .field(
+                "bsc_rpc",
+                &ChainRpcDebug::of("BscRpcEndpointConfig", self.bsc_rpc.as_ref()),
+            )
             .field("optimism_endpoint", &debug_origin(&self.optimism_endpoint))
             .field(
                 "optimism_rpc",
-                &self.optimism_rpc.as_ref().map(OptimismRpcDebug),
+                &ChainRpcDebug::of("OptimismRpcEndpointConfig", self.optimism_rpc.as_ref()),
             )
             .field("kaia_endpoint", &debug_origin(&self.kaia_endpoint))
-            .field("kaia_rpc", &self.kaia_rpc.as_ref().map(KaiaRpcDebug))
+            .field(
+                "kaia_rpc",
+                &ChainRpcDebug::of("KaiaRpcEndpointConfig", self.kaia_rpc.as_ref()),
+            )
             .field("soneium_endpoint", &debug_origin(&self.soneium_endpoint))
             .field(
                 "soneium_rpc",
-                &self.soneium_rpc.as_ref().map(SoneiumRpcDebug),
+                &ChainRpcDebug::of("SoneiumRpcEndpointConfig", self.soneium_rpc.as_ref()),
             )
             .field("monad_endpoint", &debug_origin(&self.monad_endpoint))
-            .field("monad_rpc", &self.monad_rpc.as_ref().map(MonadRpcDebug))
+            .field(
+                "monad_rpc",
+                &ChainRpcDebug::of("MonadRpcEndpointConfig", self.monad_rpc.as_ref()),
+            )
             .field(
                 "hyperliquid_endpoint",
                 &debug_origin(&self.hyperliquid_endpoint),
             )
             .field(
                 "hyperliquid_rpc",
-                &self.hyperliquid_rpc.as_ref().map(HyperliquidRpcDebug),
+                &ChainRpcDebug::of(
+                    "HyperliquidRpcEndpointConfig",
+                    self.hyperliquid_rpc.as_ref(),
+                ),
             )
             .field("arc_endpoint", &debug_origin(&self.arc_endpoint))
-            .field("arc_rpc", &self.arc_rpc.as_ref().map(ArcRpcDebug))
+            .field(
+                "arc_rpc",
+                &ChainRpcDebug::of("ArcRpcEndpointConfig", self.arc_rpc.as_ref()),
+            )
             .field(
                 "robinhood_endpoint",
                 &debug_origin(&self.robinhood_endpoint),
             )
             .field(
                 "robinhood_rpc",
-                &self.robinhood_rpc.as_ref().map(RobinhoodRpcDebug),
+                &ChainRpcDebug::of("RobinhoodRpcEndpointConfig", self.robinhood_rpc.as_ref()),
             )
             .field("near_endpoint", &debug_origin(&self.near_endpoint))
-            .field("near_rpc", &self.near_rpc.as_ref().map(NearRpcDebug))
+            .field(
+                "near_rpc",
+                &ChainRpcDebug::of("NearRpcEndpointConfig", self.near_rpc.as_ref()),
+            )
             .field("tron_endpoint", &debug_origin(&self.tron_endpoint))
-            .field("tron_rpc", &self.tron_rpc.as_ref().map(TronRpcDebug))
+            .field(
+                "tron_rpc",
+                &ChainRpcDebug::of("TronRpcEndpointConfig", self.tron_rpc.as_ref()),
+            )
             .field("tron_http", &self.tron_http)
             .field("sui_endpoint", &debug_origin(&self.sui_endpoint))
             .field("sui_grpc_web", &self.sui_grpc_web)
-            .field(
-                "header_names",
-                &self
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .field("header_names", &header_names(&self.headers))
             .field("timeout", &self.timeout)
             .finish()
     }
 }
 
-struct BaseRpcDebug<'a>(&'a RpcEndpointConfig);
+/// An endpoint that has only its origin in the debug output, under the name of
+/// its chain.
+struct ChainRpcDebug<'a>(&'static str, &'a RpcEndpointConfig);
 
-impl fmt::Debug for BaseRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("BaseRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
+impl<'a> ChainRpcDebug<'a> {
+    fn of(name: &'static str, endpoint: Option<&'a RpcEndpointConfig>) -> Option<Self> {
+        endpoint.map(|endpoint| Self(name, endpoint))
     }
 }
 
-struct ArbitrumRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for ArbitrumRpcDebug<'_> {
+impl fmt::Debug for ChainRpcDebug<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self(name, endpoint) = self;
         formatter
-            .debug_struct("ArbitrumRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct PolygonRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for PolygonRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PolygonRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct BscRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for BscRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("BscRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct OptimismRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for OptimismRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("OptimismRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct KaiaRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for KaiaRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("KaiaRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct SoneiumRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for SoneiumRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SoneiumRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct MonadRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for MonadRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("MonadRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct HyperliquidRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for HyperliquidRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("HyperliquidRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct ArcRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for ArcRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ArcRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct RobinhoodRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for RobinhoodRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("RobinhoodRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct NearRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for NearRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("NearRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
-            .finish()
-    }
-}
-
-struct TronRpcDebug<'a>(&'a RpcEndpointConfig);
-
-impl fmt::Debug for TronRpcDebug<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TronRpcEndpointConfig")
-            .field("origin", &debug_origin(&self.0.http_url))
-            .field("has_websocket_url", &self.0.websocket_url.is_some())
-            .field(
-                "header_names",
-                &self
-                    .0
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .debug_struct(name)
+            .field("origin", &debug_origin(&endpoint.http_url))
+            .field("has_websocket_url", &endpoint.websocket_url.is_some())
+            .field("header_names", &header_names(&endpoint.headers))
             .finish()
     }
 }

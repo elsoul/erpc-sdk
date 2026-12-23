@@ -11,8 +11,8 @@ use crate::generated::bridge_capabilities::{
     BRIDGE_CAPABILITIES_AS_OF_DATE, BRIDGE_CAPABILITIES_CONTENT_DIGEST, BRIDGE_CAPABILITIES_JSON,
 };
 
-pub(super) const ETHEREUM_FORWARDER: &str = "0x337685fdab40d39bd02028545a4ffa7d287cc3e2";
-pub(super) const SOLANA_JUPITER_V6: &str = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+pub(crate) const ETHEREUM_FORWARDER: &str = "0x337685fdab40d39bd02028545a4ffa7d287cc3e2";
+pub(crate) const SOLANA_JUPITER_V6: &str = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const ETHEREUM_EURC_FORWARDER_SELECTOR: &str = "0x30dedc57";
 const ETHEREUM_USDC_FORWARDER_SELECTOR: &str = "0xe4269fc4";
 
@@ -37,7 +37,7 @@ const DIRECT_USDC_DEPENDENCIES: &[&str] = &[
 #[allow(clippy::struct_field_names)]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct BridgeCapability {
+struct BridgeCapability {
     bridge_capability_id: String,
     provider_id: String,
     capability_kind: String,
@@ -94,7 +94,8 @@ pub(super) fn expected_forwarder_selector(facts: &DirectionFacts) -> Option<&'st
     })
 }
 
-pub(super) fn find_capability(facts: &DirectionFacts) -> BridgeResult<BridgeCapability> {
+/// Checks that the generated record of a direction says what the code expects.
+pub(super) fn check_capability(facts: &DirectionFacts) -> BridgeResult<()> {
     if BRIDGE_CAPABILITIES_CONTENT_DIGEST.len() != 64 || BRIDGE_CAPABILITIES_AS_OF_DATE.len() != 10
     {
         return Err(bridge_error(BridgeErrorCode::UnsupportedRoute));
@@ -152,5 +153,5 @@ pub(super) fn find_capability(facts: &DirectionFacts) -> BridgeResult<BridgeCapa
     if !matches {
         return Err(bridge_error(BridgeErrorCode::UnsupportedRoute));
     }
-    Ok(capability)
+    Ok(())
 }

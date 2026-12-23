@@ -28,6 +28,7 @@ mod rest;
 mod robinhood;
 mod rpc;
 mod service;
+mod shared;
 mod solana;
 mod soneium;
 mod subscriptions;

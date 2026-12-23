@@ -47,135 +47,15 @@ pub(super) fn resolve_rpc_endpoint(config: &RpcEndpointConfig) -> Result<Resolve
     })
 }
 
-pub(super) fn resolve_bitcoin_rpc_endpoint(
+/// Resolves the endpoint of a chain that has no subscriptions.
+pub(super) fn resolve_http_only_endpoint(
     config: &RpcEndpointConfig,
+    chain: &str,
 ) -> Result<ResolvedRpcEndpoint> {
     if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "bitcoin RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_arbitrum_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Arbitrum RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_polygon_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Polygon RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_bsc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "BSC RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_optimism_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Optimism RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_kaia_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Kaia RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_soneium_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Soneium RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_monad_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Monad RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_hyperliquid_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Hyperliquid RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_arc_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Arc RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_robinhood_rpc_endpoint(
-    config: &RpcEndpointConfig,
-) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "Robinhood RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_near_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "NEAR RPC is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
-    }
-    resolve_rpc_endpoint(config)
-}
-
-pub(super) fn resolve_tron_rpc_endpoint(config: &RpcEndpointConfig) -> Result<ResolvedRpcEndpoint> {
-    if config.websocket_url.is_some() {
-        return Err(ErpcError::Config(
-            "TRON is HTTP-only; websocket_url is not supported".to_owned(),
-        ));
+        return Err(ErpcError::Config(format!(
+            "{chain} is HTTP-only; websocket_url is not supported"
+        )));
     }
     resolve_rpc_endpoint(config)
 }
@@ -188,7 +68,7 @@ pub(super) fn resolve_sui_grpc_web_endpoint(
     Ok(ResolvedSuiGrpcWebEndpoint { base_url, headers })
 }
 
-pub(super) fn parse_headers(values: &[(String, String)]) -> Result<HeaderMap> {
+pub(crate) fn parse_headers(values: &[(String, String)]) -> Result<HeaderMap> {
     let mut headers = HeaderMap::new();
     for (name, value) in values {
         let name = HeaderName::from_str(name)

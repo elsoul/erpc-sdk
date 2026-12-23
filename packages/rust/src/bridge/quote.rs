@@ -5,13 +5,24 @@ use super::{
     capabilities_direction::{DirectionFacts, ETHEREUM_CHAIN_ID, direction_facts},
     client::MayanSwiftV2BridgeClient,
     errors::{BridgeErrorCode, BridgeResult, bridge_error},
-    provider_quote::{
-        MAX_RAW_QUOTE_BYTES, is_hex_text, quote_provider_standard, validate_provider_quote,
-    },
-    request::{normalize_evm_address, normalize_positive_uint64, normalize_slippage},
+    provider_quote::{MAX_RAW_QUOTE_BYTES, provider_token_standard, validate_provider_quote},
+    request::{normalize_evm_address, positive_uint64, validate_slippage},
     strict_json::parse_provider_response,
     types::{MayanSwiftV2Quote, MayanSwiftV2QuoteRequest, MayanSwiftV2SourceSwap},
 };
+use crate::shared::encoding::is_hex_text;
+
+/// The request that a quote answers.
+pub(crate) fn request_of_quote(quote: &MayanSwiftV2Quote) -> MayanSwiftV2QuoteRequest {
+    MayanSwiftV2QuoteRequest {
+        source_chain_id: quote.source_chain_id.clone(),
+        destination_chain_id: quote.destination_chain_id.clone(),
+        source_token_deployment_id: quote.source_token_deployment_id.clone(),
+        destination_token_deployment_id: quote.destination_token_deployment_id.clone(),
+        amount_in: quote.amount_in.clone(),
+        slippage_bps: quote.slippage_bps,
+    }
+}
 
 #[allow(clippy::too_many_lines)]
 pub(crate) fn validate_normalized_quote_shape(
@@ -30,25 +41,23 @@ pub(crate) fn validate_normalized_quote_shape(
         &quote.destination_token_deployment_id,
     )
     .map_err(|_| bridge_error(BridgeErrorCode::QuoteMismatch))?;
-    let (amount_in, _) =
-        normalize_positive_uint64(&quote.amount_in, BridgeErrorCode::QuoteMismatch)?;
-    let (expected_amount_out, expected_amount_out_value) =
-        normalize_positive_uint64(&quote.expected_amount_out, BridgeErrorCode::QuoteMismatch)?;
-    let (minimum_amount_out, minimum_amount_out_value) =
-        normalize_positive_uint64(&quote.minimum_amount_out, BridgeErrorCode::QuoteMismatch)?;
-    let (minimum_received, minimum_received_value) =
-        normalize_positive_uint64(&quote.minimum_received, BridgeErrorCode::QuoteMismatch)?;
-    if minimum_amount_out_value > expected_amount_out_value
-        || minimum_received_value > minimum_amount_out_value
-    {
+    positive_uint64(&quote.amount_in, BridgeErrorCode::QuoteMismatch)?;
+    let expected_amount_out =
+        positive_uint64(&quote.expected_amount_out, BridgeErrorCode::QuoteMismatch)?;
+    let minimum_amount_out =
+        positive_uint64(&quote.minimum_amount_out, BridgeErrorCode::QuoteMismatch)?;
+    let minimum_received =
+        positive_uint64(&quote.minimum_received, BridgeErrorCode::QuoteMismatch)?;
+    if minimum_amount_out > expected_amount_out || minimum_received > minimum_amount_out {
         return Err(bridge_error(BridgeErrorCode::QuoteMismatch));
     }
-    let (deadline, _) = normalize_positive_uint64(&quote.deadline, BridgeErrorCode::QuoteMismatch)?;
-    normalize_slippage(quote.slippage_bps, BridgeErrorCode::QuoteMismatch)?;
+    positive_uint64(&quote.deadline, BridgeErrorCode::QuoteMismatch)?;
+    validate_slippage(quote.slippage_bps, BridgeErrorCode::QuoteMismatch)?;
     if !is_hex_text(&quote.quote_id, 32) || !is_hex_text(&quote.provider_signature, 130) {
         return Err(bridge_error(BridgeErrorCode::QuoteMismatch));
     }
     let source_swap = &quote.source_swap;
+    let provider_standard = provider_token_standard(facts.source_chain_id);
     if source_swap.required != facts.source_swap_required
         || source_swap.input_token_deployment_id
             != if facts.source_swap_required {
@@ -58,7 +67,7 @@ pub(crate) fn validate_normalized_quote_shape(
             }
         || source_swap.intermediate_token_deployment_id != facts.source_usdc_deployment_id
         || source_swap.intermediate_token_address != facts.source_usdc_address
-        || source_swap.intermediate_token_standard != quote_provider_standard(&facts)
+        || source_swap.intermediate_token_standard != provider_standard
         || source_swap.intermediate_token_decimals != 6
         || source_swap.provider_minimum_amount.is_empty()
     {
@@ -106,11 +115,11 @@ pub(crate) fn validate_normalized_quote_shape(
         destination_chain_id: quote.destination_chain_id.clone(),
         source_token_deployment_id: facts.source_token_deployment_id.to_owned(),
         destination_token_deployment_id: facts.destination_token_deployment_id.to_owned(),
-        amount_in,
-        expected_amount_out,
-        minimum_amount_out,
-        minimum_received,
-        deadline,
+        amount_in: quote.amount_in.clone(),
+        expected_amount_out: quote.expected_amount_out.clone(),
+        minimum_amount_out: quote.minimum_amount_out.clone(),
+        minimum_received: quote.minimum_received.clone(),
+        deadline: quote.deadline.clone(),
         slippage_bps: quote.slippage_bps,
         quote_id: quote.quote_id.to_ascii_lowercase(),
         provider_signature: quote.provider_signature.to_ascii_lowercase(),
@@ -123,7 +132,7 @@ pub(crate) fn validate_normalized_quote_shape(
             },
             intermediate_token_deployment_id: facts.source_usdc_deployment_id.to_owned(),
             intermediate_token_address: facts.source_usdc_address.to_owned(),
-            intermediate_token_standard: quote_provider_standard(&facts).to_owned(),
+            intermediate_token_standard: provider_standard.to_owned(),
             intermediate_token_decimals: 6,
             provider_minimum_amount: quote.source_swap.provider_minimum_amount.clone(),
             router_kind,
@@ -157,7 +166,7 @@ pub(crate) fn validate_raw_quote_for_build(
     }
     let validated = match validate_provider_quote(&response.root, &response, request, facts, client)
     {
-        Ok(value) => value.quote,
+        Ok(value) => value,
         Err(error) if error.code() == BridgeErrorCode::QuoteExpired => return Err(error),
         Err(_) => return Err(bridge_error(BridgeErrorCode::QuoteMismatch)),
     };

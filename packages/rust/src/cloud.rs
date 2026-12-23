@@ -6,13 +6,12 @@ mod resources;
 
 use std::{collections::HashMap, fmt, time::Duration};
 
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::{
     DEFAULT_TIMEOUT, DEFAULT_USER_ENDPOINT, ErpcError, Result,
-    config::{ResolvedErpcClientConfig, debug_origin, endpoint},
+    config::{ResolvedErpcClientConfig, debug_origin, endpoint, header_names, parse_headers},
     rest::RestTransport,
     usage::UsageClient,
 };
@@ -79,14 +78,7 @@ impl fmt::Debug for ErpcCloudClientConfig {
             .debug_struct("ErpcCloudClientConfig")
             .field("access_token", &"[REDACTED]")
             .field("endpoint", &debug_origin(&self.endpoint))
-            .field(
-                "header_names",
-                &self
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .field("header_names", &header_names(&self.headers))
             .field("timeout", &self.timeout)
             .finish()
     }
@@ -108,30 +100,27 @@ pub struct ErpcCloudClient {
 impl ErpcCloudClient {
     /// Creates a Cloud client after validating its access token and endpoint.
     pub fn new(config: ErpcCloudClientConfig) -> Result<Self> {
-        let access_token = config.access_token.trim().to_owned();
+        let ErpcCloudClientConfig {
+            access_token,
+            endpoint: base_url,
+            headers,
+            timeout,
+        } = config;
+        let access_token = access_token.trim().to_owned();
         if access_token.is_empty() {
             return Err(ErpcError::Config(
                 "access_token must not be empty".to_owned(),
             ));
         }
-        if config.timeout.is_zero() {
+        if timeout.is_zero() {
             return Err(ErpcError::Config("timeout must be positive".to_owned()));
         }
-        let mut headers = HeaderMap::new();
-        for (name, value) in config.headers {
-            let name: HeaderName = name
-                .parse()
-                .map_err(|_| ErpcError::Config("header name is invalid".to_owned()))?;
-            let value: HeaderValue = value
-                .parse()
-                .map_err(|_| ErpcError::Config("header value is invalid".to_owned()))?;
-            headers.insert(name, value);
-        }
+        let headers = parse_headers(&headers)?;
         let transport = RestTransport::new(
             access_token,
-            endpoint(&config.endpoint, true)?,
+            endpoint(&base_url, true)?,
             headers,
-            config.timeout,
+            timeout,
             ResolvedErpcClientConfig::http_client()?,
         );
         Ok(Self {

@@ -1,6 +1,6 @@
 //! Sending one call or one batch, and reading the answer.
 
-use std::{collections::HashMap, sync::atomic::Ordering};
+use std::{collections::HashMap, pin::pin, sync::atomic::Ordering};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -14,7 +14,8 @@ use super::{
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
     config::endpoint_with_path,
-    error::{invalid_response, rpc_error_with_secrets, timeout, transport},
+    error::{interrupted, invalid_response, require_configured, rpc_error_with_secrets, transport},
+    shared::limits::limited,
 };
 
 impl HttpJsonRpcTransport {
@@ -188,17 +189,9 @@ impl HttpJsonRpcTransport {
                 .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&text)
         };
-        let timed = tokio::time::timeout(self.timeout, operation);
-        let result = if let Some(cancellation) = &options.cancellation {
-            tokio::select! {
-                biased;
-                () = cancellation.cancelled() => return Err(ErpcError::Aborted),
-                result = timed => result,
-            }
-        } else {
-            timed.await
-        };
-        result.map_err(|_| timeout(self.timeout))?
+        limited(self.timeout, options.cancellation.as_ref(), pin!(operation))
+            .await
+            .map_err(interrupted)?
     }
 
     fn unwrap<T: DeserializeOwned>(&self, response: &Value, expected: &JsonRpcId) -> Result<T> {
@@ -230,11 +223,7 @@ impl HttpJsonRpcTransport {
     }
 
     pub(crate) fn ensure_configured(&self) -> Result<()> {
-        if self.configured {
-            Ok(())
-        } else {
-            Err(ErpcError::NotConfigured(self.namespace.clone()))
-        }
+        require_configured(self.configured, &self.namespace)
     }
 }
 

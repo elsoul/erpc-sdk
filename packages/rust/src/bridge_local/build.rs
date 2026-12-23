@@ -3,11 +3,14 @@
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    encoding::{hex_to_bytes, local_error, sha256_hex},
+    encoding::{local_error, sha256_hex},
     evidence::fetch_source_rpc,
     evm_order::build_evm_order_call,
     order::{hash_order, parse_local_quote, quote_binding_hash},
-    plan::{local_normalized_addresses, local_quote_deadline_check, validate_plan},
+    plan::{
+        local_normalized_addresses, local_plan_error_passthrough, local_quote_deadline_check,
+        validate_order_nonce, validate_plan,
+    },
     route::{local_destination_minimum_compatibility, local_route, validate_local_raw_quote},
     solana_message::compile_solana_v0,
     solana_message_instructions::build_solana_instructions,
@@ -57,18 +60,6 @@ fn local_build_dependencies(facts: &DirectionFacts) -> Vec<String> {
     dependencies
 }
 
-fn local_plan_error_passthrough(code: BridgeErrorCode) -> bool {
-    matches!(
-        code,
-        BridgeErrorCode::ProviderHttp
-            | BridgeErrorCode::ProviderTransport
-            | BridgeErrorCode::ProviderInvalidResponse
-            | BridgeErrorCode::Timeout
-            | BridgeErrorCode::Aborted
-            | BridgeErrorCode::QuoteExpired
-    )
-}
-
 /// Builds a local unsigned transaction using the supplied source-swap plan
 /// and matching caller-configured source RPC.
 pub(crate) async fn build_local_unsigned(
@@ -76,7 +67,7 @@ pub(crate) async fn build_local_unsigned(
     request: MayanSwiftV2LocalBuildRequest,
     cancellation: Option<&CancellationToken>,
 ) -> BridgeResult<MayanSwiftV2LocalBuild> {
-    let result = async {
+    let result: BridgeResult<_> = async {
         let facts = local_route(&request.quote)?;
         validate_local_raw_quote(client, &request.quote, &facts)?;
         let parsed = parse_local_quote(&request.quote, &facts)?;
@@ -85,27 +76,10 @@ pub(crate) async fn build_local_unsigned(
             &request.swapper_address,
             &request.destination_address,
         )?;
-        if request.order_nonce.len() != 34
-            || !request.order_nonce.starts_with("0x")
-            || !request.order_nonce[2..]
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-            || hex_to_bytes(&request.order_nonce)
-                .map_err(|_| local_error(BridgeErrorCode::LocalBuildInvalid))?
-                .len()
-                != 16
-        {
-            return Err(local_error(BridgeErrorCode::LocalBuildInvalid));
-        }
+        validate_order_nonce(&request.order_nonce, BridgeErrorCode::LocalBuildInvalid)?;
         local_destination_minimum_compatibility(&request.quote.minimum_amount_out)
             .map_err(|_| local_error(BridgeErrorCode::LocalBuildInvalid))?;
-        local_quote_deadline_check(client, &request.quote).map_err(|error| {
-            if error.code() == BridgeErrorCode::QuoteExpired {
-                error
-            } else {
-                local_error(BridgeErrorCode::LocalBuildInvalid)
-            }
-        })?;
+        local_quote_deadline_check(client, &request.quote)?;
         let raw_quote_sha256 = sha256_hex(request.quote.raw_signed_quote_json.as_bytes());
         let order_hash = hash_order(
             &request.quote,

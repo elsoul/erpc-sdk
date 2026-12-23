@@ -1,4 +1,4 @@
-use std::{future::Future, time::Duration};
+use std::{pin::pin, time::Duration};
 
 use reqwest::{Client, Response, header::HeaderMap};
 use serde::de::DeserializeOwned;
@@ -7,8 +7,10 @@ use url::Url;
 
 use crate::{
     ErpcError, Result,
-    error::{timeout, transport},
+    config::endpoint_with_path,
+    error::{interrupted, require_configured, transport},
     rpc::decode_json,
+    shared::limits::limited,
 };
 
 pub(crate) type Query = Vec<(String, String)>;
@@ -56,9 +58,7 @@ impl RestTransport {
     }
 
     pub fn url(&self, path: &str, query: &Query) -> Url {
-        let mut url = self.endpoint.clone();
-        let base = url.path().trim_end_matches('/');
-        url.set_path(&format!("{base}/{}", path.trim_start_matches('/')));
+        let mut url = endpoint_with_path(&self.endpoint, path);
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query.iter());
         }
@@ -79,13 +79,13 @@ impl RestTransport {
                 .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&body)
         };
-        self.run(operation, cancellation).await
+        limited(self.timeout, cancellation, pin!(operation))
+            .await
+            .map_err(interrupted)?
     }
 
     async fn send(&self, path: &str, query: Query) -> Result<Response> {
-        if !self.configured {
-            return Err(ErpcError::NotConfigured(self.namespace.clone()));
-        }
+        require_configured(self.configured, &self.namespace)?;
         let url = self.url(path, &query);
         let response = self
             .client
@@ -102,23 +102,5 @@ impl RestTransport {
             });
         }
         Ok(response)
-    }
-
-    async fn run<T>(
-        &self,
-        operation: impl Future<Output = Result<T>>,
-        cancellation: Option<&CancellationToken>,
-    ) -> Result<T> {
-        let timed = tokio::time::timeout(self.timeout, operation);
-        let result = if let Some(cancellation) = cancellation {
-            tokio::select! {
-                biased;
-                () = cancellation.cancelled() => return Err(ErpcError::Aborted),
-                result = timed => result,
-            }
-        } else {
-            timed.await
-        };
-        result.map_err(|_| timeout(self.timeout))?
     }
 }

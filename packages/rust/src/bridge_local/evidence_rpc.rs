@@ -1,22 +1,20 @@
 //! Calls the RPC endpoint of the source chain that the caller configured.
 
-use std::time::Duration;
+use std::{pin::pin, time::Duration};
 
-use reqwest::{Client, Response, header::HeaderValue, redirect::Policy};
+use reqwest::header::HeaderValue;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use super::{
-    encoding::local_error,
-    types::{ETHEREUM_CHAIN_ID, MAX_RESPONSE_BYTES},
-};
+use super::{encoding::local_error, types::ETHEREUM_CHAIN_ID};
 use crate::{
     RpcEndpointConfig,
     bridge::{
-        BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, object_value,
-        parse_provider_response,
+        BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, interrupted,
+        object_value, parse_provider_response, read_text,
     },
+    shared::{http::http_client, limits::limited},
 };
 
 pub(super) fn source_rpc_endpoint_config(
@@ -48,21 +46,6 @@ fn rpc_endpoint_url(endpoint: &RpcEndpointConfig) -> BridgeResult<Url> {
     Ok(url)
 }
 
-async fn read_source_rpc_body(mut response: Response) -> BridgeResult<String> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| local_error(BridgeErrorCode::SourceRpcTransport))?
-    {
-        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err(local_error(BridgeErrorCode::SourceRpcInvalidResponse));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    String::from_utf8(bytes).map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))
-}
-
 pub(super) async fn fetch_rpc_result(
     endpoint: &RpcEndpointConfig,
     method: &str,
@@ -79,10 +62,7 @@ pub(super) async fn fetch_rpc_result(
         method = serde_json::to_string(method)
             .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?,
     );
-    let http = Client::builder()
-        .redirect(Policy::none())
-        .build()
-        .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
+    let http = http_client().map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
     let mut request = http
         .post(endpoint_url)
         .header(
@@ -109,7 +89,12 @@ pub(super) async fn fetch_rpc_result(
         if !(200..300).contains(&response.status().as_u16()) {
             return Err(local_error(BridgeErrorCode::SourceRpcTransport));
         }
-        let body = read_source_rpc_body(response).await?;
+        let body = read_text(
+            response,
+            BridgeErrorCode::SourceRpcTransport,
+            BridgeErrorCode::SourceRpcInvalidResponse,
+        )
+        .await?;
         let parsed = parse_provider_response(body)
             .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
         if object_value(&parsed.root, "jsonrpc") != Some(&Value::String("2.0".to_owned()))
@@ -123,16 +108,7 @@ pub(super) async fn fetch_rpc_result(
             .cloned()
             .ok_or_else(|| local_error(BridgeErrorCode::SourceRpcInvalidResponse))
     };
-    let timed = tokio::time::timeout(timeout, operation);
-    if let Some(cancellation) = cancellation {
-        tokio::select! {
-            biased;
-            () = cancellation.cancelled() => Err(local_error(BridgeErrorCode::Aborted)),
-            result = timed => result.map_err(|_| local_error(BridgeErrorCode::Timeout))?,
-        }
-    } else {
-        timed
-            .await
-            .map_err(|_| local_error(BridgeErrorCode::Timeout))?
-    }
+    limited(timeout, cancellation, pin!(operation))
+        .await
+        .map_err(interrupted)?
 }

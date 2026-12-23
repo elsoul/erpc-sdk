@@ -32,7 +32,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{TIP_RECIPIENTS, tip_recipient};
-    use crate::bridge::{decode_base58, encode_base58};
+    use crate::shared::encoding::{decode_base58, encode_base58};
 
     #[test]
     fn every_recipient_is_a_distinct_canonical_32_byte_address() {

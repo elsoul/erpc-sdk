@@ -166,11 +166,10 @@ pub(super) fn validate_jupiter_instruction(
     validate_reviewed_route_tuple(
         instruction,
         label,
-        facts,
         swapper_address,
-        state_token_account,
-    )?;
-    Ok(())
+        &trader_eurc,
+        &trader_usdc,
+    )
 }
 
 /// Validate the complete reviewed Jupiter route frame.  The common prefix is
@@ -179,38 +178,10 @@ pub(super) fn validate_jupiter_instruction(
 fn validate_reviewed_route_tuple(
     instruction: &MayanSwiftV2LocalSourceSwapInstruction,
     label: &str,
-    facts: &DirectionFacts,
     swapper_address: &str,
-    state_token_account: &str,
+    trader_eurc: &str,
+    trader_usdc: &str,
 ) -> BridgeResult<()> {
-    let trader_eurc = associated_token_address(
-        swapper_address,
-        facts.source_token_address,
-        false,
-        BridgeErrorCode::LocalPlanInvalid,
-    )?;
-    let trader_usdc = associated_token_address(
-        swapper_address,
-        facts.source_usdc_address,
-        false,
-        BridgeErrorCode::LocalPlanInvalid,
-    )?;
-    let common = [
-        (0, swapper_address, true, false),
-        (1, trader_eurc.as_str(), false, true),
-        (2, trader_usdc.as_str(), false, true),
-        (3, facts.source_token_address, false, false),
-        (4, facts.source_usdc_address, false, false),
-        (5, SOLANA_TOKEN_PROGRAM, false, false),
-        (6, SOLANA_TOKEN_PROGRAM, false, false),
-        (7, state_token_account, false, true),
-        (8, SOLANA_ANCHOR_EVENT_AUTHORITY, false, false),
-        (9, SOLANA_JUPITER_V6, false, false),
-    ];
-    for (index, pubkey, signer, writable) in common {
-        assert_account(account_at(instruction, index)?, pubkey, signer, writable)?;
-    }
-
     match label {
         "Whirlpool" => {
             let expected = [
@@ -218,14 +189,14 @@ fn validate_reviewed_route_tuple(
                 (11, SOLANA_TOKEN_PROGRAM, false, false),
                 (12, swapper_address, false, false),
                 (13, SOLANA_WHIRLPOOL_POOL, false, true),
-                (14, trader_usdc.as_str(), false, true),
+                (14, trader_usdc, false, true),
                 (
                     15,
                     "6i68TM44UYSawGAS4Bx1vX31Af7QNZaRNBLUbc4r8exB",
                     false,
                     true,
                 ),
-                (16, trader_eurc.as_str(), false, true),
+                (16, trader_eurc, false, true),
                 (
                     17,
                     "8aq9zUXe37KLtXSaEYt7oq65oNAJiu1my2kRNMRPhTD5",
@@ -272,8 +243,8 @@ fn validate_reviewed_route_tuple(
                     false,
                 ),
                 (13, SOLANA_RAYDIUM_CLMM_POOL, false, true),
-                (14, trader_eurc.as_str(), false, true),
-                (15, trader_usdc.as_str(), false, true),
+                (14, trader_eurc, false, true),
+                (15, trader_usdc, false, true),
                 (
                     16,
                     "GFwsANMCPK8W3WhqTnwVP8JiwHaAr3cNDe5TJqgHHSPe",

@@ -7,10 +7,11 @@ mod server;
 use std::{env, fs, path::Path};
 
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
 use self::{
     cases::execute_fixture_case,
-    frozen::{FROZEN_LEGACY_FIXTURE_CASE_IDS, frozen_cases_json, sha256_hex},
+    frozen::{FROZEN_LEGACY_FIXTURE_CASE_IDS, frozen_cases_json},
 };
 use crate::generated::bridge_capabilities::{
     BRIDGE_CAPABILITIES_AS_OF_DATE, BRIDGE_CAPABILITIES_CONTENT_DIGEST,
@@ -69,7 +70,7 @@ async fn replays_the_shared_bridge_cases() {
         ("buildLocalUnsigned".to_owned(), Value::Array(Vec::new())),
     ]);
     assert_eq!(
-        sha256_hex(&frozen_cases_json()),
+        format!("{:x}", Sha256::digest(frozen_cases_json())),
         "dce10a654672921bc4b26d4d14312abe81c0b93ac1de3fce48be3bd5beb7e5ee"
     );
     for case in fixture["cases"].as_array().expect("fixture cases") {

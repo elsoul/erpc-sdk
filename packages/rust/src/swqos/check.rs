@@ -99,14 +99,14 @@ impl CheckedTransaction {
     /// The first signature (the transaction id) in base58.
     #[must_use]
     pub fn signature(&self) -> String {
-        crate::bridge::encode_base58(&self.first_signature)
+        crate::shared::encoding::encode_base58(&self.first_signature)
     }
 
     /// The recent blockhash (lifetime specifier) in base58. For a
     /// durable-nonce transaction this is the nonce value.
     #[must_use]
     pub fn recent_blockhash(&self) -> String {
-        crate::bridge::encode_base58(&self.recent_blockhash)
+        crate::shared::encoding::encode_base58(&self.recent_blockhash)
     }
 
     /// Whether the first instruction is the System Program's
