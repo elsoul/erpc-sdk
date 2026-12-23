@@ -1,300 +1,56 @@
 """Async Python SDK for ERPC."""
+# ruff: noqa: F403, F405
 
-from ._bridge_capabilities_data import (
-    BRIDGE_CAPABILITIES_AS_OF_DATE,
-    BRIDGE_CAPABILITIES_CONTENT_DIGEST,
-    BRIDGE_CAPABILITIES_JSON,
-)
-from ._documented_rpc_methods import AVALANCHE_EXTRA_RPC_METHODS, ETHEREUM_EXTRA_RPC_METHODS
-from ._swap_execution_capabilities_data import (
-    SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE,
-    SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST,
-    SWAP_EXECUTION_CAPABILITIES_JSON,
-    SWAP_EXECUTION_FUNCTION_SELECTOR,
-    SWAP_EXECUTION_FUNCTION_SIGNATURE,
-)
-from .arbitrum import ARBITRUM_RPC_METHODS, ArbitrumClient, ArbitrumRpcClient
-from .arc import ARC_RPC_METHODS, ArcClient, ArcRpcClient
-from .base import BASE_RPC_METHODS, BaseClient, BaseRpcClient
-from .bitcoin import (
-    BITCOIN_RPC_METHODS,
-    BitcoinClient,
-    BitcoinPendingRequest,
-    BitcoinRpcClient,
-)
-from .bitcoin_codec import BitcoinJsonValue
-from .bridge import (
-    BRIDGE_ERROR_MESSAGES,
-    BridgeClient,
-    BridgeError,
-    BridgeErrorCode,
-    BridgeRequestOptions,
-    MayanEvmUnsignedTransaction,
-    MayanSolanaUnsignedTransaction,
-    MayanSwiftV2BridgeClient,
-    MayanSwiftV2BridgeConfig,
-    MayanSwiftV2Build,
-    MayanSwiftV2BuildRequest,
-    MayanSwiftV2BuildResult,
-    MayanSwiftV2BuildUnsignedRequest,
-    MayanSwiftV2BuildValidation,
-    MayanSwiftV2LocalBuildConfig,
-    MayanSwiftV2Quote,
-    MayanSwiftV2QuoteRequest,
-    MayanSwiftV2QuoteResult,
-    MayanSwiftV2SourceSwap,
-    MayanSwiftV2Status,
-    MayanSwiftV2StatusRequest,
-    MayanSwiftV2StatusResult,
-    MayanSwiftV2UnsignedTransaction,
-    create_mayan_swift_v2_bridge_client,
-)
-from .bridge_local import (
-    MayanSwiftV2LocalBuild,
-    MayanSwiftV2LocalBuildRequest,
-    MayanSwiftV2LocalBuildValidation,
-    MayanSwiftV2LocalConstruction,
-    MayanSwiftV2LocalContext,
-    MayanSwiftV2LocalEvmRpcEvidence,
-    MayanSwiftV2LocalSolanaRpcEvidence,
-    MayanSwiftV2LocalSolanaRpcLookupTableEvidence,
-    MayanSwiftV2LocalSourceRpcEvidence,
-    MayanSwiftV2LocalSourceSwapEvmRouter,
-    MayanSwiftV2LocalSourceSwapInstruction,
-    MayanSwiftV2LocalSourceSwapInstructionAccount,
-    MayanSwiftV2LocalSourceSwapNone,
-    MayanSwiftV2LocalSourceSwapPlan,
-    MayanSwiftV2LocalSourceSwapSolanaJupiter,
-    MayanSwiftV2SourceSwapPlan,
-)
-from .bsc import BSC_RPC_METHODS, BscClient, BscRpcClient
-from .client import (
-    AvalancheClient,
-    AvalancheIndexClient,
-    ErpcClient,
-    ErpcCloudClient,
-    EthereumClient,
-    SolanaClient,
-    create_erpc_client,
-    create_erpc_cloud_client,
-)
-from .config import (
-    DEFAULT_ACCOUNT_ENDPOINT,
-    DEFAULT_ARBITRUM_ENDPOINT,
-    DEFAULT_ARC_ENDPOINT,
-    DEFAULT_AVALANCHE_ENDPOINT,
-    DEFAULT_BASE_ENDPOINT,
-    DEFAULT_BSC_ENDPOINT,
-    DEFAULT_ENDPOINT,
-    DEFAULT_HYPERLIQUID_ENDPOINT,
-    DEFAULT_KAIA_ENDPOINT,
-    DEFAULT_MONAD_ENDPOINT,
-    DEFAULT_NEAR_ENDPOINT,
-    DEFAULT_OPTIMISM_ENDPOINT,
-    DEFAULT_POLYGON_ENDPOINT,
-    DEFAULT_ROBINHOOD_ENDPOINT,
-    DEFAULT_SONEIUM_ENDPOINT,
-    DEFAULT_SUI_ENDPOINT,
-    DEFAULT_TIMEOUT,
-    DEFAULT_TRON_ENDPOINT,
-    DEFAULT_USER_ENDPOINT,
-    ErpcClientConfig,
-    ErpcCloudClientConfig,
-    RpcEndpointConfig,
-    SuiGrpcWebEndpointConfig,
-)
-from .dex_catalog import (
-    DEX_ALIASES,
-    DEX_CATALOG_AS_OF_DATE,
-    DEX_CATALOG_CONTENT_DIGEST,
-    DEX_CATALOG_VERSION,
-    DEX_CHAIN_IDS,
-    DEX_DEPLOYMENTS,
-    DEXES,
-    NATIVE_WRAP_DEFINITIONS,
-    POOL_DEFINITIONS,
-    POOLS,
-    DexAlias,
-    DexChainId,
-    DexChainIds,
-    DexDeployment,
-    DexStatus,
-    NativeWrapDefinition,
-    PoolAdapter,
-    PoolDefinition,
-    dexes,
-    find_pool_definition_by_address,
-    find_pool_definitions_by_pair,
-    get_dex_deployment,
-    get_native_wrap_definition,
-    get_pool_definition,
-    list_pool_definitions,
-    pools,
-)
-from .errors import (
-    ErpcAbortedError,
-    ErpcBatchPolicyError,
-    ErpcConfigError,
-    ErpcError,
-    ErpcErrorCode,
-    ErpcHttpError,
-    ErpcInvalidResponseError,
-    ErpcJsonRpcError,
-    ErpcNotConfiguredError,
-    ErpcTimeoutError,
-    ErpcTransportError,
-)
-from .ethereum import AvalancheRpcNamespace, EthereumRpcNamespace
-from .hyperliquid import HYPERLIQUID_RPC_METHODS, HyperliquidClient, HyperliquidRpcClient
-from .kaia import KAIA_RPC_METHODS, KaiaClient, KaiaRpcClient
-from .monad import MONAD_RPC_METHODS, MonadClient, MonadRpcClient
-from .near import (
-    NEAR_RPC_METHODS,
-    NearAccessKeyReference,
-    NearAccountView,
-    NearBlockHeader,
-    NearBlockId,
-    NearBlockReference,
-    NearBlockView,
-    NearChunkReference,
-    NearClient,
-    NearEpochReference,
-    NearFinality,
-    NearJsonValue,
-    NearNodeVersion,
-    NearPendingRequest,
-    NearRpcClient,
-    NearStatus,
-    NearSyncInfo,
-    NearTransactionReference,
-    NearWaitUntil,
-)
-from .optimism import OPTIMISM_RPC_METHODS, OptimismClient, OptimismRpcClient
-from .polygon import POLYGON_RPC_METHODS, PolygonClient, PolygonRpcClient
-from .rest import (
-    AccountClient,
-    CloudCatalogClient,
-    CloudCreditClient,
-    CloudResourcesClient,
-    UsageClient,
-)
-from .robinhood import ROBINHOOD_RPC_METHODS, RobinhoodClient, RobinhoodRpcClient
-from .rpc import (
-    AVALANCHE_AVAX_METHODS,
-    AVALANCHE_INDEX_METHODS,
-    AVALANCHE_INFO_METHODS,
-    AVALANCHE_P_CHAIN_METHODS,
-    AVALANCHE_PROPOSER_VM_METHODS,
-    AVALANCHE_X_CHAIN_METHODS,
-    ETHEREUM_RPC_METHODS,
-    ETHEREUM_SUBSCRIPTION_METHODS,
-    SOLANA_ANALYTICS_METHODS,
-    SOLANA_DAS_METHODS,
-    SOLANA_ENHANCED_SUBSCRIPTION_METHODS,
-    SOLANA_HISTORY_METHODS,
-    SOLANA_LEADER_METHODS,
-    SOLANA_RPC_METHODS,
-    PendingRpcBatchRequest,
-    PendingRpcRequest,
-    RpcNamespace,
-)
-from .soneium import SONEIUM_RPC_METHODS, SoneiumClient, SoneiumRpcClient
-from .subscriptions import (
-    EthereumSubscriptions,
-    RpcSubscription,
-    SolanaSubscriptions,
-    WebSocketJsonRpcTransport,
-)
-from .sui import (
-    SUI_GRPC_WEB_CONTENT_TYPE,
-    SUI_GRPC_WEB_METHODS,
-    PendingSuiGrpcWebRequest,
-    SuiBalance,
-    SuiClient,
-    SuiGrpcWebClient,
-    SuiObjectSummary,
-    SuiServiceInfo,
-)
-from .swap import (
-    SWAP_EXECUTION_ERROR_MESSAGES,
-    SWAP_QUOTE_ERROR_MESSAGES,
-    EvmBlockSnapshot,
-    ExactInputQuoteRequest,
-    ExactInputQuoteResult,
-    ExactInputSwapAllowance,
-    ExactInputSwapPathEntry,
-    ExactInputSwapPreparation,
-    ExactInputSwapRequest,
-    ExactInputSwapSimulation,
-    ExactInputSwapTransaction,
-    PrepareExactInputSwapRequest,
-    PrepareExactInputSwapResult,
-    QuoteFee,
-    SimulateExactInputSwapResult,
-    SwapClient,
-    SwapExecutionError,
-    SwapExecutionErrorCode,
-    SwapFreshness,
-    SwapPreparation,
-    SwapQuoteError,
-    SwapQuoteErrorCode,
-    SwapSimulation,
-)
-from .token_catalog import (
-    TOKEN_ALIASES,
-    TOKEN_ASSETS,
-    TOKEN_CATALOG_AS_OF_DATE,
-    TOKEN_CATALOG_CONTENT_DIGEST,
-    TOKEN_CATALOG_VERSION,
-    TOKEN_CHAIN_IDS,
-    TOKEN_DEPLOYMENTS,
-    TOKENS,
-    TokenAlias,
-    TokenAsset,
-    TokenChainId,
-    TokenChainIds,
-    TokenDeployment,
-    TokenRepresentationKind,
-    TokenStableCurrency,
-    TokenStandard,
-    TokenStatus,
-    find_token_deployment_by_address,
-    find_token_deployments_by_symbol,
-    get_native_token_deployment,
-    get_token_asset,
-    get_token_deployment,
-    list_token_deployments,
-    tokens,
-)
-from .token_rankings import (
-    TOKEN_RANKINGS,
-    TOKEN_RANKINGS_AS_OF,
-    TOKEN_RANKINGS_BY_CHAIN,
-    TOKEN_RANKINGS_CONTENT_DIGEST,
-    TOKEN_RANKINGS_COVERAGE,
-    TOKEN_RANKINGS_METADATA,
-    TOKEN_RANKINGS_METRIC,
-    TOKEN_RANKINGS_SCHEMA_VERSION,
-    TOKEN_RANKINGS_SOURCE_IDS,
-    TOKEN_RANKINGS_STATUS,
-    TokenRanking,
-    TokenRankingCoverage,
-    TokenRankingMetadata,
-    TokenRankingMetric,
-    TokenRankingStatus,
-    list_token_rankings,
-)
-from .transport import HttpJsonRpcTransport
-from .tron import (
-    TRON_RPC_METHODS,
-    TronClient,
-    TronJsonValue,
-    TronPendingRequest,
-    TronRpcClient,
-    TronWalletClient,
-    TronWalletSolidityClient,
-)
-from .types import *  # noqa: F403
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from . import (  # noqa: F401
+        arbitrum,
+        arc,
+        base,
+        bitcoin,
+        bitcoin_codec,
+        bitcoin_transport,
+        bridge,
+        bridge_local,
+        bsc,
+        client,
+        config,
+        dex_catalog,
+        errors,
+        ethereum,
+        hyperliquid,
+        kaia,
+        monad,
+        near,
+        near_references,
+        near_transport,
+        optimism,
+        polygon,
+        rest,
+        robinhood,
+        rpc,
+        soneium,
+        subscriptions,
+        sui,
+        swap,
+        token_catalog,
+        token_rankings,
+        transport,
+        tron,
+        tron_transport,
+        types,
+    )
+    from ._api import *
+    from .types import *
+else:
+    # A name is loaded when it is first used, so that a program loads only the parts it needs.
+    from . import _exports
+
+    __getattr__ = _exports.find
+
+    def __dir__() -> list[str]:
+        return sorted({*globals(), *_exports.HOMES} - {"TYPE_CHECKING"})
 
 __version__ = "0.18.0"
 

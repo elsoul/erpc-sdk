@@ -8,6 +8,7 @@ endpoint.
 
 from __future__ import annotations
 
+# The package before its parts. In the other order, two threads that load them block each other.
 from ..bridge import MAX_JSON_DEPTH as MAX_JSON_DEPTH
 from ..bridge import MAX_RESPONSE_BYTES as MAX_RESPONSE_BYTES
 from ..bridge import MAX_SAFE_INTEGER as MAX_SAFE_INTEGER

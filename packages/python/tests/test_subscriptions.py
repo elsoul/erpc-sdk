@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
-import erpc_sdk._websocket_transport as websocket_module
+import erpc_sdk._websocket_connection as websocket_module
 from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,

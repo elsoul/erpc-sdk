@@ -14,7 +14,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.http11 import Request, Response
 
 import erpc_sdk
-import erpc_sdk._websocket_transport as websocket_module
+import erpc_sdk._websocket_connection as websocket_module
 from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
