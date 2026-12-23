@@ -6,10 +6,10 @@ import {
   resolveTimeout,
   websocketUrl,
   type ResolvedRpcEndpointConfig,
-} from './endpoints'
-import { ErpcConfigError } from './errors'
-import { HttpJsonRpcTransport, type HttpTransportConfig } from './transport/http'
-import { WebSocketJsonRpcTransport } from './transport/websocket'
+} from '../config/endpoints'
+import { ErpcConfigError } from '../errors'
+import { HttpJsonRpcTransport, type HttpTransportConfig } from '../transport/http'
+import { WebSocketJsonRpcTransport } from '../transport/websocket'
 
 /** What every connection of a client shares. */
 export interface ConnectionSettings {

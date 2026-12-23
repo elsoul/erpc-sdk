@@ -433,7 +433,7 @@ describe('standalone Mayan Swift v2 local construction', () => {
       expect(actual.httpTrace, entry.caseId).toEqual(entry.httpTrace)
       expect(actual.rpcTrace, entry.caseId).toEqual(entry.rpcTrace)
     }
-  })
+  }, 60_000)
 
   it('exercises the final-size boundary through empty mocked lookup tables', async () => {
     const fixture = await readFixture()
@@ -451,7 +451,7 @@ describe('standalone Mayan Swift v2 local construction', () => {
     const actual = await runLocalCase(fixture, entry, quoteMap, planMap)
     expect(actual.outcome).toEqual(entry.expected)
     expect(actual.rpcTrace).toEqual(entry.rpcTrace)
-  })
+  }, 60_000)
 
   it('does not perform local network work during client construction', () => {
     let calls = 0

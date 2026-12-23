@@ -1,4 +1,4 @@
-import { endpointWithPath } from '../endpoints'
+import { endpointWithPath } from '../config/endpoints'
 import { directRedactionVariants, ErpcNotConfiguredError, hostedRedactionVariants } from '../errors'
 import {
   TronJsonNumber,

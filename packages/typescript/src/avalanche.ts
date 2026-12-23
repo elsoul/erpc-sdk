@@ -4,13 +4,13 @@ import {
   resolveChainConfig,
   type ChainClientConfig,
   type ConnectionSettings,
-} from './connect'
+} from './client/transports'
+import { DEFAULT_AVALANCHE_ENDPOINT } from './config/defaults'
 import {
-  DEFAULT_AVALANCHE_ENDPOINT,
   endpointWithPath,
   type ResolvedRpcEndpointConfig,
   type RpcEndpointConfig,
-} from './endpoints'
+} from './config/endpoints'
 import type { AVALANCHE_EXTRA_RPC_METHODS } from './generated/documented_rpc_methods'
 import {
   createAvalancheClient,

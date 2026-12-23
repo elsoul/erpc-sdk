@@ -18,7 +18,7 @@ import {
   type BitcoinRedactionConfig,
 } from '../rpc/bitcoin_codec'
 import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
-import { endpointWithPath } from '../endpoints'
+import { endpointWithPath } from '../config/endpoints'
 import { BITCOIN_HOSTED_PATH } from '../generated/rpc_network_contract'
 import { sendBatch } from './batch'
 import { httpError, transportError } from './failure'
