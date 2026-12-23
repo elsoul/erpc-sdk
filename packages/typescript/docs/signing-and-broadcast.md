@@ -30,7 +30,7 @@ accepts both the public DEX preparation transaction (whose chain ID is a
 runtime string) and a narrowed Mayan EVM transaction; the helpers still enforce
 Ethereum mainnet at runtime.
 
-The source tree also has a keyless local Mayan path: call
+The package also has a keyless local Mayan path: call
 `prepareSourceSwap({ quote, swapperAddress, destinationAddress, orderNonce })`,
 then call `buildLocalUnsigned({ quote, swapperAddress, destinationAddress,
 orderNonce, sourceSwapPlan })`. Configure the source chain's `localBuild`

@@ -8,7 +8,8 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 
 - The API key is an RPC key, which the user creates in the dashboard under [Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key that starts with `erpcat_` is an account key, and the RPC endpoints refuse it with HTTP 401.
 - Read the API key from the environment variable `ERPC_API_KEY`. Do not write it in code, and do not use it in code that runs in a browser.
-- Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain. Set a URL only for the user's own node.
+- Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain.
+- For the user's own node, set `solanaRpc`, `baseRpc`, or the same setting of another chain (`solana_rpc` in Python and Ruby, `with_solana_rpc` in Rust, `SolanaRPC` in Go). Three names differ: `avalancheCRpc`, `tronHttp` for the TRON HTTP API, and `suiGrpcWeb`. Never put its URL in `endpoint` or in a setting that ends in `Endpoint` or `_endpoint`: the client sends the ERPC API key to the URL in those settings.
 - In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
 - Close the client when the program ends.
 - Each call is sent once. The SDK never repeats it. Only in Go, `net/http` may send a request again when an HTTP/2 endpoint did not handle it or reset it, at most a few times for a `POST`, and a `GET`, which only reads, when its connection fails. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Before you send a transaction again, look for the first one by its hash.
@@ -71,7 +72,19 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 | Go | `client.Sui.GRPC.ListBalances(ctx, &suirpcv2.ListBalancesRequest{Owner: &owner})`, with `github.com/elsoul/erpc-sdk/packages/go/suirpcv2` |
 | Ruby | `erpc.sui.grpc.list_balances({ 'owner' => '0x5' }).send.fetch('balances', [])` |
 
-- **Subscriptions on Solana:** call `accountSubscribe` or `transactionSubscribe`. For any other subscription, call `rawSubscribe`, in TypeScript `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)`.
+- **Batches:** if one call fails, the whole batch fails with the error of the first call that failed, and the other answers are lost. When the program also needs the other answers, send separate calls. A call in a batch has the wire name of the method in every language, such as `getSlot`.
+- **Quotes:** `erpc.swap` quotes only WETH/USDC on Ethereum and WAVAX/USDC on Avalanche. Any other chain, such as Base, has no quotes. For ETH, pass the WETH deployment.
+- **Subscriptions on Solana:** `accountSubscribe` and `transactionSubscribe` have their own methods. For any other subscription, pass the names of its two methods:
+
+| Language | The slot updates of Solana |
+| --- | --- |
+| TypeScript | `await erpc.solana.subscriptions.rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` |
+| Rust | `erpc.solana.subscriptions.raw_subscribe("slotSubscribe", json!([]), "slotUnsubscribe").await?`, then `next::<serde_json::Value>().await?` |
+| Python | `await erpc.solana.subscriptions.raw_subscribe("slotSubscribe", [], "slotUnsubscribe")`, then `async for` |
+| Go | `client.Solana.Subscriptions.RawSubscribe(ctx, "slotSubscribe", []any{}, "slotUnsubscribe")`, then `Next(ctx, &update)` |
+| Ruby | `erpc.solana.subscriptions.raw_subscribe('slotSubscribe', [], 'slotUnsubscribe')`, then `next` |
+
+In Rust, `next` keeps waiting after `unsubscribe`, after `close`, and when the connection is lost, so put a time limit on it. When the time passes, call `erpc.close().await` first, and then start every subscription of the client again.
 
 ## JSON-RPC errors
 
@@ -85,7 +98,9 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 
 An HTTP refusal has a status, and from 0.17.0 on what the endpoint said and how long to wait. A request without an answer has, from 0.17.0 on, one of the reasons `dns`, `refused`, `unreachable`, `closed`, and `tls`. After `dns` and `refused` the request was not sent. After any other reason, or none, the endpoint may have received it.
 
-The reason and the time to wait can be missing, so check them before you use them, and choose a wait of your own. In Go they are then empty and zero. A timeout has its own error, without a reason.
+The reason and the time to wait can be missing, so check them before you use them, and choose a wait of your own. In Go they are then empty and zero. A timeout has its own error, without a reason. The timeout is 30 seconds unless you set `timeoutMs` in TypeScript, `timeout` in seconds in Python and Ruby, `Timeout` in Go, or `with_timeout` in Rust.
+
+HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account: the key is not an RPC key, it has expired, its IP or origin restriction is not met, or the account has no credits or no verified payment method. The same cause can have a different status, and other words in the reason, on another chain. A WebSocket that cannot connect gives no reason, also when the key is wrong: check the key with an HTTP call. Quotes, swaps, and bridges have errors of their own, such as `SwapQuoteError`, which only in Ruby are subclasses of the common error class.
 
 - **TypeScript:** `ErpcHttpError` has `status`, `reason`, and `retryAfterMs`. `ErpcTransportError` has `reason`.
 - **Rust:** `ErpcError::Http { status }` has only the status. The message of `ErpcError::Transport` says the reason in words.
@@ -95,7 +110,7 @@ The reason and the time to wait can be missing, so check them before you use the
 
 ## Methods
 
-- [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits and exceptions
+- [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits, exceptions, and links to what a call costs
 
 ## Guides
 

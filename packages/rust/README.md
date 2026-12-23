@@ -2,8 +2,8 @@
 
 Async Rust client for ERPC.
 
-This guide documents the Rust 0.18 API. See
-[crates.io](https://crates.io/crates/erpc-sdk) for available versions. The API
+This guide describes version 0.18 of the
+[`erpc-sdk`](https://crates.io/crates/erpc-sdk) crate. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
 Hyperliquid HyperEVM, Arc, Robinhood Chain, NEAR, TRON, and Sui. It also
@@ -81,29 +81,34 @@ cargo add tokio --features macros,rt-multi-thread
 
 ```rust,no_run
 use erpc_sdk::{ErpcClient, ErpcClientConfig};
+use serde_json::json;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let api_key = std::env::var("ERPC_API_KEY")?;
     let erpc = ErpcClient::new(ErpcClientConfig::new(api_key))?;
 
-    let slot = erpc.solana.rpc.get_slot(Vec::<serde_json::Value>::new())?
-        .send()
-        .await?;
+    let slot = erpc.solana.rpc.get_slot(json!([]))?.send().await?;
     let chain_id = erpc.ethereum.rpc.eth_chain_id().send().await?;
     let avalanche_chain_id = erpc.avalanche.rpc.eth_chain_id().send().await?;
     let bitcoin_height = erpc.bitcoin.rpc.get_block_count().send().await?;
 
     println!("slot={slot}, chain_id={chain_id}, avalanche_chain_id={avalanche_chain_id}, bitcoin_height={bitcoin_height}");
+    // slot=434500000, chain_id=0x1, avalanche_chain_id=0xa86a, bitcoin_height=929000
     erpc.close().await;
     Ok(())
 }
 ```
 
-RPC helpers return an inert `PendingRpcRequest`. Network I/O starts when
-`send()` is awaited. Positional methods accept any serializable tuple, array,
-or vector; named indexed-asset methods accept serializable structs or JSON
-objects. The wire method names remain unchanged.
+A Solana slot is a `u64`. A number from an EVM chain is a hex `String`:
+`u64::from_str_radix(&chain_id[2..], 16)` reads it. A NEAR amount is a `String` in yoctoNEAR,
+where `5000000000000000000000000` is 5 NEAR.
+
+RPC helpers return an inert `PendingRpcRequest`. Network I/O starts when `send()` is
+awaited. A Solana or EVM method that can take arguments takes them as one JSON array, and
+`json!([])` leaves them all out. A tuple, an array, or a vector works too; named
+indexed-asset methods accept serializable structs or JSON objects. The wire method names
+remain unchanged.
 
 The other chains work the same way. This example calls two of them on your own
 endpoints, without an ERPC API key:
@@ -416,19 +421,57 @@ the bundled one.
 cargo run --example swqos_quickstart --features swqos -- london --endpoint "$ERPC_SWQOS_ENDPOINT"
 ```
 
+## Errors and timeouts
+
+A call fails when the timeout has passed. It is 30 seconds unless you set another with
+`with_timeout`.
+
+```rust,no_run
+use erpc_sdk::{ErpcClient, ErpcClientConfig, ErpcError};
+use serde_json::json;
+use std::time::Duration;
+
+# async fn example(api_key: String) -> erpc_sdk::Result<()> {
+let config = ErpcClientConfig::new(api_key).with_timeout(Duration::from_secs(10));
+let erpc = ErpcClient::new(config)?;
+match erpc.solana.rpc.get_slot(json!([]))?.send().await {
+    Ok(slot) => println!("{slot}"),
+    Err(ErpcError::Http { status }) => eprintln!("HTTP {status}"),
+    Err(ErpcError::Timeout { timeout_ms }) => eprintln!("No answer in {timeout_ms} ms"),
+    Err(ErpcError::Transport(message)) => eprintln!("No connection: {message}"),
+    Err(ErpcError::JsonRpc { code, message, data }) => eprintln!("{code} {message} {data:?}"),
+    Err(error) => return Err(error),
+}
+# Ok(())
+# }
+```
+
+- **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
+  that the key is an RPC key and has not expired, that it allows your IP address and origin,
+  and that your account has credits and a verified payment method. The same cause can have a
+  different status on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcError::Transport`. Its
+  message does not say why, also when the key is wrong. To check the key, make an HTTP call
+  with it, such as `get_slot`.
+- **Quotes and swaps:** these return `SwapQuoteError` and `SwapExecutionError`, not
+  `ErpcError`. `code()` says what is wrong, and `upstream()` has the `ErpcError` when a request
+  failed.
+
+[Error handling](https://github.com/elsoul/erpc-sdk#error-handling) explains the errors and
+says when a request may have arrived.
+
 ## Direct RPC endpoints
+
+> **Warning:** For your own node, use `with_<chain>_rpc`, such as `with_solana_rpc`. Do not
+> pass its URL to `with_endpoint` or to a `with_<chain>_endpoint` setting. The SDK sends your
+> ERPC API key to the URL in those settings, on most chains as `?api-key=` in the URL. They
+> only select another ERPC host. A `with_<chain>_rpc` URL never receives the key.
 
 Use `RpcEndpointConfig` when a chain should send JSON-RPC calls to a caller-owned
 node. The caller supplies the final HTTP RPC URL as the complete request target,
 including any path and query; the SDK does not add an eRPC route or API key and
 does not follow HTTP redirects. `for_rpc()` allows a keyless client when at
 least one direct endpoint is configured.
-
-Direct RPC endpoint overrides were introduced in `0.8.0` and require that
-package when installed from a registry. The published `erpc-sdk` 0.7.0 package
-does not include them; check the package version badge and the [latest GitHub
-release](https://github.com/elsoul/erpc-sdk/releases/latest) for live
-publication status.
 
 ```rust,no_run
 # use erpc_sdk::{ErpcClient, ErpcClientConfig, RpcEndpointConfig};
@@ -439,8 +482,7 @@ let erpc = ErpcClient::new(
             .with_header("authorization", "Bearer node-token"),
     ),
 )?;
-let slot = erpc.solana.rpc.get_slot(Vec::<serde_json::Value>::new())?
-    .send().await?;
+let slot = erpc.solana.rpc.get_slot(serde_json::json!([]))?.send().await?;
 # let _ = slot;
 # Ok(())
 # }
@@ -508,6 +550,12 @@ For Solana transaction-version options and response handling, see the
 | `erpc.sui.grpc` | Sui mainnet binary gRPC-Web |
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage; needs an account key |
+
+The crate has the method names of each chain, such as `SOLANA_RPC_METHODS` and
+`BASE_RPC_METHODS`, so `BASE_RPC_METHODS.contains(&"eth_getLogs")` says whether Base has a
+method.
+[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+has the names of the lists and links to what a call costs.
 
 JSON-RPC namespaces expose `request`, `raw`, and `batch` for typed results and
 forward-compatible methods. Sui and the TRON HTTP API have typed calls only.
@@ -803,7 +851,7 @@ let block_count = erpc.bitcoin.rpc.get_block_count().send().await?;
 # }
 ```
 
-The namespace has a typed method for each of the 32 [Bitcoin
+The namespace has a typed method for each of the 29 [Bitcoin
 methods](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#bitcoin-near-and-tron),
 and `request`, `raw`, and `batch`. `Value` is used where Bitcoin Core
 responses vary by verbosity or version; `get_block_count` uses `u64`, hashes use
@@ -829,20 +877,46 @@ attempt. `send_raw_transaction` takes a transaction you have already signed.
 ## Batch requests
 
 ```rust,no_run
-# use erpc_sdk::{ErpcClient, RpcBatchCall};
+use erpc_sdk::RpcBatchCall;
+use serde_json::json;
+# use erpc_sdk::ErpcClient;
 # async fn example(erpc: &ErpcClient) -> erpc_sdk::Result<()> {
+
 let results = erpc.solana.rpc.batch(vec![
-    RpcBatchCall::new("getSlot", Vec::<serde_json::Value>::new())?,
-    RpcBatchCall::new("getBlockHeight", Vec::<serde_json::Value>::new())?,
+    RpcBatchCall::new("getSlot", json!([]))?,
+    RpcBatchCall::new("getBlockHeight", json!([]))?,
 ])?.send().await?;
 # Ok(())
 # }
 ```
 
-The SDK sends one caller batch as one server batch, restores caller order when
-responses arrive out of order, and never splits a batch. Solana, Ethereum,
-Avalanche, and Base accept at most 256 calls and the other chains 100. A larger,
-mixed, or unsupported batch is refused before anything is sent.
+A call in a batch has the wire name of the method (`getSlot`, not `get_slot`) and its
+parameters. The SDK sends the batch as one request and returns the results in the order of
+the calls, each as a `serde_json::Value`.
+
+If one call fails, the whole batch fails with the error of the first call that failed.
+You do not get the other answers, and the error does not say which call it was. When you
+also need the other answers, send separate calls:
+
+```rust,no_run
+use serde_json::json;
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient) -> erpc_sdk::Result<()> {
+
+let (slot, height) = tokio::join!(
+    erpc.solana.rpc.get_slot(json!([]))?.send(),
+    erpc.solana.rpc.get_block_height(json!([]))?.send(),
+);
+# let _ = (slot, height);
+# Ok(())
+# }
+```
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `erpc.solana.leaders`. It does not check the method
+names in a batch.
 
 ## Subscriptions
 
@@ -859,8 +933,35 @@ heads.unsubscribe().await?;
 # }
 ```
 
-Solana provides `account_subscribe`, `transaction_subscribe`, and
-`raw_subscribe`. Dropping an HTTP request cancels its future; an explicit
+Solana has `account_subscribe` and `transaction_subscribe`. For any other Solana
+subscription, call `raw_subscribe` with the names of its two methods:
+
+```rust,no_run
+use serde_json::{json, Value};
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient) -> erpc_sdk::Result<()> {
+
+let slots = erpc.solana.subscriptions
+    .raw_subscribe("slotSubscribe", json!([]), "slotUnsubscribe")
+    .await?;
+let update: Value = slots.next().await?;
+println!("{update}"); // {"parent":434500001,"root":434499970,"slot":434500002}
+slots.unsubscribe().await?;
+# Ok(())
+# }
+```
+
+- `next` keeps waiting after `unsubscribe`, after `close`, and when the connection is lost.
+  It does not return an error then. Put a time limit on it, for example with
+  `tokio::time::timeout`, which needs the `time` feature of `tokio`. When the time passes,
+  the connection may be lost: call `erpc.close().await` first, and then subscribe again.
+  `close` ends the other subscriptions of the client too, so start those again as well.
+- The subscriptions of one connection share a buffer of 256 notifications. When your program
+  reads too slowly, `next` returns `ErpcError::Transport` with the message
+  `ERPC WebSocket notification stream closed`. The subscription is still open: some
+  notifications are lost, and the next `next` returns a later one.
+
+Dropping an HTTP request cancels its future; an explicit
 `CancellationToken` can also be supplied through `RequestOptions`.
 
 ## Cloud reads
@@ -944,10 +1045,7 @@ SOL. A circulating market-cap estimate is not implied by this metric.
 
 ## DEX catalog and exact-input quotes
 
-The published 0.7.0 package includes the reviewed DEX and swap exports. The
-offline DEX and pool catalog is available in that history baseline. Unsigned
-EVM preparation and simulation below were introduced in `0.8.0` and require
-that package. The six lookup functions
+The crate has an offline catalog of DEX deployments and pools. The six lookup functions
 (`get_dex_deployment`, `get_pool_definition`,
 `find_pool_definition_by_address`, `find_pool_definitions_by_pair`,
 `list_pool_definitions`, and `get_native_wrap_definition`) never access an RPC
@@ -957,10 +1055,13 @@ endpoint. Chain-qualified alias constants are available under `dexes` and
 The configured client provides direct asynchronous exact-input quotes for the
 two currently reviewed EVM constant-product pools. The request uses decimal
 base-unit strings and optional block freshness limits; the result reports the
-block snapshot and decimal output. Quote eligibility is limited to the exact
-Ethereum Uniswap V2 USDC/WETH and Avalanche LFJ WAVAX/USDC capability tuples;
-newly discovered pools remain available for lookup, monitoring, and rankings
-until they receive a separate quote capability review.
+block snapshot and decimal output.
+
+The two pools are `pools::ethereum::UNISWAP_V2_USDC_WETH` and
+`pools::avalanche_c::LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
+only. `DEX_CHAIN_IDS` has the chains of the catalog. On any other chain, such as Base, a
+quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
+`tokens::ethereum::ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
 ```rust,no_run
 use erpc_sdk::{
@@ -1038,12 +1139,11 @@ broadcasting.
 
 ### Optional Mayan Swift v2 bridge (EURC and native USDC)
 
-`MayanSwiftV2BridgeClient` is a separate, explicit client. The published
-`erpc-sdk 0.10.0` package includes the reviewed native issued EURC directions:
+`MayanSwiftV2BridgeClient` is a separate, explicit client. It has the reviewed native
+issued EURC directions:
 Ethereum (`deployment-0011`) and Solana (`deployment-0013`), along with the
 reviewed native USDC directions, Ethereum (`deployment-0008`) and Solana
-(`deployment-0010`). The EURC paths were introduced in the 0.8.x line; this
-guide describes the contents of the published 0.10.0 artifact. These are
+(`deployment-0010`). These are
 external-provider intent routes, rather than Circle CCTP or RPC-only swap
 routes.
 
@@ -1121,9 +1221,9 @@ Rust represents the nullable router fields as `Option<String>`, so consumers
 whose source types currently use non-null strings must handle `None` for these
 nullable router fields. Existing EURC router values remain unchanged.
 
-### Local unsigned construction (published in 0.10.0)
+### Local unsigned construction
 
-The published `erpc-sdk 0.10.0` package also exposes `prepare_source_swap` and
+The crate also has `prepare_source_swap` and
 `build_local_unsigned` for the reviewed four-route local construction path.
 Pass a normalized quote, public source and destination addresses, and a fresh
 16-byte public `order_nonce` to preparation, then pass the returned plan to the

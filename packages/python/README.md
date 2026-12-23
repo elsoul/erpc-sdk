@@ -6,18 +6,10 @@ Sui. It also has indexed assets, history, leader and analytics RPC, WebSocket
 subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-# Install version 0.18.0 when it is listed among the available package versions:
 python -m pip install erpc-sdk==0.18.0
-# For a local source checkout instead:
-# python -m pip install -e .
 ```
 
-Python 3.11 or newer is required.
-
-This guide documents `erpc-sdk` version `0.18.0`. Check the
-[PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
-available versions before choosing a package install. Historical package
-guidance since `0.9.0` remains historical documentation.
+Python 3.11 or newer is required. This guide describes version `0.18.0`.
 
 ## Quick start
 
@@ -38,11 +30,22 @@ async def main() -> None:
         slot = await erpc.solana.rpc.get_slot().send()
         chain_id = await erpc.ethereum.rpc.eth_chain_id().send()
         avalanche_chain_id = await erpc.avalanche.rpc.eth_chain_id().send()
-        print(slot, chain_id, avalanche_chain_id)
+        print(slot, chain_id, avalanche_chain_id)  # 434500000 0x1 0xa86a
 
 
 asyncio.run(main())
 ```
+
+A method call creates a request, and the request is sent when you await `send()`. A Solana
+slot is an `int`. A number from an EVM chain is a hex string: `int(chain_id, 16)` reads it.
+
+Each method has a snake_case name, such as `get_slot` and `eth_chain_id`. On Solana,
+Ethereum, and Avalanche, the wire names (`getSlot`, `eth_chainId`) are methods too. On every
+chain with JSON-RPC, `rpc.request("eth_chainId")` takes a wire name and refuses one that is
+not in the list of the chain, and `rpc.raw(...)` takes any name.
+
+For Solana transaction-version options and response handling, see the
+[Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/solana-v1.md).
 
 ## Read known Solana accounts
 
@@ -67,10 +70,11 @@ from erpc_sdk import ErpcClient, ErpcClientConfig, NearBlockReference
 
 async with ErpcClient(ErpcClientConfig(api_key="erpc-key")) as erpc:
     block = await erpc.polygon.rpc.eth_get_block_by_number("latest", False).send()
-    height = await erpc.bitcoin.rpc.get_block_count().send()
+    height = await erpc.bitcoin.rpc.get_block_count().send()  # 929000
     account = await erpc.near.rpc.view_account(
         "alice.near", NearBlockReference.final()
     ).send()
+    print(account.amount)  # "5000000000000000000000000", in yoctoNEAR: 5 NEAR
     tron_block = await erpc.tron.wallet.get_now_block().send()
     info = await erpc.sui.grpc.get_service_info().send()
 ```
@@ -107,11 +111,10 @@ alongside the original MIT package source. See
 
 ## Direct RPC endpoints (introduced in 0.8.0)
 
-Caller-owned direct endpoint overrides were introduced in `0.8.0` and require
-that package when installed from a registry. The published `0.7.0` package
-does not include them; check the package version badge and the [latest GitHub
-release](https://github.com/elsoul/erpc-sdk/releases/latest) for live
-publication status.
+> **Warning:** For your own node, set `<chain>_rpc`, such as `solana_rpc`. Do not put its
+> URL in `endpoint` or in a `<chain>_endpoint` setting. The SDK sends your ERPC API key to
+> the URL in those settings, on most chains as `?api-key=` in the URL. They only select
+> another ERPC host. A `<chain>_rpc` URL never receives the key.
 
 Supply a complete HTTP(S) request target for any chain. Its path and query are
 sent as provided, without adding an eRPC route or API-key parameter:
@@ -144,6 +147,46 @@ config = ErpcClientConfig(
 An API key remains optional when at least one direct endpoint is configured;
 non-overridden chains and REST services continue to use eRPC when a key is
 provided.
+
+## Errors and timeouts
+
+A call fails when `timeout` seconds have passed. Without this setting it is 30.
+
+```python
+from erpc_sdk import (
+    ErpcClient,
+    ErpcClientConfig,
+    ErpcHttpError,
+    ErpcJsonRpcError,
+    ErpcTimeoutError,
+    ErpcTransportError,
+)
+
+async with ErpcClient(ErpcClientConfig(os.environ["ERPC_API_KEY"], timeout=10)) as erpc:
+    try:
+        print(await erpc.solana.rpc.get_slot().send())
+    except ErpcHttpError as error:
+        print("HTTP", error.status, error.reason)
+    except ErpcTimeoutError as error:
+        print("No answer in", error.timeout, "seconds")
+    except ErpcTransportError as error:
+        print("No connection:", error.reason)
+    except ErpcJsonRpcError as error:
+        print(error.rpc_code, error, error.data)
+```
+
+- **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
+  that the key is an RPC key and has not expired, that it allows your IP address and origin,
+  and that your account has credits and a verified payment method. The same cause can have a
+  different status, and other words in `reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError` and
+  no `reason`, also when the key is wrong. To check the key, make an HTTP call with it,
+  such as `get_slot`.
+- **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not
+  subclasses of `ErpcError`. Catch them too. Their `code` says what is wrong.
+
+[Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `reason` and
+says when a request may have arrived.
 
 ## Offline token catalog
 
@@ -230,14 +273,11 @@ quote = await erpc.swap.quote_exact_input({
 print(quote["amountOut"])
 ```
 
-The `0.7.0` catalog supports quotes for the Ethereum Uniswap V2 and
-Avalanche LFJ legacy constant-product pools. Solana Orca and Raydium records
-are available for lookup while their CLMM quote adapters are being added.
-Newly discovered pools remain available for lookup, monitoring, and rankings
-until a reviewed quote capability is admitted.
-The DEX catalog and swap exports are included in the published `0.7.0` package;
-unsigned EVM preparation and simulation below were introduced in `0.8.0` and
-require that package.
+Two pools have quotes: `pools.ethereum.UNISWAP_V2_USDC_WETH` and
+`pools.avalanche_c.LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
+only. `DexChainIds` has the chains of the catalog. On any other chain, such as Base, a quote
+fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
+`tokens.ethereum.ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
 The two reviewed EVM pools also support unsigned ERC-20 exact-input
 preparation and read-only RPC simulation:
@@ -296,7 +336,7 @@ for initialized external-signer examples.
 
 ## Optional Mayan Swift v2 bridge (EURC in 0.8.1)
 
-The released `0.8.1` API includes the standalone bridge adapter for the reviewed
+The package includes the standalone bridge adapter for the reviewed
 native EURC routes between Ethereum and Solana. It uses Mayan's configured quote, transaction-builder,
 source-swap, solver, relayer, Wormhole, and Explorer services; normal ERPC
 configuration, keys, and headers are never forwarded to those services.
@@ -366,7 +406,7 @@ returned HTTP 401 `UNAUTHORIZED`. The provider deployment revision was
 unknown, so this observation does not establish a universal or permanent key
 requirement. No authenticated build or settlement evidence was captured.
 
-The public `0.9.0` package includes native USDC Ethereum mainnet and Solana
+The package includes native USDC Ethereum mainnet and Solana
 mainnet directions. They use direct Swift bridging with `sourceSwap.required`
 set to `False`, null router fields, and no Jupiter or 0x source-swap
 dependency. Its wheel contains `bridge_local.py` and the local-construction
@@ -376,7 +416,7 @@ swap helpers.
 
 ### Local unsigned construction
 
-The public `0.9.0` wheel exposes `prepare_source_swap` and
+The package has `prepare_source_swap` and
 `build_local_unsigned` as explicit local operations for the same four reviewed
 routes. Preparation returns a hash-bound source swap plan; direct USDC returns
 `{ "kind": "none" }` without source-swap I/O.
@@ -389,29 +429,6 @@ Mayan source-swap requests.
 Local builds return unsigned transaction bytes with structural construction
 evidence. The SDK does not create keys, load wallet secrets, sign, approve,
 submit, broadcast, or claim provider-signature or settlement verification.
-
-### Local unsigned construction
-
-`prepare_source_swap` and `build_local_unsigned` are explicit local operations
-for the same four reviewed routes. Preparation returns a hash-bound source
-swap plan; direct USDC returns `{ "kind": "none" }` without source-swap I/O.
-Local builds require a matching caller-configured `ethereum_rpc` or
-`solana_rpc` endpoint under `local_build` and use read-only chain/code or
-blockhash/lookup-table checks. There is no public-RPC fallback and no fallback
-to Mayan `/build`; configured RPC headers stay on that RPC and never flow to
-Mayan source-swap requests.
-
-Local builds return unsigned transaction bytes with structural construction
-evidence. The SDK does not create keys, load wallet secrets, sign, approve,
-submit, broadcast, or claim provider-signature or settlement verification.
-
-Both exact wire names (`getSlot`, `eth_chainId`) and Python snake-case aliases
-(`get_slot`, `eth_chain_id`) create inert requests. Network I/O starts only
-when `send()` is awaited. `request()` restricts calls to the namespace catalog;
-`raw()` is the forward-compatible escape hatch.
-
-For Solana transaction-version options and response handling, see the
-[Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/solana-v1.md).
 
 ## Namespaces
 
@@ -436,6 +453,11 @@ For Solana transaction-version options and response handling, see the
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
+The package exports the method names of each chain, such as `SOLANA_RPC_METHODS` and
+`BASE_RPC_METHODS`, so `"eth_getLogs" in BASE_RPC_METHODS` says whether Base has a method.
+[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+has the names of the lists and links to what a call costs.
+
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
 native calls `/ava`, and subscriptions the WebSocket route `/ava-ws`.
@@ -450,7 +472,7 @@ indexed_tx = await erpc.avalanche.index.x_chain_transactions.get_container_by_id
 ).send()
 ```
 
-## Intact batches
+## Batch requests
 
 ```python
 results = await erpc.solana.rpc.batch([
@@ -459,10 +481,27 @@ results = await erpc.solana.rpc.batch([
 ]).send()
 ```
 
-The SDK sends one caller batch as one server batch, restores caller order, and
-never splits a batch. Solana, Ethereum, Avalanche, and Base accept at most 256
-calls and the other chains 100. A larger, mixed, or unsupported batch is refused
-before anything is sent.
+A call in a batch is a mapping with the wire name of the method (`getSlot`, not
+`get_slot`) and its parameters. The SDK sends the batch as one request and returns the
+results in the order of the calls.
+
+If one call fails, the whole batch fails with the error of the first call that failed.
+You do not get the other answers, and the error does not say which call it was. When you
+also need the other answers, send separate calls:
+
+```python
+results = await asyncio.gather(
+    erpc.solana.rpc.get_slot().send(),
+    erpc.solana.rpc.get_block_height().send(),
+    return_exceptions=True,
+)
+```
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `erpc.solana.leaders`. It does not check the method
+names in a batch.
 
 ## Subscriptions
 
@@ -478,8 +517,18 @@ A subscription ends with its connection, and the client does not subscribe again
 itself. The iteration raises `ErpcTransportError` when the connection is lost, and
 ends normally after `unsubscribe` or `close`.
 
-Solana exposes `account_subscribe`, `transaction_subscribe`, and
-`raw_subscribe`. HTTP requests accept a `RequestOptions(cancel_event=...)`;
+Solana has `account_subscribe` and `transaction_subscribe`. For any other Solana
+subscription, call `raw_subscribe` with the names of its two methods:
+
+```python
+slots = await erpc.solana.subscriptions.raw_subscribe("slotSubscribe", [], "slotUnsubscribe")
+async for update in slots:
+    print(update)  # {'slot': 434500002, 'parent': 434500001, 'root': 434499970}
+    await slots.unsubscribe()
+    break
+```
+
+HTTP requests accept a `RequestOptions(cancel_event=...)`;
 normal asyncio task cancellation is also preserved.
 
 ## Cloud reads

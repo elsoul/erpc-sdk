@@ -11,10 +11,7 @@ usage, and Cloud APIs.
 go get github.com/elsoul/erpc-sdk/packages/go@v0.18.0
 ```
 
-This guide covers `v0.18.0`, which requires Go 1.26 or later. Check the
-[available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
-before installing. Use `@latest` to select the latest available module.
-The historical `v0.11.0` module supports Go 1.22.
+This guide describes `v0.18.0`, which requires Go 1.26 or later.
 
 ## Quick start
 
@@ -53,9 +50,12 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(slot, chainID, avalancheChainID)
+	fmt.Println(slot, chainID, avalancheChainID) // 434500000 0x1 0xa86a
 }
 ```
+
+A Solana slot is a `uint64`. A number from an EVM chain is a hex string:
+`strconv.ParseUint(chainID, 0, 64)` reads it.
 
 Every network method accepts `context.Context`. The SDK does not
 retry a call. `net/http` itself sends a request again when an HTTP/2 endpoint closes the
@@ -82,17 +82,16 @@ account. For program or token-account discovery, see the
 
 ## Caller-owned RPC endpoints (introduced in 0.8.0)
 
+> **Warning:** For your own node, set `<Chain>RPC`, such as `SolanaRPC`. Do not put its
+> URL in `Endpoint` or in a `<Chain>Endpoint` setting. The SDK sends your ERPC API key to
+> the URL in those settings, on most chains as `?api-key=` in the URL. They only select
+> another ERPC host. A `<Chain>RPC` URL never receives the key.
+
 Supply a complete HTTP request target for any chain. A direct endpoint can be
 used without an eRPC API key; its path and query are sent unchanged. The URL
 is the final RPC target: direct HTTP requests do not follow redirects.
 Direct HTTP also ignores the supplied `http.Client` cookie jar; add any
 intentional `Cookie` value to `RPCEndpointConfig.Headers`.
-
-Caller-owned direct endpoint overrides were introduced in `0.8.0` and require
-that package when installed from a registry. The published `0.7.0` package
-does not include them; check the package version badge and the [latest GitHub
-release](https://github.com/elsoul/erpc-sdk/releases/latest) for live
-publication status.
 
 ```go
 client, err := erpc.NewClient(erpc.Config{
@@ -142,13 +141,64 @@ forms do show the key of a configuration, so keep them out of your logs: its
 JSON encoding, the verbs `%p` and `%w`, and the printed form of a struct of yours
 that holds the configuration, or a pointer to it, in an unexported field.
 
+## Errors and timeouts
+
+A call fails when `Config.Timeout` has passed. Without this setting it is 30 seconds. An
+earlier deadline of the context ends the call too.
+
+```go
+client, err := erpc.NewClient(erpc.Config{
+	APIKey: os.Getenv("ERPC_API_KEY"), Timeout: 10 * time.Second,
+})
+if err != nil {
+	panic(err)
+}
+defer client.Close()
+
+slot, err := client.Solana.RPC.GetSlot(ctx)
+var failure *erpc.Error
+switch {
+case err == nil:
+	fmt.Println(slot)
+case errors.Is(err, context.DeadlineExceeded):
+	fmt.Println("No answer in time")
+case !errors.As(err, &failure):
+	fmt.Println(err)
+case failure.Kind == erpc.ErrorHTTP:
+	fmt.Println("HTTP", failure.Status, failure.Reason)
+case failure.Kind == erpc.ErrorTransport:
+	fmt.Println("No connection:", failure.Reason)
+case failure.Kind == erpc.ErrorRPC:
+	fmt.Println(failure.Code, failure.Message, string(failure.Data))
+default:
+	fmt.Println(err)
+}
+```
+
+- **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
+  that the key is an RPC key and has not expired, that it allows your IP address and origin,
+  and that your account has credits and a verified payment method. The same cause can have a
+  different status, and other words in `Reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with the kind `erpc.ErrorTransport`
+  and an empty `Reason`, also when the key is wrong. To check the key, make an HTTP call
+  with it, such as `GetSlot`.
+- **Quotes and swaps:** `*erpc.SwapQuoteError`, `*erpc.SwapExecutionError`, and
+  `*erpc.BridgeError` are types of their own, so `errors.As` with `*erpc.Error` does not
+  find them. Their `Code` says what is wrong.
+
+[Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `Reason` and
+says when a request may have arrived.
+
 ## Generic, typed, and batch requests
 
 Each chain has typed methods. They take the context first:
 
 ```go
 block, err := client.Polygon.RPC.EthGetBlockByNumber(ctx, "latest", false)
-height, err := client.Bitcoin.RPC.GetBlockCount(ctx)
+height, err := client.Bitcoin.RPC.GetBlockCount(ctx) // 929000
+final := erpc.NearFinal
+account, err := client.Near.RPC.ViewAccount(ctx, "near", erpc.NearBlockReference{Finality: &final})
+fmt.Println(account.Amount) // 5000000000000000000000000, a string in yoctoNEAR: 5 NEAR
 tronBlock, err := client.Tron.Wallet.GetNowBlock(ctx)
 info, err := client.Sui.GRPC.GetServiceInfo(ctx)
 ```
@@ -177,7 +227,8 @@ var supply struct {
 err := client.Solana.RPC.Raw(ctx, "getSupply", []any{}, &supply)
 ```
 
-A batch is sent as one intact request and results are returned in caller order:
+A batch is sent as one request and its results are in the order of the calls. Each result
+is a `json.RawMessage`:
 
 ```go
 results, err := client.Ethereum.RPC.Batch(ctx, []erpc.BatchCall{
@@ -186,9 +237,15 @@ results, err := client.Ethereum.RPC.Batch(ctx, []erpc.BatchCall{
 })
 ```
 
-The SDK rejects batches over 256 calls (100 on Bitcoin, NEAR, TRON, and the EVM
-chains other than Ethereum, Avalanche, and Base), mixed Solana heavy/standard batches,
-and leader-method batches locally.
+If one call fails, `Batch` returns the error of the first call that failed. You do not
+get the other answers, and the error does not say which call it was. When you also need the
+other answers, send separate calls.
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `client.Solana.Leaders`. It does not check the
+method names in a batch.
 
 ## Subscriptions
 
@@ -202,6 +259,22 @@ if err := heads.Next(ctx, &header); err != nil {
 	return err
 }
 _, err = heads.Unsubscribe(ctx)
+```
+
+Solana has `AccountSubscribe` and `TransactionSubscribe`. For any other Solana
+subscription, call `RawSubscribe` with the names of its two methods:
+
+```go
+slots, err := client.Solana.Subscriptions.RawSubscribe(ctx, "slotSubscribe", []any{}, "slotUnsubscribe")
+if err != nil {
+	return err
+}
+var update struct{ Slot, Parent, Root uint64 }
+if err := slots.Next(ctx, &update); err != nil {
+	return err
+}
+fmt.Println(update.Slot) // 434500002
+_, err = slots.Unsubscribe(ctx)
 ```
 
 ## Namespaces
@@ -249,6 +322,12 @@ lists the methods of each chain. The counts from Bitcoin to TRON are new in
 `v0.15.0`. Methods that submit a transaction take one you have
 already signed and send it once.
 
+The package has the method names of each chain, such as `erpc.SolanaRPCMethods` and
+`erpc.BaseRPCMethods`, so `slices.Contains(erpc.BaseRPCMethods, "eth_getLogs")` says whether
+Base has a method.
+[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+has the names of the lists and links to what a call costs.
+
 The Sui codec is handwritten and dependency-free. Its adapted source carries
 Apache-2.0 and Google BSD-3-Clause provenance in
 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt),
@@ -294,7 +373,8 @@ if !ok {
 	panic("Ethereum USDC is not in the catalog")
 }
 
-fmt.Println(usdc.Symbol, usdc.Decimals, usdc.Address)
+// Address is a *string. It is nil for a native token, such as ETH.
+fmt.Println(usdc.Symbol, usdc.Decimals, *usdc.Address)
 
 eur := erpc.ListTokenDeployments(erpc.TokenDeploymentFilter{
 	ChainID:        erpc.TokenChainSolanaMainnet,
@@ -308,12 +388,11 @@ The canonical source and update evidence live in the
 
 ## Offline DEX and pool catalog
 
-The source tree also contains a generated, network-free catalog of four DEX
-deployments, four pool definitions, three native-to-wrapped relationships,
-and chain-qualified aliases. The records keep opaque IDs, chain IDs, token
-deployment IDs, pool or program addresses, adapter kinds, and lifecycle
-status together. Lookups return independent values, so mutating a returned
-record cannot change a later lookup.
+The package also has a generated, network-free catalog of DEX deployments, pool
+definitions, native-to-wrapped relationships, and chain-qualified aliases. The records
+keep opaque IDs, chain IDs, token deployment IDs, pool or program addresses, adapter
+kinds, and lifecycle status together. Lookups return independent values, so mutating a
+returned record cannot change a later lookup.
 
 ```go
 pool, ok := erpc.GetPoolDefinition(erpc.PoolEthereumUNISWAP_V2_USDC_WETH)
@@ -387,14 +466,15 @@ headers, two code values, five `eth_call` values, and one snapshot-block
 reread. It only returns a quote; transaction building, signing, broadcasting,
 native wrapping, routing, and bridging are separate capabilities.
 
-The reviewed DEX and swap exports described above are included in published
-`0.7.0`. Quote capability remains limited to the reviewed Ethereum Uniswap V2
-USDC/WETH and Avalanche LFJ legacy WAVAX/USDC pools; catalog growth does not
-grant quote capability.
+Two pools have quotes: `erpc.PoolEthereumUNISWAP_V2_USDC_WETH` and
+`erpc.PoolAvalancheCLFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
+only. The catalog has pools on Ethereum, Avalanche, and Solana. On any other chain, such as
+Base, a quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the
+token `erpc.TokenEthereumETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
 ## Unsigned EVM swap preparation and simulation (introduced in 0.8.0)
 
-The `0.8.0` API's `Client.Swap.PrepareExactInputSwap` obtains a fresh quote through the selected
+`Client.Swap.PrepareExactInputSwap` obtains a fresh quote through the selected
 Ethereum or Avalanche RPC, checks the reviewed router, factory, and wrapped
 token at the quote block, and returns unsigned
 `swapExactTokensForTokens(uint256,uint256,address[],address,uint256)` calldata.
@@ -462,7 +542,7 @@ for the shared transaction handoff and initialized external-signer examples.
 
 ## Optional Mayan Swift v2 bridge (EURC in 0.8.1; native USDC and local builders available since 0.9.0)
 
-The published `0.8.1` API's `NewMayanSwiftV2BridgeClient` creates a standalone, explicit opt-in adapter for
+`NewMayanSwiftV2BridgeClient` creates a standalone, explicit opt-in adapter for
 native issued EURC between Ethereum and Solana. It calls the configured Mayan
 builder for quotes and unsigned source transactions, and the configured
 Explorer endpoint for read-only indexed status. It does not use `Client` or
@@ -517,7 +597,7 @@ if err != nil {
 _ = quotes
 ```
 
-The published `0.8.1` package binds both reviewed directions to the issued
+The package binds both reviewed directions to the issued
 EURC catalog records and discloses Mayan's internal source USDC conversion.
 Solana source EURC quotes also disclose the provider's Jupiter v6 source-swap
 dependency; this is provider output, not a hosted Jupiter route in the normal
@@ -526,7 +606,7 @@ checked. Ethereum builds expose the caller-owned EURC allowance requirement;
 the caller controls approval policy and signing. `GetStatus` reports the
 provider-indexed state and does not prove on-chain settlement.
 
-The public `0.9.0` module includes a native USDC addition for Ethereum mainnet
+The module also includes native USDC for Ethereum mainnet
 (`deployment-0008`) and Solana mainnet (`deployment-0010`). Use the exact
 four-field route tuple to select it. Direct USDC quotes set
 `sourceSwap.required` to `false`, identify the native source USDC in the input
@@ -550,8 +630,7 @@ caller-owned. `PrepareSourceSwap` makes an anonymous EURC source-swap request
 when the route needs one, while direct USDC returns `{kind: "none"}` without
 source-swap I/O. `BuildLocalUnsigned` validates the quote, context, plan, and
 configured source RPC evidence, then constructs the unsigned EVM or Solana
-transaction locally. It never falls back to the hosted `/build` endpoint. The
-public `0.9.0` module includes this local builder path.
+transaction locally. It never falls back to the hosted `/build` endpoint.
 
 The caller supplies public source and destination addresses and a fresh public
 32-hex-digit nonce for each order. The nonce is order data, never a private
