@@ -19,6 +19,7 @@ import type {
   RpcBatchCall,
   RpcTransportOptions,
 } from '../rpc/types'
+import { isRecord } from '../shared/values'
 
 export interface RpcNotification {
   readonly jsonrpc: '2.0'
@@ -46,11 +47,8 @@ interface PendingResponse {
   readonly resolve: (value: unknown) => void
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const isRpcError = (value: unknown): value is JsonRpcErrorObject =>
-  isObject(value) &&
+  isRecord(value) &&
   typeof value.code === 'number' &&
   typeof value.message === 'string'
 
@@ -341,7 +339,7 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
 
   /** `readExact` reads the same message again for a call that asked for exact integers. */
   #dispatch(message: unknown, readExact: () => unknown): void {
-    if (!isObject(message)) return
+    if (!isRecord(message)) return
     const id = message.id
     if (typeof id === 'number' || typeof id === 'string') {
       const pending = this.#pending.get(id)

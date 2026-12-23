@@ -3,7 +3,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
-import { MAX_JSON_DEPTH, MAX_RESPONSE_BYTES } from './types'
+import { MAX_JSON_DEPTH, MAX_RESPONSE_BYTES } from '../bridge/request'
+import { isRecord } from '../shared/values'
 
 export const concatBytes = (...parts: readonly Uint8Array[]): Uint8Array => {
   const length = parts.reduce((sum, part) => sum + part.length, 0)
@@ -34,15 +35,6 @@ export const sha256Hex = (value: Uint8Array | string): string =>
 
 export const keccakHex = (value: Uint8Array): string => bytesToHex(keccak_256(value))
 
-export const stableJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
-  if (value !== null && typeof value === 'object') {
-    const object = value as Record<string, unknown>
-    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
 export const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
 const assertJsonDepth = (value: unknown, depth = 0): void => {
@@ -58,8 +50,8 @@ export const parseJsonObject = (text: string): Record<string, unknown> => {
   if (new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) throw new Error('response too large')
   const value = JSON.parse(text) as unknown
   assertJsonDepth(value)
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('object expected')
-  return value as Record<string, unknown>
+  if (!isRecord(value)) throw new Error('object expected')
+  return value
 }
 
 export const wordUint = (value: bigint): Uint8Array => {

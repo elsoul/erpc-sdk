@@ -1,10 +1,12 @@
 // Fetches the swap that an order needs first on the source chain.
 
+import { MAX_RESPONSE_BYTES } from '../bridge/request'
 import type { BridgeRequestOptions } from '../bridge/types'
+import { isHttpsOrLocal } from '../config/endpoints'
 import { ErpcHttpError } from '../errors'
+import { controlledSignal } from '../transport/signal'
 import { parseJsonObject } from './encoding'
 import {
-  MAX_RESPONSE_BYTES,
   SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT,
   type MayanSwiftV2LocalRuntimeConfig,
 } from './types'
@@ -20,7 +22,7 @@ export const endpointUrl = (value: unknown): URL => {
   }
   if (
     endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
-    (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(endpoint.hostname)))
+    !isHttpsOrLocal(endpoint)
   ) throw new Error('endpoint')
   endpoint.pathname = endpoint.pathname.replace(/\/+$/u, '') || '/'
   return endpoint
@@ -123,28 +125,20 @@ export const fetchSourceSwap = async (
   url: URL,
   options: BridgeRequestOptions | undefined,
 ): Promise<SourceSwapResponse> => {
-  const controller = new AbortController()
-  let timedOut = false
-  const timeout = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, runtime.timeoutMs)
-  const abort = () => controller.abort()
-  if (options?.signal?.aborted) controller.abort()
-  else options?.signal?.addEventListener('abort', abort, { once: true })
+  const controlled = controlledSignal(runtime.timeoutMs, options?.signal)
   try {
     const response = await runtime.fetch(url, {
       method: 'GET',
       headers: { accept: 'application/json' },
       credentials: 'omit',
       redirect: 'manual',
-      signal: controller.signal,
+      signal: controlled.signal,
     })
     if (!response.ok) {
       disposeResponseBody(response)
       runtime.fail('BRIDGE_PROVIDER_HTTP')
     }
-    const text = await readSourceResponseText(response, controller.signal)
+    const text = await readSourceResponseText(response, controlled.signal)
     let root: Record<string, unknown>
     try {
       root = parseJsonObject(text)
@@ -155,12 +149,11 @@ export const fetchSourceSwap = async (
   } catch (error) {
     if (error instanceof Error && error.name === 'BridgeError') throw error
     if (error instanceof SourceResponseInvalidError) runtime.fail('BRIDGE_PROVIDER_INVALID_RESPONSE')
-    if (runtime.fail && timedOut) runtime.fail('BRIDGE_TIMEOUT')
+    if (runtime.fail && controlled.timedOut()) runtime.fail('BRIDGE_TIMEOUT')
     if (options?.signal?.aborted) runtime.fail('BRIDGE_ABORTED')
     if (error instanceof ErpcHttpError) runtime.fail('BRIDGE_PROVIDER_HTTP')
     runtime.fail('BRIDGE_PROVIDER_TRANSPORT')
   } finally {
-    clearTimeout(timeout)
-    options?.signal?.removeEventListener('abort', abort)
+    controlled.cleanup()
   }
 }

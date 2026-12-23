@@ -5,6 +5,7 @@ import {
   SWAP_EXECUTION_FUNCTION_SELECTOR,
 } from '../generated/swap_execution_capabilities'
 import type { RpcSendOptions } from '../rpc/types'
+import { deepFreeze } from '../shared/values'
 import type { TokenDeployment } from '../token_catalog'
 import type { HttpJsonRpcTransport } from '../transport/http'
 import {
@@ -19,12 +20,11 @@ import {
   rpcRequest,
   rpcSelector,
 } from './abi'
-import { deepFreeze } from './capabilities'
 import { executionFail } from './errors'
 import { calculateQuote, quoteResult } from './quote'
 import {
   currentClockSeconds,
-  EVM_ADDRESS,
+  LOWERCASE_EVM_ADDRESS,
   ROUTER_FACTORY_SELECTOR,
   ROUTER_GET_AMOUNTS_OUT_SELECTOR,
 } from './request'
@@ -42,7 +42,7 @@ const encodeUint256Word = (value: bigint): string =>
   ensureUint256(value).toString(16).padStart(64, '0')
 
 const executionTokenAddress = (token: TokenDeployment): string => {
-  if (typeof token.address !== 'string' || !EVM_ADDRESS.test(token.address)) {
+  if (typeof token.address !== 'string' || !LOWERCASE_EVM_ADDRESS.test(token.address)) {
     executionFail('SWAP_INVALID_SIMULATION')
   }
   return token.address.toLowerCase()

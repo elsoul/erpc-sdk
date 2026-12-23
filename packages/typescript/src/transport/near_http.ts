@@ -16,6 +16,7 @@ import type {
   RpcBatchCall,
   RpcSendOptions,
 } from '../rpc/types'
+import { UINT64_MAX } from '../shared/encoding'
 import { sendBatch } from './batch'
 import { createExactJson } from './exact_json'
 import { wrapFetch } from './fetch'
@@ -31,12 +32,10 @@ export interface NearHttpTransportConfig {
   readonly unavailableNamespace?: string
 }
 
-const U64_MAX = 18_446_744_073_709_551_615n
-
 const JSON_CODEC = /* @__PURE__ */ createExactJson(
   NearJsonNumber,
   'NEAR',
-  (value) => value >= 0n && value <= U64_MAX,
+  (value) => value >= 0n && value <= UINT64_MAX,
 )
 const isNearJsonNumber = (value: unknown): value is NearJsonNumber =>
   value instanceof NearJsonNumber

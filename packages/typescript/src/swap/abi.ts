@@ -2,6 +2,8 @@
 
 import { DEX_CHAIN_IDS } from '../dex_catalog'
 import type { RpcSendOptions } from '../rpc/types'
+import { HEX_BYTES } from '../shared/encoding'
+import { isRecord } from '../shared/values'
 import type { HttpJsonRpcTransport } from '../transport/http'
 import {
   executionFail,
@@ -10,10 +12,8 @@ import {
   type SwapQuoteErrorCode,
 } from './errors'
 import {
-  EVM_ADDRESS,
-  HEX_BYTES,
   HEX_QUANTITY,
-  isRecord,
+  LOWERCASE_EVM_ADDRESS,
   NONNEGATIVE_DECIMAL,
   UINT112_MAX,
   UINT256_MAX,
@@ -44,19 +44,19 @@ const parseHexQuantity = (
   return ensureUint256(parsed, code)
 }
 
+/** The hex of `value` in lower case, or undefined when it is not whole bytes or has another length. */
+const hexBytes = (value: unknown, expectedBytes?: number): string | undefined =>
+  typeof value === 'string' &&
+  HEX_BYTES.test(value) &&
+  (expectedBytes === undefined || value.length === expectedBytes * 2 + 2)
+    ? value.toLowerCase()
+    : undefined
+
 export const parseHexBytes = (
   value: unknown,
   expectedBytes?: number,
   code: SwapQuoteErrorCode = 'SWAP_INVALID_POOL_STATE',
-): string => {
-  if (typeof value !== 'string') swapFail(code)
-  if (
-    !HEX_BYTES.test(value) ||
-    value.length % 2 !== 0 ||
-    (expectedBytes !== undefined && value.length !== expectedBytes * 2 + 2)
-  ) swapFail(code)
-  return value.toLowerCase()
-}
+): string => hexBytes(value, expectedBytes) ?? swapFail(code)
 
 export const parseDecimalQuantity = (
   value: unknown,
@@ -73,14 +73,12 @@ export const parseDecimalQuantity = (
   return ensureUint256(parsed, code)
 }
 
-export const addressWord = (value: unknown): string => {
-  const bytes = parseHexBytes(value, 32)
-  const word = bytes.slice(2)
-  if (!/^0{24}[0-9a-f]{40}$/u.test(word)) {
-    swapFail('SWAP_INVALID_POOL_STATE')
-  }
-  return `0x${word.slice(24)}`
-}
+/** The address in a 32-byte word, or undefined when the word holds more than an address. */
+const addressInWord = (word: string): string | undefined =>
+  /^0x0{24}[0-9a-f]{40}$/u.test(word) ? `0x${word.slice(26)}` : undefined
+
+export const addressWord = (value: unknown): string =>
+  addressInWord(parseHexBytes(value, 32)) ?? swapFail('SWAP_INVALID_POOL_STATE')
 
 const uintWord = (value: string, maximum: bigint = UINT256_MAX): bigint => {
   const bytes = parseHexBytes(value, 32)
@@ -93,27 +91,12 @@ export const parseExecutionHexBytes = (
   value: unknown,
   expectedBytes?: number,
   code: SwapExecutionErrorCode = 'SWAP_INVALID_SIMULATION',
-): string => {
-  if (typeof value !== 'string') executionFail(code)
-  if (
-    !HEX_BYTES.test(value) ||
-    value.length % 2 !== 0 ||
-    (expectedBytes !== undefined && value.length !== expectedBytes * 2 + 2)
-  ) {
-    executionFail(code)
-  }
-  return value.toLowerCase()
-}
+): string => hexBytes(value, expectedBytes) ?? executionFail(code)
 
 export const executionAddressWord = (
   value: unknown,
   code: SwapExecutionErrorCode = 'SWAP_INVALID_SIMULATION',
-): string => {
-  const bytes = parseExecutionHexBytes(value, 32, code)
-  const word = bytes.slice(2)
-  if (!/^0{24}[0-9a-f]{40}$/u.test(word)) executionFail(code)
-  return `0x${word.slice(24)}`
-}
+): string => addressInWord(parseExecutionHexBytes(value, 32, code)) ?? executionFail(code)
 
 export const executionUintWord = (
   value: unknown,
@@ -186,7 +169,7 @@ export const abiCall = (to: string, data: string): Readonly<{ to: string; data: 
 })
 
 export const encodeAddressArgument = (address: string): string => {
-  if (!EVM_ADDRESS.test(address)) swapFail('SWAP_INVALID_POOL_STATE')
+  if (!LOWERCASE_EVM_ADDRESS.test(address)) swapFail('SWAP_INVALID_POOL_STATE')
   return address.slice(2).padStart(64, '0')
 }
 

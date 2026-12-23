@@ -1,6 +1,8 @@
 // The request for a quote, its answer, and the check of a quote that a caller
 // passes back.
 
+import { parseNonzeroEvmAddress } from '../shared/encoding'
+import { deepFreeze, isRecord, stableJson } from '../shared/values'
 import {
   directionFacts,
   type DirectionFacts,
@@ -11,22 +13,19 @@ import { byteLength } from './http'
 import {
   ensureQuoteDeadline,
   providerInvalid,
-  quoteProviderStandard,
   requiredNode,
   validateProviderQuote,
 } from './provider_quote'
 import {
-  deepFreeze,
   DEPENDENCIES,
   DIRECT_USDC_DEPENDENCIES,
   ETHEREUM_CHAIN_ID,
-  EVM_ADDRESS,
   EVM_SIGNATURE,
-  isRecord,
   MAX_QUOTES,
   MAX_RAW_QUOTE_BYTES,
   normalizePositiveUint64,
   normalizeSlippage,
+  providerStandard,
   requireRecord,
   requireString,
   SOLANA_CHAIN_ID,
@@ -83,14 +82,6 @@ export const exactObjectKeys = (
   if (actual.length !== wanted.length || actual.some((key, index) => key !== wanted[index])) {
     fail(code)
   }
-}
-
-export const stableJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
-  if (isRecord(value)) {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value)
 }
 
 export const cloneQuote = (quote: MayanSwiftV2Quote): MayanSwiftV2Quote => {
@@ -152,8 +143,8 @@ export const validateNormalizedQuoteShape = (
     sourceSwap.intermediateTokenDeploymentId !== facts.sourceUsdcDeploymentId
   ) fail(code)
   if (sourceSwap.intermediateTokenAddress !== facts.sourceUsdcAddress) fail(code)
-  const providerStandard = quoteProviderStandard(facts)
-  if (sourceSwap.intermediateTokenStandard !== providerStandard || sourceSwap.intermediateTokenDecimals !== 6) fail(code)
+  const intermediateStandard = providerStandard(facts.sourceChainId)
+  if (sourceSwap.intermediateTokenStandard !== intermediateStandard || sourceSwap.intermediateTokenDecimals !== 6) fail(code)
   const providerMinimumAmount = sourceSwap.providerMinimumAmount
   if (typeof providerMinimumAmount !== 'string' || providerMinimumAmount.length === 0) fail(code)
   let normalizedRouterAddress: string | null
@@ -163,9 +154,9 @@ export const validateNormalizedQuoteShape = (
     normalizedRouterAddress = null
     normalizedRouterKind = null
   } else if (facts.sourceChainId === ETHEREUM_CHAIN_ID) {
-    const routerAddress = sourceSwap.routerAddress
-    if (sourceSwap.routerKind !== 'provider-selected-evm' || typeof routerAddress !== 'string' || !EVM_ADDRESS.test(routerAddress) || /^0x0{40}$/iu.test(routerAddress)) return fail(code)
-    normalizedRouterAddress = (routerAddress as string).toLowerCase()
+    const routerAddress = parseNonzeroEvmAddress(sourceSwap.routerAddress)
+    if (sourceSwap.routerKind !== 'provider-selected-evm' || routerAddress === undefined) return fail(code)
+    normalizedRouterAddress = routerAddress
     normalizedRouterKind = 'provider-selected-evm'
   } else if (sourceSwap.routerKind !== 'jupiter-v6' || sourceSwap.routerAddress !== SOLANA_JUPITER_V6) {
     return fail(code)
@@ -204,7 +195,7 @@ export const validateNormalizedQuoteShape = (
         : facts.sourceTokenDeploymentId,
       intermediateTokenDeploymentId: facts.sourceUsdcDeploymentId,
       intermediateTokenAddress: facts.sourceUsdcAddress,
-      intermediateTokenStandard: providerStandard,
+      intermediateTokenStandard: intermediateStandard,
       intermediateTokenDecimals: 6,
       providerMinimumAmount: providerMinimumAmount as string,
       routerKind: normalizedRouterKind,

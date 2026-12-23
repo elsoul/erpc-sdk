@@ -1,5 +1,6 @@
 import { ErpcConfigError, ErpcInvalidResponseError } from './errors'
 import type { RpcSendOptions } from './rpc/types'
+import { isDateTime, objectValue } from './shared/values'
 import { RestTransport } from './transport/rest'
 
 export type CloudResourceKind =
@@ -34,18 +35,13 @@ export interface CloudResourceStatus {
   readonly status: string
 }
 
-const objectValue = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null
-    ? value as Record<string, unknown>
-    : null
-
-const resourceKinds: readonly CloudResourceKind[] = [
+export const resourceKinds: readonly CloudResourceKind[] = [
   'bare-metal',
   'solana-grpc',
   'solana-shredstream',
   'vps',
 ]
-const resourceModes: readonly CloudResourceMode[] = [
+export const resourceModes: readonly CloudResourceMode[] = [
   'dedicated',
   'direct',
   'shared',
@@ -56,9 +52,6 @@ const billingStatuses: readonly CloudResourceStatusBilling['status'][] = [
   'inactive',
   'suspended',
 ]
-
-const isDateTime = (value: unknown): value is string =>
-  typeof value === 'string' && Number.isFinite(Date.parse(value))
 
 const parseStatusBilling = (
   value: unknown,

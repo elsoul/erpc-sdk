@@ -1,6 +1,8 @@
 // The bytes and the hash of an order, and the hashes that bind a plan to it.
 
-import type { MayanSwiftV2Quote } from '../bridge/types'
+import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
+import { UINT64_MAX } from '../shared/encoding'
+import { stableJson } from '../shared/values'
 import { nativeAddressBytes, uint64 } from './address'
 import {
   concatBytes,
@@ -8,7 +10,6 @@ import {
   keccakHex,
   parseJsonObject,
   sha256Hex,
-  stableJson,
 } from './encoding'
 import {
   exactIntermediateAmount,
@@ -16,15 +17,11 @@ import {
   rawUint64,
   sourceIsUsdc,
 } from './route'
-import {
-  UINT64_MAX,
-  type LocalCapability,
-  type MayanSwiftV2LocalSourceSwapPlan,
-} from './types'
+import type { MayanSwiftV2LocalSourceSwapPlan } from './types'
 
 export const parseSourceQuote = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
 ): { readonly raw: Record<string, unknown>; readonly minimumIntermediateAmount: string; readonly mode: 2 | 3; readonly cancelFee: bigint; readonly refundFee: bigint; readonly submitFee: bigint } => {
   const raw = parseJsonObject(quote.rawSignedQuoteJson)
   const minimumLexeme = extractRawNumberLexeme(quote.rawSignedQuoteJson, 'minMiddleAmount')
@@ -82,7 +79,7 @@ export const zero32 = (): Uint8Array => new Uint8Array(32)
 
 const orderPreimage = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   swapperAddress: string,
   destinationAddress: string,
   orderNonce: string,
@@ -118,7 +115,7 @@ const orderPreimage = (
 
 export const hashOrder = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   swapperAddress: string,
   destinationAddress: string,
   orderNonce: string,
@@ -129,7 +126,7 @@ export const hashOrder = (
 ): string => `0x${keccakHex(orderPreimage(quote, route, swapperAddress, destinationAddress, orderNonce, minimumIntermediateAmount, cancelFee, refundFee, mode))}`
 
 export const quoteBindingHash = (
-  route: LocalCapability,
+  route: BridgeCapability,
   quote: MayanSwiftV2Quote,
   rawQuoteSha256: string,
   orderNonce: string,

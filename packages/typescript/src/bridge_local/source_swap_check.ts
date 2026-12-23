@@ -1,6 +1,9 @@
 // Checks the Solana instructions of a fetched source swap.
 
-import type { MayanSwiftV2Quote } from '../bridge/types'
+import { SOLANA_JUPITER_V6 } from '../bridge/request'
+import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
+import { base64Decode } from '../shared/encoding'
+import { isRecord } from '../shared/values'
 import { associatedTokenAddress, canonicalSolanaAddress, uint64 } from './address'
 import { bytesToHex } from './encoding'
 import { rawAddressEquals } from './route'
@@ -10,7 +13,6 @@ import {
   SOLANA_ANCHOR_EVENT_AUTHORITY,
   SOLANA_ASSOCIATED_TOKEN_PROGRAM,
   SOLANA_COMPUTE_BUDGET_PROGRAM,
-  SOLANA_JUPITER_V6,
   SOLANA_RAYDIUM_CLMM_POOL,
   SOLANA_RAYDIUM_CLMM_PROGRAM,
   SOLANA_ROUTE_V2_DISCRIMINATOR,
@@ -20,27 +22,24 @@ import {
   SOLANA_TOKEN_PROGRAM,
   SOLANA_WHIRLPOOL_POOL,
   SOLANA_WHIRLPOOL_PROGRAM,
-  type LocalCapability,
   type MayanSwiftV2LocalSourceSwapInstruction,
   type MayanSwiftV2LocalSourceSwapInstructionAccount,
 } from './types'
 
-export const base64Decode = (value: unknown, maximumBytes = MAX_SOLANA_SWAP_DATA_BYTES): Uint8Array => {
-  if (typeof value !== 'string' || value.length > Math.ceil(maximumBytes * 4 / 3) + 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value)) throw new Error('base64')
-  const bytes = Uint8Array.from(Buffer.from(value, 'base64'))
-  if (bytes.length > maximumBytes || Buffer.from(bytes).toString('base64') !== value) throw new Error('base64')
+export const decodeBase64 = (value: unknown, maximumBytes = MAX_SOLANA_SWAP_DATA_BYTES): Uint8Array => {
+  if (typeof value !== 'string' || value.length > Math.ceil(maximumBytes * 4 / 3) + 4) throw new Error('base64')
+  const bytes = base64Decode(value)
+  if (bytes === undefined || bytes.length > maximumBytes) throw new Error('base64')
   return bytes
 }
 
 export const instructionFromRaw = (value: unknown): MayanSwiftV2LocalSourceSwapInstruction => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('instruction')
-  const source = value as Record<string, unknown>
-  if (Object.keys(source).sort().join(',') !== 'accounts,data,programId') throw new Error('instruction')
-  const programId = canonicalSolanaAddress(source.programId)
-  if (!Array.isArray(source.accounts) || source.accounts.length > MAX_SOLANA_SWAP_ACCOUNTS) throw new Error('instruction')
-  const accounts = source.accounts.map((entry) => {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('account')
-    const account = entry as Record<string, unknown>
+  if (!isRecord(value)) throw new Error('instruction')
+  if (Object.keys(value).sort().join(',') !== 'accounts,data,programId') throw new Error('instruction')
+  const programId = canonicalSolanaAddress(value.programId)
+  if (!Array.isArray(value.accounts) || value.accounts.length > MAX_SOLANA_SWAP_ACCOUNTS) throw new Error('instruction')
+  const accounts = value.accounts.map((account) => {
+    if (!isRecord(account)) throw new Error('account')
     if (Object.keys(account).sort().join(',') !== 'isSigner,isWritable,pubkey' || typeof account.isSigner !== 'boolean' || typeof account.isWritable !== 'boolean') throw new Error('account')
     return {
       pubkey: canonicalSolanaAddress(account.pubkey),
@@ -48,12 +47,12 @@ export const instructionFromRaw = (value: unknown): MayanSwiftV2LocalSourceSwapI
       isWritable: account.isWritable,
     }
   })
-  const dataBase64 = source.data
-  base64Decode(dataBase64)
+  const dataBase64 = value.data
+  decodeBase64(dataBase64)
   return { programId, accounts, dataBase64: dataBase64 as string }
 }
 
-export const encodeInstructionData = (value: string): Uint8Array => base64Decode(value)
+export const encodeInstructionData = (value: string): Uint8Array => decodeBase64(value)
 
 const accountAt = (instruction: MayanSwiftV2LocalSourceSwapInstruction, index: number): MayanSwiftV2LocalSourceSwapInstructionAccount => {
   const value = instruction.accounts[index]
@@ -122,7 +121,7 @@ export const validateAtaSetup = (
 
 export const validateJupiterInstruction = (
   instruction: MayanSwiftV2LocalSourceSwapInstruction,
-  route: LocalCapability,
+  route: BridgeCapability,
   quote: MayanSwiftV2Quote,
   stateTokenAccount: string,
   swapperAddress: string,
@@ -133,29 +132,26 @@ export const validateJupiterInstruction = (
   const data = encodeInstructionData(instruction.dataBase64)
   if (bytesToHex(data.slice(0, 8)) !== SOLANA_ROUTE_V2_DISCRIMINATOR) throw new Error('jupiter')
   const quoteResponse = sourceSwapRaw.quoteResponse
-  if (quoteResponse === null || typeof quoteResponse !== 'object' || Array.isArray(quoteResponse)) throw new Error('jupiter')
-  const quoteResponseRaw = (quoteResponse as Record<string, unknown>).raw
-  if (quoteResponseRaw === null || typeof quoteResponseRaw !== 'object' || Array.isArray(quoteResponseRaw)) throw new Error('jupiter')
-  const routePlan = (quoteResponseRaw as Record<string, unknown>).routePlan
+  if (!isRecord(quoteResponse)) throw new Error('jupiter')
+  const quoteResponseRaw = quoteResponse.raw
+  if (!isRecord(quoteResponseRaw)) throw new Error('jupiter')
+  const routePlan = quoteResponseRaw.routePlan
   if (!Array.isArray(routePlan) || routePlan.length !== 1) throw new Error('jupiter')
   const swapInfo = (routePlan[0] as Record<string, unknown> | undefined)?.swapInfo
-  if (swapInfo === null || typeof swapInfo !== 'object' || Array.isArray(swapInfo)) throw new Error('jupiter')
-  const swapInfoRecord = swapInfo as Record<string, unknown>
-  const quoteResponseRecord = quoteResponse as Record<string, unknown>
-  const quoteResponseRawRecord = quoteResponseRaw as Record<string, unknown>
+  if (!isRecord(swapInfo)) throw new Error('jupiter')
   if (
-    !rawAddressEquals(quoteResponseRecord.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(quoteResponseRecord.outputMint, route.sourceUsdcAddress) ||
-    !rawAddressEquals(quoteResponseRawRecord.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(quoteResponseRawRecord.outputMint, route.sourceUsdcAddress) ||
-    !rawAddressEquals(swapInfoRecord.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(swapInfoRecord.outputMint, route.sourceUsdcAddress) ||
-    typeof swapInfoRecord.inAmount !== 'string' ||
-    typeof swapInfoRecord.outAmount !== 'string' ||
-    uint64(swapInfoRecord.inAmount, true) !== uint64(quote.amountIn, true) ||
-    uint64(swapInfoRecord.outAmount, true) < uint64(minimumIntermediateAmount, true)
+    !rawAddressEquals(quoteResponse.inputMint, route.sourceTokenAddress) ||
+    !rawAddressEquals(quoteResponse.outputMint, route.sourceUsdcAddress) ||
+    !rawAddressEquals(quoteResponseRaw.inputMint, route.sourceTokenAddress) ||
+    !rawAddressEquals(quoteResponseRaw.outputMint, route.sourceUsdcAddress) ||
+    !rawAddressEquals(swapInfo.inputMint, route.sourceTokenAddress) ||
+    !rawAddressEquals(swapInfo.outputMint, route.sourceUsdcAddress) ||
+    typeof swapInfo.inAmount !== 'string' ||
+    typeof swapInfo.outAmount !== 'string' ||
+    uint64(swapInfo.inAmount, true) !== uint64(quote.amountIn, true) ||
+    uint64(swapInfo.outAmount, true) < uint64(minimumIntermediateAmount, true)
   ) throw new Error('jupiter')
-  const label = (swapInfo as Record<string, unknown>).label
+  const label = swapInfo.label
   const expectedTail = label === 'Whirlpool'
     ? SOLANA_ROUTE_V2_WHIRLPOOL_TAIL
     : label === 'Raydium CLMM'
@@ -220,7 +216,7 @@ export const validateJupiterInstruction = (
   for (const [index, [pubkey, isSigner, isWritable]] of expectedAccounts.entries()) {
     assertAccount(accountAt(instruction, index), pubkey, isSigner, isWritable)
   }
-  if (typeof swapInfoRecord.ammKey !== 'string' || swapInfoRecord.ammKey !== expectedPool) throw new Error('jupiter')
+  if (typeof swapInfo.ammKey !== 'string' || swapInfo.ammKey !== expectedPool) throw new Error('jupiter')
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const inputAmount = view.getBigUint64(8, true)
   const quotedOutput = view.getBigUint64(16, true)

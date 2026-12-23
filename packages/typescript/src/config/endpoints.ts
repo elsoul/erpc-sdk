@@ -1,6 +1,7 @@
 // One endpoint: the settings of a caller's own, and the checks of its URL and headers.
 
 import { ErpcConfigError } from '../errors'
+import { isRecord } from '../shared/values'
 import { wrapFetch } from '../transport/fetch'
 import { DEFAULT_TIMEOUT_MS } from './defaults'
 
@@ -33,10 +34,10 @@ export const normalizeLegacyEndpoint = (endpoint: URL): URL => {
   return endpoint
 }
 
-export const explicitAuthority = (value: string): boolean =>
+const explicitAuthority = (value: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//iu.test(value)
 
-export const hasUserInfo = (value: string): boolean => {
+const hasUserInfo = (value: string): boolean => {
   const separator = value.indexOf('://')
   if (separator === -1) return false
   const authorityAndPath = value.slice(separator + 3)
@@ -44,41 +45,38 @@ export const hasUserInfo = (value: string): boolean => {
   return authority.length === 0 || authority.includes('@')
 }
 
-export const parseDirectUrl = (
+const parseAbsoluteUrl = (
   value: unknown,
-  namespace: string,
+  label: string,
   kind: 'HTTP(S)' | 'WS(S)',
 ): URL => {
-  if (typeof value !== 'string') {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
+  const invalid = () => new ErpcConfigError(`${label} must be an absolute ${kind} URL`)
+  if (typeof value !== 'string') throw invalid()
   const input = value.trim()
   if (!input || !explicitAuthority(input) || input.includes('#') || hasUserInfo(input)) {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
+    throw invalid()
   }
 
   let url: URL
   try {
     url = new URL(input)
   } catch {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
+    throw invalid()
   }
 
   const allowed = kind === 'HTTP(S)'
     ? url.protocol === 'http:' || url.protocol === 'https:'
     : url.protocol === 'ws:' || url.protocol === 'wss:'
-  if (!allowed || !url.hostname || url.username || url.password) {
-    throw new ErpcConfigError(`${namespace} URL must be an absolute ${kind} URL`)
-  }
+  if (!allowed || !url.hostname || url.username || url.password) throw invalid()
   return url
 }
 
-export const directHeaders = (
+const directHeaders = (
   value: unknown,
   namespace: string,
 ): Readonly<Record<string, string>> => {
   if (value === undefined) return {}
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ErpcConfigError(`${namespace} headers must be string values`)
   }
   const result: Record<string, string> = {}
@@ -95,19 +93,18 @@ export const resolveRpcEndpoint = (
   value: unknown,
   namespace: string,
 ): ResolvedRpcEndpointConfig => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ErpcConfigError(`${namespace} must define an HTTP(S) URL`)
   }
-  const config = value as Record<string, unknown>
-  const httpUrl = parseDirectUrl(config.httpUrl, `${namespace}.httpUrl`, 'HTTP(S)')
-  const webSocketUrl = config.webSocketUrl === undefined
+  const httpUrl = parseAbsoluteUrl(value.httpUrl, `${namespace}.httpUrl URL`, 'HTTP(S)')
+  const webSocketUrl = value.webSocketUrl === undefined
     ? undefined
-    : parseDirectUrl(
-      config.webSocketUrl,
-      `${namespace}.webSocketUrl`,
+    : parseAbsoluteUrl(
+      value.webSocketUrl,
+      `${namespace}.webSocketUrl URL`,
       'WS(S)',
     )
-  const headers = directHeaders(config.headers, namespace)
+  const headers = directHeaders(value.headers, namespace)
   return {
     headers,
     httpUrl,
@@ -126,6 +123,12 @@ export const resolveTimeout = (value: number | undefined): number => {
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) return timeoutMs
   throw new ErpcConfigError('timeoutMs must be a positive finite number')
 }
+
+/** Whether `endpoint` uses HTTPS, or HTTP to this machine. */
+export const isHttpsOrLocal = (endpoint: URL): boolean =>
+  endpoint.protocol === 'https:' ||
+  (endpoint.protocol === 'http:' &&
+    ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(endpoint.hostname))
 
 /** An ERPC endpoint: `https://edge.erpc.global`, or the one that the caller names. */
 export const resolveEndpoint = (value: string, name: string): URL => {
@@ -175,55 +178,31 @@ export interface ResolvedSuiGrpcWebEndpointConfig {
   readonly baseUrl: URL
 }
 
-export const normalizeHostedEndpoint = (value: unknown, namespace: string): URL => {
-  if (typeof value !== 'string') {
-    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
-  }
-  const input = value.trim()
-  if (!input || !explicitAuthority(input) || input.includes('#') || hasUserInfo(input)) {
-    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
-  }
-  let endpoint: URL
-  try {
-    endpoint = new URL(input)
-  } catch {
-    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
-  }
-  if (
-    (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:') ||
-    !endpoint.hostname ||
-    endpoint.username ||
-    endpoint.password
-  ) {
-    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
-  }
-  return normalizeLegacyEndpoint(endpoint)
-}
+export const normalizeHostedEndpoint = (value: unknown, namespace: string): URL =>
+  normalizeLegacyEndpoint(parseAbsoluteUrl(value, namespace, 'HTTP(S)'))
 
 export const resolveSealedRpcEndpoint = (
   value: unknown,
   namespace: string,
 ): { readonly headers: Readonly<Record<string, string>>; readonly httpUrl: URL } => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ErpcConfigError(`${namespace} must define an HTTP(S) URL`)
   }
-  const config = value as Record<string, unknown>
-  if (Object.prototype.hasOwnProperty.call(config, 'webSocketUrl')) {
+  if (Object.prototype.hasOwnProperty.call(value, 'webSocketUrl')) {
     throw new ErpcConfigError(`${namespace} does not support WebSocket URLs`)
   }
-  const httpUrl = parseDirectUrl(config.httpUrl, `${namespace}.httpUrl`, 'HTTP(S)')
-  const headers = directHeaders(config.headers, namespace)
+  const httpUrl = parseAbsoluteUrl(value.httpUrl, `${namespace}.httpUrl URL`, 'HTTP(S)')
+  const headers = directHeaders(value.headers, namespace)
   return { headers, httpUrl }
 }
 
 export const resolveSuiGrpcWebEndpoint = (
   value: unknown,
 ): ResolvedSuiGrpcWebEndpointConfig => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ErpcConfigError('suiGrpcWeb must define a base HTTP(S) URL')
   }
-  const config = value as Record<string, unknown>
-  const baseUrl = parseDirectUrl(config.baseUrl, 'suiGrpcWeb.baseUrl', 'HTTP(S)')
-  const headers = directHeaders(config.headers, 'suiGrpcWeb')
+  const baseUrl = parseAbsoluteUrl(value.baseUrl, 'suiGrpcWeb.baseUrl URL', 'HTTP(S)')
+  const headers = directHeaders(value.headers, 'suiGrpcWeb')
   return { headers, baseUrl }
 }

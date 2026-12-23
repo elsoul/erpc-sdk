@@ -1,26 +1,22 @@
 // The route of a quote, and its decimal amounts read exactly.
 
-import type { MayanSwiftV2Quote } from '../bridge/types'
-import { BRIDGE_CAPABILITIES_JSON } from '../generated/bridge_capabilities'
-import { getTokenDeployment, type TokenDeployment } from '../token_catalog'
-import { uint64 } from './address'
-import { hexToBytes, parseJsonObject } from './encoding'
+import { BRIDGE_CAPABILITIES } from '../bridge/capabilities'
 import {
+  catalogTokenMatches,
   ETHEREUM_CHAIN_ID,
-  EVM_ADDRESS,
-  HEX_BYTES,
-  MAX_ROUTER_CALLDATA_BYTES,
-  PLAIN_DECIMAL,
+  providerStandard,
   SOLANA_CHAIN_ID,
   SOLANA_JUPITER_V6,
-  UINT64_MAX,
-  type LocalCapability,
-} from './types'
+} from '../bridge/request'
+import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
+import { EVM_ADDRESS, HEX_BYTES, UINT64_MAX } from '../shared/encoding'
+import { getTokenDeployment } from '../token_catalog'
+import { uint64 } from './address'
+import { hexToBytes, parseJsonObject } from './encoding'
+import { MAX_ROUTER_CALLDATA_BYTES, PLAIN_DECIMAL } from './types'
 
-const capabilities = /* @__PURE__ */ JSON.parse(BRIDGE_CAPABILITIES_JSON) as LocalCapability[]
-
-const routeForQuote = (quote: MayanSwiftV2Quote): LocalCapability => {
-  const route = capabilities.find((entry) =>
+const routeForQuote = (quote: MayanSwiftV2Quote): BridgeCapability => {
+  const route = BRIDGE_CAPABILITIES.find((entry) =>
     entry.sourceChainId === quote.sourceChainId &&
     entry.destinationChainId === quote.destinationChainId &&
     entry.sourceTokenDeploymentId === quote.sourceTokenDeploymentId &&
@@ -29,30 +25,22 @@ const routeForQuote = (quote: MayanSwiftV2Quote): LocalCapability => {
   return route
 }
 
-export const sourceIsUsdc = (route: LocalCapability): boolean =>
+export const sourceIsUsdc = (route: BridgeCapability): boolean =>
   route.bridgeCapabilityId.includes('-usdc-')
-
-const providerStandard = (chainId: string): 'erc20' | 'spl' =>
-  chainId === ETHEREUM_CHAIN_ID ? 'erc20' : 'spl'
 
 const assertCatalogToken = (
   deploymentId: string,
   chainId: string,
   address: string,
   standard: string,
-): TokenDeployment => {
+): void => {
   const token = getTokenDeployment(deploymentId)
-  if (
-    !token || token.chainId !== chainId || token.address === null ||
-    token.standard !== standard || token.decimals !== 6 || token.status !== 'active' ||
-    (chainId === ETHEREUM_CHAIN_ID
-      ? token.address.toLowerCase() !== address.toLowerCase()
-      : token.address !== address)
-  ) throw new Error('token')
-  return token
+  if (!catalogTokenMatches(token, { deploymentId, chainId, address, standard, decimals: 6 })) {
+    throw new Error('token')
+  }
 }
 
-export const validateLocalRoute = (quote: MayanSwiftV2Quote): LocalCapability => {
+export const validateLocalRoute = (quote: MayanSwiftV2Quote): BridgeCapability => {
   const route = routeForQuote(quote)
   if (route.providerId !== 'mayan-swift-v2' || route.status !== 'active') throw new Error('route')
   assertCatalogToken(route.sourceTokenDeploymentId, route.sourceChainId, route.sourceTokenAddress, route.sourceTokenStandard)

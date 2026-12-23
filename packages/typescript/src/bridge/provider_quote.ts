@@ -1,28 +1,27 @@
 // Sends a request to the provider, and checks each field of the quote it returns.
 
+import { EVM_ADDRESS } from '../shared/encoding'
+import { deepFreeze, isRecord } from '../shared/values'
+import { controlledSignal, type ControlledSignal } from '../transport/signal'
 import type { DirectionFacts } from './capabilities'
 import { BridgeError, fail } from './errors'
 import {
   byteLength,
   cancelResponseBody,
   decodeResponseBody,
-  requestSignal,
   throwIfRequestAborted,
-  type RequestSignal,
 } from './http'
 import {
-  deepFreeze,
   DEPENDENCIES,
   DIRECT_USDC_DEPENDENCIES,
   ETHEREUM_CHAIN_ID,
-  EVM_ADDRESS,
   EVM_SIGNATURE,
-  isRecord,
   MAX_RAW_QUOTE_BYTES,
   normalizeCanonicalUint64,
   normalizeEvmAddress,
   normalizePositiveUint64,
   providerAddressEquals,
+  providerStandard,
   SOLANA_CHAIN_ID,
   SOLANA_JUPITER_V6,
 } from './request'
@@ -38,7 +37,7 @@ import type {
 
 interface ProviderRequestResult {
   readonly response: Response
-  readonly controlled: RequestSignal
+  readonly controlled: ControlledSignal
   readonly external: AbortSignal | undefined
 }
 
@@ -51,7 +50,7 @@ export const providerRequest = async (
   options: BridgeRequestOptions | undefined,
 ): Promise<ProviderRequestResult> => {
   if (options?.signal?.aborted) fail('BRIDGE_ABORTED')
-  const controlled = requestSignal(config.timeoutMs, options?.signal)
+  const controlled = controlledSignal(config.timeoutMs, options?.signal)
   try {
     const headers: Record<string, string> = {}
     headers.accept = 'application/json'
@@ -218,9 +217,6 @@ const providerToken = (
   if (providerInteger(node, 'decimals') !== 6) providerInvalid()
 }
 
-export const quoteProviderStandard = (facts: DirectionFacts): 'erc20' | 'spl' =>
-  facts.sourceChainId === ETHEREUM_CHAIN_ID ? 'erc20' : 'spl'
-
 export interface ValidatedProviderQuote {
   readonly quote: MayanSwiftV2Quote
   readonly rawNode: JsonNode
@@ -285,7 +281,7 @@ export const validateProviderQuote = (
     name: facts.destinationTokenName,
   })
 
-  const sourceUsdcStandard = quoteProviderStandard(facts)
+  const sourceUsdcStandard = providerStandard(facts.sourceChainId)
   if (providerAddress(node, 'swiftInputContract', facts.sourceUsdcAddress) !== facts.sourceUsdcAddress) {
     providerInvalid()
   }

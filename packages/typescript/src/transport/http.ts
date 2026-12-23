@@ -13,6 +13,7 @@ import { endpointWithPath } from '../config/endpoints'
 import { parseExactIntegers } from './exact_json'
 import { httpError, transportError } from './failure'
 import { requestJson } from './request_json'
+import { controlledSignal } from './signal'
 import type {
   JsonRpcFailure,
   JsonRpcId,
@@ -22,6 +23,7 @@ import type {
   RpcBatchCall,
   RpcTransportOptions,
 } from '../rpc/types'
+import { isRecord } from '../shared/values'
 
 export interface HttpTransportConfig {
   readonly apiKey?: string
@@ -41,44 +43,9 @@ export interface HttpTransportConfig {
   readonly unavailableNamespace?: string
 }
 
-interface ControlledSignal {
-  readonly cleanup: () => void
-  readonly signal: AbortSignal
-  readonly timedOut: () => boolean
-}
-
-const controlledSignal = (
-  timeoutMs: number,
-  external?: AbortSignal,
-): ControlledSignal => {
-  const controller = new AbortController()
-  let didTimeOut = false
-
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', abort)
-    },
-  }
-}
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const isFailure = (value: unknown): value is JsonRpcFailure =>
-  isObject(value) &&
-  isObject(value.error) &&
+  isRecord(value) &&
+  isRecord(value.error) &&
   typeof value.error.code === 'number' &&
   typeof value.error.message === 'string'
 
@@ -211,7 +178,7 @@ export class HttpJsonRpcTransport {
     const expectedIds = new Set<JsonRpcId>(requests.map((request) => request.id))
     const byId = new Map<JsonRpcId, unknown>()
     for (const response of raw) {
-      if (!isObject(response) || !('id' in response)) {
+      if (!isRecord(response) || !('id' in response)) {
         throw new ErpcInvalidResponseError('ERPC returned an invalid batch item')
       }
       const id = response.id
@@ -320,7 +287,7 @@ export class HttpJsonRpcTransport {
   }
 
   #unwrap<TResult>(response: unknown, expectedId: JsonRpcId): TResult {
-    if (!isObject(response)) throw new ErpcInvalidResponseError()
+    if (!isRecord(response)) throw new ErpcInvalidResponseError()
     if (response.id !== expectedId) {
       throw new ErpcInvalidResponseError('ERPC returned an unexpected response id')
     }

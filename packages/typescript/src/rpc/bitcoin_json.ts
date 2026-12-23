@@ -3,6 +3,7 @@
 import { parse } from 'lossless-json'
 
 import { ErpcInvalidResponseError } from '../errors'
+import { isJsonWhitespace } from '../shared/values'
 
 export const BITCOIN_RESPONSE_LIMITS = /* @__PURE__ */ Object.freeze({
   maxBodyBytes: 67_108_864,
@@ -157,9 +158,6 @@ const skipString = (text: string, start: number): number => {
   throw invalidResponse()
 }
 
-const isWhitespace = (value: string | undefined): boolean =>
-  value === ' ' || value === '\n' || value === '\r' || value === '\t'
-
 const scanLiteral = (text: string, start: number, literal: string): number => {
   if (text.slice(start, start + literal.length) !== literal) {
     throw invalidResponse()
@@ -183,7 +181,7 @@ export const preflightBitcoinJson = (text: string): void => {
 
   while (index < text.length) {
     const character = text[index]
-    if (isWhitespace(character) || character === ',' || character === ':') {
+    if (isJsonWhitespace(character) || character === ',' || character === ':') {
       index += 1
       continue
     }

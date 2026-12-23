@@ -6,6 +6,7 @@ import {
   type TronWalletMethods,
   type TronWalletSolidityMethods,
 } from '../generated/documented_rpc_methods'
+import { isRecord } from '../shared/values'
 import { PendingRpcRequest, type JsonRpcTransport } from './client'
 import {
   createDocumentedRpc,
@@ -94,11 +95,11 @@ const wallet = <TMethods>(
 ): TMethods & { readonly endpoint: string } => ({
   endpoint: http.endpoint,
   ...createServiceMethods<TMethods>(calls, ({ wire }, body) => {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    if (!isRecord(body)) {
       throw new ErpcConfigError('A TRON wallet call takes one JSON object')
     }
     return new PendingRpcRequest((options) =>
-      http.post(wire, body as TronRequestBody, options))
+      http.post(wire, body, options))
   }),
 })
 

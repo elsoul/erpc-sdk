@@ -1,6 +1,6 @@
 // Encodes the Ethereum call that creates an order.
 
-import type { MayanSwiftV2Quote } from '../bridge/types'
+import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
 import { nativeAddressBytes, uint64, wordAddress } from './address'
 import {
   bytesToHex,
@@ -12,11 +12,11 @@ import {
   wordUint,
 } from './encoding'
 import { swiftRandom, zero32 } from './order'
-import type { LocalCapability, MayanSwiftV2SourceSwapPlan } from './types'
+import type { MayanSwiftV2SourceSwapPlan } from './types'
 
 export const buildEvmOrderCall = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   plan: MayanSwiftV2SourceSwapPlan,
   swapperAddress: string,
   destinationAddress: string,

@@ -1,5 +1,6 @@
 import { ErpcConfigError, ErpcInvalidResponseError } from './errors'
 import type { RpcSendOptions } from './rpc/types'
+import { objectValue } from './shared/values'
 import { RestTransport } from './transport/rest'
 
 export interface MonthlyApiKeyMethodUsage {
@@ -45,11 +46,6 @@ export interface MonthlyApiKeyUsageParams {
 }
 
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-
-const objectValue = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null
-    ? value as Record<string, unknown>
-    : null
 
 const isTimestamp = (value: unknown): value is string | null =>
   value === null || typeof value === 'string'

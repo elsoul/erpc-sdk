@@ -1,6 +1,12 @@
 import { ErpcInvalidResponseError } from './errors'
-import type { CloudResourceKind, CloudResourceMode } from './resources'
+import {
+  resourceKinds,
+  resourceModes,
+  type CloudResourceKind,
+  type CloudResourceMode,
+} from './resources'
 import type { RpcSendOptions } from './rpc/types'
+import { objectValue } from './shared/values'
 import { RestTransport } from './transport/rest'
 
 export interface CloudOfferingBilling {
@@ -28,23 +34,6 @@ export interface CloudOffering {
   readonly regions: readonly string[]
   readonly solana?: CloudOfferingSolana
 }
-
-const resourceKinds: readonly CloudResourceKind[] = [
-  'bare-metal',
-  'solana-grpc',
-  'solana-shredstream',
-  'vps',
-]
-const resourceModes: readonly CloudResourceMode[] = [
-  'dedicated',
-  'direct',
-  'shared',
-]
-
-const objectValue = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null
-    ? value as Record<string, unknown>
-    : null
 
 const stringArray = (value: unknown): readonly string[] | null =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')

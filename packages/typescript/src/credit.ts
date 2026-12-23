@@ -1,5 +1,6 @@
 import { ErpcInvalidResponseError } from './errors'
 import type { RpcSendOptions } from './rpc/types'
+import { isDateTime, objectValue } from './shared/values'
 import { RestTransport } from './transport/rest'
 
 export type CloudCreditAlertLevel =
@@ -23,14 +24,6 @@ const alertLevels: readonly CloudCreditAlertLevel[] = [
   'suspended',
   'warning',
 ]
-
-const objectValue = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null
-    ? value as Record<string, unknown>
-    : null
-
-const isDateTime = (value: unknown): value is string =>
-  typeof value === 'string' && Number.isFinite(Date.parse(value))
 
 const parseCredit = (value: unknown): CloudCredit | null => {
   const credit = objectValue(value)

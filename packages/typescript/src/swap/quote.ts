@@ -1,10 +1,10 @@
 // Computes the output of a swap from the reserves of the pool.
 
 import { DEX_CATALOG_CONTENT_DIGEST, DEX_CHAIN_IDS } from '../dex_catalog'
+import { deepFreeze } from '../shared/values'
 import { getTokenDeployment, TOKEN_CATALOG_CONTENT_DIGEST } from '../token_catalog'
 import type { HttpJsonRpcTransport } from '../transport/http'
 import { ensureUint256, parseDecimalQuantity } from './abi'
-import { deepFreeze } from './capabilities'
 import { swapFail } from './errors'
 import type {
   EvmState,

@@ -1,12 +1,10 @@
 // A JSON reader that keeps the place of each value in the text, and refuses a
 // key that appears twice.
 
+import { isJsonWhitespace } from '../shared/values'
 import { BridgeError, fail } from './errors'
 import { MAX_JSON_DEPTH } from './request'
 import type { JsonNode, JsonRecord, ProviderResponse } from './types'
-
-const isJsonWhitespace = (character: string): boolean =>
-  character === ' ' || character === '\n' || character === '\r' || character === '\t'
 
 class StrictJsonParser {
   readonly #source: string

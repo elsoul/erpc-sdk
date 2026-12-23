@@ -10,6 +10,7 @@ import {
   SWAP_EXECUTION_FUNCTION_SELECTOR,
   SWAP_EXECUTION_FUNCTION_SIGNATURE,
 } from '../generated/swap_execution_capabilities'
+import { deepFreeze } from '../shared/values'
 import { getTokenDeployment, type TokenDeployment } from '../token_catalog'
 import { executionFail } from './errors'
 import type { NormalizedRequest, SwapExecutionCapability } from './types'
@@ -240,16 +241,6 @@ export const executionCapabilityFor = (
     executionFail('SWAP_UNSUPPORTED_EXECUTION')
   }
   return capability
-}
-
-export const deepFreeze = <T>(value: T): T => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value)
-    for (const child of Object.values(value as Record<string, unknown>)) {
-      deepFreeze(child)
-    }
-  }
-  return value
 }
 
 const EXECUTION_CAPABILITIES = /* @__PURE__ */ deepFreeze(

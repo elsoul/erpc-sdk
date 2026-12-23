@@ -5,7 +5,6 @@ import type {
   MayanSwiftV2Quote,
   MayanSwiftV2UnsignedTransaction,
 } from '../bridge/types'
-import { TOKEN_CHAIN_IDS } from '../token_catalog'
 
 export interface MayanSwiftV2LocalContext {
   readonly quote: MayanSwiftV2Quote
@@ -144,46 +143,7 @@ export interface MayanSwiftV2LocalRuntimeConfig {
   readonly fail: (code: BridgeErrorCode) => never
 }
 
-export interface LocalCapability {
-  readonly bridgeCapabilityId: string
-  readonly providerId: string
-  readonly capabilityKind: string
-  readonly sourceChainId: string
-  readonly destinationChainId: string
-  readonly sourceTokenDeploymentId: string
-  readonly destinationTokenDeploymentId: string
-  readonly sourceTokenAddress: string
-  readonly destinationTokenAddress: string
-  readonly sourceTokenStandard: string
-  readonly destinationTokenStandard: string
-  readonly sourceTokenDecimals: number
-  readonly destinationTokenDecimals: number
-  readonly sourceProviderChainName: string
-  readonly destinationProviderChainName: string
-  readonly sourceProviderChainId: number
-  readonly destinationProviderChainId: number
-  readonly sourceWormholeChainId: number
-  readonly destinationWormholeChainId: number
-  readonly sourceUsdcDeploymentId: string
-  readonly sourceUsdcAddress: string
-  readonly sourceUsdcStandard: string
-  readonly sourceUsdcDecimals: number
-  readonly swiftContract: string
-  readonly forwarderAddress: string | null
-  readonly forwarderFunctionSelector: string | null
-  readonly jupiterProgramAddress: string | null
-  readonly builderEndpoint: string
-  readonly explorerEndpoint: string
-  readonly dependencies: readonly string[]
-  readonly status: string
-}
-
-export const ETHEREUM_CHAIN_ID = TOKEN_CHAIN_IDS.ethereumMainnet
-export const SOLANA_CHAIN_ID = TOKEN_CHAIN_IDS.solanaMainnet
-export const ETHEREUM_FORWARDER = '0x337685fdab40d39bd02028545a4ffa7d287cc3e2'
 export const ETHEREUM_FORWARDER_PROVIDER = '0x337685fdaB40D39bd02028545a4FfA7D287cC3E2'
-export const SOLANA_SWIFT_PROGRAM = 'mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny'
-export const SOLANA_JUPITER_V6 = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'
 export const SOLANA_TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 export const SOLANA_ASSOCIATED_TOKEN_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
 export const SOLANA_SYSTEM_PROGRAM = '11111111111111111111111111111111'
@@ -207,18 +167,11 @@ export const EVM_SOURCE_SWAP_SELECTOR = '0x3f0bde25'
 export const SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT = 'https://price-api.mayan.finance/v3'
 export const MAYAN_REFERENCE_COMMIT = 'c4c98031aaad9264d17630d7b4de0cb18688cf78'
 export const MAYAN_ORACLE_SDK_VERSION = '15_2_2'
-export const MAX_RESPONSE_BYTES = 1024 * 1024
-export const MAX_JSON_DEPTH = 32
 export const MAX_ROUTER_CALLDATA_BYTES = 16_384
 export const MAX_SOLANA_SWAP_ACCOUNTS = 64
 export const MAX_SOLANA_SWAP_DATA_BYTES = 4096
 export const MAX_LOOKUP_TABLES = 8
 export const MAX_LOOKUP_TABLE_ADDRESSES = 256
 export const MAX_SOLANA_TRANSACTION_BYTES = 1232
-export const UINT64_MAX = (1n << 64n) - 1n
-export const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/u
-export const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/u
-export const UINT64 = /^(0|[1-9][0-9]*)$/u
 export const NONCE = /^0x[0-9a-f]{32}$/u
 export const PLAIN_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u
-export const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'

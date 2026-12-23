@@ -18,6 +18,7 @@ import {
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
+import { controlledSignal } from './signal'
 
 export const SUI_GRPC_WEB_CONTENT_TYPE = 'application/grpc-web+proto'
 const listPaths = () => Object.freeze([
@@ -34,26 +35,6 @@ export interface SuiGrpcWebTransportConfig {
   readonly headers: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly unavailableNamespace?: string
-}
-
-const controlledSignal = (timeoutMs: number, external?: AbortSignal) => {
-  const controller = new AbortController()
-  let didTimeOut = false
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', abort)
-    },
-  }
 }
 
 const withoutAuthorization = (

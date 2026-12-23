@@ -24,6 +24,7 @@ import { sendBatch } from './batch'
 import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
 import { requestJson } from './request_json'
+import { controlledSignal } from './signal'
 
 export interface BitcoinHttpTransportConfig {
   readonly apiKey?: string
@@ -33,36 +34,6 @@ export interface BitcoinHttpTransportConfig {
   readonly headers: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly unavailableNamespace?: string
-}
-
-interface ControlledSignal {
-  readonly cleanup: () => void
-  readonly signal: AbortSignal
-  readonly timedOut: () => boolean
-}
-
-const controlledSignal = (
-  timeoutMs: number,
-  external?: AbortSignal,
-): ControlledSignal => {
-  const controller = new AbortController()
-  let didTimeOut = false
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', abort)
-    },
-  }
 }
 
 const withoutAuthorization = (

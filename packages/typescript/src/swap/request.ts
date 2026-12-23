@@ -1,6 +1,8 @@
 // Constants, and the checks that turn a request into its normalized form.
 
 import { DEX_CHAIN_IDS, getDexDeployment, getPoolDefinition } from '../dex_catalog'
+import { parseNonzeroEvmAddress } from '../shared/encoding'
+import { isRecord } from '../shared/values'
 import { getTokenDeployment } from '../token_catalog'
 import { matchesSupportedQuoteCapability, SUPPORTED_QUOTE_ADAPTER } from './capabilities'
 import { executionFail, swapFail, SwapQuoteError } from './errors'
@@ -22,9 +24,8 @@ export const UINT112_MAX = (1n << 112n) - 1n
 export const UINT32_MAX = (1n << 32n) - 1n
 const UINT256_DECIMAL = /^[1-9][0-9]*$/u
 export const NONNEGATIVE_DECIMAL = /^(0|[1-9][0-9]*)$/u
-export const HEX_BYTES = /^0x[0-9a-fA-F]*$/u
 export const HEX_QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u
-export const EVM_ADDRESS = /^0x[0-9a-f]{40}$/u
+export const LOWERCASE_EVM_ADDRESS = /^0x[0-9a-f]{40}$/u
 
 export const FACTORY_GET_PAIR_SELECTOR = '0xe6a43905'
 export const PAIR_FACTORY_SELECTOR = '0xc45a0155'
@@ -35,9 +36,6 @@ export const PAIR_GET_RESERVES_SELECTOR = '0x0902f1ac'
 export const ROUTER_FACTORY_SELECTOR = '0xc45a0155'
 export const ROUTER_GET_AMOUNTS_OUT_SELECTOR = '0xd06ca61f'
 export const ERC20_ALLOWANCE_SELECTOR = '0xdd62ed3e'
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isKnownChain = (value: unknown): value is string =>
   value === DEX_CHAIN_IDS.ethereum ||
@@ -272,16 +270,8 @@ const snapshotExecutionRequest = (
   }
 }
 
-const normalizeExecutionAddress = (value: unknown): string => {
-  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{40}$/u.test(value)) {
-    executionFail('SWAP_EXECUTION_INVALID_ARGUMENT')
-  }
-  const normalized = value.toLowerCase()
-  if (normalized === `0x${'0'.repeat(40)}`) {
-    executionFail('SWAP_EXECUTION_INVALID_ARGUMENT')
-  }
-  return normalized
-}
+const normalizeExecutionAddress = (value: unknown): string =>
+  parseNonzeroEvmAddress(value) ?? executionFail('SWAP_EXECUTION_INVALID_ARGUMENT')
 
 const normalizeExecutionSlippage = (value: unknown): number => {
   if (
