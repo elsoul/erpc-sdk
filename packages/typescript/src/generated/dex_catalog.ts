@@ -11,12 +11,12 @@ function deepFreeze<T>(value: T): T { if (value && typeof value === 'object') { 
 export const DEX_CATALOG_VERSION = "1.0.0" as const;
 export const DEX_CATALOG_AS_OF_DATE = "2026-09-15" as const;
 export const DEX_CATALOG_CONTENT_DIGEST = "caccde1f997648dfa045af41d4f8b7f93a051c59d098cc770bd3a2757185aac1" as const;
-export const DEX_CHAIN_IDS = deepFreeze({
+export const DEX_CHAIN_IDS = /* @__PURE__ */ deepFreeze({
   "ethereum": "eip155:1",
   "solana": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
   "avalancheC": "eip155:43114"
 } as const);
-export const dexes = deepFreeze({
+export const dexes = /* @__PURE__ */ deepFreeze({
   "ethereum": {
     "UNISWAP_V2": "dex-deployment-0001"
   },
@@ -28,7 +28,7 @@ export const dexes = deepFreeze({
     "LFJ_LEGACY": "dex-deployment-0002"
   }
 } as const);
-export const pools = deepFreeze({
+export const pools = /* @__PURE__ */ deepFreeze({
   "ethereum": {
     "DISCOVERED_POOL_1B98A5F24A364E05": "discovered-pool-1b98a5f24a364e05b3d56a9702c3560fc3a71f84b2195c486cfc5f8a956cc0b7",
     "DISCOVERED_POOL_6428A1E5DA293B2E": "discovered-pool-6428a1e5da293b2ef62027ec823ba27532219a40784def3930feee56a623b809",
@@ -55,7 +55,7 @@ export const pools = deepFreeze({
     "LFJ_LEGACY_WAVAX_USDC": "pool-0002"
   }
 } as const);
-export const DEX_DEPLOYMENTS: ReadonlyArray<Readonly<DexDeployment>> = deepFreeze([
+export const DEX_DEPLOYMENTS: ReadonlyArray<Readonly<DexDeployment>> = /* @__PURE__ */ deepFreeze([
   {
     "dexDeploymentId": "dex-deployment-0001",
     "protocolId": "uniswap-v2",
@@ -97,7 +97,7 @@ export const DEX_DEPLOYMENTS: ReadonlyArray<Readonly<DexDeployment>> = deepFreez
     "replacedByDexDeploymentId": null
   }
 ]);
-export const POOL_DEFINITIONS: ReadonlyArray<Readonly<PoolDefinition>> = deepFreeze([
+export const POOL_DEFINITIONS: ReadonlyArray<Readonly<PoolDefinition>> = /* @__PURE__ */ deepFreeze([
   {
     "poolDefinitionId": "discovered-pool-1568e761c62f7dc58207a77f2dc32153805efe03a8d9cce9366ce68efdf276c4",
     "dexDeploymentId": "dex-deployment-0002",
@@ -384,7 +384,7 @@ export const POOL_DEFINITIONS: ReadonlyArray<Readonly<PoolDefinition>> = deepFre
     "replacedByPoolDefinitionId": null
   }
 ]);
-export const NATIVE_WRAP_DEFINITIONS: ReadonlyArray<Readonly<NativeWrapDefinition>> = deepFreeze([
+export const NATIVE_WRAP_DEFINITIONS: ReadonlyArray<Readonly<NativeWrapDefinition>> = /* @__PURE__ */ deepFreeze([
   {
     "nativeWrapDefinitionId": "native-wrap-0001",
     "chainId": "eip155:1",
@@ -407,7 +407,7 @@ export const NATIVE_WRAP_DEFINITIONS: ReadonlyArray<Readonly<NativeWrapDefinitio
     "status": "active"
   }
 ]);
-export const DEX_ALIASES: ReadonlyArray<Readonly<DexAlias>> = deepFreeze([
+export const DEX_ALIASES: ReadonlyArray<Readonly<DexAlias>> = /* @__PURE__ */ (() => deepFreeze([
   { namespace: "avalancheC", name: "DISCOVERED_POOL_1568E761C62F7DC5", dexDeploymentId: null, poolDefinitionId: pools.avalancheC.DISCOVERED_POOL_1568E761C62F7DC5 },
   { namespace: "avalancheC", name: "DISCOVERED_POOL_3C1E38D02092D16E", dexDeploymentId: null, poolDefinitionId: pools.avalancheC.DISCOVERED_POOL_3C1E38D02092D16E },
   { namespace: "avalancheC", name: "DISCOVERED_POOL_3F840A40991E755E", dexDeploymentId: null, poolDefinitionId: pools.avalancheC.DISCOVERED_POOL_3F840A40991E755E },
@@ -431,4 +431,4 @@ export const DEX_ALIASES: ReadonlyArray<Readonly<DexAlias>> = deepFreeze([
   { namespace: "solana", name: "ORCA_WHIRLPOOLS_WSOL_EURC", dexDeploymentId: null, poolDefinitionId: pools.solana.ORCA_WHIRLPOOLS_WSOL_EURC },
   { namespace: "solana", name: "RAYDIUM_CLMM", dexDeploymentId: dexes.solana.RAYDIUM_CLMM, poolDefinitionId: null },
   { namespace: "solana", name: "RAYDIUM_CLMM_WSOL_EURC", dexDeploymentId: null, poolDefinitionId: pools.solana.RAYDIUM_CLMM_WSOL_EURC },
-]) as ReadonlyArray<Readonly<DexAlias>>;
+]) as ReadonlyArray<Readonly<DexAlias>>)();

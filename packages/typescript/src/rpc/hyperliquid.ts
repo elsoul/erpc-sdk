@@ -1,10 +1,12 @@
 import { HYPERLIQUID_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const HYPERLIQUID_RPC_METHODS: readonly string[] = Object.freeze([
-  ...HYPERLIQUID_DOCUMENTED_METHODS,
-])
+export const HYPERLIQUID_RPC_METHODS = /* @__PURE__ */ listMethods(HYPERLIQUID_DOCUMENTED_METHODS)
 
 export interface HyperliquidRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

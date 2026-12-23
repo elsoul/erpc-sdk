@@ -1,4 +1,4 @@
-import { endpointWithPath } from '../config'
+import { endpointWithPath } from '../endpoints'
 import { directRedactionVariants, ErpcNotConfiguredError, hostedRedactionVariants } from '../errors'
 import {
   TronJsonNumber,
@@ -11,7 +11,7 @@ import { createExactJson } from './exact_json'
 import { wrapFetch } from './fetch'
 import { postJson } from './post'
 
-const JSON_CODEC = createExactJson(TronJsonNumber, 'TRON')
+const JSON_CODEC = /* @__PURE__ */ createExactJson(TronJsonNumber, 'TRON')
 
 export interface TronHttpTransportConfig {
   /** Sent as the `api-key` query of a hosted endpoint; absent for a direct one. */

@@ -1,14 +1,8 @@
+import * as generated from './generated/dex_catalog'
 import {
-  DEX_ALIASES,
   DEX_CATALOG_AS_OF_DATE,
   DEX_CATALOG_CONTENT_DIGEST,
   DEX_CATALOG_VERSION,
-  DEX_CHAIN_IDS,
-  DEX_DEPLOYMENTS,
-  NATIVE_WRAP_DEFINITIONS,
-  POOL_DEFINITIONS,
-  dexes,
-  pools,
 } from './generated/dex_catalog'
 import type {
   DexAlias,
@@ -20,14 +14,9 @@ import type {
 } from './generated/dex_catalog'
 
 export {
-  DEX_ALIASES,
   DEX_CATALOG_AS_OF_DATE,
   DEX_CATALOG_CONTENT_DIGEST,
   DEX_CATALOG_VERSION,
-  DEX_CHAIN_IDS,
-  DEX_DEPLOYMENTS,
-  NATIVE_WRAP_DEFINITIONS,
-  POOL_DEFINITIONS,
 }
 
 export type {
@@ -47,7 +36,7 @@ export interface ListPoolDefinitionsOptions {
   readonly adapterKind?: string
 }
 
-const EMPTY_POOLS: readonly PoolDefinition[] = Object.freeze([])
+const EMPTY_POOLS: readonly PoolDefinition[] = /* @__PURE__ */ Object.freeze([])
 
 const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -61,33 +50,31 @@ const deepFreeze = <T>(value: T): T => {
 
 // The generated module is a package data boundary. Freeze it again here so
 // hand-authored generator changes cannot accidentally expose mutable records.
-deepFreeze(DEX_CHAIN_IDS)
-deepFreeze(DEX_DEPLOYMENTS)
-deepFreeze(POOL_DEFINITIONS)
-deepFreeze(NATIVE_WRAP_DEFINITIONS)
-deepFreeze(DEX_ALIASES)
-deepFreeze(dexes)
-deepFreeze(pools)
+export const DEX_CHAIN_IDS = /* @__PURE__ */ deepFreeze(generated.DEX_CHAIN_IDS)
+export const DEX_DEPLOYMENTS = /* @__PURE__ */ deepFreeze(generated.DEX_DEPLOYMENTS)
+export const POOL_DEFINITIONS = /* @__PURE__ */ deepFreeze(generated.POOL_DEFINITIONS)
+export const NATIVE_WRAP_DEFINITIONS = /* @__PURE__ */ deepFreeze(generated.NATIVE_WRAP_DEFINITIONS)
+export const DEX_ALIASES = /* @__PURE__ */ deepFreeze(generated.DEX_ALIASES)
+/** Chain-qualified DEX aliases whose values are opaque deployment IDs. */
+export const dexes = /* @__PURE__ */ deepFreeze(generated.dexes)
+/** Chain-qualified pool aliases whose values are opaque pool IDs. */
+export const pools = /* @__PURE__ */ deepFreeze(generated.pools)
 
-const knownChainIds = new Set<string>(Object.values(DEX_CHAIN_IDS))
-const dexById = new Map<string, DexDeployment>(
-  DEX_DEPLOYMENTS.map((deployment) => [deployment.dexDeploymentId, deployment]),
+const knownChainIds = /* @__PURE__ */ new Set<string>(
+  /* @__PURE__ */ Object.values(DEX_CHAIN_IDS),
 )
-const poolById = new Map<string, PoolDefinition>(
-  POOL_DEFINITIONS.map((pool) => [pool.poolDefinitionId, pool]),
+const dexById = /* @__PURE__ */ new Map<string, DexDeployment>(
+  /* @__PURE__ */ DEX_DEPLOYMENTS.map((deployment) => [deployment.dexDeploymentId, deployment]),
 )
-const wrapByNativeTokenId = new Map<string, NativeWrapDefinition>(
-  NATIVE_WRAP_DEFINITIONS.map((definition) => [
+const poolById = /* @__PURE__ */ new Map<string, PoolDefinition>(
+  /* @__PURE__ */ POOL_DEFINITIONS.map((pool) => [pool.poolDefinitionId, pool]),
+)
+const wrapByNativeTokenId = /* @__PURE__ */ new Map<string, NativeWrapDefinition>(
+  /* @__PURE__ */ NATIVE_WRAP_DEFINITIONS.map((definition) => [
     definition.nativeTokenDeploymentId,
     definition,
   ]),
 )
-
-/** Chain-qualified DEX aliases whose values are opaque deployment IDs. */
-export { dexes }
-
-/** Chain-qualified pool aliases whose values are opaque pool IDs. */
-export { pools }
 
 /** Return a DEX deployment by its exact opaque ID. */
 export function getDexDeployment(

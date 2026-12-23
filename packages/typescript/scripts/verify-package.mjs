@@ -1,6 +1,7 @@
 import { access, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const packageJson = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
@@ -247,6 +248,35 @@ const additionalCatalogs = [
 for (const [catalog, expectedLength, label] of additionalCatalogs) {
   if (!Array.isArray(catalog) || catalog.length !== expectedLength) {
     throw new Error(`${label} method catalog check failed`)
+  }
+}
+
+// A program carries what it uses. A table that is made while the module loads stays
+// in every program, unless the call that makes it is marked `/* @__PURE__ */`.
+const { build } = createRequire(require.resolve('tsup'))('esbuild')
+const byteLimits = {
+  ErpcHttpError: 4_000,
+  createErpcSolanaClient: 36_000,
+  createErpcEthereumClient: 36_000,
+  createErpcAvalancheClient: 36_000,
+}
+for (const [name, limit] of Object.entries(byteLimits)) {
+  const { outputFiles } = await build({
+    bundle: true,
+    format: 'esm',
+    logLevel: 'silent',
+    minify: true,
+    platform: 'neutral',
+    mainFields: ['module', 'main'],
+    stdin: {
+      contents: `export { ${name} } from './dist/index.js'`,
+      resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+    },
+    write: false,
+  })
+  const bytes = outputFiles[0].contents.byteLength
+  if (bytes > limit) {
+    throw new Error(`A program that uses only ${name} carries ${bytes} bytes, over ${limit}`)
   }
 }
 

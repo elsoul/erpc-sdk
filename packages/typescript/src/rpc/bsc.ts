@@ -1,10 +1,12 @@
 import { BSC_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const BSC_RPC_METHODS: readonly string[] = Object.freeze([
-  ...BSC_DOCUMENTED_METHODS,
-])
+export const BSC_RPC_METHODS = /* @__PURE__ */ listMethods(BSC_DOCUMENTED_METHODS)
 
 export interface BscRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

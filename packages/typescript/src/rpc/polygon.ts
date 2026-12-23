@@ -1,10 +1,12 @@
 import { POLYGON_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const POLYGON_RPC_METHODS: readonly string[] = Object.freeze([
-  ...POLYGON_DOCUMENTED_METHODS,
-])
+export const POLYGON_RPC_METHODS = /* @__PURE__ */ listMethods(POLYGON_DOCUMENTED_METHODS)
 
 export interface PolygonRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>

@@ -1,11 +1,13 @@
 import { BASE_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
 import type { EthereumSubscriptions } from '../subscriptions'
 import type { JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 
-export const BASE_RPC_METHODS: readonly string[] = Object.freeze([
-  ...BASE_DOCUMENTED_METHODS,
-])
+export const BASE_RPC_METHODS = /* @__PURE__ */ listMethods(BASE_DOCUMENTED_METHODS)
 
 export type BaseRpcClient = DocumentedRpcClient<
   (typeof BASE_DOCUMENTED_METHODS)[number]

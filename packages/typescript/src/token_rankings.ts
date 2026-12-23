@@ -27,7 +27,7 @@ export type {
   TokenRankingStatus,
 }
 
-const EMPTY_RANKINGS: readonly TokenRanking[] = Object.freeze([])
+const EMPTY_RANKINGS: readonly TokenRanking[] = /* @__PURE__ */ Object.freeze([])
 
 /**
  * Return the bundled token rankings for an exact chain ID.

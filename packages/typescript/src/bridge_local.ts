@@ -248,7 +248,7 @@ const NONCE = /^0x[0-9a-f]{32}$/u
 const PLAIN_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
-const capabilities = JSON.parse(BRIDGE_CAPABILITIES_JSON) as LocalCapability[]
+const capabilities = /* @__PURE__ */ JSON.parse(BRIDGE_CAPABILITIES_JSON) as LocalCapability[]
 
 const concatBytes = (...parts: readonly Uint8Array[]): Uint8Array => {
   const length = parts.reduce((sum, part) => sum + part.length, 0)

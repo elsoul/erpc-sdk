@@ -44,14 +44,29 @@ export {
   type CloudOfferingSolana,
 } from './catalog'
 export {
+  createErpcAvalancheClient,
+  type ErpcAvalancheClient,
+  type ErpcAvalancheClientConfig,
+  type TypedErpcAvalancheClient,
+} from './avalanche'
+export {
   createErpcClient,
   createTypedErpcClient,
-  type ErpcAvalancheClient,
   type ErpcClient,
   type TypedErpcClient,
-  type ErpcEthereumClient,
-  type ErpcSolanaClient,
 } from './client'
+export {
+  createErpcEthereumClient,
+  type ErpcEthereumClient,
+  type ErpcEthereumClientConfig,
+  type TypedErpcEthereumClient,
+} from './ethereum'
+export {
+  createErpcSolanaClient,
+  type ErpcSolanaClient,
+  type ErpcSolanaClientConfig,
+  type TypedErpcSolanaClient,
+} from './solana'
 export {
   ARBITRUM_RPC_METHODS,
   type ArbitrumReadRpcClient,

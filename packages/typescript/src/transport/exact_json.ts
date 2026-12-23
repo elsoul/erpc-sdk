@@ -6,10 +6,9 @@ export interface ExactNumber {
   readonly value: string
 }
 
-export interface ExactJson<TNumber extends ExactNumber> {
+export interface ExactJson {
   readonly encode: (value: unknown) => string
   readonly parse: (text: string) => unknown
-  readonly isNumber: (value: unknown) => value is TNumber
 }
 
 const parseWith = (text: string, parseNumber: (raw: string) => unknown): unknown => {
@@ -30,15 +29,13 @@ export const parseExactIntegers = (text: string): unknown => parseWith(text, (ra
 })
 
 /** Reads and writes JSON of one chain without rounding an integer. */
-export const createExactJson = <TNumber extends ExactNumber>(
-  NumberType: new (value: string) => TNumber,
+export const createExactJson = (
+  NumberType: new (value: string) => ExactNumber,
   chain: string,
   integerFits: (value: bigint) => boolean = () => true,
-): ExactJson<TNumber> => {
-  const isNumber = (value: unknown): value is TNumber => value instanceof NumberType
-
+): ExactJson => {
   const encode = (value: unknown, seen: WeakSet<object>): string => {
-    if (isNumber(value)) return value.value
+    if (value instanceof NumberType) return value.value
     if (typeof value === 'bigint') {
       if (!integerFits(value)) throw new ErpcInvalidResponseError(`Invalid ${chain} integer`)
       return value.toString()
@@ -65,7 +62,6 @@ export const createExactJson = <TNumber extends ExactNumber>(
   }
 
   return {
-    isNumber,
     encode: (value) => encode(value, new WeakSet()),
     parse: (text) => parseWith(text, (raw) => new NumberType(raw)),
   }

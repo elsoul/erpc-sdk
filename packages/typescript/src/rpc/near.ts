@@ -9,6 +9,7 @@ import {
   PendingRpcRequest,
   type JsonRpcTransport,
 } from './client'
+import { listMethods } from './documented'
 import {
   checkedResult,
   createServiceMethods,
@@ -16,9 +17,7 @@ import {
 } from './service'
 import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from './types'
 
-export const NEAR_RPC_METHODS: readonly string[] = Object.freeze([
-  ...NEAR_DOCUMENTED_METHODS,
-])
+export const NEAR_RPC_METHODS = /* @__PURE__ */ listMethods(NEAR_DOCUMENTED_METHODS)
 
 /** The wire name of a documented NEAR method. */
 export type NearRpcMethod = (typeof NEAR_DOCUMENTED_METHODS)[number]

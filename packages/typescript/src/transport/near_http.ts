@@ -33,12 +33,13 @@ export interface NearHttpTransportConfig {
 
 const U64_MAX = 18_446_744_073_709_551_615n
 
-const JSON_CODEC = createExactJson(
+const JSON_CODEC = /* @__PURE__ */ createExactJson(
   NearJsonNumber,
   'NEAR',
   (value) => value >= 0n && value <= U64_MAX,
 )
-const isNearJsonNumber = JSON_CODEC.isNumber
+const isNearJsonNumber = (value: unknown): value is NearJsonNumber =>
+  value instanceof NearJsonNumber
 
 const defineOwn = <T>(
   target: Record<string, T>,

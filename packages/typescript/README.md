@@ -131,6 +131,58 @@ Bitcoin uses the resolved shared ERPC endpoint plus `/bitcoin` with Bearer
 authentication and no `api-key` query. Its results keep every digit of a number
 through the `BitcoinJsonNumber` type, and `getBlockCount()` returns `bigint`.
 
+## A program that reads one chain
+
+`createErpcClient` holds every chain. When a program reads only Solana, Ethereum, or
+Avalanche and its size matters, as in a browser or an edge worker, create the client
+of that chain alone. This needs a version after `0.17.0`:
+
+```ts
+import { createErpcSolanaClient } from '@elsoul/erpc-sdk'
+
+const solana = createErpcSolanaClient({ apiKey: process.env.ERPC_API_KEY! })
+const slot = await solana.rpc.getSlot().send()
+solana.subscriptions.close()
+```
+
+The client is the `solana` part of `createTypedErpcClient`: the settings, the methods,
+and the errors are the same. `createErpcEthereumClient` and `createErpcAvalancheClient`
+are the other two. In a minified program each of them is about 10 KB after gzip, and
+`createErpcClient` is about 50 KB.
+
+Create a client once and use it for every call. It opens a WebSocket only at the first
+subscription.
+
+## Limit the rate of requests
+
+The SDK sends each call at once. To stay below the limit of your plan, pass a `fetch`
+that waits for its turn:
+
+```ts
+import { createErpcClient } from '@elsoul/erpc-sdk'
+
+/** Starts at most `perSecond` requests in a second, evenly spaced. */
+const paced = (perSecond: number): typeof fetch => {
+  let next = 0
+  return async (input, init) => {
+    const now = Date.now()
+    const start = Math.max(now, next)
+    next = start + 1_000 / perSecond
+    if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now))
+    return fetch(input, init)
+  }
+}
+
+const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY!, fetch: paced(20) })
+```
+
+The wait counts toward `timeoutMs`. A call whose time ends while it waits fails with
+`ErpcTimeoutError` and is not sent.
+
+The SDK does not repeat a call that failed. [Common
+tasks](https://erpc.global/en/doc/erpc-sdk/common-tasks/) has an example that repeats a
+read. When the error has a `retryAfterMs`, wait at least that long.
+
 ## Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui
 
 ```ts

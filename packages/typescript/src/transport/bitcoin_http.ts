@@ -8,7 +8,6 @@ import {
   ErpcTimeoutError,
 } from '../errors'
 import { BITCOIN_BATCH_LIMIT } from '../generated/documented_rpc_methods'
-import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
 import {
   BITCOIN_RESPONSE_LIMITS,
   bitcoinResponseIdMatches,
@@ -19,39 +18,12 @@ import {
   type BitcoinRedactionConfig,
 } from '../rpc/bitcoin_codec'
 import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
-import { endpointWithPath } from '../config'
+import { endpointWithPath } from '../endpoints'
+import { BITCOIN_HOSTED_PATH } from '../generated/rpc_network_contract'
 import { sendBatch } from './batch'
 import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
 import { requestJson } from './request_json'
-
-interface GeneratedEndpointMode {
-  readonly mode: string
-  readonly defaultTarget: string | null
-}
-
-interface GeneratedClientContract {
-  readonly clientContractId: string
-  readonly endpointModes: readonly GeneratedEndpointMode[]
-}
-
-interface GeneratedContract {
-  readonly clientContracts: readonly GeneratedClientContract[]
-}
-
-const generatedContract = RPC_NETWORK_CONTRACT as unknown as GeneratedContract
-const bitcoinHostedPath = (): string => {
-  const client = generatedContract.clientContracts.find(
-    (candidate) => candidate.clientContractId === 'client-bitcoin-rpc',
-  )
-  const target = client?.endpointModes.find((mode) => mode.mode === 'hosted')?.defaultTarget
-  if (target === null || target === undefined) {
-    throw new Error('Missing generated Bitcoin hosted target')
-  }
-  const path = new URL(target).pathname.replace(/^\/+|\/+$/gu, '')
-  if (!path) throw new Error('Missing generated Bitcoin hosted path')
-  return path
-}
 
 export interface BitcoinHttpTransportConfig {
   readonly apiKey?: string
@@ -214,7 +186,7 @@ export class BitcoinHttpTransport {
 
     this.#requestEndpoint = this.#direct
       ? new URL(config.endpoint)
-      : endpointWithPath(config.endpoint, bitcoinHostedPath())
+      : endpointWithPath(config.endpoint, BITCOIN_HOSTED_PATH)
     if (!this.#direct) this.#requestEndpoint.searchParams.delete('api-key')
 
     const diagnostic = new URL(this.#requestEndpoint)

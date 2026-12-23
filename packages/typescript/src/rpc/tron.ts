@@ -7,13 +7,15 @@ import {
   type TronWalletSolidityMethods,
 } from '../generated/documented_rpc_methods'
 import { PendingRpcRequest, type JsonRpcTransport } from './client'
-import { createDocumentedRpc, type DocumentedRpcClient } from './documented'
+import {
+  createDocumentedRpc,
+  listMethods,
+  type DocumentedRpcClient,
+} from './documented'
 import { createServiceMethods, type ServiceCalls } from './service'
 import type { RpcSendOptions } from './types'
 
-export const TRON_RPC_METHODS: readonly string[] = Object.freeze([
-  ...TRON_DOCUMENTED_METHODS,
-])
+export const TRON_RPC_METHODS = /* @__PURE__ */ listMethods(TRON_DOCUMENTED_METHODS)
 
 export interface TronRpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>
