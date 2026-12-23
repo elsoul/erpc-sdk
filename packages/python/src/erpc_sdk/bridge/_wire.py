@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 
-from .._base58 import BASE58_INDEX, _base58_encode
+from .._base58 import BASE58_INDEX
 from ._errors import BridgeError, BridgeErrorCode, _fail
 from ._request import MAX_SAFE_INTEGER, _require_string
 
@@ -17,12 +17,9 @@ def _base58_decode(value: object, expected_bytes: int, code: BridgeErrorCode) ->
     number = 0
     for character in text:
         number = number * 58 + BASE58_INDEX[character]
-    raw = number.to_bytes(max(1, (number.bit_length() + 7) // 8), "big")
     leading_zeroes = len(text) - len(text.lstrip("1"))
-    if number == 0:
-        raw = b""
-    result = b"\0" * leading_zeroes + raw
-    if len(result) != expected_bytes or _base58_encode(result) != text:
+    result = b"\0" * leading_zeroes + number.to_bytes((number.bit_length() + 7) // 8, "big")
+    if len(result) != expected_bytes:
         _fail(code)
     return result
 

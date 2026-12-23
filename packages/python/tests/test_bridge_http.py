@@ -16,6 +16,7 @@ from erpc_sdk import (
     RequestOptions,
     RpcEndpointConfig,
 )
+from erpc_sdk.bridge._http import _build_request
 from erpc_sdk.bridge_local import LocalRuntime
 from erpc_sdk.bridge_local._evidence_rpc import _rpc_call
 from erpc_sdk.bridge_local._source_swap import _fetch_source_swap
@@ -52,15 +53,15 @@ CALLS: dict[str, Callable[[httpx.AsyncClient, float, RequestOptions], Awaitable[
 class _Body(httpx.AsyncByteStream):
     """One chunk, and then the end of the answer or a broken connection."""
 
-    def __init__(self, chunk: bytes, cut: bool = False) -> None:
+    def __init__(self, chunk: bytes, broken: Exception | None = None) -> None:
         self.chunk = chunk
-        self.cut = cut
+        self.broken = broken
         self.closed = False
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         yield self.chunk
-        if self.cut:
-            raise httpx.ReadError("cut")
+        if self.broken is not None:
+            raise self.broken
 
     async def aclose(self) -> None:
         self.closed = True
@@ -159,12 +160,14 @@ INVALID = {
 @pytest.mark.parametrize(
     ("body", "codes"),
     [
-        (lambda: _Body(b"\xff"), INVALID),
+        (lambda: _Body(b'{"jsonrpc":"2.0","id":1,"result":"\xff"}'), INVALID),
         # The limit is reached, but not passed: the reader goes on until the connection breaks.
-        (lambda: _Body(b" " * LIMIT, cut=True), TRANSPORT),
-        (lambda: _Body(b" " * (LIMIT + 1), cut=True), INVALID),
+        (lambda: _Body(b" " * LIMIT, httpx.ReadError("cut")), TRANSPORT),
+        (lambda: _Body(b" " * (LIMIT + 1), httpx.ReadError("cut")), INVALID),
+        # The HTTP client gave up on the answer. The time limit of the SDK was not reached.
+        (lambda: _Body(b"{", TimeoutError()), TRANSPORT),
     ],
-    ids=["not UTF-8", "as long as allowed", "too long"],
+    ids=["not UTF-8", "as long as allowed", "too long", "given up by the client"],
 )
 @pytest.mark.parametrize("name", CALLS)
 async def test_a_body_is_bounded_and_always_closed(
@@ -174,6 +177,22 @@ async def test_a_body_is_bounded_and_always_closed(
     code = await _failure(name, lambda _: httpx.Response(200, stream=stream))
     assert code == (codes[name], None)
     assert stream.closed
+
+
+@pytest.mark.parametrize(
+    ("url", "headers", "body"),
+    [
+        ("https://node.example/" + "a" * 70_000, {}, None),
+        ("https://node.example/", {"x-note": "\u00f8"}, None),
+        ("https://node.example/", {"x-note": None}, None),
+        ("https://node.example/", {}, "\ud800"),
+    ],
+    ids=["long URL", "header with another letter", "header without a value", "half a character"],
+)
+def test_a_request_that_http_cannot_carry_is_not_built(
+    url: str, headers: Any, body: str | None
+) -> None:
+    assert _build_request("POST", url, headers, body) is None
 
 
 @pytest.mark.parametrize(

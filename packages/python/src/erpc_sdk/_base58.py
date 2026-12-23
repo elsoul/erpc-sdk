@@ -11,8 +11,6 @@ BASE58_INDEX: Final = {character: index for index, character in enumerate(BASE58
 def _base58_encode(value: bytes) -> str:
     leading_zeroes = len(value) - len(value.lstrip(b"\0"))
     number = int.from_bytes(value, "big")
-    if number == 0:
-        return "1" * leading_zeroes
     chars: list[str] = []
     while number:
         number, remainder = divmod(number, 58)

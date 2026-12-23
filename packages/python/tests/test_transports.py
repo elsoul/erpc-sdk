@@ -16,14 +16,17 @@ from erpc_sdk import (
     ErpcConfigError,
     ErpcHttpError,
     ErpcInvalidResponseError,
+    ErpcNotConfiguredError,
     ErpcTimeoutError,
     ErpcTransportError,
+    HttpJsonRpcTransport,
     RequestOptions,
     RpcEndpointConfig,
     SuiGrpcWebEndpointConfig,
 )
-from erpc_sdk._sui_grpc_web import SuiGrpcWebTransport
+from erpc_sdk._sui_grpc_web import SUI_GRPC_WEB_METHODS, SuiGrpcWebTransport
 from erpc_sdk.base import _EvmHttpTransport
+from erpc_sdk.bitcoin_codec import BitcoinResponseLimits
 from erpc_sdk.bitcoin_transport import BitcoinHttpTransport, BitcoinTransportFacts
 from erpc_sdk.near_transport import NearHttpTransport
 from erpc_sdk.tron_transport import TronHttpTransport
@@ -143,6 +146,117 @@ SERVICES: dict[str, Callable[..., object]] = {
     "tron": TronHttpTransport,
     "sui": SuiGrpcWebTransport,
 }
+FIRST_CALL: dict[str, Callable[[Any], Awaitable[Any]]] = {
+    "base": lambda service: service.request("eth_blockNumber"),
+    "bitcoin": lambda service: service.request("getblockcount"),
+    "near": lambda service: service.request("status"),
+    "tron": lambda service: service.post("/wallet/getnowblock", {}),
+    "sui": lambda service: service.execute(SUI_GRPC_WEB_METHODS[0], b""),
+}
+
+
+async def _refused(name: str, **settings: Any) -> tuple[httpx.Request, ErpcHttpError]:
+    """Make the first call of one service. The server refuses it, and repeats a header."""
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(503, json={"message": f"no {request.headers.get('x-note')}"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        with pytest.raises(ErpcHttpError) as caught:
+            await FIRST_CALL[name](SERVICES[name](http_client=http, **settings))
+    (request,) = requests
+    return request, caught.value
+
+
+@pytest.mark.parametrize(
+    ("name", "given", "sent"),
+    [
+        ("base", "/v1?API-Key=old&empty=&a=1", "/v1?empty=&a=1&api-key=key"),
+        ("near", "/v1?API-Key=old&empty=&a=1", "/v1?empty=&a=1&api-key=key"),
+        ("tron", "/v1?API-Key=old&empty=", "/v1/wallet/getnowblock?empty=&api-key=key"),
+        ("bitcoin", "/v1?API-Key=old&empty=&a=1", "/v1/bitcoin?empty=&a=1"),
+        ("bitcoin", "/v1/bitcoin/?a=1", "/v1/bitcoin/?a=1"),
+    ],
+)
+async def test_the_api_key_replaces_the_one_in_a_hosted_url(
+    name: str, given: str, sent: str
+) -> None:
+    request, _ = await _refused(name, endpoint=f"https://node.example{given}", api_key="key")
+    assert str(request.url) == f"https://node.example{sent}"
+
+
+@pytest.mark.parametrize("name", ["bitcoin", "sui"])
+async def test_the_api_key_replaces_the_authorization_of_the_caller(name: str) -> None:
+    headers = {"AUTHORIZATION": "Basic old", "x-note": "a"}
+    request, _ = await _refused(
+        name, endpoint="https://node.example/", api_key=" key ", headers=headers
+    )
+    assert request.headers.get_list("authorization") == ["Bearer key"]
+    assert request.headers["x-note"] == "a"
+
+
+@pytest.mark.parametrize("name", SERVICES)
+async def test_an_endpoint_of_the_caller_gets_their_headers_and_no_api_key(name: str) -> None:
+    url = "https://own.example/v1"
+    headers = {"x-note": "own-secret", "ACCEPT": "text/html", "Content-Type": "text/html"}
+    settings: dict[str, Any] = {"endpoint": None, "direct_endpoint": url, "headers": headers}
+    if name in {"base", "tron"}:
+        settings = {"endpoint": RpcEndpointConfig(url, headers=headers)}
+    request, error = await _refused(name, api_key="hosted-key", **settings)
+    assert str(request.url).startswith(url)
+    assert "hosted-key" not in f"{request.url} {request.headers.raw}"
+    content = "application/grpc-web+proto" if name == "sui" else "application/json"
+    assert request.headers.get_list("accept") == [content]
+    assert request.headers.get_list("content-type") == [content]
+    assert request.headers.get("x-grpc-web") == ("1" if name == "sui" else None)
+    assert request.headers["x-note"] == "own-secret"
+    assert error.reason == "no [REDACTED]"
+
+
+@pytest.mark.parametrize("name", ["bitcoin", "near", "sui"])
+async def test_a_service_needs_a_key_and_a_positive_timeout(name: str) -> None:
+    async with httpx.AsyncClient() as http:
+        service: Any = SERVICES[name](endpoint=None, api_key=" ", http_client=http)
+        assert service.endpoint == ""
+        with pytest.raises(ErpcNotConfiguredError):
+            await FIRST_CALL[name](service)
+        with pytest.raises(ErpcConfigError, match="^timeout must be positive$"):
+            SERVICES[name](endpoint=None, timeout=0, http_client=http)
+
+
+@pytest.mark.parametrize("name", ["bitcoin", "near", "sui"])
+async def test_closing_a_service_closes_only_an_http_client_of_its_own(name: str) -> None:
+    async with httpx.AsyncClient() as http:
+        service: Any = SERVICES[name](endpoint=None, http_client=http)
+        await service.close()
+        assert not http.is_closed
+    service = SERVICES[name](endpoint=None)
+    await service.close()
+    assert service._http_client.is_closed
+
+
+@pytest.mark.parametrize("name", ["base", "bitcoin", "near", "tron"])
+async def test_an_answer_may_be_as_long_as_the_limit(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = b'{"jsonrpc":"2.0","id":1,"result":null}'
+    answer = httpx.MockTransport(lambda _: httpx.Response(200, content=body))
+    for limit in (len(body), len(body) - 1):
+        monkeypatch.setattr(
+            "erpc_sdk._http_post.BITCOIN_RESPONSE_LIMITS",
+            BitcoinResponseLimits(decoded_entity_bytes=limit),
+        )
+        async with httpx.AsyncClient(transport=answer) as http:
+            service = SERVICES[name](
+                endpoint="https://node.example/", api_key="key", http_client=http
+            )
+            if limit == len(body):
+                await FIRST_CALL[name](service)
+                continue
+            with pytest.raises(ErpcInvalidResponseError):
+                await FIRST_CALL[name](service)
 
 
 @pytest.mark.parametrize("name", SERVICES)
@@ -155,9 +269,21 @@ async def test_a_header_that_http_cannot_carry_is_refused_without_its_value(name
                 headers={"x-note": "pass\u00f8rd"},
                 http_client=http,
             )
+        solana = HttpJsonRpcTransport(
+            api_key=None,
+            endpoint="https://node.example/",
+            headers={"x-note": "pass\u00f8rd"},
+            timeout=30,
+            client=http,
+            direct=True,
+        )
+        with pytest.raises(ErpcConfigError) as direct:
+            await solana.request("getSlot")
     assert str(caught.value) == "HTTP headers must contain valid HTTP values"
-    assert caught.value.__cause__ is None
-    assert caught.value.__context__ is None or caught.value.__suppress_context__
+    assert str(direct.value) == "direct endpoint headers must contain valid HTTP values"
+    for error in (caught.value, direct.value):
+        assert error.__cause__ is None
+        assert error.__context__ is None or error.__suppress_context__
 
 
 @pytest.mark.parametrize("name", ["bitcoin", "near"])
@@ -167,6 +293,7 @@ async def test_a_header_that_http_cannot_carry_is_refused_without_its_value(name
         ("node.example", "HTTP endpoint must be an absolute HTTP(S) URL"),
         ("ftp://node.example/", "HTTP endpoint must be an absolute HTTP(S) URL"),
         ("https://node.example:port/", "HTTP endpoint must be an absolute HTTP(S) URL"),
+        ("https://:443/", "HTTP endpoint must be an absolute HTTP(S) URL"),
         ("https://user@node.example/", "HTTP endpoint must not contain userinfo"),
         ("https://node.example/#", "HTTP endpoint must not contain a fragment"),
     ],
@@ -231,3 +358,8 @@ def test_a_root_that_is_not_a_plain_url_is_refused(value: Any) -> None:
     with pytest.raises(ErpcConfigError) as caught:
         ErpcClientConfig("key", sui_endpoint=value)
     assert str(caught.value) == "sui_endpoint must be an absolute HTTP(S) URL"
+
+
+def test_the_spaces_around_a_root_are_dropped() -> None:
+    root = SuiGrpcWebEndpointConfig(" https://node.example/v1?a=1\n").base_url
+    assert root == "https://node.example/v1?a=1"
