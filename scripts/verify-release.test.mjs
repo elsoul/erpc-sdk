@@ -4924,6 +4924,16 @@ console.log(JSON.stringify({ id: Number(id), name: names[id], expired: false, wo
   }
   assert.equal((await run(2)).artifactId, '7')
   await assert.rejects(run(100), /HTTP 404/)
+  // The run above covers one step. The two others that read a fresh record use the same function, and nothing else.
+  const waiting = name => {
+    const [before, after] = extractWorkflowRunBlock(workflow, name).split("<<'NODE'")[0].split('artifact_meta() {')
+    assert.ok(after, `${name} does not wait`)
+    const end = after.indexOf('\n}\n')
+    assert.doesNotMatch(before + after.slice(end), /gh api/, `${name} reads a record without waiting`)
+    return after.slice(0, end)
+  }
+  const expected = waiting('Bind all actual receipt and snapshot artifact IDs')
+  for (const name of ['Authenticate original package receipt ZIPs before tag effects', 'Build exact Release asset descriptor from prepared bytes']) assert.equal(waiting(name), expected)
 })
 
 test('final Release draft lookup paginates to the approved numeric ID and rejects missing, ambiguous, wrong, and error listings', async t => {
