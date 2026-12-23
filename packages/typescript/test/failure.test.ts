@@ -65,9 +65,12 @@ describe('what an error says about a failed request', () => {
   })
 
   it('reads the answer of a fetch that is not a web Response', async () => {
-    const answer = { ok: false, status: 502, body: {}, text: async () => '{"error":"Bad gateway"}' }
-    const error = await failure(transports[0]![1], () => answer as unknown as Response)
-    expect(error).toMatchObject({ status: 502, reason: 'Bad gateway' })
+    const refusal = (text: () => Promise<string>) =>
+      failure(transports[2]![1], () => ({ ok: false, status: 502, body: {}, text }) as unknown as Response)
+    expect(await refusal(async () => '{"error":"Bad gateway"}')).toMatchObject({ status: 502, reason: 'Bad gateway' })
+    const plain = { status: 502, message: 'ERPC request failed with HTTP 502' }
+    expect(await refusal(async () => JSON.stringify({ error: 'late', padding: 'x'.repeat(70_000) }))).toMatchObject(plain)
+    expect(await refusal(() => new Promise(() => undefined))).toMatchObject(plain)
   })
 
   it.each([

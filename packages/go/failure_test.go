@@ -94,6 +94,27 @@ func TestTheTextOfARefusalThatNeverEndsIsNotAwaited(t *testing.T) {
 	}
 }
 
+func TestAConnectionThatIsCutInsideAnAnswerIsClosed(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", SuiGRPCWebContentType)
+		w.Header().Set("Content-Length", "100")
+		fmt.Fprint(w, "{")
+	}))
+	defer server.Close()
+	client, err := NewClient(Config{APIKey: "key", Endpoint: server.URL, SuiEndpoint: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, bitcoin := client.Bitcoin.RPC.GetBlockCount(context.Background())
+	_, sui := client.Sui.GRPC.GetServiceInfo(context.Background())
+	for _, err := range []error{bitcoin, sui} {
+		if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
+			t.Errorf("error = %#v", failure)
+		}
+	}
+}
+
 func TestAFailedConnectionIsNamedWithoutTheTextOfItsCause(t *testing.T) {
 	const secret = "path-secret"
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

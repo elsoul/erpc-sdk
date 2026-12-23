@@ -76,8 +76,7 @@ func httpError(ctx context.Context, response *http.Response, variants []string) 
 
 // transportError keeps only the reason. The error of net/http names the request
 // URL, which can hold a credential.
-func transportError(err error) error {
-	const message = "unable to reach ERPC"
+func transportError(err error, message string) error {
 	var dns *net.DNSError
 	var certificate *tls.CertificateVerificationError
 	var record tls.RecordHeaderError

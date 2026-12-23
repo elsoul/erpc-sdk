@@ -164,7 +164,7 @@ async def _read_body(response: httpx.Response) -> bytes:
     chunks: list[bytes] = []
     total = 0
     too_large = False
-    transport = False
+    failure: ErpcTransportError | None = None
     try:
         async for chunk in response.aiter_bytes():
             if total + len(chunk) > SUI_RESPONSE_LIMIT:
@@ -172,10 +172,10 @@ async def _read_body(response: httpx.Response) -> bytes:
                 break
             total += len(chunk)
             chunks.append(chunk)
-    except httpx.HTTPError:
-        transport = True
-    if transport:
-        raise ErpcTransportError("Unable to read Sui gRPC-Web response")
+    except httpx.HTTPError as error:
+        failure = transport_error(error, "Unable to read Sui gRPC-Web response")
+    if failure is not None:
+        raise failure
     if too_large:
         raise ErpcInvalidResponseError("Sui response is too large")
     return b"".join(chunks)

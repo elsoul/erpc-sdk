@@ -221,7 +221,7 @@ async def _read_stream_text(
     chunks: list[bytes] = []
     byte_count = 0
     invalid = False
-    transport = False
+    failure: ErpcTransportError | None = None
     try:
         async for chunk in response.aiter_bytes():
             next_count = byte_count + len(chunk)
@@ -234,10 +234,10 @@ async def _read_stream_text(
         invalid = True
     except UnicodeDecodeError:
         invalid = True
-    except httpx.HTTPError:
-        transport = True
-    if transport:
-        raise ErpcTransportError()
+    except httpx.HTTPError as error:
+        failure = transport_error(error)
+    if failure is not None:
+        raise failure
     if invalid:
         raise ErpcInvalidResponseError()
     body = b"".join(chunks)

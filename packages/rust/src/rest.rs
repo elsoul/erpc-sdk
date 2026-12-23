@@ -76,7 +76,7 @@ impl RestTransport {
             let body = response
                 .text()
                 .await
-                .map_err(|_| ErpcError::Transport("Unable to read ERPC response".to_owned()))?;
+                .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&body)
         };
         self.run(operation, cancellation).await

@@ -97,6 +97,23 @@ async def test_a_refusal_keeps_its_status_when_the_time_ends_with_its_text(name:
             await CALLS[name](client)
 
 
+@pytest.mark.parametrize("name", CALLS)
+async def test_a_connection_that_is_cut_inside_an_answer_is_closed(name: str) -> None:
+    class Cut(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"{"
+            raise httpx.RemoteProtocolError(
+                "peer closed connection without sending complete message body"
+            )
+
+    content_type = "application/grpc-web+proto" if name == "sui" else "application/json"
+    error = await _failure(
+        CALLS[name],
+        lambda _: httpx.Response(200, headers={"content-type": content_type}, stream=Cut()),
+    )
+    assert error.reason == "closed"
+
+
 def test_the_reason_is_never_that_of_an_error_the_caller_is_handling() -> None:
     def cut(_: httpx.Request) -> httpx.Response:
         raise httpx.ReadError("cut")

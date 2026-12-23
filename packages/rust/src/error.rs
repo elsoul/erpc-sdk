@@ -111,13 +111,18 @@ pub(crate) fn invalid_response(message: impl Into<String>) -> ErpcError {
 /// Names why no answer arrived. The library's error is not kept, because it may
 /// hold the request URL.
 pub(crate) fn transport(error: &reqwest::Error, message: &str) -> ErpcError {
-    ErpcError::Transport(match transport_reason(error) {
+    // An answer that cannot be decoded fails with the same kinds as the TLS library.
+    let answered = error.is_body() || error.is_decode();
+    ErpcError::Transport(match transport_reason(error, answered) {
         Some(reason) => format!("{message}: {reason}"),
         None => message.to_owned(),
     })
 }
 
-fn transport_reason(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
+fn transport_reason(
+    error: &(dyn std::error::Error + 'static),
+    answered: bool,
+) -> Option<&'static str> {
     use std::io::ErrorKind;
 
     const CLOSED: &str = "the connection was closed before the answer was complete";
@@ -137,7 +142,9 @@ fn transport_reason(error: &(dyn std::error::Error + 'static)) -> Option<&'stati
                 Some(CLOSED)
             }
             // The TLS library wraps its own errors in these two.
-            ErrorKind::InvalidData | ErrorKind::Other => Some("the TLS connection failed"),
+            ErrorKind::InvalidData | ErrorKind::Other if !answered => {
+                Some("the TLS connection failed")
+            }
             _ => None,
         }
     })

@@ -268,9 +268,9 @@ module ERPC
           buffer << bytes
           total += bytes.bytesize
         end
-        if expected_bytes && total != expected_bytes
-          raise TransportError, "Unable to reach ERPC", cause: nil
-        end
+        # Net::HTTP does not report a connection that is cut inside such an answer.
+        raise Failure.transport(EOFError.new), cause: nil if expected_bytes && total != expected_bytes
+
         buffer.force_encoding(Encoding::UTF_8)
         unless buffer.valid_encoding?
           raise InvalidResponseError.new("ERPC returned an invalid Bitcoin response"), cause: nil

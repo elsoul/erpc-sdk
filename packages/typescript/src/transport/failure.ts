@@ -10,11 +10,22 @@ const BODY_LIMIT = 65_536
 const BODY_WAIT_MS = 1_000
 const REASON_LIMIT = 300
 
+/** For a `fetch` of the caller whose body is not a web stream. */
+const readText = async (response: Response): Promise<string> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<string>((resolve) => { timer = setTimeout(resolve, BODY_WAIT_MS, '') })
+  try {
+    const text = await Promise.race([response.text(), late])
+    return text.length > BODY_LIMIT ? '' : text
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The status is known, so the text that explains it is read only for a moment. */
 const readBody = async (response: Response): Promise<string> => {
-  // A `fetch` of the caller may return a body that is not a web stream.
   const reader = response.body?.getReader?.()
-  if (!reader) return response.text()
+  if (!reader) return readText(response)
   const stop = () => { reader.cancel().catch(() => undefined) }
   const timer = setTimeout(stop, BODY_WAIT_MS)
   try {

@@ -376,7 +376,7 @@ func unsentRequestError(request *http.Request, err error) error {
 			}
 		}
 	}
-	return transportError(err)
+	return transportError(err, "unable to reach ERPC")
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {

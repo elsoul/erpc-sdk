@@ -265,7 +265,7 @@ async fn read_bounded_body(response: Response) -> Result<Vec<u8>> {
     let mut stream = response.bytes_stream();
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| ErpcError::Transport(TRANSPORT_READ_ERROR.to_owned()))?;
+        let chunk = chunk.map_err(|error| transport(&error, TRANSPORT_READ_ERROR))?;
         let next_len = body
             .len()
             .checked_add(chunk.len())
