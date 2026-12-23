@@ -85,11 +85,69 @@ class FailureTest < Minitest::Test
     assert_equal "closed", failure(CALLS.fetch(:bitcoin), cut, ERPC::TransportError).reason
     # The second is what a TLS connection raises.
     [EOFError.new, OpenSSL::SSL::SSLError.new("SSL_read: unexpected eof while reading")].each do |cause|
+      cut = Adapter.new(200, nil)
       cut.define_singleton_method(:request_stream) do |**, &block|
         block.call(200, Enumerator.new { |_| raise cause }, { "content-type" => ["application/grpc-web+proto"] })
       end
       assert_equal "closed", failure(CALLS.fetch(:sui), cut, ERPC::TransportError).reason
     end
+  end
+
+  # Answers every request with the same head and the first bytes of a body.
+  def with_cut_answers(status, headers = [], body = "{")
+    server = TCPServer.new("127.0.0.1", 0)
+    requests = Queue.new
+    peer = Thread.new do
+      loop do
+        connection = server.accept
+        head = connection.gets("\r\n\r\n")
+        connection.read(head[/content-length: *(\d+)/i, 1].to_i)
+        requests << head
+        type = head.include?("grpc-web") ? "application/grpc-web+proto" : "application/json"
+        lines = ["HTTP/1.1 #{status}", "Content-Type: #{type}", "Content-Length: 100", *headers]
+        connection.write("#{lines.join("\r\n")}\r\n\r\n#{body}")
+        connection.close
+      end
+    end
+    url = "http://127.0.0.1:#{server.addr[1]}"
+    config = ERPC::ClientConfig.new(api_key: KEY, endpoint: url, near_endpoint: url, tron_endpoint: url,
+                                    sui_endpoint: url, user_endpoint: url)
+    yield(ERPC::Client.new(config), requests, url)
+  ensure
+    peer&.kill
+    server&.close
+  end
+
+  def test_a_call_is_sent_once_and_an_answer_that_is_cut_is_not_malformed
+    with_cut_answers("200 OK") do |client, requests, url|
+      CALLS.each do |name, call|
+        assert_equal "closed", assert_raises(ERPC::TransportError, name.to_s) { call.call(client) }.reason, name
+        assert_equal 1, requests.size, name
+        requests.clear
+      end
+      assert_raises(ERPC::TransportError) { bridge_answer(url) }
+      assert_equal 1, requests.size
+    end
+    # Ruby 3.1.0 to 3.1.2 do not report a compressed answer that is cut.
+    return unless Net::HTTP.method_defined?(:ignore_eof=)
+
+    with_cut_answers("200 OK", ["Content-Encoding: gzip"], Zlib.gzip("{}")[0, 12]) do |client|
+      assert_equal "closed", assert_raises(ERPC::TransportError) { CALLS.fetch(:solana).call(client) }.reason
+    end
+  end
+
+  def test_a_refusal_whose_text_is_cut_keeps_its_status
+    with_cut_answers("429 Too Many Requests", ["Retry-After: 3"]) do |client, _requests, url|
+      CALLS.each do |name, call|
+        error = assert_raises(ERPC::HttpError, name.to_s) { call.call(client) }
+        assert_equal [429, 3], [error.status, error.retry_after], name
+      end
+      assert_equal 429, bridge_answer(url).status
+    end
+  end
+
+  def bridge_answer(url)
+    ERPC::MayanBridgeHttpAdapter.new(1000).request(method: :get, url: url, headers: {})
   end
 
   def test_a_failed_connection_is_named_without_the_text_of_its_cause

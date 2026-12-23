@@ -21,12 +21,52 @@ module ERPC
   ].freeze
   private_constant :HTTP_LIBRARY_ERRORS
 
+  # Sends one request with Net::HTTP.
+  module Exchange
+    module_function
+
+    # Without the last two options Net::HTTP sends a GET that failed a second
+    # time, and returns an answer that is cut as if it were complete.
+    def start(uri, timeout, &block)
+      Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
+                      read_timeout: timeout, write_timeout: timeout, max_retries: 0, ignore_eof: false, &block)
+    end
+
+    # Yields the pieces of the body and returns the answer.
+    def run(uri, request, timeout, &block)
+      answer = nil
+      start(uri, timeout) { |http| http.request(request) { |received| read(answer = received, &block) } }
+      answer
+    rescue *HTTP_LIBRARY_ERRORS
+      # A refusal is reported by its status, even if its text is cut.
+      raise if answer.nil? || answer.is_a?(Net::HTTPSuccess)
+
+      answer
+    end
+
+    # Ruby 3.1.0 to 3.1.2 have no `ignore_eof`, so the size is checked here too.
+    def read(answer)
+      # The size of a chunked or an encoded body is not its Content-Length, and a
+      # 304 has a length without a body.
+      sized = answer.class.body_permitted? && !answer.chunked? && !answer["content-encoding"]
+      length = answer.content_length if sized
+      size = 0
+      answer.read_body do |piece|
+        size += piece.bytesize
+        yield piece
+      end
+      raise EOFError if length && size < length
+    end
+  end
+  private_constant :Exchange
+
   class NetHttpAdapter
     def request(method:, url:, headers:, body: nil, timeout: DEFAULT_TIMEOUT)
       uri = URI.parse(url)
       request = build_request(method, uri, headers, body)
-      response = start(uri, timeout) { |http| http.request(request) }
-      HttpResponse.new(status: response.code.to_i, body: response.body.to_s, headers: response.to_hash)
+      text = String.new(encoding: Encoding::BINARY)
+      answer = Exchange.run(uri, request, timeout) { |piece| text << piece }
+      HttpResponse.new(status: answer.code.to_i, body: text, headers: answer.to_hash)
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
     rescue *HTTP_LIBRARY_ERRORS => error
@@ -44,10 +84,10 @@ module ERPC
       uri = URI.parse(url)
       request = build_request(method, uri, headers, body)
       result = nil
-      start(uri, timeout) do |http|
+      Exchange.start(uri, timeout) do |http|
         http.request(request) do |response|
           chunks = Enumerator.new do |yielder|
-            response.read_body { |chunk| yielder << chunk }
+            Exchange.read(response) { |chunk| yielder << chunk }
           end
           result = yield(response.code.to_i, chunks, response.to_hash)
         end
@@ -60,11 +100,6 @@ module ERPC
     end
 
     private
-
-    def start(uri, timeout, &block)
-      Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
-                      read_timeout: timeout, write_timeout: timeout, &block)
-    end
 
     # Net::HTTP quotes a header value it refuses in its error message.
     def build_request(method, uri, headers, body)

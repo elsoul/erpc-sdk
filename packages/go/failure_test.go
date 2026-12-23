@@ -2,12 +2,15 @@ package erpc
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -21,24 +24,23 @@ func failureOf(t *testing.T, err error) *Error {
 	return failure
 }
 
-func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
-	const key = "erpc-test-credential"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(http.StatusTooManyRequests)
-		fmt.Fprintf(w, `{"message":"\u26a0\ufe0f Unauthorized API KEY %s"}`, key)
-	}))
-	defer server.Close()
+const failureTestKey = "erpc-test-credential"
+
+// callsOf returns one call for each transport.
+func callsOf(t *testing.T, server *httptest.Server, timeout time.Duration) map[string]func() error {
+	t.Helper()
+	endpoint := server.URL
 	client, err := NewClient(Config{
-		APIKey: key, Endpoint: server.URL, NearEndpoint: server.URL, TronEndpoint: server.URL,
-		SuiEndpoint: server.URL, UserEndpoint: server.URL,
+		HTTPClient: server.Client(),
+		APIKey:     failureTestKey, Endpoint: endpoint, NearEndpoint: endpoint, TronEndpoint: endpoint,
+		SuiEndpoint: endpoint, UserEndpoint: endpoint, Timeout: timeout,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() { _ = client.Close() })
 	ctx := context.Background()
-	for name, call := range map[string]func() error{
+	return map[string]func() error{
 		"solana":  func() error { _, err := client.Solana.RPC.GetSlot(ctx); return err },
 		"evm":     func() error { _, err := client.Ethereum.RPC.ChainID(ctx); return err },
 		"bitcoin": func() error { _, err := client.Bitcoin.RPC.GetBlockCount(ctx); return err },
@@ -46,7 +48,17 @@ func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 		"tron":    func() error { _, err := client.Tron.Wallet.GetNowBlock(ctx); return err },
 		"sui":     func() error { _, err := client.Sui.GRPC.GetServiceInfo(ctx); return err },
 		"rest":    func() error { _, err := client.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
-	} {
+	}
+}
+
+func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+		fmt.Fprintf(w, `{"message":"\u26a0\ufe0f Unauthorized API KEY %s"}`, failureTestKey)
+	}))
+	defer server.Close()
+	for name, call := range callsOf(t, server, 0) {
 		failure := failureOf(t, call())
 		if failure.Status != http.StatusTooManyRequests || failure.RetryAfter != 3*time.Second ||
 			failure.Reason != "Unauthorized API KEY [REDACTED]" ||
@@ -94,23 +106,94 @@ func TestTheTextOfARefusalThatNeverEndsIsNotAwaited(t *testing.T) {
 	}
 }
 
-func TestAConnectionThatIsCutInsideAnAnswerIsClosed(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", SuiGRPCWebContentType)
-		w.Header().Set("Content-Length", "100")
-		fmt.Fprint(w, "{")
-	}))
-	defer server.Close()
-	client, err := NewClient(Config{APIKey: "key", Endpoint: server.URL, SuiEndpoint: server.URL})
-	if err != nil {
-		t.Fatal(err)
+func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
+	for _, mode := range []string{"stalled", "cut", "reset in HTTP/2"} {
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("Content-Type", SuiGRPCWebContentType)
+			w.Header().Set("Content-Length", "100")
+			fmt.Fprint(w, "{")
+			w.(http.Flusher).Flush()
+			if mode == "stalled" {
+				<-r.Context().Done()
+			}
+			panic(http.ErrAbortHandler)
+		}))
+		if server.EnableHTTP2 = mode == "reset in HTTP/2"; server.EnableHTTP2 {
+			server.StartTLS()
+		} else {
+			server.Start()
+		}
+		defer server.Close()
+		for name, call := range callsOf(t, server, 500*time.Millisecond) {
+			err := call()
+			if mode == "stalled" {
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("%s: %s: error = %#v", mode, name, err)
+				}
+			} else if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
+				t.Errorf("%s: %s: error = %#v", mode, name, failure)
+			}
+		}
+		response, err := server.Client().Get(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode != "stalled" {
+			if _, err := localHTTPResponseBody(t.Context(), response, BridgeProviderTransport, 1000); bridgeCode(err) != BridgeProviderTransport {
+				t.Errorf("%s: bridge: error = %#v", mode, err)
+			}
+		}
+		_ = response.Body.Close()
 	}
-	defer client.Close()
-	_, bitcoin := client.Bitcoin.RPC.GetBlockCount(context.Background())
-	_, sui := client.Sui.GRPC.GetServiceInfo(context.Background())
-	for _, err := range []error{bitcoin, sui} {
-		if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
-			t.Errorf("error = %#v", failure)
+}
+
+// brokenHTTP2 closes its first connection without handling the request, or resets every
+// request. It answers the others with the status 404.
+func brokenHTTP2(t *testing.T, reset bool) (*httptest.Server, *atomic.Int32) {
+	const headers, endStream = 1, 1
+	requests := new(atomic.Int32)
+	server := httptest.NewUnstartedServer(nil)
+	server.EnableHTTP2 = true
+	server.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(_ *http.Server, connection *tls.Conn, _ http.Handler) {
+			_, _ = io.CopyN(io.Discard, connection, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")))
+			_, _ = connection.Write([]byte{0, 0, 0, 4, 0, 0, 0, 0, 0}) // SETTINGS
+			for {
+				var frame [9]byte // length (3 bytes), type, flags, stream (4 bytes)
+				if _, err := io.ReadFull(connection, frame[:]); err != nil {
+					return
+				}
+				_, _ = io.CopyN(io.Discard, connection, int64(frame[0])<<16|int64(frame[1])<<8|int64(frame[2]))
+				if frame[3] > headers || frame[4]&endStream == 0 {
+					continue
+				}
+				if stream := frame[5:]; requests.Add(1) == 1 && !reset { // GOAWAY: no stream was handled
+					_, _ = connection.Write([]byte{0, 0, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+				} else if reset { // RST_STREAM with PROTOCOL_ERROR
+					_, _ = connection.Write(append(append([]byte{0, 0, 4, 3, 0}, stream...), 0, 0, 0, 1))
+				} else { // HEADERS with END_STREAM, END_HEADERS and ":status: 404"
+					_, _ = connection.Write(append(append([]byte{0, 0, 1, headers, 5}, stream...), 0x8d))
+				}
+			}
+		},
+	}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server, requests
+}
+
+func TestARequestThatHTTP2DidNotHandleIsRepeatedAFewTimes(t *testing.T) {
+	names := callsOf(t, httptest.NewUnstartedServer(nil), 0)
+	delete(names, "rest") // a GET, which has no body
+	for name := range names {
+		server, requests := brokenHTTP2(t, false)
+		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Status != http.StatusNotFound || requests.Load() != 2 {
+			t.Errorf("%s: closed: sent %d times: error = %#v", name, requests.Load(), failure)
+		}
+		server, requests = brokenHTTP2(t, true)
+		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Reason != "closed" || requests.Load() != 4 {
+			t.Errorf("%s: reset: sent %d times: error = %#v", name, requests.Load(), failure)
 		}
 	}
 }
