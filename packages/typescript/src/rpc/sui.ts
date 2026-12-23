@@ -1,5 +1,6 @@
 import { ErpcConfigError } from '../errors'
 import { SUI_RPC_V2_METHODS, type SuiRpcV2Methods } from '../generated/sui_rpc_v2'
+import { UINT64_MAX } from '../shared/encoding'
 import type { RpcSendOptions } from './types'
 import { decodeMessage, encodeMessage } from '../transport/sui-codec'
 import {
@@ -133,7 +134,7 @@ export const createSuiClient = (transport: SuiGrpcWebTransport): ErpcSuiClient =
     ),
     getObject: (objectId, version) => {
       if (typeof objectId !== 'string') throw new ErpcConfigError('Sui object ID is invalid')
-      if (version !== undefined && (typeof version !== 'bigint' || version < 0n || version > 18_446_744_073_709_551_615n)) {
+      if (version !== undefined && (typeof version !== 'bigint' || version < 0n || version > UINT64_MAX)) {
         throw new ErpcConfigError('Sui object version is invalid')
       }
       return new PendingSuiGrpcWebRequest(

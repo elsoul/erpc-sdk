@@ -165,6 +165,17 @@ describe('Sui message methods', () => {
     client.close()
   })
 
+  it('refuses an object version that is no uint64 before sending', () => {
+    const { client, sent } = answer([])
+    for (const version of [-1n, 1n << 64n, 1 as never]) {
+      expect(() => client.sui.grpc.getObject('0x5', version), String(version))
+        .toThrow(new ErpcConfigError('Sui object version is invalid'))
+    }
+    expect(() => client.sui.grpc.getObject('0x5', (1n << 64n) - 1n)).not.toThrow()
+    expect(sent).toHaveLength(0)
+    client.close()
+  })
+
   const status = 'grpc-status: 5\r\ngrpc-message: no%20object for sui-key, tenant-secret%20or%20%E2%9C%93\r\n'
   it.each([
     ['the trailer after a message', [frame(0, new Uint8Array()), trailer(status)], {}],

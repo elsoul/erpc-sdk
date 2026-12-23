@@ -239,6 +239,8 @@ describe('clients for one chain', () => {
       createErpcSolanaClient(config).rpc.getSlot(),
       createErpcEthereumClient(config).rpc.eth_chainId(),
       createErpcAvalancheClient(config).rpc.eth_chainId(),
+      createErpcClient(config).near.rpc.status(),
+      createErpcClient(config).tron.wallet.getNowBlock(),
     ]) {
       await expect(call.send()).rejects.toBeInstanceOf(ErpcTimeoutError)
     }

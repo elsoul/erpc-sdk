@@ -5,6 +5,7 @@ import {
   redactString,
 } from '../errors'
 import { BITCOIN_DOCUMENTED_METHODS } from '../generated/documented_rpc_methods'
+import { UINT64_MAX } from '../shared/encoding'
 import {
   BitcoinJsonNumber,
   bitcoinNumberTuple,
@@ -184,7 +185,7 @@ export const asBitcoinBlockCount = (value: BitcoinJsonValue): bigint => {
   }
   try {
     const result = BigInt(value.value)
-    if (result > 18_446_744_073_709_551_615n) throw invalidResponse()
+    if (result > UINT64_MAX) throw invalidResponse()
     return result
   } catch (error) {
     if (error instanceof ErpcInvalidResponseError) throw error

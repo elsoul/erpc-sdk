@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createErpcClient, ErpcAbortedError, ErpcJsonRpcError } from '../src'
+import { createErpcClient, ErpcAbortedError, ErpcConfigError, ErpcInvalidResponseError, ErpcJsonRpcError } from '../src'
 import { createNearClient, NearJsonNumber } from '../src/rpc/near'
 import { NearHttpTransport } from '../src/transport/near_http'
 import type { JsonRpcTransport } from '../src/rpc/client'
@@ -100,6 +100,33 @@ describe('NEAR JSON-RPC', () => {
     const rpc = createNearClient(transport).rpc
     expect(() => rpc.block({ finality: 'final', blockId: 'hash' } as never)).toThrow()
     expect(calls).toBe(0)
+  })
+
+  it('takes a block number and a shard from 0 to the largest uint64', () => {
+    const { rpc } = createErpcClient({ nearRpc: { httpUrl: 'https://near.example' } }).near
+    const calls = (value: bigint) => [
+      () => rpc.block({ blockId: value }),
+      () => rpc.gasPrice(value),
+      () => rpc.chunk({ blockId: 'hash', shardId: value }),
+    ]
+    for (const value of [0n, 2n ** 64n - 1n]) {
+      for (const call of calls(value)) expect(call, String(value)).not.toThrow()
+    }
+    for (const value of [-1n, 2n ** 64n, null as never]) {
+      for (const call of calls(value)) expect(call, String(value)).toThrow(ErpcConfigError)
+    }
+    expect(() => rpc.block(null as never)).toThrow(ErpcConfigError)
+  })
+
+  it('refuses an answer with a number above the largest uint64', async () => {
+    const answer = { ...statusResult, protocol_version: new NearJsonNumber('18446744073709551616') }
+    const { rpc } = createNearClient({
+      endpoint: 'https://near.example/',
+      maxBatchSize: 0,
+      request: async <TResult>() => answer as TResult,
+      batch: async <TResult extends readonly unknown[]>() => [] as unknown as TResult,
+    })
+    await expect(rpc.status().send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
   })
 
   it('keeps exact numeric error data while redacting direct credentials', async () => {

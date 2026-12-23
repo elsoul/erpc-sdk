@@ -22,7 +22,7 @@ import { endpointWithPath } from '../config/endpoints'
 import { BITCOIN_HOSTED_PATH } from '../generated/rpc_network_contract'
 import { sendBatch } from './batch'
 import { httpError, transportError } from './failure'
-import { wrapFetch } from './fetch'
+import { endpointHeaders, wrapFetch } from './fetch'
 import { requestJson } from './request_json'
 import { controlledSignal } from './signal'
 
@@ -34,34 +34,6 @@ export interface BitcoinHttpTransportConfig {
   readonly headers: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly unavailableNamespace?: string
-}
-
-const withoutAuthorization = (
-  headers: Readonly<Record<string, string>>,
-): Record<string, string> => {
-  const result: Record<string, string> = {}
-  for (const [name, value] of Object.entries(headers)) {
-    if (name.toLowerCase() === 'authorization') continue
-    result[name] = value
-  }
-  return result
-}
-
-const requestHeaders = (
-  direct: boolean,
-  headers: Readonly<Record<string, string>>,
-  apiKey: string,
-): Headers => {
-  const result = direct
-    ? { ...headers }
-    : {
-        ...withoutAuthorization(headers),
-        authorization: `Bearer ${apiKey}`,
-      }
-  const normalized = new Headers(result)
-  normalized.set('accept', 'application/json')
-  normalized.set('content-type', 'application/json')
-  return normalized
 }
 
 const readResponseBody = async (
@@ -236,9 +208,12 @@ export class BitcoinHttpTransport {
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
 
     try {
+      const headers = endpointHeaders(this.#direct, this.#headers, this.#apiKey)
+      headers.set('accept', 'application/json')
+      headers.set('content-type', 'application/json')
       const response = await this.#fetch(this.#requestEndpoint, {
         method: 'POST',
-        headers: requestHeaders(this.#direct, this.#headers, this.#apiKey),
+        headers,
         body: json,
         signal: controlled.signal,
         credentials: 'omit',

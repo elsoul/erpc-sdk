@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createErpcClient, ErpcConfigError } from '../src'
 import { createTronClient } from '../src/rpc/tron'
 import type { JsonRpcTransport } from '../src/rpc/client'
 
@@ -23,5 +24,13 @@ describe('TRON JSON-RPC', () => {
       { method: 'eth_getBalance', params: ['0x41abcdef', 'latest'] },
       { method: 'eth_call', params: [{ to: '0x41abcdef', data: '0x' }, 'latest'] },
     ])
+  })
+
+  it('refuses a wallet call whose body is no object', () => {
+    const { wallet } = createErpcClient({ apiKey: 'tron-key' }).tron
+    for (const body of ['0x41abcdef', ['0x41abcdef'], null]) {
+      expect(() => wallet.broadcastTransaction(body as never), String(body))
+        .toThrow(new ErpcConfigError('A TRON wallet call takes one JSON object'))
+    }
   })
 })

@@ -1,3 +1,5 @@
+// The public types of the local build, and its constants: addresses, byte
+// patterns, and limits.
 import type { BridgeErrorCode } from '../bridge/errors'
 import type {
   MayanSwiftV2BridgeConfig,
