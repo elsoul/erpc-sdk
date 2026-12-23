@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   createErpcAvalancheClient,
   createErpcClient,
@@ -102,6 +102,8 @@ const NODE = {
 const HTTP_ONLY = { httpUrl: 'http://node.example:8545' }
 
 describe('clients for one chain', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   it('creates a Solana client that sends what the whole client sends', async () => {
     expectTypeOf(createErpcSolanaClient).returns.toEqualTypeOf<TypedErpcClient['solana']>()
     const calls = (client: TypedErpcClient['solana']) => [
@@ -195,17 +197,36 @@ describe('clients for one chain', () => {
     }
   })
 
-  it('takes a setting of null as one that is left out', () => {
+  it('uses the default for a setting of null', async () => {
+    const { sent, settings } = recorder()
+    vi.stubGlobal('WebSocket', settings.webSocket)
+    vi.stubGlobal('fetch', async (...request: Parameters<typeof globalThis.fetch>) => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      request[1]?.signal?.throwIfAborted()
+      return settings.fetch(...request)
+    })
     const none = { fetch: null, headers: null, timeoutMs: null, webSocket: null }
-    const config = { apiKey: 'key', avalancheEndpoint: null, endpoint: null, ...none }
-    for (const create of [
-      createErpcClient,
-      createErpcSolanaClient,
-      createErpcEthereumClient,
-      createErpcAvalancheClient,
+    const config = {
+      apiKey: 'key', avalancheEndpoint: null, endpoint: null, ...none,
+    } as unknown as ErpcClientConfig
+
+    for (const { rpc, subscriptions } of [
+      createErpcClient(config).solana,
+      createErpcSolanaClient(config),
     ]) {
-      expect(error(create, config as unknown as ErpcClientConfig)).toBe('accepted')
+      await expect(rpc.getSlot().send()).resolves.toBe('answer')
+      await subscriptions.accountSubscribe('address', () => {})
+      subscriptions.close()
     }
+    for (const { rpc, subscriptions } of [
+      createErpcEthereumClient(config),
+      createErpcAvalancheClient(config),
+    ]) {
+      await expect(rpc.eth_chainId().send()).resolves.toBe('answer')
+      await subscriptions.subscribe('newHeads', () => {})
+      subscriptions.close()
+    }
+    expect(sent.filter((entry) => 'webSocket' in (entry as object))).toHaveLength(4)
   })
 
   it('ends a call after timeoutMs', async () => {

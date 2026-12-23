@@ -5,7 +5,7 @@
 - TypeScript: a bundler leaves out the parts of the package that a program does not use.
   Minified with esbuild, one error class is 3 KB instead of 136 KB, and `createErpcClient`
   is 185 KB instead of 262 KB. Until now the network contract, the token, DEX, and
-  ranking catalogs, and most of the method lists were in every program.
+  ranking catalogs, and the method lists of 15 chains were in every program.
 - TypeScript: `createErpcSolanaClient`, `createErpcEthereumClient`, and
   `createErpcAvalancheClient` create the client of one chain, about 26 KB. Each is the
   same as that part of `createTypedErpcClient`, with the same settings and errors.
@@ -22,6 +22,9 @@
 - TypeScript: an editor strikes out the seven Avalanche methods that newer versions of
   AvalancheGo do not have, and names the method to use instead if there is one. They
   are still sent.
+- TypeScript: in Cloudflare Workers, the error of an HTTP call whose connection was
+  refused or closed has the reason `closed`. Until now it had no reason there, because
+  Workers gives a text and no code. A host name that is not found still has none.
 
 ## 0.17.0 — 2026-12-23
 
