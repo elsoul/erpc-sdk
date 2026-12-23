@@ -8,6 +8,10 @@ endpoint.
 
 from __future__ import annotations
 
+from ..bridge import MAX_JSON_DEPTH as MAX_JSON_DEPTH
+from ..bridge import MAX_RESPONSE_BYTES as MAX_RESPONSE_BYTES
+from ..bridge import MAX_SAFE_INTEGER as MAX_SAFE_INTEGER
+from ..bridge import UINT64_MAX as UINT64_MAX
 from ._build import build_local_unsigned
 from ._plan import prepare_source_swap
 from ._types import ETHEREUM_FORWARDER_PROVIDER as ETHEREUM_FORWARDER_PROVIDER
@@ -15,12 +19,9 @@ from ._types import EVM_ADDRESS_RE as EVM_ADDRESS_RE
 from ._types import EVM_SIGNATURE_RE as EVM_SIGNATURE_RE
 from ._types import EVM_SOURCE_SWAP_SELECTOR as EVM_SOURCE_SWAP_SELECTOR
 from ._types import HEX_BYTES_RE as HEX_BYTES_RE
-from ._types import MAX_JSON_DEPTH as MAX_JSON_DEPTH
 from ._types import MAX_LOOKUP_TABLE_ADDRESSES as MAX_LOOKUP_TABLE_ADDRESSES
 from ._types import MAX_LOOKUP_TABLES as MAX_LOOKUP_TABLES
-from ._types import MAX_RESPONSE_BYTES as MAX_RESPONSE_BYTES
 from ._types import MAX_ROUTER_CALLDATA_BYTES as MAX_ROUTER_CALLDATA_BYTES
-from ._types import MAX_SAFE_INTEGER as MAX_SAFE_INTEGER
 from ._types import MAX_SOLANA_SWAP_ACCOUNTS as MAX_SOLANA_SWAP_ACCOUNTS
 from ._types import MAX_SOLANA_SWAP_DATA_BYTES as MAX_SOLANA_SWAP_DATA_BYTES
 from ._types import MAX_SOLANA_TRANSACTION_BYTES as MAX_SOLANA_TRANSACTION_BYTES
@@ -63,7 +64,6 @@ from ._types import SOLANA_WHIRLPOOL_REWARD_VAULT as SOLANA_WHIRLPOOL_REWARD_VAU
 from ._types import SOLANA_WHIRLPOOL_TICK_ARRAY_0 as SOLANA_WHIRLPOOL_TICK_ARRAY_0
 from ._types import SOLANA_WHIRLPOOL_TICK_ARRAY_1 as SOLANA_WHIRLPOOL_TICK_ARRAY_1
 from ._types import SOLANA_WHIRLPOOL_TICK_ARRAY_2 as SOLANA_WHIRLPOOL_TICK_ARRAY_2
-from ._types import UINT64_MAX as UINT64_MAX
 from ._types import UINT64_RE as UINT64_RE
 from ._types import (
     LocalRuntime,

@@ -10,13 +10,13 @@ from ..dex_catalog import DEX_CHAIN_IDS
 from ..errors import ErpcAbortedError
 from ..transport import HttpJsonRpcTransport
 from ..types import JsonRpcParams, RequestOptions
-from ._errors import SwapQuoteErrorCode, _fail
+from ._errors import SwapQuoteErrorCode, _fail, _SwapErrorCode
 from ._types import _Header, _Reserves
 
 _UINT256_MAX: Final = (1 << 256) - 1
 _UINT112_MAX: Final = (1 << 112) - 1
 _UINT32_MAX: Final = (1 << 32) - 1
-_NONNEGATIVE_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)")
+_CANONICAL_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)")
 _HEX_BYTES = re.compile(r"0x[0-9a-fA-F]*")
 _HEX_QUANTITY = re.compile(r"0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)")
 _EVM_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
@@ -51,7 +51,7 @@ def _ensure_uint256(value: int, code: SwapQuoteErrorCode = SwapQuoteErrorCode.AR
 def _parse_hex_bytes(
     value: object,
     expected_bytes: int | None = None,
-    code: SwapQuoteErrorCode = SwapQuoteErrorCode.INVALID_POOL_STATE,
+    code: _SwapErrorCode = SwapQuoteErrorCode.INVALID_POOL_STATE,
 ) -> str:
     if not isinstance(value, str) or _HEX_BYTES.fullmatch(value) is None or len(value) % 2 != 0:
         _fail(code)
@@ -73,35 +73,36 @@ def _parse_hex_quantity(
     return _ensure_uint256(parsed, code)
 
 
-def _parse_decimal_quantity(
-    value: object,
-    code: SwapQuoteErrorCode = SwapQuoteErrorCode.INVALID_POOL_STATE,
-) -> int:
+def _parse_decimal_quantity(value: object, code: _SwapErrorCode, minimum: int = 0) -> int:
     if (
         not isinstance(value, str)
         or len(value) > 78
-        or _NONNEGATIVE_DECIMAL.fullmatch(value) is None
+        or _CANONICAL_DECIMAL.fullmatch(value) is None
     ):
         _fail(code)
-    try:
-        parsed = int(value, 10)
-    except ValueError:
+    parsed = int(value, 10)
+    if parsed < minimum or parsed > _UINT256_MAX:
         _fail(code)
-    return _ensure_uint256(parsed, code)
+    return parsed
 
 
-def _address_word(value: object) -> str:
-    word = _parse_hex_bytes(value, 32)[2:]
-    if not word.startswith("0" * 24) or _EVM_ADDRESS.fullmatch("0x" + word[24:]) is None:
-        _fail(SwapQuoteErrorCode.INVALID_POOL_STATE)
+def _address_word(
+    value: object, code: _SwapErrorCode = SwapQuoteErrorCode.INVALID_POOL_STATE
+) -> str:
+    word = _parse_hex_bytes(value, 32, code)[2:]
+    if not word.startswith("0" * 24):
+        _fail(code)
     return "0x" + word[24:]
 
 
-def _uint_word(value: object, maximum: int = _UINT256_MAX) -> int:
-    bytes_value = _parse_hex_bytes(value, 32)
-    parsed = int(bytes_value[2:], 16)
+def _uint_word(
+    value: object,
+    maximum: int = _UINT256_MAX,
+    code: _SwapErrorCode = SwapQuoteErrorCode.INVALID_POOL_STATE,
+) -> int:
+    parsed = int(_parse_hex_bytes(value, 32, code)[2:], 16)
     if parsed > maximum:
-        _fail(SwapQuoteErrorCode.INVALID_POOL_STATE)
+        _fail(code)
     return parsed
 
 

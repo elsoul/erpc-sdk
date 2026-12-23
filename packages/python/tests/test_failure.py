@@ -15,6 +15,7 @@ from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
     ErpcHttpError,
+    ErpcJsonRpcError,
     ErpcTransportError,
     RpcEndpointConfig,
 )
@@ -24,6 +25,7 @@ Call = Callable[[ErpcClient], Awaitable[Any]]
 CALLS: dict[str, Call] = {
     "solana": lambda client: client.solana.rpc.get_slot().send(),
     "evm": lambda client: client.ethereum.rpc.eth_block_number().send(),
+    "base": lambda client: client.base.rpc.eth_block_number().send(),
     "bitcoin": lambda client: client.bitcoin.rpc.get_block_count().send(),
     "near": lambda client: client.near.rpc.status().send(),
     "tron": lambda client: client.tron.wallet.get_now_block().send(),
@@ -112,6 +114,37 @@ async def test_a_connection_that_is_cut_inside_an_answer_is_closed(name: str) ->
         lambda _: httpx.Response(200, headers={"content-type": content_type}, stream=Cut()),
     )
     assert error.reason == "closed"
+
+
+@pytest.mark.parametrize("name", ["solana", "base", "bitcoin", "near"])
+async def test_the_data_of_an_rpc_error_is_cleaned_down_to_a_fixed_depth(name: str) -> None:
+    deep: object = KEY
+    for _ in range(40):
+        deep = [deep]
+    data = {"note": f"key {KEY}", KEY: [7, 10**30, True, None, {"at": "x"}], "deep": deep}
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        error = {"code": -32000, "message": f"bad key {KEY}", "data": data}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "error": error})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as http:
+        client = ErpcClient(ErpcClientConfig(KEY), http_client=http)
+        with pytest.raises(ErpcJsonRpcError) as caught:
+            await CALLS[name](client)
+    cleaned: Any = caught.value.data
+    assert str(caught.value) == "bad key [REDACTED]"
+    depth = 0
+    deep = cleaned.pop("deep")
+    while isinstance(deep, list):
+        deep = deep[0]
+        depth += 1
+    assert (depth, deep) == (31, "[REDACTED]")
+    assert cleaned == {
+        "note": "key [REDACTED]",
+        "[REDACTED]": [7, 10**30, True, None, {"at": "x"}],
+    }
+    assert {type(value) for value in cleaned["[REDACTED]"]} == {int, bool, type(None), dict}
 
 
 def test_the_reason_is_never_that_of_an_error_the_caller_is_handling() -> None:

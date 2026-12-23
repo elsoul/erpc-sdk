@@ -5,12 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import httpx
 
-from ._exact_json import encode_exact_json
-from ._http_post import _append_path, _origin_root, _post_once, _validate_http_url
+from ._http_post import (
+    _append_path,
+    _bearer_headers,
+    _JsonRpcServiceTransport,
+    _validate_http_url,
+    _with_api_key,
+)
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .bitcoin_codec import (
     BitcoinJsonValue,
@@ -20,8 +25,8 @@ from .bitcoin_codec import (
     raise_bitcoin_rpc_error,
     unwrap_bitcoin_response,
 )
-from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
-from .errors import ErpcConfigError, ErpcNotConfiguredError
+from .config import RpcEndpointConfig, hosted_redactions
+from .errors import ErpcConfigError
 from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, RequestOptions, RpcBatchCall
 
 T = TypeVar("T")
@@ -94,45 +99,7 @@ def bitcoin_transport_facts(contract: Mapping[str, object]) -> BitcoinTransportF
     return BitcoinTransportFacts(target, methods, tuple(selected))
 
 
-def _remove_query_key(value: str, key: str) -> str:
-    parsed = urlsplit(value)
-    query = [
-        (name, item)
-        for name, item in parse_qsl(parsed.query, keep_blank_values=True)
-        if name.lower() != key.lower()
-    ]
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), ""))
-
-
-def _request_headers(
-    *,
-    direct: bool,
-    headers: Mapping[str, str],
-    api_key: str | None,
-) -> httpx.Headers:
-    values: dict[str, str] = {}
-    if direct:
-        values.update(headers)
-    else:
-        values.update(
-            (name, value) for name, value in headers.items() if name.lower() != "authorization"
-        )
-        if api_key is None:
-            raise ErpcNotConfiguredError("bitcoin.rpc")
-        values["authorization"] = f"Bearer {api_key}"
-    construction_error: ErpcConfigError | None = None
-    try:
-        result = httpx.Headers(values)
-    except (TypeError, UnicodeError, ValueError):
-        construction_error = ErpcConfigError("HTTP headers must contain valid HTTP values")
-    if construction_error is not None:
-        raise construction_error
-    result["accept"] = "application/json"
-    result["content-type"] = "application/json"
-    return result
-
-
-class BitcoinHttpTransport:
+class BitcoinHttpTransport(_JsonRpcServiceTransport):
     """One-attempt, credential-scoped, streamed Bitcoin JSON-RPC transport."""
 
     def __init__(
@@ -148,60 +115,27 @@ class BitcoinHttpTransport:
         namespace: str = "bitcoin.rpc",
         max_batch_size: int = 100,
     ) -> None:
-        self._max_batch_size = max_batch_size
+        super().__init__(
+            api_key=api_key,
+            timeout=timeout,
+            http_client=http_client,
+            namespace=namespace,
+            max_batch_size=max_batch_size,
+        )
         self._facts = facts
-        self._api_key = api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
-        self._timeout = float(timeout)
-        if self._timeout <= 0:
-            raise ErpcConfigError("timeout must be positive")
-        self._namespace = namespace
-        self._http_client = http_client or httpx.AsyncClient(timeout=None, follow_redirects=False)
-        self._owns_http_client = http_client is None
-        self._next_id = 1
-        self._direct = direct_endpoint is not None
-        self._redactions: tuple[str, ...] = ()
-
         if direct_endpoint is not None:
-            config = (
-                direct_endpoint
-                if isinstance(direct_endpoint, RpcEndpointConfig)
-                else RpcEndpointConfig(direct_endpoint, headers=headers or {})
-            )
-            if config.websocket_url is not None:
-                raise ErpcConfigError("bitcoin_rpc does not support WebSocket URLs")
-            self._target = _validate_http_url(config.http_url, direct=True)
-            self._headers = dict(config.headers)
-            self._redactions = direct_endpoint_redactions(config)
-            self._available = True
+            self._use_direct(direct_endpoint, headers, "bitcoin_rpc")
         elif self._api_key is not None:
-            root = endpoint or facts.hosted_target
-            root = _validate_http_url(root, direct=False)
+            root = _validate_http_url(endpoint or facts.hosted_target)
             target = root
             hosted_path = urlsplit(facts.hosted_target).path.strip("/")
             if hosted_path and not urlsplit(root).path.rstrip("/").endswith(f"/{hosted_path}"):
                 target = _append_path(root, hosted_path)
-            self._target = _remove_query_key(target, "api-key")
-            self._headers = dict(headers or {})
-            self._redactions = hosted_redactions(self._api_key, headers or {}, root)
-            self._available = True
-        else:
-            self._target = ""
-            self._headers = {}
-            self._available = False
-
-        self._request_headers = (
-            _request_headers(
-                direct=self._direct,
-                headers=self._headers,
-                api_key=self._api_key,
+            self._use(
+                _with_api_key(target, None),
+                _bearer_headers(headers or {}, self._api_key),
+                hosted_redactions(self._api_key, headers or {}, root),
             )
-            if self._available
-            else httpx.Headers()
-        )
-
-    @property
-    def endpoint(self) -> str:
-        return _origin_root(self._target) if self._available else ""
 
     @property
     def method_names(self) -> tuple[str, ...]:
@@ -251,30 +185,8 @@ class BitcoinHttpTransport:
             ),
         )
 
-    def _ensure_configured(self) -> None:
-        if not self._available:
-            raise ErpcNotConfiguredError(self._namespace)
-
-    def _id(self) -> int:
-        request_id = self._next_id
-        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
-        return request_id
-
     async def _post(self, body: object, options: RequestOptions) -> object:
-        text = await _post_once(
-            self._http_client,
-            self._target,
-            self._request_headers,
-            encode_exact_json(body),
-            self._timeout,
-            options,
-            self._redactions,
-        )
-        return parse_bitcoin_response(text)
-
-    async def close(self) -> None:
-        if self._owns_http_client:
-            await self._http_client.aclose()
+        return parse_bitcoin_response(await self._post_text(body, options))
 
 
 class BitcoinPendingRequest(PendingServiceRequest[T]):

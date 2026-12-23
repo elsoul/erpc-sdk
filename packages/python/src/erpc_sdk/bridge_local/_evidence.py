@@ -6,10 +6,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
+from .._base58 import _base58_encode
 from ..bridge._errors import BridgeError, BridgeErrorCode, _fail
-from ..bridge._request import ETHEREUM_CHAIN_ID, ETHEREUM_FORWARDER
+from ..bridge._request import (
+    ETHEREUM_CHAIN_ID,
+    ETHEREUM_FORWARDER,
+    MAX_SAFE_INTEGER,
+    UINT64_MAX,
+)
 from ..types import RequestOptions
-from ._address import _base58_encode_local, _canonical_solana_address, _normalize_evm_address
+from ._address import _canonical_solana_address, _normalize_evm_address
 from ._encoding import _base64_decode_local, _hex_to_bytes, _keccak_hex, _local_invalid, _sha256_hex
 from ._evidence_rpc import _rpc_call, _rpc_endpoint
 from ._route import _LocalCapability
@@ -17,11 +23,9 @@ from ._types import (
     HEX_BYTES_RE,
     MAX_LOOKUP_TABLE_ADDRESSES,
     MAX_LOOKUP_TABLES,
-    MAX_SAFE_INTEGER,
     SOLANA_ADDRESS_LOOKUP_TABLE_OWNER,
     SOLANA_MAINNET_GENESIS_HASH,
     SOLANA_MAYAN_LOOKUP_TABLE,
-    UINT64_MAX,
     LocalRuntime,
     MayanSwiftV2LocalEvmRpcCode,
     MayanSwiftV2LocalSourceRpcEvidence,
@@ -100,7 +104,7 @@ def _decode_lookup_table(
     if active_count > address_count:
         _local_invalid()
     addresses = [
-        _base58_encode_local(data[offset : offset + 32])
+        _base58_encode(data[offset : offset + 32])
         for offset in range(56, 56 + active_count * 32, 32)
     ]
     return _LocalLookupTable(address, addresses, data)

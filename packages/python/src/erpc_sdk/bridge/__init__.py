@@ -8,6 +8,8 @@ submit, or verify settlement on behalf of a caller.
 
 from __future__ import annotations
 
+from .._base58 import BASE58_ALPHABET as BASE58_ALPHABET
+from .._base58 import BASE58_INDEX as BASE58_INDEX
 from .._bridge_capabilities_data import (
     BRIDGE_CAPABILITIES_AS_OF_DATE,
     BRIDGE_CAPABILITIES_CONTENT_DIGEST,
@@ -15,8 +17,6 @@ from .._bridge_capabilities_data import (
 from ._client import BridgeClient, MayanSwiftV2BridgeClient, create_mayan_swift_v2_bridge_client
 from ._config import MayanSwiftV2BridgeConfig, MayanSwiftV2LocalBuildConfig
 from ._errors import BRIDGE_ERROR_MESSAGES, BridgeError, BridgeErrorCode
-from ._request import BASE58_ALPHABET as BASE58_ALPHABET
-from ._request import BASE58_INDEX as BASE58_INDEX
 from ._request import BASE_DEPENDENCIES as BASE_DEPENDENCIES
 from ._request import DEFAULT_BUILDER_ENDPOINT as DEFAULT_BUILDER_ENDPOINT
 from ._request import DEFAULT_EXPLORER_ENDPOINT as DEFAULT_EXPLORER_ENDPOINT

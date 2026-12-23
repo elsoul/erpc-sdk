@@ -306,11 +306,6 @@ def _decode_balance_envelope(reader: _Reader) -> SuiBalanceWire:
     # Sui leaves out a part that is zero. The sum still has to match the total.
     address_balance = result.get("address_balance", 0)
     coin_balance = result.get("coin_balance", 0)
-    if not all(
-        isinstance(value, (str, int))
-        for value in (coin_type, balance, address_balance, coin_balance)
-    ):
-        raise _invalid()
     if (
         not isinstance(coin_type, str)
         or not isinstance(balance, int)

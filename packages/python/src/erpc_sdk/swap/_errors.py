@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, TypeAlias
 
 
 class SwapQuoteErrorCode(StrEnum):
@@ -126,9 +126,11 @@ class SwapExecutionError(Exception):
         super().__init__(SWAP_EXECUTION_ERROR_MESSAGES[code])
 
 
-def _fail(code: SwapQuoteErrorCode) -> NoReturn:
-    raise SwapQuoteError(code)
+_SwapErrorCode: TypeAlias = SwapQuoteErrorCode | SwapExecutionErrorCode
 
 
-def _execution_fail(code: SwapExecutionErrorCode) -> NoReturn:
+def _fail(code: _SwapErrorCode) -> NoReturn:
+    """Raise the error that the code belongs to."""
+    if isinstance(code, SwapQuoteErrorCode):
+        raise SwapQuoteError(code)
     raise SwapExecutionError(code)

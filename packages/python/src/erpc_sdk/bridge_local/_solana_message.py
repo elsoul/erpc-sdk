@@ -11,7 +11,6 @@ from ..bridge._request import SOLANA_SWIFT_PROGRAM
 from ._address import (
     _associated_token_address,
     _base58_decode_local,
-    _canonical_solana_address,
     _native_address_bytes,
     _uint64,
 )
@@ -334,7 +333,7 @@ def _compile_solana_v0(
         header,
         _encode_shortvec(len(static_keys)),
         *(_base58_decode_local(address) for address in static_keys),
-        _base58_decode_local(_canonical_solana_address(recent_blockhash)),
+        _base58_decode_local(recent_blockhash),
         compiled_bytes,
         lookup_bytes,
     )

@@ -82,9 +82,6 @@ class MayanSwiftV2BridgeConfig:
             ):
                 _fail(BridgeErrorCode.INVALID_ARGUMENT)
             object.__setattr__(self, "local_build", dict(self.local_build))
-        object.__setattr__(
-            self, "minimum_quote_validity_seconds", self.minimum_quote_validity_seconds
-        )
         object.__setattr__(self, "timeout", float(self.timeout))
 
     def __repr__(self) -> str:

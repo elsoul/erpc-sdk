@@ -10,10 +10,10 @@ from typing import cast
 import httpx
 
 from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient, EvmCoreMethods
-from ._http_post import _origin_root, _post_once
+from ._http_post import _origin_root, _post_once, _with_api_key
+from ._http_request import _request_headers
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .errors import ErpcConfigError, ErpcInvalidResponseError, ErpcNotConfiguredError
-from .near_transport import _request_headers, _set_api_key
 from .subscriptions import (
     EthereumSubscriptions,
     UnavailableWebSocketJsonRpcTransport,
@@ -115,7 +115,7 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
             scoped_headers = endpoint.headers
             redactions = direct_endpoint_redactions(endpoint)
         else:
-            target = _set_api_key(endpoint, api_key) if api_key else ""
+            target = _with_api_key(endpoint, api_key) if api_key else ""
             scoped_headers = headers or {}
             redactions = ()
         super().__init__(

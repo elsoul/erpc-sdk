@@ -12,7 +12,8 @@ from typing import NoReturn
 
 from Crypto.Hash import keccak
 
-from ._types import MAX_SOLANA_SWAP_DATA_BYTES, UINT64_MAX, _LocalValidationError
+from ..bridge._request import UINT64_MAX
+from ._types import MAX_SOLANA_SWAP_DATA_BYTES, _LocalValidationError
 
 
 def _local_invalid() -> NoReturn:

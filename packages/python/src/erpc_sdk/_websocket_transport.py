@@ -13,7 +13,7 @@ from typing import Any, cast
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
-from ._http_request import _wait
+from ._http_request import _run_with_deadline
 from ._log_privacy import WEBSOCKET_LOGGER
 from .config import hosted_redactions
 from .errors import (
@@ -134,8 +134,10 @@ class WebSocketJsonRpcTransport:
         request_error: ErpcTransportError | None = None
         try:
             try:
-                await _wait(connection.send(json.dumps(body)), self._timeout, options)
-                response = await _wait(future, self._timeout, options)
+                await _run_with_deadline(
+                    connection.send(json.dumps(body)), self._timeout, options
+                )
+                response = await _run_with_deadline(future, self._timeout, options)
             except (ErpcAbortedError, ErpcTimeoutError):
                 raise
             except (OSError, WebSocketException):

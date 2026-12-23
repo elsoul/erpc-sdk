@@ -15,7 +15,7 @@ from .._token_catalog_data import TokenDeployment
 from ..dex_catalog import NATIVE_WRAP_DEFINITIONS, DexDeployment, PoolDefinition
 from ..token_catalog import get_token_deployment
 from ._abi import _EVM_ADDRESS, _HEX_BYTES
-from ._errors import SwapExecutionErrorCode, _execution_fail
+from ._errors import SwapExecutionErrorCode, _fail
 from ._types import _NormalizedRequest
 
 
@@ -222,7 +222,7 @@ def _execution_capability_for(
         None,
     )
     if capability is None or capability.get("status") != "active":
-        _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+        _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
 
     chain_id = capability.get("chainId")
     dex_id = capability.get("dexDeploymentId")
@@ -304,5 +304,5 @@ def _execution_capability_for(
         and native_wrap.wrapped_token_deployment_id == wrapped_id
     )
     if not matches:
-        _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+        _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
     return capability

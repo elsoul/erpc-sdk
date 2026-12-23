@@ -16,12 +16,12 @@ from ._abi import (
     _parse_decimal_quantity,
     _rpc_request,
     _rpc_selector,
+    _uint_word,
 )
-from ._errors import SwapExecutionError, SwapExecutionErrorCode, SwapQuoteErrorCode, _execution_fail
+from ._errors import SwapExecutionError, SwapExecutionErrorCode, SwapQuoteErrorCode, _fail
 from ._execution import (
     _assert_execution_deadline,
     _execution_uint_array_of_two,
-    _execution_uint_word,
     _prepare_execution_context,
 )
 from ._state import _assert_freshness
@@ -59,7 +59,7 @@ async def _simulate_execution(
     selector = _rpc_selector(context.state.initial.block_hash)
     router_address = context.capability.get("routerAddress")
     if not isinstance(router_address, str):
-        _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+        _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
     input_address = context.preparation["allowance"]["tokenAddress"]
     allowance_data = (
         _ERC20_ALLOWANCE_SELECTOR
@@ -72,12 +72,11 @@ async def _simulate_execution(
         [_abi_call(input_address, allowance_data), selector],
         options,
     )
-    current_allowance = _execution_uint_word(
-        allowance_raw,
-        SwapExecutionErrorCode.INSUFFICIENT_ALLOWANCE,
+    current_allowance = _uint_word(
+        allowance_raw, code=SwapExecutionErrorCode.INSUFFICIENT_ALLOWANCE
     )
     if current_allowance < execution.normalized.amount_in:
-        _execution_fail(SwapExecutionErrorCode.INSUFFICIENT_ALLOWANCE)
+        _fail(SwapExecutionErrorCode.INSUFFICIENT_ALLOWANCE)
 
     try:
         simulation_raw = await _rpc_request(
@@ -131,7 +130,7 @@ async def _simulate_execution(
         or amounts[1] != quote_amount_out
         or amounts[1] < minimum_amount_out
     ):
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+        _fail(SwapExecutionErrorCode.INVALID_SIMULATION)
 
     _assert_execution_deadline(
         execution,

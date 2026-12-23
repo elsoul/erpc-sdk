@@ -8,16 +8,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from ..bridge._capabilities import _BRIDGE_CAPABILITIES
+from ..bridge._capabilities import _BRIDGE_CAPABILITIES, _catalog_token_matches
 from ..bridge._errors import BridgeError, BridgeErrorCode
 from ..bridge._provider_quote import _provider_address_matches
 from ..bridge._quote import _validate_normalized_quote_shape
-from ..bridge._request import ETHEREUM_CHAIN_ID, _strict_equal
+from ..bridge._request import ETHEREUM_CHAIN_ID, UINT64_MAX, _strict_equal
 from ..bridge._strict_json import _MISSING, _JsonNode, _parse_provider_response
-from ..token_catalog import get_token_deployment
 from ._address import _uint64
 from ._encoding import _local_invalid
-from ._types import PLAIN_DECIMAL_RE, UINT64_MAX
+from ._types import PLAIN_DECIMAL_RE
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,22 +127,7 @@ def _assert_catalog_token(
     address: str,
     standard: str,
 ) -> None:
-    token = get_token_deployment(deployment_id)
-    if token is None or token.address is None:
-        _local_invalid()
-    address_matches = (
-        token.address.lower() == address.lower()
-        if chain_id == ETHEREUM_CHAIN_ID
-        else token.address == address
-    )
-    if not (
-        token.deployment_id == deployment_id
-        and token.chain_id == chain_id
-        and address_matches
-        and token.standard == standard
-        and token.decimals == 6
-        and token.status == "active"
-    ):
+    if not _catalog_token_matches(deployment_id, chain_id, address, standard):
         _local_invalid()
 
 
@@ -192,11 +176,8 @@ def _raw_integer_is(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
 
 
-def _raw_uint64(raw: Mapping[str, object], key: str, *, required: bool = True) -> int:
-    value = raw.get(key, _MISSING)
-    if value is _MISSING and not required:
-        return 0
-    return _uint64(value, positive=False)
+def _raw_uint64(raw: Mapping[str, object], key: str) -> int:
+    return _uint64(raw.get(key))
 
 
 def _raw_optional_bounded_integer(
@@ -257,29 +238,17 @@ def _validate_local_route(quote: object) -> _LocalCapability:
     return route
 
 
-def _extract_raw_number_lexeme(text: str, root: _JsonNode, key: str) -> str:
-    return _raw_number_lexeme(root, key)
-
-
-@dataclass(frozen=True, slots=True)
-class _ExactDecimal:
-    source: str
-    integer: int
-    scale: int
-
-
-def _parse_plain_decimal(value: str) -> _ExactDecimal:
+def _exact_decimal_units(value: str) -> int:
     if PLAIN_DECIMAL_RE.fullmatch(value) is None:
         _local_invalid()
     separator = value.find(".")
     integer_part = value if separator < 0 else value[:separator]
     fractional_part = "" if separator < 0 else value[separator + 1 :]
     integer = int(integer_part, 10)
-    kept_fraction = fractional_part[:6].ljust(6, "0")
-    result = integer * 1_000_000 + int(kept_fraction or "0", 10)
+    result = integer * 1_000_000 + int(fractional_part[:6].ljust(6, "0"), 10)
     if result <= 0 or result > UINT64_MAX:
         _local_invalid()
-    return _ExactDecimal(value, result, len(fractional_part))
+    return result
 
 
 def _binary64_rounded_decimal_units(value: str) -> int:
@@ -310,8 +279,7 @@ def _binary64_rounded_decimal_units(value: str) -> int:
 
 
 def _exact_intermediate_amount(raw: str, direct: bool, amount_in: str) -> str:
-    decimal = _parse_plain_decimal(raw)
-    exact = decimal.integer
+    exact = _exact_decimal_units(raw)
     if direct:
         if exact != _uint64(amount_in, positive=True):
             _local_invalid()
@@ -334,6 +302,6 @@ def _validate_destination_minimum_compatibility(
 
     units = _uint64(canonical_value, positive=True)
     raw_lexeme = _raw_number_lexeme(root, "minAmountOut")
-    exact = _parse_plain_decimal(raw_lexeme).integer
+    exact = _exact_decimal_units(raw_lexeme)
     if exact != units or _binary64_rounded_decimal_units(raw_lexeme) != units:
         _local_invalid()

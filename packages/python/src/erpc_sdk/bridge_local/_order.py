@@ -23,13 +23,13 @@ from ._encoding import (
 )
 from ._route import (
     _exact_intermediate_amount,
-    _extract_raw_number_lexeme,
     _local_json_object,
     _LocalCapability,
     _node_value,
     _provider_standard,
     _raw_address_equals,
     _raw_integer_is,
+    _raw_number_lexeme,
     _raw_number_zero,
     _raw_optional_bounded_integer,
     _raw_uint64,
@@ -97,9 +97,7 @@ def _validate_raw_token(
 
 def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) -> _ParsedSourceQuote:
     root, raw = _local_json_object(cast(str, quote.get("rawSignedQuoteJson")))
-    minimum_lexeme = _extract_raw_number_lexeme(
-        cast(str, quote["rawSignedQuoteJson"]), root, "minMiddleAmount"
-    )
+    minimum_lexeme = _raw_number_lexeme(root, "minMiddleAmount")
     from_token_value = _node_value(root, "fromToken")
     to_token_value = _node_value(root, "toToken")
     if not isinstance(from_token_value, Mapping) or not isinstance(to_token_value, Mapping):

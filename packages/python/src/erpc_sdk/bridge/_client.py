@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 from collections.abc import Mapping
-from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from urllib.parse import quote as url_quote
 
 import httpx
 
-from .._log_privacy import private_logs
+from ..config import endpoint_with_path
 from ..types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 from ._build import (
     _build_route_from_quote,
@@ -24,8 +22,8 @@ from ._build import (
 )
 from ._capabilities import _validate_route
 from ._config import MayanSwiftV2BridgeConfig, _config_from_value, _NormalizedBridgeConfig
-from ._errors import BridgeError, BridgeErrorCode, _fail
-from ._http import _await_provider, _endpoint_with_path, _read_provider_body, _request_options
+from ._errors import BridgeErrorCode, _fail
+from ._http import _build_request, _exchange, _request_options
 from ._provider_quote import _ensure_quote_deadline
 from ._quote import _quote_from_response
 from ._request import ETHEREUM_CHAIN_ID, _mapping, _normalize_positive_uint64
@@ -75,7 +73,7 @@ class MayanSwiftV2BridgeClient:
         include_builder_key: bool,
         operation: str,
         options: RequestOptions,
-    ) -> tuple[str, int]:
+    ) -> str:
         if options.cancel_event is not None and options.cancel_event.is_set():
             _fail(BridgeErrorCode.ABORTED)
         headers: dict[str, str] = {"accept": "application/json"}
@@ -83,64 +81,26 @@ class MayanSwiftV2BridgeClient:
             headers["content-type"] = "application/json"
         if include_builder_key and self._config.builder_api_key is not None:
             headers["x-api-key"] = self._config.builder_api_key
-        request_failed = False
-        try:
-            request = httpx.Request(
-                method,
-                endpoint,
-                headers=headers,
-                content=body.encode("utf-8") if body is not None else None,
-            )
-        except (TypeError, UnicodeError, ValueError, httpx.InvalidURL):
-            request_failed = True
-            request = httpx.Request("GET", "https://invalid.example")
-        if request_failed:
+        request = _build_request(method, endpoint, headers, body)
+        if request is None:
             _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
 
-        @private_logs
-        async def request_and_read() -> tuple[str, int]:
-            response: httpx.Response | None = None
-            try:
-                response = await self._config.http_client.send(
-                    request,
-                    auth=None,
-                    follow_redirects=False,
-                    stream=True,
-                )
-                status = response.status_code
-                if operation == "status" and status == 404:
-                    _fail(BridgeErrorCode.STATUS_NOT_FOUND)
-                if 300 <= status < 400:
-                    _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
-                if operation == "build" and status in {401, 403}:
-                    _fail(BridgeErrorCode.PROVIDER_AUTH_REQUIRED)
-                if status not in {200, 201}:
-                    _fail(BridgeErrorCode.PROVIDER_HTTP, status)
-                return await _read_provider_body(response), status
-            finally:
-                if response is not None:
-                    with suppress(Exception):
-                        await response.aclose()
+        def check_status(status: int) -> None:
+            if operation == "status" and status == 404:
+                _fail(BridgeErrorCode.STATUS_NOT_FOUND)
+            if 300 <= status < 400:
+                _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
+            if operation == "build" and status in {401, 403}:
+                _fail(BridgeErrorCode.PROVIDER_AUTH_REQUIRED)
+            if status not in {200, 201}:
+                _fail(BridgeErrorCode.PROVIDER_HTTP, status)
 
-        provider_failed = False
-        try:
-            task = asyncio.create_task(request_and_read())
-            result = await _await_provider(task, self._config.timeout, options)
-        except BridgeError:
-            raise
-        except asyncio.CancelledError:
-            if options.cancel_event is not None and options.cancel_event.is_set():
-                _fail(BridgeErrorCode.ABORTED)
-            raise
-        except httpx.HTTPError:
-            provider_failed = True
-        except Exception:
-            provider_failed = True
-        if provider_failed:
-            _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
+        text = await _exchange(
+            self._config.http_client, request, self._config.timeout, options, check_status
+        )
         if options.cancel_event is not None and options.cancel_event.is_set():
             _fail(BridgeErrorCode.ABORTED)
-        return result
+        return text
 
     async def quote_exact_input(
         self,
@@ -172,8 +132,8 @@ class MayanSwiftV2BridgeClient:
             separators=(",", ":"),
         )
         normalized_options = _request_options(options)
-        text, _ = await self._provider_request(
-            _endpoint_with_path(self._config.builder_endpoint, "/quote"),
+        text = await self._provider_request(
+            endpoint_with_path(self._config.builder_endpoint, "/quote"),
             "POST",
             quote_body,
             include_builder_key=False,
@@ -237,8 +197,8 @@ class MayanSwiftV2BridgeClient:
             params["swiftRefundAddress"] = refund_address
         params_json = json.dumps(params, ensure_ascii=False, separators=(",", ":"))
         body = f'{{"quote":{quote["rawSignedQuoteJson"]},"params":{params_json}}}'
-        text, _ = await self._provider_request(
-            _endpoint_with_path(self._config.builder_endpoint, "/build"),
+        text = await self._provider_request(
+            endpoint_with_path(self._config.builder_endpoint, "/build"),
             "POST",
             body,
             include_builder_key=True,
@@ -259,8 +219,8 @@ class MayanSwiftV2BridgeClient:
 
         normalized = _normalize_status_request(request)
         encoded_hash = url_quote(normalized["sourceTransactionHash"], safe="-._~")
-        text, _ = await self._provider_request(
-            _endpoint_with_path(
+        text = await self._provider_request(
+            endpoint_with_path(
                 self._config.explorer_endpoint,
                 f"/swap/trx/{encoded_hash}",
             ),

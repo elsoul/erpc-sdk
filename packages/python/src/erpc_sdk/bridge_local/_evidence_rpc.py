@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Mapping
-from contextlib import suppress
 from typing import cast
 
-import httpx
-
-from .._log_privacy import private_logs
 from ..bridge._errors import BridgeError, BridgeErrorCode, _fail
-from ..bridge._http import _await_provider
+from ..bridge._http import _build_request, _exchange
 from ..bridge._request import ETHEREUM_CHAIN_ID
 from ..bridge._strict_json import _MISSING, _object_entry, _object_value, _parse_provider_response
 from ..config import RpcEndpointConfig
@@ -20,7 +15,7 @@ from ..types import RequestOptions
 from ._encoding import _local_invalid
 from ._route import _LocalCapability
 from ._source_swap import _config_value
-from ._types import MAX_RESPONSE_BYTES, LocalRuntime
+from ._types import LocalRuntime
 
 
 def _rpc_endpoint(
@@ -55,28 +50,9 @@ def _rpc_endpoint(
         _local_invalid()
 
 
-async def _read_rpc_body(response: httpx.Response) -> str:
-    chunks = bytearray()
-    read_failed = False
-    try:
-        async for chunk in response.aiter_bytes():
-            if len(chunks) + len(chunk) > MAX_RESPONSE_BYTES:
-                _fail(BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE)
-            chunks.extend(chunk)
-    except BridgeError:
-        raise
-    except Exception:
-        read_failed = True
-    if read_failed:
+def _check_status(status: int) -> None:
+    if not 200 <= status < 300:
         _fail(BridgeErrorCode.SOURCE_RPC_TRANSPORT)
-    decode_failed = False
-    try:
-        return bytes(chunks).decode("utf-8", errors="strict")
-    except UnicodeDecodeError:
-        decode_failed = True
-    if decode_failed:
-        _fail(BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE)
-    return ""
 
 
 async def _rpc_call(
@@ -94,55 +70,18 @@ async def _rpc_call(
     headers = dict(endpoint.headers)
     headers["accept"] = "application/json"
     headers["content-type"] = "application/json"
-    try:
-        request = httpx.Request(
-            "POST",
-            endpoint.http_url,
-            headers=headers,
-            content=body.encode("utf-8"),
-        )
-    except (TypeError, UnicodeError, ValueError, httpx.InvalidURL):
+    request = _build_request("POST", endpoint.http_url, headers, body)
+    if request is None:
         _fail(BridgeErrorCode.SOURCE_RPC_TRANSPORT)
-
-    @private_logs
-    async def request_and_read() -> str:
-        response: httpx.Response | None = None
-        try:
-            response = await runtime.http_client.send(
-                request,
-                auth=None,
-                follow_redirects=False,
-                stream=True,
-            )
-            if not 200 <= response.status_code < 300:
-                _fail(BridgeErrorCode.SOURCE_RPC_TRANSPORT)
-            return await _read_rpc_body(response)
-        finally:
-            if response is not None:
-                with suppress(Exception):
-                    await response.aclose()
-
-    text: str | None = None
-    failure_code: BridgeErrorCode | None = None
-    failure_status: int | None = None
-    try:
-        task = asyncio.create_task(request_and_read())
-        text = await _await_provider(task, runtime.timeout, options)
-    except BridgeError as error:
-        failure_code = error.code
-        failure_status = error.status
-    except asyncio.CancelledError:
-        if options.cancel_event is not None and options.cancel_event.is_set():
-            failure_code = BridgeErrorCode.ABORTED
-        else:
-            raise
-    except httpx.HTTPError:
-        failure_code = BridgeErrorCode.SOURCE_RPC_TRANSPORT
-    except Exception:
-        failure_code = BridgeErrorCode.SOURCE_RPC_TRANSPORT
-    if failure_code is not None:
-        _fail(failure_code, failure_status)
-    assert text is not None
+    text = await _exchange(
+        runtime.http_client,
+        request,
+        runtime.timeout,
+        options,
+        _check_status,
+        transport=BridgeErrorCode.SOURCE_RPC_TRANSPORT,
+        invalid=BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE,
+    )
     parse_failed = False
     try:
         root = _parse_provider_response(text)
