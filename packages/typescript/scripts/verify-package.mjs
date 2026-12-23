@@ -259,6 +259,7 @@ const byteLimits = {
   createErpcSolanaClient: 36_000,
   createErpcEthereumClient: 36_000,
   createErpcAvalancheClient: 36_000,
+  createMayanSwiftV2BridgeClient: 160_000,
 }
 for (const [name, limit] of Object.entries(byteLimits)) {
   const { outputFiles } = await build({

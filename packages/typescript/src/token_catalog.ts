@@ -98,8 +98,9 @@ const indexByAddress = (): ReadonlyMap<string, TokenDeployment> => {
   return index
 }
 
-const deploymentsBySymbol = /* @__PURE__ */ groupBySymbol()
-const deploymentsByAddress = /* @__PURE__ */ indexByAddress()
+// Made at the first lookup, so that loading the package does not wait for them.
+let deploymentsBySymbol: ReturnType<typeof groupBySymbol> | undefined
+let deploymentsByAddress: ReturnType<typeof indexByAddress> | undefined
 
 /**
  * Return an asset by its opaque, exact asset ID.
@@ -169,6 +170,7 @@ export function findTokenDeploymentsBySymbol(
     return EMPTY_DEPLOYMENTS
   }
 
+  deploymentsBySymbol ??= groupBySymbol()
   return (
     deploymentsBySymbol.get(`${chainId}\u0000${symbol}`) ?? EMPTY_DEPLOYMENTS
   )
@@ -190,6 +192,7 @@ export function findTokenDeploymentByAddress(
     : address
   if (normalizedAddress === undefined) return undefined
 
+  deploymentsByAddress ??= indexByAddress()
   return deploymentsByAddress.get(`${chainId}\u0000${normalizedAddress}`)
 }
 
