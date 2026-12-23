@@ -47,12 +47,10 @@ def _fixture(name: str) -> dict[str, Any]:
 _DEFAULTS = _fixture("default-values.json")
 
 
-def _source_swap() -> dict[str, Any]:
+def _bridge_input(case_id: str) -> dict[str, Any]:
     """What a local bridge build starts from, with a quote that Mayan signed."""
     fixture = _fixture("mayan-swift-v2-local-build-cases.json")
-    case = next(
-        case for case in fixture["cases"] if case["caseId"] == "prepare-eurc-ethereum-to-solana"
-    )
+    case = next(case for case in fixture["cases"] if case["caseId"] == case_id)
     quote = next(quote for quote in fixture["quotes"] if quote["quoteId"] == case["quoteId"])
     context = {key: value for key, value in case["context"].items() if key != "quoteRef"}
     return {**context, "quote": quote["normalizedQuote"]}
@@ -96,9 +94,15 @@ def _bridge_calls(
     bridge: MayanSwiftV2BridgeClient, monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Callable[[], Any]]:
     """One call to each service of the bridge, 60 seconds before the deadline of a quote."""
-    source_swap = _source_swap()
+    source_swap = _bridge_input("prepare-eurc-ethereum-to-solana")
+    transfer = _bridge_input("prepare-usdc-solana-to-ethereum")
     quote = source_swap["quote"]
-    monkeypatch.setattr(time, "time", lambda: int(quote["deadline"]) - 60)
+    monkeypatch.setattr(time, "time", lambda: int(transfer["quote"]["deadline"]) - 60)
+
+    async def build() -> Any:
+        plan = await bridge.prepare_source_swap(transfer)  # This sends no request.
+        return await bridge.build_local_unsigned({**transfer, "sourceSwapPlan": plan})
+
     request = {
         key: quote[key]
         for key in (
@@ -115,6 +119,7 @@ def _bridge_calls(
         "bridgeQuote": lambda: bridge.quote_exact_input(request),
         "bridgeStatus": lambda: bridge.get_status(status),
         "bridgeSourceSwap": lambda: bridge.prepare_source_swap(source_swap),
+        "bridgeOwnNode": build,
     }
 
 
@@ -232,7 +237,9 @@ async def test_the_time_limit_of_a_bridge_client_ends_each_of_its_requests(
         raise AssertionError
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(silent)) as http:
-        bridge = MayanSwiftV2BridgeClient({"timeout": 0.05}, http_client=http)
+        node = {"solana_rpc": {"http_url": "https://node.example.test"}}
+        config = {"timeout": 0.05, "local_build": node}
+        bridge = MayanSwiftV2BridgeClient(config, http_client=http)
         for call in _bridge_calls(bridge, monkeypatch).values():
             async with asyncio.timeout(5):
                 with pytest.raises(BridgeError) as raised:

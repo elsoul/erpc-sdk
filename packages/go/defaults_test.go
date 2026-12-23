@@ -80,47 +80,60 @@ func chainCalls(ctx context.Context, client *Client) map[string]func() error {
 	}
 }
 
-func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *testing.T) {
-	var defaults defaultValues
-	readFixture(t, "default-values.json", &defaults)
-
-	var asked string
-	var limit time.Duration
-	httpClient := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
-		asked = request.URL.Scheme + "://" + request.URL.Host + request.URL.Path
+// recordingClient notes the address that a request asks and the time that it may take. It never answers.
+func recordingClient(asked *string, limit *time.Duration) *http.Client {
+	return &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		*asked = request.URL.Scheme + "://" + request.URL.Host + request.URL.Path
 		deadline, _ := request.Context().Deadline()
-		limit = time.Until(deadline)
+		*limit = time.Until(deadline)
 		return nil, errors.New("recorded")
 	})}
-	client, err := NewClient(Config{APIKey: "test-secret", HTTPClient: httpClient})
+}
+
+// One request to each service, from clients with the given time limit.
+func serviceCalls(t *testing.T, httpClient *http.Client, timeout time.Duration) map[string]func() error {
+	t.Helper()
+	client, err := NewClient(Config{APIKey: "test-secret", HTTPClient: httpClient, Timeout: timeout})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cloud, err := NewCloudClient(CloudConfig{AccessToken: "test-secret", HTTPClient: httpClient})
+	cloud, err := NewCloudClient(CloudConfig{AccessToken: "test-secret", HTTPClient: httpClient, Timeout: timeout})
 	if err != nil {
 		t.Fatal(err)
 	}
-	quote, sourceSwap := documentedSourceSwap(t)
-	deadline, err := strconv.ParseInt(sourceSwap.Quote.Deadline, 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	newBridge := func(localBuild *MayanSwiftV2LocalBuildConfig) *MayanSwiftV2BridgeClient {
-		bridge, err := NewMayanSwiftV2BridgeClient(MayanSwiftV2BridgeConfig{HTTPClient: httpClient, LocalBuild: localBuild})
+	newBridge := func(localBuild *MayanSwiftV2LocalBuildConfig, deadline string) *MayanSwiftV2BridgeClient {
+		bridge, err := NewMayanSwiftV2BridgeClient(MayanSwiftV2BridgeConfig{
+			HTTPClient: httpClient, LocalBuild: localBuild, Timeout: timeout,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		bridge.clock = func() int64 { return deadline - int64(bridgeDefaultQuoteValidity) }
+		seconds, err := strconv.ParseInt(deadline, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bridge.clock = func() int64 { return seconds - int64(bridgeDefaultQuoteValidity) }
 		return bridge
 	}
-	bridge, bridgeWithLocalBuild := newBridge(nil), newBridge(&MayanSwiftV2LocalBuildConfig{})
+	quote, sourceSwap := bridgeInput(t, "prepare-eurc-ethereum-to-solana")
+	bridge := newBridge(nil, sourceSwap.Quote.Deadline)
+	bridgeWithLocalBuild := newBridge(&MayanSwiftV2LocalBuildConfig{}, sourceSwap.Quote.Deadline)
+	_, transfer := bridgeInput(t, "prepare-usdc-solana-to-ethereum")
+	bridgeWithNode := newBridge(&MayanSwiftV2LocalBuildConfig{
+		SolanaRPC: &RPCEndpointConfig{HTTPURL: "https://node.example.test"},
+	}, transfer.Quote.Deadline)
 
 	ctx := context.Background()
 	calls := map[string]func() error{
-		"account":     func() error { _, err := client.Account.GetTokenBalance(ctx); return err },
-		"usage":       func() error { _, err := client.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
-		"cloudUsage":  func() error { _, err := cloud.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
-		"bridgeQuote": func() error { _, err := bridge.QuoteExactInput(ctx, quote); return err },
+		"account":             func() error { _, err := client.Account.GetTokenBalance(ctx); return err },
+		"usage":               func() error { _, err := client.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
+		"cloudUsage":          func() error { _, err := cloud.Usage.GetMonthlyAPIKeyUsage(ctx, ""); return err },
+		"cloudCatalog":        func() error { _, err := cloud.Catalog.List(ctx); return err },
+		"cloudCredit":         func() error { _, err := cloud.Credit.Get(ctx); return err },
+		"cloudResources":      func() error { _, err := cloud.Resources.List(ctx); return err },
+		"cloudResource":       func() error { _, err := cloud.Resources.Get(ctx, "vps1"); return err },
+		"cloudResourceStatus": func() error { _, err := cloud.Resources.GetStatus(ctx, "vps1"); return err },
+		"bridgeQuote":         func() error { _, err := bridge.QuoteExactInput(ctx, quote); return err },
 		"bridgeStatus": func() error {
 			_, err := bridge.GetStatus(ctx, MayanSwiftV2StatusRequest{
 				SourceChainID: "eip155:1", SourceTransactionHash: "0x" + strings.Repeat("1", 64),
@@ -132,24 +145,47 @@ func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheDocumentedTime(t *test
 			_, err := bridgeWithLocalBuild.PrepareSourceSwap(ctx, sourceSwap)
 			return err
 		},
+		"bridgeOwnNode": func() error {
+			plan, err := bridgeWithNode.PrepareSourceSwap(ctx, transfer) // This sends no request.
+			if err != nil {
+				return err
+			}
+			_, err = bridgeWithNode.BuildLocalUnsigned(ctx, MayanSwiftV2LocalBuildRequest{
+				Quote: transfer.Quote, SwapperAddress: transfer.SwapperAddress,
+				DestinationAddress: transfer.DestinationAddress, OrderNonce: transfer.OrderNonce, SourceSwapPlan: plan,
+			})
+			return err
+		},
 	}
 	maps.Copy(calls, chainCalls(ctx, client))
-	calls["cloudCatalog"] = func() error { _, err := cloud.Catalog.List(ctx); return err }
-	calls["cloudCredit"] = func() error { _, err := cloud.Credit.Get(ctx); return err }
-	calls["cloudResources"] = func() error { _, err := cloud.Resources.List(ctx); return err }
-	calls["cloudResource"] = func() error { _, err := cloud.Resources.Get(ctx, "vps1"); return err }
-	calls["cloudResourceStatus"] = func() error { _, err := cloud.Resources.GetStatus(ctx, "vps1"); return err }
+	return calls
+}
+
+func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheTimeLimit(t *testing.T) {
+	var defaults defaultValues
+	readFixture(t, "default-values.json", &defaults)
 	defaults.Addresses["bridgeSourceSwapWithLocalBuild"] = defaults.Addresses["bridgeSourceSwap"]
-	for name, address := range defaults.Addresses {
-		asked, limit = "", 0
-		if calls[name]() == nil {
-			t.Errorf("%s: no error", name)
-		}
-		if strings.TrimSuffix(asked, "/") != strings.TrimSuffix(address, "/") {
-			t.Errorf("%s: asked %q, want %q", name, asked, address)
-		}
-		if limit.Round(time.Second) != time.Duration(defaults.TimeoutSeconds)*time.Second {
-			t.Errorf("%s: the request may take %s, want %d s", name, limit, defaults.TimeoutSeconds)
+	defaults.Addresses["bridgeOwnNode"] = "https://node.example.test"
+
+	var asked string
+	var limit time.Duration
+	httpClient := recordingClient(&asked, &limit)
+	for timeout, want := range map[time.Duration]time.Duration{
+		0:               time.Duration(defaults.TimeoutSeconds) * time.Second,
+		7 * time.Second: 7 * time.Second,
+	} {
+		calls := serviceCalls(t, httpClient, timeout)
+		for name, address := range defaults.Addresses {
+			asked, limit = "", 0
+			if calls[name]() == nil {
+				t.Errorf("%s: no error", name)
+			}
+			if strings.TrimSuffix(asked, "/") != strings.TrimSuffix(address, "/") {
+				t.Errorf("%s: asked %q, want %q", name, asked, address)
+			}
+			if limit.Round(time.Second) != want {
+				t.Errorf("%s: the request may take %s, want %s", name, limit, want)
+			}
 		}
 	}
 }
@@ -167,31 +203,23 @@ func ownNodes(host string) Config {
 	return config
 }
 
-func TestEachRequestMayTakeTheTimeLimitOfTheClient(t *testing.T) {
+func TestEachRequestToAnOwnNodeMayTakeTheTimeLimitOfTheClient(t *testing.T) {
 	const timeout = 7 * time.Second
+	var asked string
 	var limit time.Duration
-	httpClient := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
-		deadline, _ := request.Context().Deadline()
-		limit = time.Until(deadline)
-		return nil, errors.New("recorded")
-	})}
-	for kind, config := range map[string]Config{
-		"hosted":    {APIKey: "test-secret"},
-		"own nodes": ownNodes("node.example.test"),
-	} {
-		config.HTTPClient, config.Timeout = httpClient, timeout
-		client, err := NewClient(config)
-		if err != nil {
-			t.Fatal(err)
+	config := ownNodes("node.example.test")
+	config.HTTPClient, config.Timeout = recordingClient(&asked, &limit), timeout
+	client, err := NewClient(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range chainCalls(context.Background(), client) {
+		if strings.Contains(name, "Chain") {
+			continue // An own node has no index of Avalanche.
 		}
-		for name, call := range chainCalls(context.Background(), client) {
-			if kind == "own nodes" && strings.Contains(name, "Chain") {
-				continue // An own node has no index of Avalanche.
-			}
-			limit = 0
-			if call() == nil || limit.Round(time.Second) != timeout {
-				t.Errorf("%s, %s: the request may take %s, want %s", kind, name, limit, timeout)
-			}
+		limit = 0
+		if call() == nil || limit.Round(time.Second) != timeout {
+			t.Errorf("%s: the request may take %s, want %s", name, limit, timeout)
 		}
 	}
 }
@@ -256,9 +284,9 @@ func TestEachWebSocketIsOpenedAtItsDocumentedAddress(t *testing.T) {
 	}
 }
 
-// documentedSourceSwap returns a quote that Mayan signed, as a request and as
-// what a local build starts from.
-func documentedSourceSwap(t *testing.T) (MayanSwiftV2QuoteRequest, MayanSwiftV2LocalContext) {
+// bridgeInput returns the quote of a fixture case, which Mayan signed, as a request
+// and as what a local build starts from.
+func bridgeInput(t *testing.T, caseID string) (MayanSwiftV2QuoteRequest, MayanSwiftV2LocalContext) {
 	t.Helper()
 	var fixture struct {
 		Cases []struct {
@@ -273,7 +301,7 @@ func documentedSourceSwap(t *testing.T) (MayanSwiftV2QuoteRequest, MayanSwiftV2L
 	}
 	readFixture(t, "mayan-swift-v2-local-build-cases.json", &fixture)
 	for _, entry := range fixture.Cases {
-		if entry.CaseID != "prepare-eurc-ethereum-to-solana" {
+		if entry.CaseID != caseID {
 			continue
 		}
 		for _, quote := range fixture.Quotes {
@@ -289,7 +317,7 @@ func documentedSourceSwap(t *testing.T) (MayanSwiftV2QuoteRequest, MayanSwiftV2L
 			AmountIn:                     quote.AmountIn, SlippageBps: quote.SlippageBps,
 		}, entry.Context
 	}
-	t.Fatal("the fixture has no local build from Ethereum")
+	t.Fatalf("the fixture has no case %s", caseID)
 	return MayanSwiftV2QuoteRequest{}, MayanSwiftV2LocalContext{}
 }
 
