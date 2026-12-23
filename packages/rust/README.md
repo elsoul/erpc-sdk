@@ -22,7 +22,7 @@ same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.16.1"
+erpc-sdk = "0.17.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

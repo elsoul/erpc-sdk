@@ -1054,14 +1054,14 @@ When ERPC recognizes why a call failed on an EVM chain, NEAR or Bitcoin,
 `3` and `error.data` is the revert data, if the node returned it. When the message is `ERPC upstream error`
 or `ERPC request failed`, the reason is not known.
 
-A response with an HTTP error status raises `ErpcHttpError` instead. In versions
-after 0.16.1 its `reason` is what the endpoint said, such as `Unauthorized API KEY`,
+A response with an HTTP error status raises `ErpcHttpError` instead. From 0.17.0
+on, its `reason` is what the endpoint said, such as `Unauthorized API KEY`,
 and its `retryAfterMs` is how long the endpoint asks to wait, from the seconds of
 its `Retry-After` header. Both are absent when the endpoint did not send them, and a
 browser may hide `retryAfterMs`.
 
-When no answer arrives, the call fails with `ErpcTransportError`. In versions after
-0.16.1 its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is
+When no answer arrives, the call fails with `ErpcTransportError`. From 0.17.0
+on, its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is
 absent when it is not known, as in a browser. After `dns` and `refused` the request
 was not sent. After `closed` the endpoint may have received it, so check whether a
 transaction landed before you send it again.

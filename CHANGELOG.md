@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.17.0
+
+- The five packages move from 0.16.1 to 0.17.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - TypeScript, Python, Go, and Ruby: the error of an HTTP refusal says why. Its
   `reason` is what the endpoint said, such as `Unauthorized API KEY`, with
   credentials redacted, and the message ends with it. `retryAfterMs` in TypeScript,
@@ -13,6 +17,8 @@
   it. The message says the same in words, in Rust too.
 - Python: a TLS failure under an older httpcore fails with `ErpcTransportError`. Until
   now its `ssl.SSLError` reached the caller.
+- Ruby: a Sui answer that is cut because the TLS connection broke fails with
+  `TransportError`. Until now it failed with `InvalidResponseError`.
 - Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
   that does not set it still works, and its errors have no `retry_after`.
 

@@ -8,10 +8,10 @@ usage, and Cloud APIs.
 ## Install
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.16.1
+go get github.com/elsoul/erpc-sdk/packages/go@v0.17.0
 ```
 
-This guide covers `v0.16.1`, which requires Go 1.26 or later. Check the
+This guide covers `v0.17.0`, which requires Go 1.26 or later. Check the
 [available module versions](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go?tab=versions)
 before installing. Use `@latest` to select the latest available module.
 The historical `v0.11.0` module supports Go 1.22.
