@@ -1,6 +1,6 @@
 //! Sending one call or one batch, and reading the answer.
 
-use std::{collections::HashMap, sync::atomic::Ordering};
+use std::{collections::HashMap, pin::pin, sync::atomic::Ordering};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -189,7 +189,7 @@ impl HttpJsonRpcTransport {
                 .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&text)
         };
-        limited(self.timeout, options.cancellation.as_ref(), operation)
+        limited(self.timeout, options.cancellation.as_ref(), pin!(operation))
             .await
             .map_err(interrupted)?
     }

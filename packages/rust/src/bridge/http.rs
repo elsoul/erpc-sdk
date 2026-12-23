@@ -1,5 +1,7 @@
 //! Calls to the provider, and the size limit of a response.
 
+use std::pin::pin;
+
 use reqwest::{Response, header::HeaderValue};
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -79,7 +81,7 @@ impl MayanSwiftV2BridgeClient {
             .await?;
             parse_provider_response(body)
         };
-        limited(self.config.timeout, cancellation, operation)
+        limited(self.config.timeout, cancellation, pin!(operation))
             .await
             .map_err(interrupted)?
     }

@@ -1,6 +1,6 @@
 //! Fetches the swap on the source chain.
 
-use std::time::Duration;
+use std::{pin::pin, time::Duration};
 
 use reqwest::header::HeaderValue;
 use serde_json::Value;
@@ -69,7 +69,7 @@ pub(super) async fn fetch_source_swap(
         }
         Ok((text, parsed.root.value))
     };
-    limited(client_timeout, cancellation, operation)
+    limited(client_timeout, cancellation, pin!(operation))
         .await
         .map_err(interrupted)?
 }

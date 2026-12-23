@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{pin::pin, time::Duration};
 
 use reqwest::{Client, Response, header::HeaderMap};
 use serde::de::DeserializeOwned;
@@ -79,7 +79,7 @@ impl RestTransport {
                 .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&body)
         };
-        limited(self.timeout, cancellation, operation)
+        limited(self.timeout, cancellation, pin!(operation))
             .await
             .map_err(interrupted)?
     }

@@ -2,7 +2,7 @@
 
 mod frames;
 
-use std::time::Duration;
+use std::{pin::pin, time::Duration};
 
 use reqwest::{
     Client, Response,
@@ -154,7 +154,7 @@ impl SuiGrpcWebTransport {
             self.check_status(&read_trailer(trailer)?)?;
             data.map(<[u8]>::to_vec).ok_or_else(invalid_framing)
         };
-        limited(self.timeout, options.cancellation.as_ref(), operation)
+        limited(self.timeout, options.cancellation.as_ref(), pin!(operation))
             .await
             .map_err(interrupted)?
     }

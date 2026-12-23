@@ -1,6 +1,6 @@
 //! Calls the RPC endpoint of the source chain that the caller configured.
 
-use std::time::Duration;
+use std::{pin::pin, time::Duration};
 
 use reqwest::header::HeaderValue;
 use serde_json::Value;
@@ -108,7 +108,7 @@ pub(super) async fn fetch_rpc_result(
             .cloned()
             .ok_or_else(|| local_error(BridgeErrorCode::SourceRpcInvalidResponse))
     };
-    limited(timeout, cancellation, operation)
+    limited(timeout, cancellation, pin!(operation))
         .await
         .map_err(interrupted)?
 }
