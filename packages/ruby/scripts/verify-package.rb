@@ -131,6 +131,9 @@ Dir.mktmpdir("erpc-sdk-gem-") do |directory|
     require "erpc_sdk"
     require "base64"
     require "bigdecimal"
+    # The first use of the local bridge loads its files, and digest-keccak with them.
+    keccak = ERPC::MayanSwiftV2BridgeLocal.keccak_hex("")
+    abort "Local bridge smoke check failed" unless keccak == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
     expected_origin = File.realpath(File.join(#{library.inspect}, "erpc_sdk.rb"))
     loaded_origin = $LOADED_FEATURES.map do |feature|
       begin
