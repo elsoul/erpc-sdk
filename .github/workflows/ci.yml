@@ -134,22 +134,8 @@ jobs:
     name: OSS hygiene (macOS /bin/bash 3.2)
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    # Same-repository events run on the elsoul self-hosted macOS runner
-    # (Mac mini). Pull requests from forks and Dependabot/Renovate runs never
-    # reach self-hosted hardware and fall back to the GitHub-hosted image.
-    # Roll back by setting `macos-latest`.
-    runs-on: >-
-      ${{
-        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.actor)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.triggering_actor)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.event.sender.login)
-        && !contains(fromJSON('["dependabot[bot]","dependabot-preview[bot]","renovate[bot]"]'), github.event.pull_request.user.login)
-        && !contains(github.head_ref, 'dependabot/') && !contains(github.head_ref, 'renovate/')
-        && !contains(github.ref, 'dependabot/') && !contains(github.ref, 'renovate/')
-        && fromJSON('["self-hosted","macOS","ARM64"]')
-        || 'macos-latest'
-      }}
+    # The self-hosted Mac is offline. This image has the same /bin/bash 3.2.
+    runs-on: macos-latest
     timeout-minutes: 10
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
