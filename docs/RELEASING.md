@@ -109,7 +109,7 @@ The template is a schema 2 plan, the format that `validateReleaseSetPlan` in
 `scripts/verify-release.mjs` checks, without the digests and file lists of the packages:
 the run measures those. Start from the `release-set-plan.json` of the last release. It is
 in the artifact `release-set-bundle-<commit>` of its prepare run, which GitHub keeps for
-365 days. Set the commit, both versions and every name that contains one, the text of the
+90 days. Set the commit, both versions and every name that contains one, the text of the
 GitHub Release with its SHA-256, and the Rust crate. `rust.mode` is `reuse`, with the
 source commit, the SHA-256 and the size of the crate of part 1.
 
@@ -163,6 +163,10 @@ may start together with that of the Rust crate, and its publish run together wit
 
 A documentation change names the published version in the root README, adds the date to
 the changelog, and puts the new release in the place of "0.18.0 release" above.
+
+Save a copy of `release-set-plan.json` from the prepare run. The next release starts from
+it, GitHub deletes the artifact after 90 days, and no file of the GitHub Release contains
+the plan.
 
 ### If a run stops
 
