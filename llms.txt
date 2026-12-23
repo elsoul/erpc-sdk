@@ -10,7 +10,7 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain. Set a URL only for the user's own node.
 - In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
 - Close the client when the program ends.
-- Each call is sent once. The SDK never repeats it. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Before you send a transaction again, look for the first one by its hash.
+- Each call is sent once. The SDK never repeats it. Only in Go, `net/http` may send a call of the account APIs, which only read, a second time. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Before you send a transaction again, look for the first one by its hash.
 - No package takes a wallet's private key. Sign with the user's own wallet library and pass the signed transaction.
 - When a call fails on an EVM chain, NEAR, or Bitcoin, branch on the reason inside the data of the JSON-RPC error, not on the words of its message. The data can be missing or a string, and then there is no reason. In that case, read the code and the message. "JSON-RPC errors" below names them in each language.
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.

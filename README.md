@@ -1071,7 +1071,9 @@ Python and Ruby name the time to wait `retry_after`, in seconds, and Go has
 message of `ErpcError::Transport`, and its `ErpcError::Http` has only the status.
 
 Error URLs redact the API key. Requests are not retried automatically, which
-avoids unexpectedly repeating state-changing calls.
+avoids unexpectedly repeating state-changing calls. The exception is a `GET` in Go,
+which only reads, such as a call of the account APIs: `net/http` may send it again when
+the server closes a connection that was kept open.
 
 ## Raw methods
 

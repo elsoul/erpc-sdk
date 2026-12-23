@@ -17,8 +17,11 @@
   `closed`, on every chain and the account APIs. Until now some of them failed with an
   invalid-response error, such as `ERPC returned malformed JSON`.
 - Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
-  answer arrives fails with `context.DeadlineExceeded`, as on the other chains. Until
-  now it failed with `ERPC returned malformed JSON`.
+  answer arrives fails with `context.DeadlineExceeded`, and one that is canceled then
+  with `context.Canceled`, as on the other chains. Until now it failed with
+  `ERPC returned malformed JSON`.
+- Go: a local bridge quote whose answer is cut fails with a transport code of
+  `BridgeError`. Until now it failed with an invalid-response code.
 - Ruby: a `GET` request that fails, such as a call of the account APIs, is sent once.
   Until now Net::HTTP sent it a second time, so a timeout took twice as long. The SDK
   only reads with `GET`.

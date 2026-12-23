@@ -25,10 +25,12 @@ func failureOf(t *testing.T, err error) *Error {
 const failureTestKey = "erpc-test-credential"
 
 // callsOf returns one call for each transport.
-func callsOf(t *testing.T, endpoint string, timeout time.Duration) map[string]func() error {
+func callsOf(t *testing.T, server *httptest.Server, timeout time.Duration) map[string]func() error {
 	t.Helper()
+	endpoint := server.URL
 	client, err := NewClient(Config{
-		APIKey: failureTestKey, Endpoint: endpoint, NearEndpoint: endpoint, TronEndpoint: endpoint,
+		HTTPClient: server.Client(),
+		APIKey:     failureTestKey, Endpoint: endpoint, NearEndpoint: endpoint, TronEndpoint: endpoint,
 		SuiEndpoint: endpoint, UserEndpoint: endpoint, Timeout: timeout,
 	})
 	if err != nil {
@@ -54,7 +56,7 @@ func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 		fmt.Fprintf(w, `{"message":"\u26a0\ufe0f Unauthorized API KEY %s"}`, failureTestKey)
 	}))
 	defer server.Close()
-	for name, call := range callsOf(t, server.URL, 0) {
+	for name, call := range callsOf(t, server, 0) {
 		failure := failureOf(t, call())
 		if failure.Status != http.StatusTooManyRequests || failure.RetryAfter != 3*time.Second ||
 			failure.Reason != "Unauthorized API KEY [REDACTED]" ||
@@ -103,28 +105,44 @@ func TestTheTextOfARefusalThatNeverEndsIsNotAwaited(t *testing.T) {
 }
 
 func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
-	for _, stall := range []bool{false, true} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	for _, mode := range []string{"stalled", "cut", "reset in HTTP/2"} {
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
 			w.Header().Set("Content-Type", SuiGRPCWebContentType)
 			w.Header().Set("Content-Length", "100")
 			fmt.Fprint(w, "{")
-			if stall {
-				_, _ = io.Copy(io.Discard, r.Body)
-				w.(http.Flusher).Flush()
+			w.(http.Flusher).Flush()
+			if mode == "stalled" {
 				<-r.Context().Done()
 			}
+			panic(http.ErrAbortHandler)
 		}))
+		if server.EnableHTTP2 = mode == "reset in HTTP/2"; server.EnableHTTP2 {
+			server.StartTLS()
+		} else {
+			server.Start()
+		}
 		defer server.Close()
-		for name, call := range callsOf(t, server.URL, 500*time.Millisecond) {
+		for name, call := range callsOf(t, server, 500*time.Millisecond) {
 			err := call()
-			if stall {
+			if mode == "stalled" {
 				if !errors.Is(err, context.DeadlineExceeded) {
-					t.Errorf("%s: stalled answer: error = %#v", name, err)
+					t.Errorf("%s: %s: error = %#v", mode, name, err)
 				}
 			} else if failure := failureOf(t, err); failure.Kind != ErrorTransport || failure.Reason != "closed" {
-				t.Errorf("%s: cut answer: error = %#v", name, failure)
+				t.Errorf("%s: %s: error = %#v", mode, name, failure)
 			}
 		}
+		response, err := server.Client().Get(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode != "stalled" {
+			if _, err := localHTTPResponseBody(t.Context(), response, BridgeProviderTransport, 1000); bridgeCode(err) != BridgeProviderTransport {
+				t.Errorf("%s: bridge: error = %#v", mode, err)
+			}
+		}
+		_ = response.Body.Close()
 	}
 }
 
