@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -72,6 +73,15 @@ func httpError(ctx context.Context, response *http.Response, variants []string) 
 		result.Message += ": " + reason
 	}
 	return result
+}
+
+// sendError describes why a request got no answer. After net/http repeated it, err
+// belongs to the last attempt, but the endpoint may have received the first one.
+func sendError(request *http.Request, err error) error {
+	if repeats, _ := request.Context().Value(repeatsKey{}).(*atomic.Int32); repeats != nil && repeats.Load() > 0 {
+		err = io.ErrUnexpectedEOF
+	}
+	return transportError(err, "unable to reach ERPC")
 }
 
 // transportError keeps only the reason. The error of net/http names the request

@@ -33,7 +33,11 @@ For TypeScript or JavaScript on Node.js 20 or later:
 npm install @elsoul/erpc-sdk@0.16.1
 ```
 
-Set `ERPC_API_KEY` in your environment using a key from your ERPC account.
+Set `ERPC_API_KEY` in your environment to an RPC key. Create it in the dashboard under
+[Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key from
+Settings > API keys starts with `erpcat_`. It is for ERPC AI and account data, and the
+RPC endpoints refuse it with HTTP 401.
+
 Save this as `quickstart.mjs` and run `node quickstart.mjs`, or use it in your
 TypeScript project:
 
@@ -828,7 +832,7 @@ end
 | `erpc.tron.rpc`, `erpc.tron.wallet`, `erpc.tron.walletSolidity` | TRON JSON-RPC and HTTP API |
 | `erpc.sui.grpc` | Sui gRPC-Web |
 | `erpc.account` | ERPC token balance |
-| `erpc.usage` | Masked monthly API-key usage |
+| `erpc.usage` | Masked monthly API-key usage; [needs an account key](#monthly-api-key-usage) |
 | `cloud.catalog` | Provider-neutral Cloud capabilities |
 | `cloud.credit` | Read-only credit and burn-rate snapshot |
 | `cloud.resources` | Credential-free Cloud resource inventory |
@@ -948,14 +952,20 @@ console.log(tokenBalance.remaining_tokens)
 
 ## Monthly API-key usage
 
-The regular API-key client can read the current month or a specific calendar
-month. Results contain only the key length and last four characters; the SDK
-also projects the response onto the documented fields so unexpected credential
-fields are never returned to application code.
+ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on
+a client that has one. Create a key under
+[Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
+`erpcat_`, and read the current month or a specific calendar month with a Cloud client.
+Results contain only the key length and last four characters; the SDK also projects the
+response onto the documented fields so unexpected credential fields are never returned to
+application code.
 
 ```ts
-const usage = await erpc.usage.getMonthlyApiKeyUsage()
-const august = await erpc.usage.getMonthlyApiKeyUsage({
+import { createErpcCloudClient } from '@elsoul/erpc-sdk'
+
+const cloud = createErpcCloudClient({ accessToken: process.env.ERPC_ACCOUNT_KEY! })
+const usage = await cloud.usage.getMonthlyApiKeyUsage()
+const august = await cloud.usage.getMonthlyApiKeyUsage({
   yearMonth: '2026-08',
 })
 
@@ -964,24 +974,9 @@ console.log(usage.totalCredits, august.apiKeys[0]?.apiKeyLast4)
 
 ## Cloud read client
 
-Applications that already have a scoped ERPC Cloud OAuth access token can use
-the separate Cloud client. It does not accept or retain a refresh credential.
-
-```ts
-import { createErpcCloudClient } from '@elsoul/erpc-sdk'
-
-const cloud = createErpcCloudClient({ accessToken })
-const catalog = await cloud.catalog.list()
-const credit = await cloud.credit.get()
-const resources = await cloud.resources.list()
-const usage = await cloud.usage.getMonthlyApiKeyUsage()
-
-const first = resources[0]
-const resource = first ? await cloud.resources.get(first.id) : undefined
-const status = first
-  ? await cloud.resources.getStatus(first.id)
-  : undefined
-```
+The Cloud client reads account data with an account key, as above. It does not accept or
+retain a refresh credential. Only `cloud.usage` works today. The server does not have the
+routes of `cloud.catalog`, `cloud.credit`, and `cloud.resources` yet, so those calls fail.
 
 Cloud resource responses deliberately exclude usernames, passwords, hosts, and
 internal product or subscription identifiers. The Cloud OAuth and resource

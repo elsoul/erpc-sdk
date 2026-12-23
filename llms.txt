@@ -6,6 +6,7 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 
 ## Rules
 
+- The API key is an RPC key, which the user creates in the dashboard under [Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key that starts with `erpcat_` is an account key, and the RPC endpoints refuse it with HTTP 401.
 - Read the API key from the environment variable `ERPC_API_KEY`. Do not write it in code, and do not use it in code that runs in a browser.
 - Do not set a URL for ERPC. The client knows the endpoint and the authentication of every chain. Set a URL only for the user's own node.
 - In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
@@ -52,7 +53,7 @@ Each chain has a namespace, and its methods are under these names:
 | `tron` | `rpc`, and `wallet` and `walletSolidity` for the HTTP API |
 | `sui` | `grpc` |
 
-Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XChain`, `WalletSolidity`, `DAS`, `AVAX`, `ProposerVM`, and `GRPC`. In Rust, `erpc.tron.wallet()`, `erpc.tron.wallet_solidity()`, and `erpc.base.subscriptions()` are methods, so they need the parentheses. `erpc.account` and `erpc.usage` read the token balance and the usage of the ERPC account.
+Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XChain`, `WalletSolidity`, `DAS`, `AVAX`, `ProposerVM`, and `GRPC`. In Rust, `erpc.tron.wallet()`, `erpc.tron.wallet_solidity()`, and `erpc.base.subscriptions()` are methods, so they need the parentheses. `erpc.account` reads the token balance of the ERPC account. `erpc.usage` fails with HTTP 401 with an RPC key: read the usage with the Cloud client and an account key.
 
 ## Arguments and results
 

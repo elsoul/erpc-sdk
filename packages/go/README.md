@@ -18,6 +18,11 @@ The historical `v0.11.0` module supports Go 1.22.
 
 ## Quick start
 
+`ERPC_API_KEY` is an RPC key. Create it in the dashboard under
+[Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key from
+Settings > API keys starts with `erpcat_`. It is for ERPC AI and account data, and the
+RPC endpoints refuse it with HTTP 401.
+
 ```go
 package main
 
@@ -52,8 +57,10 @@ func main() {
 }
 ```
 
-Every network method accepts `context.Context`. HTTP calls are attempted once;
-transaction submission and other state-changing calls are never retried.
+Every network method accepts `context.Context`. The SDK does not
+retry a call. `net/http` itself sends a request again when an HTTP/2 endpoint closes the
+connection before it handles the request, or resets the request. For a `POST` the SDK
+stops this after a few times.
 
 ## Read known Solana accounts
 
@@ -235,7 +242,7 @@ _, err = heads.Unsubscribe(ctx)
 | `client.Avalanche.Info` | Network upgrade information |
 | `client.Avalanche.Index` | C/P/X block and X transaction indexes |
 | `client.Account` | Token balance |
-| `client.Usage` | Masked monthly API-key usage |
+| `client.Usage` | Masked monthly API-key usage; needs an account key |
 
 The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. The counts from Bitcoin to TRON are new in
@@ -266,8 +273,12 @@ err = client.Avalanche.Index.XChainTransactions.Request(
 )
 ```
 
-Create a separate `CloudClient` with a scoped access token for catalog, credit,
-resource, and usage APIs. Refresh credentials are not accepted or retained.
+ERPC does not accept an RPC key for account data, so `client.Usage` fails with HTTP 401 on
+a client that has one. Create a `CloudClient` with a key from
+[Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
+`erpcat_`, and use its `Usage`. The server does not have the routes of `Catalog`,
+`Credit`, and `Resources` yet, so those calls fail. Refresh credentials are not accepted
+or retained.
 
 ## Offline token catalog
 
