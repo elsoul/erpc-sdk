@@ -148,14 +148,15 @@ func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
 	}
 }
 
-// Over HTTP/2 net/http repeats a request that the server resets this way.
-func TestACallThatTheServerResetsIsSentOnce(t *testing.T) {
-	var requests atomic.Int32
+// brokenHTTP2 closes its first connection without handling the request, or resets every
+// request. It answers the others with the status 404.
+func brokenHTTP2(t *testing.T, reset bool) (*httptest.Server, *atomic.Int32) {
+	const headers, endStream = 1, 1
+	requests := new(atomic.Int32)
 	server := httptest.NewUnstartedServer(nil)
 	server.EnableHTTP2 = true
 	server.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
 		"h2": func(_ *http.Server, connection *tls.Conn, _ http.Handler) {
-			const headers, endStream = 1, 1
 			_, _ = io.CopyN(io.Discard, connection, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")))
 			_, _ = connection.Write([]byte{0, 0, 0, 4, 0, 0, 0, 0, 0}) // SETTINGS
 			for {
@@ -164,25 +165,35 @@ func TestACallThatTheServerResetsIsSentOnce(t *testing.T) {
 					return
 				}
 				_, _ = io.CopyN(io.Discard, connection, int64(frame[0])<<16|int64(frame[1])<<8|int64(frame[2]))
-				if frame[3] == headers {
-					requests.Add(1)
+				if frame[3] > headers || frame[4]&endStream == 0 {
+					continue
 				}
-				if frame[3] <= headers && frame[4]&endStream != 0 {
-					// RST_STREAM with PROTOCOL_ERROR
-					_, _ = connection.Write(append(append([]byte{0, 0, 4, 3, 0}, frame[5:]...), 0, 0, 0, 1))
+				if stream := frame[5:]; requests.Add(1) == 1 && !reset { // GOAWAY: no stream was handled
+					_, _ = connection.Write([]byte{0, 0, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+				} else if reset { // RST_STREAM with PROTOCOL_ERROR
+					_, _ = connection.Write(append(append([]byte{0, 0, 4, 3, 0}, stream...), 0, 0, 0, 1))
+				} else { // HEADERS with END_STREAM, END_HEADERS and ":status: 404"
+					_, _ = connection.Write(append(append([]byte{0, 0, 1, headers, 5}, stream...), 0x8d))
 				}
 			}
 		},
 	}
 	server.StartTLS()
-	defer server.Close()
-	calls := callsOf(t, server, time.Second)
-	delete(calls, "rest") // a GET, which net/http may repeat
-	for name, call := range calls {
-		requests.Store(0)
-		failure := failureOf(t, call())
-		if sent := requests.Load(); sent != 1 || failure.Kind != ErrorTransport || failure.Reason != "closed" {
-			t.Errorf("%s: sent %d times: error = %#v", name, sent, failure)
+	t.Cleanup(server.Close)
+	return server, requests
+}
+
+func TestARequestThatHTTP2DidNotHandleIsRepeatedAFewTimes(t *testing.T) {
+	names := callsOf(t, httptest.NewUnstartedServer(nil), 0)
+	delete(names, "rest") // a GET, which has no body
+	for name := range names {
+		server, requests := brokenHTTP2(t, false)
+		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Status != http.StatusNotFound || requests.Load() != 2 {
+			t.Errorf("%s: closed: sent %d times: error = %#v", name, requests.Load(), failure)
+		}
+		server, requests = brokenHTTP2(t, true)
+		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Reason != "closed" || requests.Load() != 4 {
+			t.Errorf("%s: reset: sent %d times: error = %#v", name, requests.Load(), failure)
 		}
 	}
 }

@@ -80,7 +80,6 @@ test('required aggregator waits for typescript-swqos', () => {
 
 test('the public workflow has no repository-visibility branch and single-label runners are GitHub-hosted', () => {
   assert.doesNotMatch(workflow, /repository\.private|IS_PRIVATE/)
-  // The macOS job keeps its multi-line runner expression (`>-`).
   for (const [, label] of workflow.matchAll(/^    runs-on: (\S+)$/gm))
-    if (label !== '>-') assert.equal(label, 'ubuntu-latest')
+    assert.ok(['ubuntu-latest', 'ubuntu-24.04', 'macos-latest'].includes(label), label)
 })

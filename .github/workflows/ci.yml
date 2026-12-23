@@ -781,7 +781,7 @@ jobs:
     name: Ruby syntax, test, and gem
     needs: validate-source
     if: needs.validate-source.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the newest image with a build of Ruby 3.1.2
     timeout-minutes: 15
     defaults:
       run:

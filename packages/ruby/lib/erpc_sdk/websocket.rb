@@ -9,6 +9,7 @@ require "socket"
 require "thread"
 require "timeout"
 require "uri"
+require "uri/wss" # Ruby 3.1.2 does not load it with "uri"
 
 module ERPC
   class WebSocketConnection

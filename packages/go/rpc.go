@@ -166,14 +166,23 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return t
 }
 
-// newRequestSentOnce keeps net/http from sending the body a second time. Over HTTP/2 it
-// repeats a POST that the endpoint reset, and the endpoint may have acted on the first.
-func newRequestSentOnce(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
+// newRequest limits how often net/http repeats a request with a body. It has to repeat
+// one that an HTTP/2 endpoint did not handle because it closes the connection, but after
+// a reset with PROTOCOL_ERROR it repeats without a limit. It can ask for the body twice
+// for one repeat, so this allows three repeats or more, and never more than six.
+func newRequest(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
 	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
-	if err == nil {
-		request.GetBody = nil
+	if err != nil || request.GetBody == nil {
+		return request, err
 	}
-	return request, err
+	again, asked := request.GetBody, 0
+	request.GetBody = func() (io.ReadCloser, error) {
+		if asked++; asked > 6 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return again()
+	}
+	return request, nil
 }
 
 // withoutRedirects copies a client so that a redirect answer is returned as it
@@ -350,7 +359,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	}
 	requestContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
-	request, err := newRequestSentOnce(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
+	request, err := newRequest(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
 	if err != nil {
 		return sdkError(ErrorConfig, "unable to create RPC request")
 	}

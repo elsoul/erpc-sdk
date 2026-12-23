@@ -149,7 +149,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if err := requestContext.Err(); err != nil {
 		return nil, err
 	}
-	request, err := newRequestSentOnce(requestContext, http.MethodPost, endpoint.String(), bytes.NewReader(frame))
+	request, err := newRequest(requestContext, http.MethodPost, endpoint.String(), bytes.NewReader(frame))
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create Sui request")
 	}

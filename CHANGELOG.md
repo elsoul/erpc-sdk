@@ -17,16 +17,18 @@
   `closed`, on every chain and the account APIs. Until now some of them failed with an
   invalid-response error, such as `ERPC returned malformed JSON`. On Ruby 3.1.0 to
   3.1.2, a compressed answer that is cut still does.
-- Go: a `POST` request is sent once over HTTP/2 too. Until now `net/http` sent it again,
-  without a limit, when the endpoint reset it with `PROTOCOL_ERROR`. That call, and one
-  that `net/http` could repeat safely, now fails with a transport error whose reason is
-  `closed`. Every method uses `POST`, except those of the account APIs.
+- Go: when an HTTP/2 endpoint resets a `POST` with `PROTOCOL_ERROR`, `net/http` sends it
+  again a few times at most, and the call then fails with a transport error whose reason
+  is `closed`. Until now it was sent again without a limit until the time ended, and the
+  call failed with `context.DeadlineExceeded`.
 - Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
   answer arrives fails with `context.DeadlineExceeded`, and one that is canceled then
   with `context.Canceled`, as on the other chains. Until now it failed with
   `ERPC returned malformed JSON`.
 - Go: a local bridge quote whose answer is cut fails with a transport code of
   `BridgeError`. Until now it failed with an invalid-response code.
+- Ruby: WebSocket subscriptions work on Ruby 3.1.2, the version of Debian 12. Until now
+  they failed there with `NoMethodError`.
 - Ruby: a `GET` request that fails, such as a call of the account APIs, is sent once.
   Until now Net::HTTP sent it a second time, so a timeout took twice as long. The SDK
   only reads with `GET`.
