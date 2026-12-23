@@ -104,6 +104,7 @@ else if (path.includes("/actions/workflows/" + workflowId + "/runs")) {
   else if (mode === "duplicate-job") value = { total_count: 2, jobs: [job, { ...job, id: jobId + 1 }] }
   else if (mode === "wrong-job-name") value = { total_count: 1, jobs: [{ ...job, name: "required-ci-copy" }] }
   else if (mode === "wrong-job-source") value = { total_count: 1, jobs: [{ ...job, head_sha: "f".repeat(40) }] }
+  else if (mode === "failed-job") value = { total_count: 1, jobs: [{ ...job, conclusion: "failure" }] }
   else if (mode === "wrong-job-run") value = { total_count: 1, jobs: [{ ...job, run_id: 999 }] }
   else if (mode === "truncated") value = { total_count: 2, jobs: [job] }
   else if (["pending", "failed", "cancelled", "skipped"].includes(mode)) {
@@ -164,13 +165,7 @@ function runProof(script, mode, { releaseEvent = "workflow_dispatch", ciEvent = 
       EXPECTED_COMMIT: SOURCE_SHA,
       GITHUB_WORKFLOW_REF: `${REPOSITORY}/.github/workflows/release.yml@refs/heads/main`,
       RUNNER_TEMP: runnerTemp,
-      FOUNDATION_SOURCE_SHA: SOURCE_SHA,
-      CI_WORKFLOW_FILE: join(runnerTemp, "foundation-ci-workflow.json"),
-      CI_RUNS_FILE: join(runnerTemp, "foundation-ci-runs.json"),
-      CI_SELECTION_FILE: join(runnerTemp, "foundation-ci-selection.json"),
-      CI_RECHECK_FILE: join(runnerTemp, "foundation-ci-recheck.json"),
-      CI_JOBS_FILE: join(runnerTemp, "foundation-ci-jobs.json"),
-      CI_EVIDENCE_FILE: join(runnerTemp, "foundation-ci-evidence.json"),
+      CI_DIR: join(runnerTemp, "release-set-ci"),
       GH_TOKEN: "fixture-token",
       GITHUB_TOKEN: "fixture-token",
     };
@@ -182,22 +177,21 @@ function runProof(script, mode, { releaseEvent = "workflow_dispatch", ciEvent = 
   }
 }
 
-const CI_PROOF_STEP = "Verify bounded CI proof for this immutable release";
+const CI_PROOF_STEP = "Fetch and validate exact-source CI proof before package effects";
 
-test("the exact-source CI gate parses and remains on the pre-publication dependency path", () => {
+test("the exact-source CI gate parses and runs before any package is built", () => {
   const script = extractRunBlock(CI_PROOF_STEP);
   const syntax = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
   const workflow = readFileSync(WORKFLOW_PATH, "utf8");
-  assert.match(workflow, /publication-validation:[\s\S]*?Verify bounded CI proof for this immutable release/u);
-  for (const job of ["npm", "pypi", "rubygems", "rust-reuse", "tags", "proof-aggregate", "github-release"]) {
-    const block = workflow.match(new RegExp(`\\n  ${job}:[\\s\\S]*?(?=\\n  [A-Za-z0-9_-]+:|\\n?$)`, "u"))?.[0] ?? "";
-    assert.match(block, /publication-validation/u, `${job} must depend on the exact CI gate`);
+  const jobBlock = (job) => workflow.match(new RegExp(`\\n  ${job}:[\\s\\S]*?(?=\\n  [A-Za-z0-9_-]+:|\\n?$)`, "u"))?.[0] ?? "";
+  const prepare = jobBlock("release-set-prepare");
+  const gate = prepare.indexOf(`- name: ${CI_PROOF_STEP}`);
+  const build = prepare.indexOf("- name: Build measured package archives");
+  assert.ok(gate > 0 && build > gate, "the CI gate must come before the package build");
+  for (const job of ["release-set-publish-npm", "release-set-publish-pypi", "release-set-publish-rubygems"]) {
+    assert.match(jobBlock(job), /\n    needs: release-set-publish\n/u, `${job} must depend on the authenticated preparation`);
   }
-  const goProof = workflow.match(/\n  go-proof:[\s\S]*?(?=\n  [A-Za-z0-9_-]+:|\n?$)/u)?.[0] ?? "";
-  const tags = workflow.match(/\n  tags:[\s\S]*?(?=\n  [A-Za-z0-9_-]+:|\n?$)/u)?.[0] ?? "";
-  assert.match(goProof, /needs:\s+tags/u, "go-proof must depend on tags");
-  assert.match(tags, /publication-validation/u, "tags must depend on the exact CI gate");
 });
 
 test("exact-source CI accepts main push and manual release invocations with one current required-ci job", () => {
@@ -214,7 +208,7 @@ test("exact-source CI fails closed for identity, state, attempt, job, and API fa
   const script = extractRunBlock(CI_PROOF_STEP);
   const modes = [
     "wrong-repository", "wrong-repository-id", "wrong-workflow", "wrong-workflow-id", "wrong-workflow-url", "wrong-workflow-path", "wrong-branch", "wrong-event", "wrong-source", "wrong-attempt",
-    "missing-job", "duplicate-job", "wrong-job-name", "wrong-job-source", "wrong-job-run", "pending", "failed", "cancelled", "skipped", "truncated", "older-green-newer-failed", "run-count-mismatch", "duplicate-run-identity", "malformed", "api-failure",
+    "missing-job", "duplicate-job", "wrong-job-name", "wrong-job-source", "wrong-job-run", "failed-job", "pending", "failed", "cancelled", "skipped", "truncated", "older-green-newer-failed", "run-count-mismatch", "duplicate-run-identity", "malformed", "api-failure",
   ];
   for (const mode of modes) {
     const result = runProof(script, mode);

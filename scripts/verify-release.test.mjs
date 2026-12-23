@@ -1,6 +1,3 @@
-import './recovery-0120-controller.test.mjs'
-import './recovery-0120-evidence.test.mjs'
-import './recovery-0120-github.test.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
@@ -11,7 +8,6 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
-import { recovery0120 } from './recovery-0120-context.mjs'
 import {
   RUST_011_CLIENT_MODULES,
   RUST_011_LICENSE_HASHES,
@@ -22,59 +18,24 @@ import {
   RUST_SOURCE_LICENSE_HASHES,
 } from './rust-archive-profiles.mjs'
 import {
-  FOUNDATION_GO_TAG,
-  FOUNDATION_RELEASE_TITLE,
-  FOUNDATION_RUST_SHA256,
-  FOUNDATION_RUST_SOURCE,
-  FOUNDATION_TAG,
-  FOUNDATION_VERSION,
   CURRENT_RUST_VERSION,
-  PUBLICATION_RECOVERY_MODE,
-  PUBLICATION_RECOVERY_SOURCE_M,
-  PUBLICATION_FINISH_C1_SOURCE,
-  PUBLICATION_RECOVERY_PLAN_SHA256,
-  PUBLICATION_RECOVERY_PREPARED_RUN_ID,
-  PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT,
-  PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID,
-  PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID,
-  PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID,
-  PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT,
-  PUBLICATION_RECOVERY_NPM_SHA256,
-  PUBLICATION_RECOVERY_RUBYGEMS_SHA256,
-  PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256,
-  PUBLICATION_RECOVERY_PYPI_SDIST_SHA256,
-  PUBLICATION_RECOVERY_ALLOWED_DELTA,
-  RUST_011_REUSE_SHA256,
-  RUST_011_REUSE_SIZE,
-  RUST_011_REUSE_SOURCE,
   RELEASE_SET_ARTIFACT_KINDS,
-  RELEASE_SET_KIND,
   RELEASE_SET_PUBLIC_ASSET_ROLES,
+  RELEASE_SET_NON_RUST_LICENSE_FILES,
   RELEASE_SET_NON_RUST_LICENSE_PROFILE,
   RELEASE_SET_NON_RUST_PROFILE,
-  RELEASE_SET_SCHEMA_VERSION,
   buildReleaseSetPlan,
   classifyReleaseSetPreflight,
-  buildFoundationPlan,
   buildGoInventory,
   classifyRegistryResponse,
-  classifyFoundationRegistryResponse,
   canonicalJson,
-  describeFoundationArtifacts,
   findLocalCargoPackage,
   parseReleaseArguments,
-  prepareReleaseSetBundle,
   readReleaseData,
   sha256Hex,
   validateReleaseData,
-  validateFoundationWorkflowContext,
-  validateFoundationPreparationMetadata,
-  validateFoundationPlan,
-  validateFoundationArtifactDescriptor,
-  validateFoundationPyPIResponse,
   ingestReleaseSetBundle,
   inspectReleaseSetArtifactBytes,
-  inspectReleaseSetRubyGemBytes,
   inspectReleaseSetRustArchiveBytes,
   inspectRust011Archive,
   observeNpmRelease,
@@ -88,25 +49,12 @@ import {
   sha256File,
   validateReleaseSetContext,
   validateReleaseSetCIEvidence,
-  validateReleaseSetTemplateIdentity,
   validateReleaseSetPlan,
   validateReleaseSetPreparationBinding,
   validateReleaseSetPreparationMetadata,
-  buildPublicationRecoveryContext,
-  buildPublicationFinishContext,
-  validatePublicationRecoveryRuntimeContext,
-  validatePublicationRecoveryContext,
-  validatePublicationRecoveryStagingCheckpoint,
-  validatePublicationRecoveryOriginalPublication,
-  classifyPublicationRecoveryPreflight,
-  validatePublicationRecoveryReceipt,
-  validatePublicationRecoveryTagTargets,
-  selectFoundationCIRun,
-  validateFoundationCIProof,
+  selectReleaseSetCIRun,
+  validateReleaseSetCIProof,
   validateWorkflowContext,
-  verifyArchiveContents,
-  verifyFoundationBundle,
-  verifyFoundationProofSet,
   verifyReleaseSetArtifactZip,
   verifyReleaseSetPreparation,
 } from './verify-release.mjs'
@@ -124,6 +72,11 @@ const runVerifierCli = (arguments_, environment = {}) => execFileAsync(
   { env: { ...process.env, ...environment } },
 )
 
+// Every package except the Rust crate must carry these files, byte for byte.
+const copyLicenceFiles = (packageName, directory) => Promise.all(
+  RELEASE_SET_NON_RUST_LICENSE_FILES.map(file => cp(join(root.pathname, 'packages', packageName, file), join(directory, file))),
+)
+
 const dedent = source => {
   const lines = source.split(/\r?\n/)
   const indent = Math.min(...lines.filter(line => line.trim()).map(line => line.match(/^\s*/)[0].length))
@@ -131,19 +84,12 @@ const dedent = source => {
 }
 
 const extractWorkflowRunBlock = (workflow, stepName) => {
-  const step = workflow.slice(workflow.indexOf(`- name: ${stepName}`))
+  const start = workflow.indexOf(`- name: ${stepName}`)
+  assert.notEqual(start, -1, `missing workflow step ${stepName}`)
+  const step = workflow.slice(start)
   const runStart = step.indexOf('run: |')
   const afterRun = step.slice(runStart + 'run: |'.length + 1)
   return dedent(afterRun.slice(0, afterRun.indexOf('\n      - name:')))
-}
-
-const extractWorkflowFragment = (workflow, stepName, startMarker, endMarker) => {
-  const block = extractWorkflowRunBlock(workflow, stepName)
-  const start = block.indexOf(startMarker)
-  assert.notEqual(start, -1, `missing workflow fragment start ${startMarker}`)
-  const end = endMarker === undefined ? block.length : block.indexOf(endMarker, start)
-  assert.notEqual(end, -1, `missing workflow fragment end ${endMarker}`)
-  return block.slice(start, end)
 }
 
 const extractWorkflowHeredoc = (workflow, marker, terminator) => {
@@ -190,35 +136,16 @@ const validContext = () => ({
   approvedSha256: '',
 })
 
-const validArchive = () => ({
-  fileList: [
-    'erpc-sdk-0.10.0/',
-    'erpc-sdk-0.10.0/.cargo_vcs_info.json',
-    'erpc-sdk-0.10.0/Cargo.toml',
-    'erpc-sdk-0.10.0/LICENSE',
-    'erpc-sdk-0.10.0/README.md',
-    'erpc-sdk-0.10.0/src/bitcoin.rs',
-    'erpc-sdk-0.10.0/tests/bitcoin.rs',
-  ].join('\n'),
-  manifest: '[package]\nname = "erpc-sdk"\nversion = "0.10.0"\n',
-  vcsInfo: JSON.stringify({
-    git: { sha1: sha, dirty: false },
-    path_in_vcs: 'packages/rust',
-  }),
-  expectedVersion: '0.10.0',
-  expectedCommit: sha,
-})
-
 test('release argument parser supports all explicit cohorts and preserves tags', () => {
   assert.deepEqual(parseReleaseArguments([]), {
     expectedVersion: undefined,
     scope: 'all',
     tag: undefined,
   })
-  assert.deepEqual(parseReleaseArguments([`v${FOUNDATION_VERSION}`]), {
+  assert.deepEqual(parseReleaseArguments(['v0.9.1']), {
     expectedVersion: undefined,
     scope: 'all',
-    tag: `v${FOUNDATION_VERSION}`,
+    tag: 'v0.9.1',
   })
   assert.deepEqual(parseReleaseArguments(['--scope', 'rust', '--expected-version', '0.10.0']), {
     expectedVersion: '0.10.0',
@@ -235,8 +162,8 @@ test('release argument parser supports all explicit cohorts and preserves tags',
     scope: 'rust',
     tag: undefined,
   })
-  assert.deepEqual(parseReleaseArguments([`--scope=all`, `--expected-version=${FOUNDATION_VERSION}`]), {
-    expectedVersion: FOUNDATION_VERSION,
+  assert.deepEqual(parseReleaseArguments(['--scope=all', '--expected-version=0.9.1']), {
+    expectedVersion: '0.9.1',
     scope: 'all',
     tag: undefined,
   })
@@ -270,15 +197,15 @@ test('current tree passes split cohorts while strict aggregate verification fail
   } else {
     assert.throws(() => validateReleaseData(data, { scope: 'all' }), /Package versions differ/)
   }
-  const projectedFoundation = {
+  const olderNonRust = {
     ...data,
-    packageJson: { ...data.packageJson, version: FOUNDATION_VERSION },
-    pythonVersion: FOUNDATION_VERSION,
-    pythonRuntimeVersion: FOUNDATION_VERSION,
-    rubyVersion: FOUNDATION_VERSION,
-    rubyLockVersion: FOUNDATION_VERSION,
+    packageJson: { ...data.packageJson, version: '0.9.1' },
+    pythonVersion: '0.9.1',
+    pythonRuntimeVersion: '0.9.1',
+    rubyVersion: '0.9.1',
+    rubyLockVersion: '0.9.1',
   }
-  assert.throws(() => validateReleaseData(projectedFoundation, { scope: 'all' }), /Package versions differ/)
+  assert.throws(() => validateReleaseData(olderNonRust, { scope: 'all' }), /Package versions differ/)
 })
 
 test('Rust verification binds the unique source-free local lock entry and MSRV', async () => {
@@ -396,338 +323,6 @@ test('workflow guard rejects hostile repository, event, ref, source, version, an
   assert.throws(() => validateWorkflowContext({ ...validContext(), publish: 'yes' }), /boolean/)
 })
 
-test('foundation workflow guard binds an exact main dispatch and fixed 0.9.1 cohort', () => {
-  validateFoundationWorkflowContext({
-    repository: 'elsoul/erpc-sdk',
-    repositoryId: '1429568627',
-    eventName: 'workflow_dispatch',
-    eventRef: 'refs/heads/main',
-    eventSha: sha,
-    expectedCommit: sha,
-    checkoutHead: sha,
-    checkoutStatus: '',
-    expectedVersion: FOUNDATION_VERSION,
-    mode: 'prepare',
-    workflowRef: 'elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main',
-    workflowSha: sha,
-  })
-  for (const mutation of [
-    { eventName: 'push' },
-    { eventRef: 'refs/heads/feature' },
-    { expectedVersion: '0.9.0' },
-    { mode: 'other' },
-  ]) {
-    assert.throws(() => validateFoundationWorkflowContext({
-      repository: 'elsoul/erpc-sdk',
-      repositoryId: '1429568627',
-      eventName: 'workflow_dispatch',
-      eventRef: 'refs/heads/main',
-      eventSha: sha,
-      expectedCommit: sha,
-      checkoutHead: sha,
-      checkoutStatus: '',
-      expectedVersion: FOUNDATION_VERSION,
-      mode: 'prepare',
-      workflowRef: 'elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main',
-      workflowSha: sha,
-      ...mutation,
-    }))
-  }
-})
-
-const publicationRecoveryRuntimeFixture = () => {
-  const control = 'c'.repeat(40)
-  return {
-    mode: PUBLICATION_RECOVERY_MODE,
-    repository: 'elsoul/erpc-sdk',
-    repositoryId: '1429568627',
-    eventName: 'workflow_dispatch',
-    eventRef: 'refs/heads/main',
-    eventSha: control,
-    expectedControlCommit: control,
-    checkoutHead: control,
-    checkoutStatus: '',
-    workflowRef: 'elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main',
-    workflowSha: control,
-    mainSha: control,
-    sourceM: PUBLICATION_RECOVERY_SOURCE_M,
-    sourceMAncestor: true,
-    deltaPaths: [...PUBLICATION_RECOVERY_ALLOWED_DELTA],
-  }
-}
-
-const publicationRecoveryContextFixture = () => buildPublicationRecoveryContext({
-  runtime: publicationRecoveryRuntimeFixture(),
-  preparation: {
-    sourceCommit: PUBLICATION_RECOVERY_SOURCE_M,
-    runId: PUBLICATION_RECOVERY_PREPARED_RUN_ID,
-    runAttempt: PUBLICATION_RECOVERY_PREPARED_RUN_ATTEMPT,
-    artifactId: PUBLICATION_RECOVERY_BUNDLE_ARTIFACT_ID,
-    bindingArtifactId: PUBLICATION_RECOVERY_BINDING_ARTIFACT_ID,
-    planSha256: PUBLICATION_RECOVERY_PLAN_SHA256,
-  },
-  originalPublication: {
-    runId: PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID,
-    runAttempt: PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ATTEMPT,
-    sourceCommit: PUBLICATION_RECOVERY_SOURCE_M,
-    workflowPath: '.github/workflows/release.yml',
-    status: 'completed',
-    conclusion: 'failure',
-    jobOutcomes: [
-      { id: 120939149010, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, status: 'completed', conclusion: 'failure', steps: [{ name: 'Publish exact npm archive once when absent', conclusion: 'success' }, { name: 'Observe npm public bytes, provenance, and consumers', conclusion: 'failure' }] },
-      { id: 120939149000, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, status: 'completed', conclusion: 'failure', steps: [{ name: 'Publish exact missing PyPI files with the pinned trusted publisher', conclusion: 'skipped' }, { name: 'Observe PyPI files, attestations, and consumers', conclusion: 'failure' }] },
-      { id: 120939148972, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, status: 'completed', conclusion: 'success', steps: [{ name: 'Publish the exact reviewed gem once', conclusion: 'success' }] },
-    ],
-    outcomes: { npmPublished: true, rubygemsPublished: true, pypiUploadAttempted: false, pypiBeforeUploadFailure: true, npmObserverFailure: true, npmJobConclusion: 'failure', npmUploadStepConclusion: 'success', npmObserverStepConclusion: 'failure', rubygemsJobConclusion: 'success', rubygemsUploadStepConclusion: 'success', pypiJobConclusion: 'failure', pypiUploadStepConclusion: 'skipped', pypiObserverStepConclusion: 'failure' },
-  },
-  recoveryRun: { runId: '90001', runAttempt: '1' },
-  ciProof: { sourceCommit: 'c'.repeat(40), conclusion: 'success' },
-  sourceCiProof: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M, conclusion: 'success' },
-})
-
-test('publication recovery authenticates C separately from frozen M and rejects hostile identity/delta fixtures', () => {
-  const runtime = publicationRecoveryRuntimeFixture()
-  assert.deepEqual(validatePublicationRecoveryRuntimeContext(runtime).sourceM, PUBLICATION_RECOVERY_SOURCE_M)
-  for (const mutation of [
-    { expectedControlCommit: 'd'.repeat(40) },
-    { eventSha: 'd'.repeat(40) },
-    { workflowSha: 'd'.repeat(40) },
-    { mainSha: 'd'.repeat(40) },
-    { sourceM: 'e'.repeat(40) },
-    { sourceMAncestor: false },
-    { deltaPaths: ['packages/typescript/src/index.ts'] },
-    { checkoutStatus: ' M scripts/verify-release.mjs' },
-  ]) assert.throws(() => validatePublicationRecoveryRuntimeContext({ ...runtime, ...mutation }))
-  const context = publicationRecoveryContextFixture()
-  assert.equal(validatePublicationRecoveryContext(context, { requireCiProof: true }).contextSha256, context.contextSha256)
-  assert.throws(() => validatePublicationRecoveryContext({ ...context, contextSha256: '0'.repeat(64) }), /context hash mismatch/)
-})
-
-test('the authenticated C1 descriptor binds directly to the finish-context schema', () => {
-  const baseContext = publicationRecoveryContextFixture()
-  const c1Publisher = { sourceCommit: PUBLICATION_FINISH_C1_SOURCE, runId: '40125323722', runAttempt: '1', jobId: '120965821282', ciRunId: '40124707275', ciRunAttempt: '1', ciJobId: '120964818966', pypiArtifactId: '12572796598', contextArtifactId: '12572746281' }
-  const finished = buildPublicationFinishContext({ baseContext, runtime: publicationRecoveryRuntimeFixture(), recoveryRun: { runId: '90002', runAttempt: '1' }, ciProof: baseContext.ciProof, sourceCiProof: baseContext.sourceCiProof, c1Publisher })
-  assert.equal(validatePublicationRecoveryContext(finished, { requireCiProof: true }).c1Publisher.jobId, '120965821282')
-  assert.throws(() => validatePublicationRecoveryContext({ ...finished, c1Publisher: { ...finished.c1Publisher, pypiJobId: finished.c1Publisher.jobId } }, { requireCiProof: true }), /unknown field|C1 publisher descriptor/)
-})
-
-test('finish PyPI receipts reject a current-C2 publisher substitution', () => {
-  const baseContext = publicationRecoveryContextFixture()
-  const c1Publisher = { sourceCommit: PUBLICATION_FINISH_C1_SOURCE, runId: '40125323722', runAttempt: '1', jobId: '120965821282', ciRunId: '40124707275', ciRunAttempt: '1', ciJobId: '120964818966', pypiArtifactId: '12572796598', contextArtifactId: '12572746281' }
-  const context = buildPublicationFinishContext({ baseContext, runtime: publicationRecoveryRuntimeFixture(), recoveryRun: { runId: '90003', runAttempt: '1' }, ciProof: baseContext.ciProof, sourceCiProof: baseContext.sourceCiProof, c1Publisher })
-  const publisher = { sourceCommit: PUBLICATION_FINISH_C1_SOURCE, publisherRunId: c1Publisher.runId, publisherAttempt: c1Publisher.runAttempt, invocation: 'https://github.com/elsoul/erpc-sdk/actions/runs/40125323722/attempts/1' }
-  const receipt = { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', planSha256: PUBLICATION_RECOVERY_PLAN_SHA256, preparation: context.preparation, observer: { sourceCommit: context.controlCommit }, recoveryContextSha256: context.contextSha256, auth: { requested: false, uploadAttempted: false }, publishers: { 'erpc_sdk-0.11.0-py3-none-any.whl': publisher } }
-  assert.equal(validatePublicationRecoveryReceipt(receipt, { kind: 'pypi', context, pypiPublisherSources: { 'erpc_sdk-0.11.0-py3-none-any.whl': PUBLICATION_FINISH_C1_SOURCE } }), receipt)
-  assert.throws(() => validatePublicationRecoveryReceipt({ ...receipt, publishers: { 'erpc_sdk-0.11.0-py3-none-any.whl': { ...publisher, sourceCommit: context.controlCommit, publisherRunId: context.recoveryRun.runId, publisherAttempt: context.recoveryRun.runAttempt, invocation: `https://github.com/elsoul/erpc-sdk/actions/runs/${context.recoveryRun.runId}/attempts/${context.recoveryRun.runAttempt}` } } }, { kind: 'pypi', context, pypiPublisherSources: { 'erpc_sdk-0.11.0-py3-none-any.whl': context.controlCommit } }), /C1|outside M\/C1|publisher run|publisher source/)
-})
-
-test('recovery YAML control guard executes the actual C/M boundary with no remote effects', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Guard C, main, M ancestry, and the four-file delta')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-v2-control-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  await mkdir(join(directory, '.github/workflows'), { recursive: true }); await mkdir(join(directory, 'scripts'), { recursive: true }); await mkdir(join(directory, 'docs'), { recursive: true })
-  for (const file of ['.github/workflows/release.yml', 'scripts/verify-release.mjs', 'scripts/verify-release.test.mjs', 'docs/RELEASING.md']) await writeFile(join(directory, file), 'M\n')
-  await execFileAsync('git', ['init', '-q'], { cwd: directory }); await execFileAsync('git', ['config', 'user.email', 'fixture@example.invalid'], { cwd: directory }); await execFileAsync('git', ['config', 'user.name', 'fixture'], { cwd: directory }); await execFileAsync('git', ['add', '.'], { cwd: directory }); await execFileAsync('git', ['commit', '-qm', 'M'], { cwd: directory })
-  const sourceM = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: directory })).stdout.trim()
-  await writeFile(join(directory, '.github/workflows/release.yml'), 'C\n'); await writeFile(join(directory, 'scripts/verify-release.mjs'), 'C\n'); await writeFile(join(directory, 'scripts/verify-release.test.mjs'), 'C\n'); await writeFile(join(directory, 'docs/RELEASING.md'), 'C\n'); await execFileAsync('git', ['add', '.'], { cwd: directory }); await execFileAsync('git', ['commit', '-qm', 'C'], { cwd: directory })
-  const control = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: directory })).stdout.trim(); const binDirectory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-v2-bin-')); const gh = join(binDirectory, 'gh')
-  await writeFile(gh, '#!/bin/sh\nif [ "$1" = api ]; then printf "%s\\n" "$CONTROL_COMMIT"; else printf \'{"object":{"sha":"%s"}}\\n\' "$CONTROL_COMMIT"; fi\n'); await chmod(gh, 0o755)
-  t.after(() => Promise.all([rm(gh, { force: true }), rm(binDirectory, { recursive: true, force: true })])); const runtime = join(directory, 'runtime.json'); await execFileAsync('bash', ['-c', `set -euo pipefail\n${block}`], { cwd: directory, env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH ?? ''}`, CONTROL_COMMIT: control, EVENT_SHA: control, WORKFLOW_SHA: control, WORKFLOW_REF: 'elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', EVENT_NAME: 'workflow_dispatch', EVENT_REF: 'refs/heads/main', REPOSITORY: 'elsoul/erpc-sdk', REPOSITORY_ID: '1429568627', SOURCE_M: sourceM, RECOVERY_MODE: 'recover-0.11.0', FOUNDATION_MODE: 'publish', RELEASE_SET_MODE: 'disabled', EXPECTED_VERSION: '0.11.0', EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', EXPECTED_REPOSITORY_ID: '1429568627', RUNNER_TEMP: directory } })
-  assert.deepEqual(JSON.parse(await readFile(join(directory, 'recovery-runtime.json'), 'utf8')), { mode: 'recover-0.11.0', repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', eventName: 'workflow_dispatch', eventRef: 'refs/heads/main', eventSha: control, expectedControlCommit: control, checkoutHead: control, checkoutStatus: '', workflowRef: 'elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', workflowSha: control, mainSha: control, sourceM, sourceMAncestor: true, deltaPaths: ['.github/workflows/release.yml', 'docs/RELEASING.md', 'scripts/verify-release.mjs', 'scripts/verify-release.test.mjs'] })
-})
-
-test('publication recovery retains terminal original job outcomes and rejects altered publication history', () => {
-  const run = { id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, path: '.github/workflows/release.yml', head_branch: 'main', head_sha: PUBLICATION_RECOVERY_SOURCE_M, event: 'workflow_dispatch', status: 'completed', conclusion: 'failure' }
-  const jobs = [
-    { id: 120939149010, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, name: 'Publish or reuse schema2 npm artifact', status: 'completed', conclusion: 'failure', steps: [{ name: 'Publish exact npm archive once when absent', conclusion: 'success' }, { name: 'Observe npm public bytes, provenance, and consumers', conclusion: 'failure' }] },
-    { id: 120939148972, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, name: 'Publish or reuse schema2 RubyGems artifact', status: 'completed', conclusion: 'success', steps: [{ name: 'Publish the exact reviewed gem once', conclusion: 'success' }] },
-    { id: 120939149000, run_id: Number(PUBLICATION_RECOVERY_ORIGINAL_PUBLICATION_RUN_ID), run_attempt: 1, name: 'Publish or reuse schema2 PyPI artifacts', status: 'completed', conclusion: 'failure', steps: [{ name: 'Publish exact missing PyPI files with the pinned trusted publisher', conclusion: 'skipped' }, { name: 'Observe PyPI files, attestations, and consumers', conclusion: 'failure' }] },
-  ]
-  const outcomes = { npmPublished: true, rubygemsPublished: true, pypiUploadAttempted: false, pypiBeforeUploadFailure: true, npmObserverFailure: true, npmJobConclusion: 'failure', npmUploadStepConclusion: 'success', npmObserverStepConclusion: 'failure', rubygemsJobConclusion: 'success', rubygemsUploadStepConclusion: 'success', pypiJobConclusion: 'failure', pypiUploadStepConclusion: 'skipped', pypiObserverStepConclusion: 'failure' }
-  assert.equal(validatePublicationRecoveryOriginalPublication({ run, jobs, outcomes }).jobs, 3)
-  assert.throws(() => validatePublicationRecoveryOriginalPublication({ run: { ...run, head_sha: 'd'.repeat(40) }, jobs, outcomes }), /source mismatch/)
-  assert.throws(() => validatePublicationRecoveryOriginalPublication({ run, jobs, outcomes: { ...outcomes, pypiUploadAttempted: true } }), /unexpectedly uploaded/)
-})
-
-test('publication recovery preflight rejects false absence/conflicts and permits only verified missing PyPI bytes', () => {
-  const readOnly = { state: 'observed', auth: { requested: false, uploadAttempted: false }, publisher: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M }, observedSha256: PUBLICATION_RECOVERY_NPM_SHA256, preparation: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M } }
-  const ruby = { ...readOnly, observedSha256: PUBLICATION_RECOVERY_RUBYGEMS_SHA256 }
-  const rust = { ...readOnly, observedSha256: RUST_011_REUSE_SHA256, publisher: { sourceCommit: RUST_011_REUSE_SOURCE }, mode: 'reuse', version: '0.11.0', archive: { sourceCommit: RUST_011_REUSE_SOURCE }, preparation: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M } }
-  const absent = classifyPublicationRecoveryPreflight({ npm: readOnly, rubygems: ruby, rust, pypi: { state: 'absent', absenceGate: true, missing: ['erpc_sdk-0.11.0-py3-none-any.whl', 'erpc_sdk-0.11.0.tar.gz'], existing: [] } })
-  assert.deepEqual(absent.missing, ['erpc_sdk-0.11.0-py3-none-any.whl', 'erpc_sdk-0.11.0.tar.gz'])
-  assert.throws(() => classifyPublicationRecoveryPreflight({ npm: readOnly, rubygems: ruby, rust, pypi: { state: 'absent', absenceGate: false, missing: ['erpc_sdk-0.11.0-py3-none-any.whl', 'erpc_sdk-0.11.0.tar.gz'], existing: [] } }), /absence gate/)
-  assert.throws(() => classifyPublicationRecoveryPreflight({ npm: { ...readOnly, observedSha256: '0'.repeat(64) }, rubygems: ruby, rust, pypi: { state: 'absent', absenceGate: true, missing: ['erpc_sdk-0.11.0-py3-none-any.whl', 'erpc_sdk-0.11.0.tar.gz'], existing: [] } }), /public bytes mismatch/)
-  assert.throws(() => classifyPublicationRecoveryPreflight({ npm: readOnly, rubygems: ruby, rust, pypi: { state: 'partial', absenceGate: false, missing: [], existing: [] } }), /no missing file/)
-  const partial = classifyPublicationRecoveryPreflight({ npm: readOnly, rubygems: ruby, rust, pypi: { state: 'partial', missing: ['erpc_sdk-0.11.0.tar.gz'], existing: [{ filename: 'erpc_sdk-0.11.0-py3-none-any.whl', sha256: PUBLICATION_RECOVERY_PYPI_WHEEL_SHA256, yanked: false, attestationVerified: true, publisherSourceCommit: PUBLICATION_RECOVERY_SOURCE_M }], absenceGate: false } })
-  assert.deepEqual(partial.missing, ['erpc_sdk-0.11.0.tar.gz'])
-  assert.equal(PUBLICATION_RECOVERY_PYPI_SDIST_SHA256.length, 64)
-})
-
-test('publication recovery receipts bind observer C while retaining original npm provenance M', () => {
-  const context = publicationRecoveryContextFixture()
-  const receipt = { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', planSha256: PUBLICATION_RECOVERY_PLAN_SHA256, preparation: context.preparation, observer: { sourceCommit: context.controlCommit }, recoveryContextSha256: context.contextSha256, auth: { requested: false, uploadAttempted: false }, descriptor: { observedSha256: PUBLICATION_RECOVERY_NPM_SHA256 }, publisher: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M }, provenance: { certificateClaims: { '1.3.6.1.4.1.57264.1.13': PUBLICATION_RECOVERY_SOURCE_M } } }
-  assert.equal(validatePublicationRecoveryReceipt(receipt, { kind: 'npm', context, expectedSha256: PUBLICATION_RECOVERY_NPM_SHA256 }), receipt)
-  assert.throws(() => validatePublicationRecoveryReceipt({ ...receipt, publisher: { sourceCommit: context.controlCommit } }, { kind: 'npm', context, expectedSha256: PUBLICATION_RECOVERY_NPM_SHA256 }), /provenance must remain M|provenance source mismatch/)
-  assert.throws(() => validatePublicationRecoveryReceipt({ ...receipt, observer: { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M } }, { kind: 'npm', context, expectedSha256: PUBLICATION_RECOVERY_NPM_SHA256 }), /observer source/)
-})
-
-test('publication recovery tag targets reject C and preserve exact M refs', () => {
-  const plan = { sourceCommit: PUBLICATION_RECOVERY_SOURCE_M, tags: { commit: PUBLICATION_RECOVERY_SOURCE_M, release: 'non-rust-v0.11.0', go: 'packages/go/v0.11.0' } }
-  assert.deepEqual(validatePublicationRecoveryTagTargets({ plan, releaseTag: 'non-rust-v0.11.0', goTag: 'packages/go/v0.11.0', releaseCommit: PUBLICATION_RECOVERY_SOURCE_M, goCommit: PUBLICATION_RECOVERY_SOURCE_M }).commit, PUBLICATION_RECOVERY_SOURCE_M)
-  assert.throws(() => validatePublicationRecoveryTagTargets({ plan, releaseTag: 'non-rust-v0.11.0', goTag: 'packages/go/v0.11.0', releaseCommit: 'c'.repeat(40), goCommit: PUBLICATION_RECOVERY_SOURCE_M }), /release tag target/)
-})
-
-test('publication recovery extracted effect boundaries include every pre-tag proof and preserve Release body bytes', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const pretag = extractWorkflowRunBlock(workflow, 'Authenticate package receipt artifacts before any tag write')
-  assert.match(pretag, /PUBLICATION_RECOVERY_RECEIPT_FILENAMES='npm-proof\.json,pypi-proof\.json,rubygems-proof\.json,rust-proof\.json'/)
-  assert.match(pretag, /const names = \{ npm: 'npm-proof\.json', pypi: 'pypi-proof\.json', rubygems: 'rubygems-proof\.json', rust: 'rust-proof\.json' \}/)
-  const snapshot = extractWorkflowRunBlock(workflow, 'Authenticate receipt artifacts and snapshot with strict lineage verifier')
-  assert.match(snapshot, /writeFileSync\(process\.argv\[3\]/)
-  assert.match(snapshot, /writeFileSync\(process\.argv\[4\]/)
-  const reconcile = extractWorkflowRunBlock(workflow, 'Reconcile numeric Release and exact thirteen approved assets')
-  assert.match(reconcile, /DRAFT_ID/)
-  assert.match(reconcile, /gh api --paginate --slurp[^\n]+releases\?per_page=100/)
-  assert.match(reconcile, /gh api "\/repos\/\$EXPECTED_REPOSITORY\/releases\/\$DRAFT_ID"/)
-  assert.doesNotMatch(reconcile, /gh api --method POST "\/repos\/\$EXPECTED_REPOSITORY\/releases"/)
-  const github = extractWorkflowRunBlock(workflow, 'Download checkpoint and verify preserved public proof read-only')
-  assert.match(github, /PUBLICATION_RECOVERY_GITHUB_WORK_DIR=/)
-})
-
-test('recovery PyPI existing-attestation regex accepts the canonical invocation and rejects a tampered host', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const canonical = 'https://github.com/elsoul/erpc-sdk/actions/runs/90001/attempts/1'
-  const tampered = 'https://evil.example/elsoul/erpc-sdk/actions/runs/90001/attempts/1'
-  for (const name of ['Fetch PyPI metadata before entering the protected environment', 'Preflight PyPI and stage only exact missing original bytes']) {
-    const block = extractWorkflowRunBlock(workflow, name)
-    const literal = block.match(/re\.fullmatch\((r'[^']+'),/)?.[1]
-    assert.ok(literal, `missing Python invocation regex in ${name}`)
-    await execFileAsync('python3', ['-c', `import re\npattern = ${literal}\nassert re.fullmatch(pattern, ${JSON.stringify(canonical)}) is not None\nassert re.fullmatch(pattern, ${JSON.stringify(tampered)}) is None\n`])
-  }
-})
-
-test('recovery PyPI publisher adapter projects verified existing records to the strict observer schema', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Observe PyPI bytes, attestations, and fresh consumers')
-  const code = extractWorkflowHeredoc(workflow, 'node --input-type=module - "$PUBLISHER_FILE" "$RUNNER_TEMP/recovery-pypi-publisher-sources.json" <<\'NODE\'', 'NODE')
-  assert.match(block, /projectPublisher = publisher =>/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-pypi-publisher-adapter-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const script = join(directory, 'adapter.mjs'); const publisherFile = join(directory, 'publishers.json'); const sourceFile = join(directory, 'sources.json'); const contextFile = join(directory, 'context.json'); const planFile = join(directory, 'plan.json'); const preflightFile = join(directory, 'recovery-pypi-input.json')
-  await writeFile(script, `${code}\n`)
-  await writeFile(contextFile, JSON.stringify({ controlCommit: 'c'.repeat(40) }))
-  const plan = { artifacts: [{ kind: 'pypi-wheel', filename: 'erpc_sdk-0.11.0-py3-none-any.whl' }, { kind: 'pypi-sdist', filename: 'erpc_sdk-0.11.0.tar.gz' }] }
-  await writeFile(planFile, JSON.stringify(plan))
-  await writeFile(preflightFile, JSON.stringify({ pypi: { existing: [{ filename: 'erpc_sdk-0.11.0-py3-none-any.whl', publisher: { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', sourceCommit: '00343b27668122cffd6d5b2b7517eda96f109d5f', workflowPath: '.github/workflows/release.yml', ref: 'refs/heads/main', event: 'workflow_dispatch', environment: 'pypi', publisherRunId: '40116597887', publisherAttempt: '1', invocation: 'https://github.com/elsoul/erpc-sdk/actions/runs/40116597887/attempts/1' } }] } }))
-  await execFileAsync(process.execPath, [script, publisherFile, sourceFile], { env: { ...process.env, CONTEXT: contextFile, PLAN: planFile, RUNNER_TEMP: directory, OUT: directory, GITHUB_RUN_ID: '90001', GITHUB_RUN_ATTEMPT: '1' } })
-  const publishers = JSON.parse(await readFile(publisherFile, 'utf8')); const existing = publishers['erpc_sdk-0.11.0-py3-none-any.whl']
-  assert.equal(existing.sourceCommit, '00343b27668122cffd6d5b2b7517eda96f109d5f')
-  assert.equal(existing.publisherRunId, '40116597887'); assert.equal(existing.publisherAttempt, '1'); assert.equal(Object.hasOwn(existing, 'invocation'), false)
-})
-
-test('recovery Release assets validate every existing byte before any upload', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Reconcile numeric Release and exact thirteen approved assets')
-  const existingCheck = block.indexOf('recovery-existing-$file')
-  const upload = block.indexOf('encoded=')
-  assert.ok(existingCheck >= 0 && upload > existingCheck)
-  assert.match(block, /existing_count=.*recovery-assets-before\.json/)
-  assert.match(block, /if \[ -z "\$existing_id" \]; then[\s\S]*--data-binary "@\$ASSETS\/\$file"/)
-})
-
-test('finish recovery is C1-bound, package read-only, and numeric-draft-only', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  assert.match(workflow, /finish-0\.11\.0/)
-  assert.match(workflow, /PUBLICATION_FINISH_C1_SOURCE: bb0785ec3bbc4c66569a6955a3ffb5566eee5fd4/)
-  assert.match(workflow, /PUBLICATION_FINISH_C1_PYPI_JOB_ID: '120965821282'/)
-  assert.match(workflow, /PUBLICATION_FINISH_DRAFT_RELEASE_ID: '422947688'/)
-  const pypiJobStart = workflow.indexOf('  publication-recovery-pypi:')
-  const pypiJobEnd = workflow.indexOf('\n  publication-recovery-finalize:', pypiJobStart)
-  const pypiJob = workflow.slice(pypiJobStart, pypiJobEnd)
-  assert.doesNotMatch(pypiJob, /id-token:\s*write/)
-  assert.doesNotMatch(pypiJob, /pypa\/gh-action-pypi-publish/)
-  const reconcile = extractWorkflowRunBlock(workflow, 'Reconcile numeric Release and exact thirteen approved assets')
-  assert.match(reconcile, /DRAFT_ID/)
-  assert.match(reconcile, /gh api --paginate --slurp[^\n]+releases\?per_page=100/)
-  assert.match(reconcile, /gh api "\/repos\/\$EXPECTED_REPOSITORY\/releases\/\$DRAFT_ID"/)
-  assert.doesNotMatch(reconcile, /gh api --method POST "\/repos\/\$EXPECTED_REPOSITORY\/releases"/)
-})
-
-test('C2 staging and verify-only routes preserve the operator publication boundary', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  assert.match(workflow, /- verify-0\.11\.0/)
-  assert.match(workflow, /staged_checkpoint_artifact_id:/)
-  assert.match(workflow, /state: 'awaiting-operator-publication'/)
-  assert.match(workflow, /publication-recovery-staged-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/)
-  assert.match(workflow, /PUBLICATION_RECOVERY_SNAPSHOT_MODE=preserved-manifest/)
-  const reconcile = extractWorkflowRunBlock(workflow, 'Reconcile numeric Release and exact thirteen approved assets')
-  assert.doesNotMatch(reconcile, /gh api --method PATCH/)
-  assert.doesNotMatch(reconcile, /gh api --method POST/)
-  assert.match(reconcile, /VERIFY_ONLY/)
-  const staged = extractWorkflowRunBlock(workflow, 'Build immutable staged checkpoint awaiting operator publication')
-  assert.match(staged, /validatePublicationRecoveryStagingCheckpoint/)
-  assert.match(staged, /recovery-staging-checkpoint\.json/)
-  assert.match(staged, /writeFileSync\(process\.env\.OUT \+ '\/staged-release\.json'/)
-  assert.match(staged, /writeFileSync\(process\.env\.OUT \+ '\/staged-assets\.json'/)
-  assert.doesNotMatch(staged, /writeFileSync\(OUT \+/)
-  const verify = extractWorkflowRunBlock(workflow, 'Download checkpoint and verify preserved public proof read-only')
-  assert.match(verify, /preserved-manifest/)
-  assert.match(verify, /recovery-staged-checkpoint.zip/)
-  assert.match(verify, /verifyReleaseSetArtifactZip/)
-  assert.match(verify, /recovery-staged-members\.json/)
-  assert.match(verify, /stageJobsMatching/)
-  assert.match(verify, /asset\.id.*approved\.id/)
-  assert.match(verify, /asset\.sizeInBytes.*approved\.sizeInBytes/)
-  assert.match(workflow, /publication-recovery-verify:[\s\S]*contents: read/)
-  const finalUpload = workflow.slice(workflow.indexOf('- name: Upload read-only final verification evidence'))
-  assert.match(finalUpload, /recovery-github-proof\.json/)
-})
-
-test('preparation metadata requires a successful exact workflow run and both owned artifacts', () => {
-  const runId = '12345'
-  const runAttempt = '2'
-  const artifactId = '45678'
-  const bindingArtifactId = '45679'
-  const run = {
-    id: Number(runId),
-    run_attempt: Number(runAttempt),
-    status: 'completed',
-    conclusion: 'success',
-    event: 'workflow_dispatch',
-    head_branch: 'main',
-    head_sha: sha,
-    path: '.github/workflows/release.yml',
-    name: 'Release SDK foundation',
-    workflow_id: 99,
-    repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 },
-  }
-  const artifact = {
-    id: Number(artifactId),
-    name: `sdk-foundation-bundle-${sha}`,
-    expired: false,
-    size_in_bytes: 100,
-    archive_download_url: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/artifacts/45678/zip',
-    workflow_run: { id: Number(runId), repository_id: 1429568627, head_repository_id: 1429568627, head_sha: sha, head_branch: 'main' },
-  }
-  const bindingArtifact = {
-    ...artifact,
-    id: Number(bindingArtifactId),
-    name: `sdk-foundation-binding-${runId}-${runAttempt}`,
-  }
-  assert.deepEqual(validateFoundationPreparationMetadata({ run, artifact, bindingArtifact, expected: { runId, runAttempt, artifactId, bindingArtifactId, sourceCommit: sha } }).runId, Number(runId))
-  for (const mutation of [
-    { run: { ...run, conclusion: 'failure' } },
-    { run: { ...run, path: '.github/workflows/other.yml' } },
-    { run: { ...run, head_sha: 'c'.repeat(40) } },
-    { artifact: { ...artifact, workflow_run: { ...artifact.workflow_run, id: 999 } } },
-    { artifact: { ...artifact, workflow_run: { ...artifact.workflow_run, head_repository_id: 999 } } },
-    { bindingArtifact: { ...bindingArtifact, expired: true } },
-  ]) {
-    assert.throws(() => validateFoundationPreparationMetadata({ run: mutation.run ?? run, artifact: mutation.artifact ?? artifact, bindingArtifact: mutation.bindingArtifact ?? bindingArtifact, expected: { runId, runAttempt, artifactId, bindingArtifactId, sourceCommit: sha } }))
-  }
-})
-
 test('bounded CI proof selects the newest exact-source attempt and rejects stale or incomplete evidence', () => {
   const workflow = { id: 77, path: '.github/workflows/ci.yml', url: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/workflows/77' }
   const runs = {
@@ -737,12 +332,12 @@ test('bounded CI proof selects the newest exact-source attempt and rejects stale
       { id: 101, run_attempt: 1, workflow_id: 77, path: '.github/workflows/ci.yml', repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, head_sha: sha, head_branch: 'main', event: 'push', status: 'in_progress', conclusion: null, created_at: '2026-10-22T00:01:00Z' },
     ],
   }
-  const selection = selectFoundationCIRun({ workflow, runs, expected: { sourceCommit: sha } })
+  const selection = selectReleaseSetCIRun({ workflow, runs, expected: { sourceCommit: sha } })
   assert.equal(selection.id, 101)
-  assert.throws(() => validateFoundationCIProof({ workflow, runs, selection, recheck: runs.workflow_runs[1], jobs: { total_count: 1, jobs: [{ id: 1, name: 'required-ci', status: 'completed', conclusion: 'success', run_id: 101, run_attempt: 1, head_sha: sha, repository_id: 1429568627 }] }, expected: { sourceCommit: sha } }), /not completed|did not succeed/)
+  assert.throws(() => validateReleaseSetCIProof({ workflow, runs, selection, recheck: runs.workflow_runs[1], jobs: { total_count: 1, jobs: [{ id: 1, name: 'required-ci', status: 'completed', conclusion: 'success', run_id: 101, run_attempt: 1, head_sha: sha, repository_id: 1429568627 }] }, expected: { sourceCommit: sha } }), /not completed|did not succeed/)
   const successfulRuns = { ...runs, workflow_runs: runs.workflow_runs.map(run => run.id === 101 ? { ...run, status: 'completed', conclusion: 'success' } : run) }
-  assert.throws(() => validateFoundationCIProof({ workflow, runs: successfulRuns, selection, recheck: successfulRuns.workflow_runs[1], jobs: { total_count: 2, jobs: [{ id: 1, name: 'required-ci', status: 'completed', conclusion: 'success' }, { id: 2, name: 'required-ci', status: 'completed', conclusion: 'success' }] }, expected: { sourceCommit: sha } }), /exactly one required-ci/)
-  assert.throws(() => selectFoundationCIRun({ workflow, runs: { total_count: 1, workflow_runs: [{ ...successfulRuns.workflow_runs[1], event: 'pull_request' }] }, expected: { sourceCommit: sha } }), /ineligible|No eligible/)
+  assert.throws(() => validateReleaseSetCIProof({ workflow, runs: successfulRuns, selection, recheck: successfulRuns.workflow_runs[1], jobs: { total_count: 2, jobs: [{ id: 1, name: 'required-ci', status: 'completed', conclusion: 'success' }, { id: 2, name: 'required-ci', status: 'completed', conclusion: 'success' }] }, expected: { sourceCommit: sha } }), /exactly one required-ci/)
+  assert.throws(() => selectReleaseSetCIRun({ workflow, runs: { total_count: 1, workflow_runs: [{ ...successfulRuns.workflow_runs[1], event: 'pull_request' }] }, expected: { sourceCommit: sha } }), /ineligible|No eligible/)
 })
 
 test('schema2 preparation maps actual CI selection and proof into runtime plan identity', () => {
@@ -772,56 +367,6 @@ test('registry classification distinguishes absent, match, conflict, yanked, mal
   assert.equal(classifyRegistryResponse({ status: 200, body: JSON.stringify({ version: { crate: 'other', num: '0.10.0', checksum: hash, yanked: false } }), expectedVersion: '0.10.0', expectedChecksum: hash }).state, 'malformed')
   assert.equal(classifyRegistryResponse({ status: 500, body: '', expectedVersion: '0.10.0', expectedChecksum: hash }).state, 'http-error')
   assert.equal(classifyRegistryResponse({ status: 0, body: '', expectedVersion: '0.10.0', expectedChecksum: hash }).state, 'http-error')
-})
-
-const foundationArtifacts = [
-  { kind: 'npm', filename: 'elsoul-erpc-sdk-0.9.1.tgz', name: '@elsoul/erpc-sdk', version: FOUNDATION_VERSION, sha256: '1'.repeat(64), files: ['package/package.json', 'package/LICENSE', 'package/dist/index.js'] },
-  { kind: 'pypi-wheel', filename: 'erpc_sdk-0.9.1-py3-none-any.whl', name: 'erpc-sdk', version: FOUNDATION_VERSION, sha256: '2'.repeat(64), files: ['erpc_sdk/__init__.py', 'erpc_sdk-0.9.1.dist-info/METADATA', 'erpc_sdk-0.9.1.dist-info/LICENSE'] },
-  { kind: 'pypi-sdist', filename: 'erpc_sdk-0.9.1.tar.gz', name: 'erpc-sdk', version: FOUNDATION_VERSION, sha256: '3'.repeat(64), files: ['erpc_sdk-0.9.1/PKG-INFO', 'erpc_sdk-0.9.1/LICENSE'] },
-  { kind: 'rubygems', filename: 'erpc-sdk-0.9.1.gem', name: 'erpc-sdk', version: FOUNDATION_VERSION, sha256: '4'.repeat(64), files: ['metadata.gz', 'data.tar.gz', 'checksums.yaml.gz', 'LICENSE'] },
-]
-
-const foundationGoInventory = {
-  files: [
-    { path: 'LICENSE', sha256: '5'.repeat(64) },
-    { path: 'go.mod', sha256: '6'.repeat(64) },
-    { path: 'rpc.go', sha256: '7'.repeat(64) },
-  ],
-  inventorySha256: '',
-}
-foundationGoInventory.inventorySha256 = sha256Hex(canonicalJson(foundationGoInventory.files))
-
-const foundationRustReceipt = {
-  identity: 'erpc-sdk',
-  version: '0.10.0',
-  sourceCommit: FOUNDATION_RUST_SOURCE,
-  sha256: FOUNDATION_RUST_SHA256,
-  yanked: false,
-  downloadUrl: 'https://crates.io/api/v1/crates/erpc-sdk/0.10.0/download',
-}
-
-test('foundation plan is content-addressed and states the mixed release boundary', () => {
-  const plan = buildFoundationPlan({
-    sourceSha: sha,
-    artifacts: foundationArtifacts,
-    goInventory: foundationGoInventory,
-    rustReceipt: foundationRustReceipt,
-    registryPreflight: {
-      npm: { state: 'absent', status: 404 },
-      pypi: { state: 'absent', status: 404 },
-      rubygems: { state: 'absent', status: 404 },
-      rust: { state: 'match', status: 200 },
-    },
-  })
-  assert.equal(plan.tags.release, FOUNDATION_TAG)
-  assert.equal(plan.tags.go, FOUNDATION_GO_TAG)
-  assert.equal(plan.githubRelease.title, FOUNDATION_RELEASE_TITLE)
-  assert.equal(plan.githubRelease.bodySha256, sha256Hex(plan.githubRelease.body))
-  assert.match(plan.githubRelease.body, /Bitcoin Core HTTP JSON-RPC exists only in Rust 0\.10\.0/)
-  assert.doesNotMatch(plan.githubRelease.body, /all-language BTC|five-language BTC/i)
-  assert.deepEqual(validateFoundationPlan(plan).artifacts, foundationArtifacts)
-  assert.throws(() => validateFoundationPlan({ ...plan, tags: { ...plan.tags, release: 'v0.9.1' } }), /release tag/)
-  assert.throws(() => validateFoundationArtifactDescriptor({ ...foundationArtifacts[0], filename: 'elsoul-erpc-sdk-0.9.1.tgz$(touch pwned)' }), /basename is not canonical/)
 })
 
 test('checkpoint A ingests genuine future archives, binds context/API metadata, and rejects plan-only evidence', async t => {
@@ -959,16 +504,13 @@ end
   assert.equal(rubyOptional.registries.rubygems.state, 'match')
   assert.throws(() => classifyReleaseSetPreflight({ plan, responses: { npm: npmMatchResponse, pypi: { status: 200, body: JSON.stringify({ info: { name: 'erpc-sdk', version }, urls: [] }) }, rubygems: { status: 404, body: '', absenceGate: true } } }), /incomplete/)
   assert.throws(() => classifyReleaseSetPreflight({ plan, responses: { npm: { status: 503, body: '', fullStatus: 503, fullBody: '' }, pypi: { status: 404, body: '', absenceGate: true }, rubygems: { status: 404, body: '', absenceGate: true } } }), /unknown/)
-  const historicalReuse = structuredClone(plan)
-  historicalReuse.versions.rustVersion = '0.10.0'
-  historicalReuse.rust = { mode: 'reuse', version: '0.10.0', sourceCommit: FOUNDATION_RUST_SOURCE, sha256: FOUNDATION_RUST_SHA256, reuse: { registry: 'crates.io', downloadUrl: 'https://crates.io/api/v1/crates/erpc-sdk/0.10.0/download', sourceCommit: FOUNDATION_RUST_SOURCE, sha256: FOUNDATION_RUST_SHA256, yanked: false } }
-  historicalReuse.githubRelease.title = 'SDK release set: non-Rust 0.11.0 / Rust 0.10.0'
-  historicalReuse.githubRelease.bodySha256 = sha256Hex(historicalReuse.githubRelease.body)
-  historicalReuse.licenseProfile.rust = 'MIT'
-  historicalReuse.approval.publicAssets = historicalReuse.approval.publicAssets.filter(asset => asset.role !== 'rust-crate')
-  historicalReuse.approval.bundleFiles = historicalReuse.approval.bundleFiles.filter(file => file !== 'erpc-sdk-0.11.0.crate')
-  assert.equal(validateReleaseSetPlan(historicalReuse).rust.reuse.sourceCommit, FOUNDATION_RUST_SOURCE)
-  assert.throws(() => validateReleaseSetPlan({ ...historicalReuse, rust: { ...historicalReuse.rust, sourceCommit: 'not-a-source-sha' } }), /source commit/)
+  const publishedRust = { sourceCommit: 'd'.repeat(40), sha256: 'e'.repeat(64) }
+  const reusePlan = structuredClone(plan)
+  reusePlan.rust = { mode: 'reuse', version, ...publishedRust, reuse: { registry: 'crates.io', downloadUrl: `https://crates.io/api/v1/crates/erpc-sdk/${version}/download`, ...publishedRust, yanked: false } }
+  reusePlan.approval.publicAssets = reusePlan.approval.publicAssets.filter(asset => asset.role !== 'rust-crate')
+  reusePlan.approval.bundleFiles = reusePlan.approval.bundleFiles.filter(file => file !== `erpc-sdk-${version}.crate`)
+  assert.equal(validateReleaseSetPlan(reusePlan).rust.reuse.sourceCommit, publishedRust.sourceCommit)
+  assert.throws(() => validateReleaseSetPlan({ ...reusePlan, rust: { ...reusePlan.rust, sourceCommit: 'not-a-source-sha' } }), /source commit/)
   assert.throws(() => validateReleaseSetPlan({ ...plan, approval: { ...plan.approval, environments: {} } }), /environment/)
   assert.throws(() => validateReleaseSetPlan({ ...plan, approval: { ...plan.approval, environments: { npm: 'unprotected-new', pypi: 'wrong', rubygems: 'wrong', cratesIo: 'wrong' } } }), /environment mismatch/)
   assert.throws(() => validateReleaseSetPlan({ ...plan, rust: { ...plan.rust, reuse: { registry: 'crates.io' } } }), /cannot include a reuse/)
@@ -1064,6 +606,13 @@ process.stdout.write(status)
   const bindingMetadata = { ...metadata, id: 53, name: 'release-set-binding-51-1', archive_download_url: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/artifacts/53/zip' }
   validateReleaseSetPreparationMetadata({ plan, run, artifact: metadata, bindingArtifact: bindingMetadata, expected: { runId: '51', runAttempt: '1', artifactId: '52', bindingArtifactId: '53', sourceCommit, bundleName: `release-set-bundle-${sourceCommit}`, bindingName: 'release-set-binding-51-1' } })
   assert.throws(() => validateReleaseSetPreparationMetadata({ plan, run: { ...run, head_sha: 'd'.repeat(40) }, artifact: metadata, bindingArtifact: bindingMetadata, expected: { runId: '51', runAttempt: '1', artifactId: '52', bindingArtifactId: '53', sourceCommit } }), /source mismatch/)
+  for (const [mutation, message] of [
+    [{ run: { ...run, conclusion: 'failure' } }, /did not succeed/],
+    [{ run: { ...run, path: '.github/workflows/other.yml' } }, /workflow mismatch/],
+    [{ artifact: { ...metadata, workflow_run: { ...metadata.workflow_run, id: 999 } } }, /run binding mismatch/],
+    [{ artifact: { ...metadata, workflow_run: { ...metadata.workflow_run, head_repository_id: 999 } } }, /source repository binding mismatch/],
+    [{ bindingArtifact: { ...bindingMetadata, expired: true } }, /is expired/],
+  ]) assert.throws(() => validateReleaseSetPreparationMetadata({ plan, run, artifact: metadata, bindingArtifact: bindingMetadata, expected: { runId: '51', runAttempt: '1', artifactId: '52', bindingArtifactId: '53', sourceCommit }, ...mutation }), message)
   const planFile = join(directory, 'plan.json')
   const bindingFile = join(directory, 'binding.json')
   const bindingDirectory = join(directory, 'binding-directory')
@@ -1138,7 +687,7 @@ process.stdout.write(status)
   template2.versions = { nonRustVersion: secondVersion, rustVersion: '0.11.0' }
   template2.artifacts = RELEASE_SET_ARTIFACT_KINDS.map(kind => ({ ...template.artifacts.find(artifact => artifact.kind === kind), kind, filename: secondNames[kind], version: secondVersion, name: kind === 'npm' ? '@elsoul/erpc-sdk' : 'erpc-sdk', sha256: 'a'.repeat(64), files: ['unmeasured-placeholder'] }))
   template2.go = { ...template.go, version: `v${secondVersion}`, tag: `packages/go/v${secondVersion}`, sourceCommit, inventory: template.go.inventory }
-  template2.rust = { mode: 'reuse', version: '0.11.0', sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, reuse: { registry: 'crates.io', downloadUrl: `https://crates.io/api/v1/crates/erpc-sdk/0.11.0/download`, sourceCommit: RUST_011_REUSE_SOURCE, sha256: RUST_011_REUSE_SHA256, sizeInBytes: RUST_011_REUSE_SIZE, yanked: false } }
+  template2.rust = { mode: 'reuse', version: '0.11.0', ...publishedRust, reuse: { registry: 'crates.io', downloadUrl: `https://crates.io/api/v1/crates/erpc-sdk/0.11.0/download`, ...publishedRust, sizeInBytes: 1, yanked: false } }
   template2.licenseProfile = { nonRust: RELEASE_SET_NON_RUST_LICENSE_PROFILE, rust: 'MIT AND Apache-2.0' }
   template2.tags = { release: `non-rust-v${secondVersion}`, go: `packages/go/v${secondVersion}`, commit: sourceCommit }
   template2.githubRelease = { title: `SDK release set: non-Rust ${secondVersion} / Rust 0.11.0`, tag: `non-rust-v${secondVersion}`, body: template.githubRelease.body, bodySha256: template.githubRelease.bodySha256, latest: true }
@@ -1153,7 +702,7 @@ process.stdout.write(status)
   await runVerifierCli(['--release-set-prepare'], template2Env)
   const measuredTemplate2Plan = JSON.parse(await readFile(template2PlanFile, 'utf8'))
   assert.equal(measuredTemplate2Plan.versions.nonRustVersion, secondVersion)
-  assert.equal(measuredTemplate2Plan.rust.reuse.sourceCommit, RUST_011_REUSE_SOURCE)
+  assert.equal(measuredTemplate2Plan.rust.reuse.sourceCommit, publishedRust.sourceCommit)
   const wrongDigestBundle = join(directory, 'wrong-digest-template-bundle')
   await mkdir(wrongDigestBundle)
   for (const filename of plan.approval.bundleFiles.filter(file => !['release-set-plan.json', 'release-set-plan.sha256', 'release-body.md', 'go-inventory.json', 'checksums.txt'].includes(file))) await cp(join(bundle, filename), join(wrongDigestBundle, filename))
@@ -1162,7 +711,6 @@ process.stdout.write(status)
   await assert.rejects(runVerifierCli(['--release-set-prepare'], { ...templateEnv, RELEASE_SET_PLAN_FILE: join(wrongDigestBundle, 'release-set-plan.json'), RELEASE_SET_PLAN_TEMPLATE_FILE: wrongTemplateFile, RELEASE_SET_ARTIFACT_DIR: wrongDigestBundle, RELEASE_SET_PLAN_SHA256: '0'.repeat(64) }), /reviewed plan digest mismatch/)
   assert.deepEqual((await readdir(wrongDigestBundle)).sort(), plan.approval.bundleFiles.filter(file => !['release-set-plan.json', 'release-set-plan.sha256', 'release-body.md', 'go-inventory.json', 'checksums.txt'].includes(file)).sort())
   await assert.rejects(runVerifierCli(['--release-set-prepare'], { ...prepareEnv, RELEASE_SET_PLAN_SHA256: '0'.repeat(64) }), /reviewed plan digest mismatch/)
-  await runVerifierCli(['--release-set-ingest'], { RELEASE_SET_PLAN_FILE: planFile, RELEASE_SET_PLAN_SHA256: releaseSetPlanDigest(plan), RELEASE_SET_BINDING_FILE: bindingFile, RELEASE_SET_ARTIFACT_DIR: bundle, RELEASE_SET_PREPARED_RUN_ID: '51', RELEASE_SET_PREPARED_RUN_ATTEMPT: '1', RELEASE_SET_PREPARED_ARTIFACT_ID: '52', RELEASE_SET_PREPARED_BINDING_ARTIFACT_ID: '53' })
   const bundleZip = join(directory, 'bundle.zip')
   const bindingZip = join(directory, 'binding.zip')
   await execFileAsync('zip', ['-q', bundleZip, ...plan.approval.bundleFiles], { cwd: bundle })
@@ -1438,7 +986,6 @@ process.stdout.write(status)
   delete npmCliEnvironment.RELEASE_SET_RUN_FILE
   await assert.rejects(runVerifierCli(['--release-set-npm-observe'], npmCliEnvironment), /Missing RELEASE_SET_RUN_FILE/)
   await assert.rejects(() => readFile(npmOutput, 'utf8'), { code: 'ENOENT' })
-  await assert.rejects(runVerifierCli(['--release-set-observe'], { RELEASE_SET_PLAN_FILE: planFile, RELEASE_SET_PLAN_SHA256: releaseSetPlanDigest(plan), RELEASE_SET_PROOF_FILE: join(directory, 'missing-proof.json') }), /unavailable until checkpoint B/)
   const rustCliFixture = join(directory, 'rust-cli-public-fixture.mjs')
   await writeFile(rustCliFixture, `import { readFileSync } from 'node:fs'
 let clock = 0
@@ -1677,22 +1224,24 @@ with tarfile.open(out, 'w:gz') as archive:
   const gemRoot = join(directory, 'gem-root')
   await mkdir(join(gemRoot, 'lib'), { recursive: true })
   await writeFile(join(gemRoot, 'lib', 'erpc_sdk.rb'), 'module ERPC; VERSION = "0.11.0"; end\n')
-  await writeFile(join(gemRoot, 'LICENSE'), 'MIT\n')
+  await copyLicenceFiles('ruby', gemRoot)
   await writeFile(join(gemRoot, 'README.md'), '# SDK\n')
   await writeFile(join(gemRoot, 'erpc-sdk.gemspec'), `Gem::Specification.new do |spec|
   spec.name = 'erpc-sdk'
   spec.version = '0.11.0'
   spec.summary = 'checkpoint A fixture'
   spec.authors = ['fixture']
-  spec.files = Dir['lib/**/*.rb'].sort + %w[LICENSE README.md]
+  spec.files = Dir['lib/**/*.rb'].sort + %w[README.md ${RELEASE_SET_NON_RUST_LICENSE_FILES.join(' ')}]
   spec.require_paths = ['lib']
-  spec.license = 'MIT'
+  spec.licenses = ['MIT', 'Apache-2.0', 'BSD-3-Clause']
 end
 `)
   await execFileAsync('gem', ['build', 'erpc-sdk.gemspec'], { cwd: gemRoot })
   const gem = join(directory, 'erpc-sdk-0.11.0.gem')
   await cp(join(gemRoot, 'erpc-sdk-0.11.0.gem'), gem)
-  assert.deepEqual((await inspectReleaseSetRubyGemBytes({ filePath: gem, name: 'erpc-sdk', version: '0.11.0' })).sort(), ['LICENSE', 'README.md', 'lib/erpc_sdk.rb'].sort())
+  const gemFiles = ['README.md', 'lib/erpc_sdk.rb', ...RELEASE_SET_NON_RUST_LICENSE_FILES]
+  const inspectGem = async filePath => inspectReleaseSetArtifactBytes({ kind: 'rubygems', filename: 'erpc-sdk-0.11.0.gem', name: 'erpc-sdk', version: '0.11.0', sha256: await sha256File(filePath), files: gemFiles }, filePath, 'c'.repeat(40))
+  assert.deepEqual((await inspectGem(gem)).members.sort(), gemFiles.toSorted())
   const mutateGemScript = `import io, sys, tarfile, gzip
 source, output, mode = sys.argv[1:]
 with tarfile.open(source, 'r:') as outer:
@@ -1716,7 +1265,7 @@ with tarfile.open(output, 'w:') as outer:
   for (const mode of ['extra-outer', 'spec-payload']) {
     const mutated = join(directory, `gem-${mode}.gem`)
     await execFileAsync('python3', ['-c', mutateGemScript, gem, mutated, mode])
-    await assert.rejects(() => inspectReleaseSetRubyGemBytes({ filePath: mutated, name: 'erpc-sdk', version: '0.11.0' }), /outer member|specification\/data|mismatch/)
+    await assert.rejects(() => inspectGem(mutated), /outer member|specification\/data|mismatch/)
   }
 })
 
@@ -1726,9 +1275,9 @@ test('B1 npm observer executes actual HTTP/process/crypto-policy/consumer paths 
   const pythonPath = (await execFileAsync('which', ['python3'])).stdout.trim()
   const packageRoot = join(directory, 'package-root')
   await mkdir(join(packageRoot, 'package', 'dist'), { recursive: true })
-  await writeFile(join(packageRoot, 'package', 'package.json'), JSON.stringify({ name: '@elsoul/erpc-sdk', version: '0.9.1', exports: { '.': { require: './dist/index.cjs', import: './dist/index.mjs' } } }))
-  await writeFile(join(packageRoot, 'package', 'LICENSE'), 'MIT\n')
-  await writeFile(join(packageRoot, 'package', 'README.md'), '# historical fixture\n')
+  await writeFile(join(packageRoot, 'package', 'package.json'), JSON.stringify({ name: '@elsoul/erpc-sdk', version: '0.9.1', license: RELEASE_SET_NON_RUST_LICENSE_PROFILE, exports: { '.': { require: './dist/index.cjs', import: './dist/index.mjs' } } }))
+  await copyLicenceFiles('typescript', join(packageRoot, 'package'))
+  await writeFile(join(packageRoot, 'package', 'README.md'), '# fixture\n')
   await writeFile(join(packageRoot, 'package', 'dist', 'index.cjs'), 'module.exports = { ok: true }\n')
   await writeFile(join(packageRoot, 'package', 'dist', 'index.mjs'), 'export const ok = true\n')
   const archive = join(directory, 'elsoul-erpc-sdk-0.9.1.tgz')
@@ -1737,7 +1286,7 @@ test('B1 npm observer executes actual HTTP/process/crypto-policy/consumer paths 
   const archiveSha256 = sha256Hex(archiveBytes)
   const archiveSha512 = (await import('node:crypto')).createHash('sha512').update(archiveBytes).digest('hex')
   const integrity = `sha512-${(await import('node:crypto')).createHash('sha512').update(archiveBytes).digest('base64')}`
-  const descriptor = { kind: 'npm', filename: 'elsoul-erpc-sdk-0.9.1.tgz', name: '@elsoul/erpc-sdk', version: '0.9.1', profile: 'legacy', sha256: archiveSha256, files: ['package', 'package/dist', 'package/LICENSE', 'package/README.md', 'package/dist/index.cjs', 'package/dist/index.mjs', 'package/package.json'] }
+  const descriptor = { kind: 'npm', filename: 'elsoul-erpc-sdk-0.9.1.tgz', name: '@elsoul/erpc-sdk', version: '0.9.1', sha256: archiveSha256, files: ['package', 'package/dist', 'package/LICENSE', 'package/LICENSES', 'package/LICENSES/Apache-2.0.txt', 'package/LICENSES/BSD-3-Clause-Google-Protobuf.txt', 'package/THIRD_PARTY_NOTICES.md', 'package/README.md', 'package/dist/index.cjs', 'package/dist/index.mjs', 'package/package.json'] }
   const metadata = { name: descriptor.name, version: descriptor.version, dist: { tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz', integrity } }
   const sourceCommit = '4'.repeat(40)
   const publisher = { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', sourceCommit, workflowPath: '.github/workflows/release.yml', ref: 'refs/heads/main', event: 'workflow_dispatch', environment: 'npm', publisherRunId: '39871872971', publisherAttempt: '1' }
@@ -1908,7 +1457,7 @@ test('B1 synthetic npm archive inspection covers two future versions from actual
   }
 })
 
-test('future profile binds exact source bytes, Python metadata paths, and explicit Go mode', async t => {
+test('future profile binds exact source bytes, Python metadata paths, and the Go inventory', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-release-set-profile-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const npmRoot = join(directory, 'npm-root')
@@ -1940,15 +1489,15 @@ test('future profile binds exact source bytes, Python metadata paths, and explic
 
   const goRoot = join(directory, 'go-future')
   await cp(new URL('../packages/go', import.meta.url), goRoot, { recursive: true })
-  assert.equal((await buildGoInventory(goRoot, { profile: 'future' })).files.some(file => file.path === 'LICENSES/Apache-2.0.txt'), true)
+  assert.equal((await buildGoInventory(goRoot)).files.some(file => file.path === 'LICENSES/Apache-2.0.txt'), true)
   await writeFile(join(goRoot, 'LICENSE'), '')
   await writeFile(join(goRoot, 'THIRD_PARTY_NOTICES.md'), 'aa9ba2c13b2a9348059b38110e64af39849a0377\nproto/sui/rpc/v2/ledger_service.proto\nproto/google/protobuf/timestamp.proto\n')
-  await assert.rejects(() => buildGoInventory(goRoot, { profile: 'future' }), /not bound to the current source/)
-  const historicalGo = join(directory, 'go-historical')
-  await mkdir(historicalGo)
-  await writeFile(join(historicalGo, 'LICENSE'), 'MIT\n')
-  await writeFile(join(historicalGo, 'go.mod'), 'module github.com/elsoul/erpc-sdk/packages/go\n\ngo 1.22\n')
-  assert.equal((await buildGoInventory(historicalGo)).files.length, 2)
+  await assert.rejects(() => buildGoInventory(goRoot), /not bound to the current source/)
+  const bareGo = join(directory, 'go-without-licences')
+  await mkdir(bareGo)
+  await cp(new URL('../packages/go/LICENSE', import.meta.url), join(bareGo, 'LICENSE'))
+  await cp(new URL('../packages/go/go.mod', import.meta.url), join(bareGo, 'go.mod'))
+  await assert.rejects(() => buildGoInventory(bareGo), /Go inventory is missing LICENSES\/Apache-2\.0\.txt/)
 })
 
 test('B1 carries A3 recomputed ZIP/API binding, member-set, and symlink regressions', async t => {
@@ -1969,12 +1518,12 @@ test('B1 carries A3 recomputed ZIP/API binding, member-set, and symlink regressi
   assert.equal((await verifyReleaseSetArtifactZip(expected)).members[0], 'release-set-binding.json')
 
   const nestedConsumed = join(directory, 'nested-consumed')
-  await mkdir(join(nestedConsumed, 'recovery-bundle'), { recursive: true })
-  await writeFile(join(nestedConsumed, 'recovery-bundle', 'release-set-plan.json'), Buffer.from('{"source":"M"}\n'))
+  await mkdir(join(nestedConsumed, 'nested-bundle'), { recursive: true })
+  await writeFile(join(nestedConsumed, 'nested-bundle', 'release-set-plan.json'), Buffer.from('{"source":"M"}\n'))
   const nestedZip = join(directory, 'nested.zip')
-  await execFileAsync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.write(sys.argv[2],"recovery-bundle/release-set-plan.json"); z.close()', nestedZip, join(nestedConsumed, 'recovery-bundle', 'release-set-plan.json')])
+  await execFileAsync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.write(sys.argv[2],"nested-bundle/release-set-plan.json"); z.close()', nestedZip, join(nestedConsumed, 'nested-bundle', 'release-set-plan.json')])
   const nestedMetadata = { id: 53, name: 'release-set-binding-51-1', expired: false, size_in_bytes: (await stat(nestedZip)).size, digest: `sha256:${await sha256File(nestedZip)}`, archive_download_url: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/artifacts/53/zip' }
-  assert.deepEqual((await verifyReleaseSetArtifactZip({ zipFile: nestedZip, metadata: nestedMetadata, expectedId: '53', consumedDirectory: nestedConsumed, expectedName: 'release-set-binding-51-1' })).members, ['recovery-bundle/release-set-plan.json'])
+  assert.deepEqual((await verifyReleaseSetArtifactZip({ zipFile: nestedZip, metadata: nestedMetadata, expectedId: '53', consumedDirectory: nestedConsumed, expectedName: 'release-set-binding-51-1' })).members, ['nested-bundle/release-set-plan.json'])
 
   const changedZip = await makeZip('changed.zip', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("release-set-binding.json",b"{\\"kind\\":\\"different\\"}\\n"); z.close()')
   const changedMetadata = await metadataFor(changedZip)
@@ -1995,8 +1544,8 @@ test('B1 default subprocess timeout kills a child that ignores SIGTERM', async t
   const pythonPath = (await execFileAsync('which', ['python3'])).stdout.trim()
   const packageRoot = join(directory, 'package-root')
   await mkdir(join(packageRoot, 'package', 'dist'), { recursive: true })
-  await writeFile(join(packageRoot, 'package', 'package.json'), JSON.stringify({ name: '@elsoul/erpc-sdk', version: '1.2.3', main: 'dist/index.js' }))
-  await writeFile(join(packageRoot, 'package', 'LICENSE'), 'MIT\n')
+  await writeFile(join(packageRoot, 'package', 'package.json'), JSON.stringify({ name: '@elsoul/erpc-sdk', version: '1.2.3', main: 'dist/index.js', license: RELEASE_SET_NON_RUST_LICENSE_PROFILE }))
+  await copyLicenceFiles('typescript', join(packageRoot, 'package'))
   await writeFile(join(packageRoot, 'package', 'README.md'), '# timeout\n')
   await writeFile(join(packageRoot, 'package', 'dist', 'index.js'), 'module.exports = {}\n')
   const archive = join(directory, 'elsoul-erpc-sdk-1.2.3.tgz')
@@ -2004,7 +1553,7 @@ test('B1 default subprocess timeout kills a child that ignores SIGTERM', async t
   const bytes = await readFile(archive)
   const sha256 = sha256Hex(bytes)
   const integrity = `sha512-${(await import('node:crypto')).createHash('sha512').update(bytes).digest('base64')}`
-  const descriptor = { kind: 'npm', filename: 'elsoul-erpc-sdk-1.2.3.tgz', name: '@elsoul/erpc-sdk', version: '1.2.3', profile: 'legacy', sha256, files: ['package', 'package/dist', 'package/LICENSE', 'package/README.md', 'package/dist/index.js', 'package/package.json'] }
+  const descriptor = { kind: 'npm', filename: 'elsoul-erpc-sdk-1.2.3.tgz', name: '@elsoul/erpc-sdk', version: '1.2.3', sha256, files: ['package', 'package/dist', 'package/LICENSE', 'package/LICENSES', 'package/LICENSES/Apache-2.0.txt', 'package/LICENSES/BSD-3-Clause-Google-Protobuf.txt', 'package/THIRD_PARTY_NOTICES.md', 'package/README.md', 'package/dist/index.js', 'package/package.json'] }
   const metadata = { name: descriptor.name, version: descriptor.version, dist: { tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-1.2.3.tgz', integrity } }
   const sourceCommit = '4'.repeat(40)
   const root = join(directory, 'work')
@@ -2032,7 +1581,7 @@ test('B1 canonical output boundary preserves a sentinel behind a symlinked repos
   t.after(() => rm(fixture, { recursive: true, force: true }))
   const fakeRepo = join(fixture, 'synthetic-repository')
   await mkdir(join(fakeRepo, 'work'), { recursive: true })
-  for (const file of ['scripts/verify-release.mjs', 'scripts/recovery-0120-context.mjs', 'scripts/rust-archive-profiles.mjs', 'registry/ruby-lockfile.mjs']) {
+  for (const file of ['scripts/verify-release.mjs', 'scripts/rust-archive-profiles.mjs', 'registry/ruby-lockfile.mjs']) {
     await cp(new URL(`../${file}`, import.meta.url), join(fakeRepo, file))
   }
   const alias = join(fixture, 'external-alias')
@@ -2049,13 +1598,17 @@ test('B2 PyPI observer executes wheel/sdist byte, attestation, partial, and cons
   t.after(() => rm(directory, { recursive: true, force: true }))
   const pythonPath = (await execFileAsync('which', ['python3'])).stdout.trim()
   const wheel = join(directory, 'erpc_sdk-1.2.3-py3-none-any.whl'); const sdist = join(directory, 'erpc_sdk-1.2.3.tar.gz')
-  await execFileAsync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("erpc_sdk/__init__.py","__version__ = \'1.2.3\'\\n"); z.writestr("erpc_sdk-1.2.3.dist-info/METADATA","Name: erpc-sdk\\nVersion: 1.2.3\\n"); z.writestr("erpc_sdk-1.2.3.dist-info/LICENSE","MIT\\n"); z.close()', wheel])
-  const sdistRoot = join(directory, 'sdist-root', 'erpc_sdk-1.2.3'); await mkdir(sdistRoot, { recursive: true })
-  await writeFile(join(sdistRoot, 'PKG-INFO'), 'Name: erpc-sdk\nVersion: 1.2.3\n'); await writeFile(join(sdistRoot, 'LICENSE'), 'MIT\n'); await writeFile(join(sdistRoot, 'erpc_sdk.py'), '__version__ = "1.2.3"\n')
+  const coreMetadata = `Metadata-Version: 2.4\nName: erpc-sdk\nVersion: 1.2.3\nLicense-Expression: ${RELEASE_SET_NON_RUST_LICENSE_PROFILE}\n${RELEASE_SET_NON_RUST_LICENSE_FILES.map(file => `License-File: ${file}\n`).join('')}`
+  const wheelRoot = join(directory, 'wheel-root'); const distInfo = join(wheelRoot, 'erpc_sdk-1.2.3.dist-info')
+  await copyLicenceFiles('python', distInfo); await writeFile(join(distInfo, 'METADATA'), coreMetadata)
+  await mkdir(join(wheelRoot, 'erpc_sdk')); await writeFile(join(wheelRoot, 'erpc_sdk', '__init__.py'), "__version__ = '1.2.3'\n")
+  await execFileAsync('zip', ['-q', '-D', '-r', wheel, '.'], { cwd: wheelRoot })
+  const sdistRoot = join(directory, 'sdist-root', 'erpc_sdk-1.2.3')
+  await copyLicenceFiles('python', sdistRoot); await writeFile(join(sdistRoot, 'PKG-INFO'), coreMetadata); await writeFile(join(sdistRoot, 'erpc_sdk.py'), '__version__ = "1.2.3"\n')
   await execFileAsync('tar', ['-czf', sdist, '-C', join(directory, 'sdist-root'), 'erpc_sdk-1.2.3'], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
   const wheelBytes = await readFile(wheel); const sdistBytes = await readFile(sdist); const wheelSha = sha256Hex(wheelBytes); const sdistSha = sha256Hex(sdistBytes)
-  const wheelDescriptor = { kind: 'pypi-wheel', filename: 'erpc_sdk-1.2.3-py3-none-any.whl', name: 'erpc-sdk', version: '1.2.3', profile: 'legacy', sha256: wheelSha, files: ['erpc_sdk/__init__.py', 'erpc_sdk-1.2.3.dist-info/LICENSE', 'erpc_sdk-1.2.3.dist-info/METADATA'] }
-  const sdistDescriptor = { kind: 'pypi-sdist', filename: 'erpc_sdk-1.2.3.tar.gz', name: 'erpc-sdk', version: '1.2.3', profile: 'legacy', sha256: sdistSha, files: ['erpc_sdk-1.2.3', 'erpc_sdk-1.2.3/LICENSE', 'erpc_sdk-1.2.3/PKG-INFO', 'erpc_sdk-1.2.3/erpc_sdk.py'] }
+  const wheelDescriptor = { kind: 'pypi-wheel', filename: 'erpc_sdk-1.2.3-py3-none-any.whl', name: 'erpc-sdk', version: '1.2.3', sha256: wheelSha, files: ['erpc_sdk/__init__.py', 'erpc_sdk-1.2.3.dist-info/METADATA', ...RELEASE_SET_NON_RUST_LICENSE_FILES.map(file => `erpc_sdk-1.2.3.dist-info/${file}`)] }
+  const sdistDescriptor = { kind: 'pypi-sdist', filename: 'erpc_sdk-1.2.3.tar.gz', name: 'erpc-sdk', version: '1.2.3', sha256: sdistSha, files: ['erpc_sdk-1.2.3', 'erpc_sdk-1.2.3/LICENSES', 'erpc_sdk-1.2.3/PKG-INFO', 'erpc_sdk-1.2.3/erpc_sdk.py', ...RELEASE_SET_NON_RUST_LICENSE_FILES.map(file => `erpc_sdk-1.2.3/${file}`)] }
   const base = 'https://files.pythonhosted.org/packages/test/'; const metadata = { info: { name: 'erpc-sdk', version: '1.2.3' }, urls: [{ filename: wheelDescriptor.filename, url: `${base}${wheelDescriptor.filename}`, packagetype: 'bdist_wheel', yanked: false, digests: { sha256: wheelSha } }, { filename: sdistDescriptor.filename, url: `${base}${sdistDescriptor.filename}`, packagetype: 'sdist', yanked: false, digests: { sha256: sdistSha } }] }
   const sourceCommit = '4'.repeat(40); const invocation = 'https://github.com/elsoul/erpc-sdk/actions/runs/39871872971/attempts/1'; const claims = { claims: Object.fromEntries([[8, 'https://token.actions.githubusercontent.com'], [9, 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main'], [10, sourceCommit], [12, 'https://github.com/elsoul/erpc-sdk'], [13, sourceCommit], [14, 'refs/heads/main'], [15, '1429568627'], [18, 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main'], [19, sourceCommit], [20, 'workflow_dispatch'], [21, invocation]].map(([key, value]) => [`1.3.6.1.4.1.57264.1.${key}`, value])), publisher: { kind: 'GitHub', repository: 'elsoul/erpc-sdk', workflow: 'release.yml', environment: 'pypi' } }
   let partialMode = false; let sdistOnly = false; let retryDownload = false; const retryStatuses = []; const request = async url => {
@@ -2100,18 +1653,18 @@ test('B3 RubyGems observer binds exact bytes and isolated Ruby 3.1/3.4 consumers
   const gemRoot = join(directory, 'gem-root')
   await mkdir(join(gemRoot, 'lib'), { recursive: true })
   await writeFile(join(gemRoot, 'lib', 'erpc_sdk.rb'), 'module ERPC; VERSION = "1.2.3"; end\n')
-  await writeFile(join(gemRoot, 'LICENSE'), 'MIT\n')
+  await copyLicenceFiles('ruby', gemRoot)
   await writeFile(join(gemRoot, 'README.md'), '# SDK\n')
   await writeFile(join(gemRoot, 'erpc-sdk.gemspec'), `Gem::Specification.new do |spec|
   spec.name = 'erpc-sdk'
   spec.version = '1.2.3'
   spec.summary = 'B3 fixture'
   spec.authors = ['fixture']
-  spec.files = %w[LICENSE README.md lib/erpc_sdk.rb]
+  spec.files = %w[README.md lib/erpc_sdk.rb ${RELEASE_SET_NON_RUST_LICENSE_FILES.join(' ')}]
   spec.require_paths = ['lib']
   spec.add_runtime_dependency 'base64', '0.2.0'
   spec.add_runtime_dependency 'digest-keccak', '0.0.7'
-  spec.license = 'MIT'
+  spec.licenses = ['MIT', 'Apache-2.0', 'BSD-3-Clause']
 end
 `)
   await execFileAsync(ruby34, ['-S', 'gem', 'build', 'erpc-sdk.gemspec'], { cwd: gemRoot })
@@ -2119,8 +1672,7 @@ end
   await cp(join(gemRoot, `erpc-sdk-${version}.gem`), gemFile)
   const gemBytes = await readFile(gemFile)
   const gemSha = sha256Hex(gemBytes)
-  const archiveFiles = (await inspectReleaseSetRubyGemBytes({ filePath: gemFile, name: 'erpc-sdk', version })).sort()
-  const descriptor = { kind: 'rubygems', filename: `erpc-sdk-${version}.gem`, name: 'erpc-sdk', version, profile: 'legacy', sha256: gemSha, files: archiveFiles }
+  const descriptor = { kind: 'rubygems', filename: `erpc-sdk-${version}.gem`, name: 'erpc-sdk', version, sha256: gemSha, files: ['README.md', 'lib/erpc_sdk.rb', ...RELEASE_SET_NON_RUST_LICENSE_FILES] }
   const sourceCommit = '4'.repeat(40)
   const metadataUrl = `https://rubygems.org/api/v2/rubygems/erpc-sdk/versions/${version}.json`
   const downloadUrl = `https://rubygems.org/downloads/erpc-sdk-${version}.gem`
@@ -2434,16 +1986,16 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
   }
   const goTool = join(directory, 'go-fixture'); const gitTool = join(directory, 'git-fixture'); const commands = []
   const runObserverCase = async options => {
-    const { version, name, caseSourceCommit = sourceCommit, shouldComplete = true, rejection } = options
+    const { version, name, shouldComplete = true, rejection } = options
     const planSha256 = Object.hasOwn(options, 'planSha256') ? options.planSha256 : 'a'.repeat(64)
     const proxyOriginRef = Object.hasOwn(options, 'proxyOriginRef') ? options.proxyOriginRef : `refs/tags/packages/go/${version}`
     const directOriginRef = Object.hasOwn(options, 'directOriginRef') ? options.directOriginRef : proxyOriginRef
-    const fixture = await makeFixture(version, name); const origin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: caseSourceCommit, Subdir: 'packages/go' }
+    const fixture = await makeFixture(version, name); const origin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: sourceCommit, Subdir: 'packages/go' }
     const run = async (command, args, options = {}) => {
       commands.push({ command, args, options })
       if (args[0] === '--version') return { exitCode: 0, stdout: 'Python 3.12.11\n', stderr: '' }
       if (args[0] === 'version') return { exitCode: 0, stdout: 'go version go1.26.11 linux/arm64\n', stderr: '' }
-      if (args.includes('ls-remote')) return { exitCode: 0, stdout: `${caseSourceCommit}\trefs/tags/packages/go/${version}\n`, stderr: '' }
+      if (args.includes('ls-remote')) return { exitCode: 0, stdout: `${sourceCommit}\trefs/tags/packages/go/${version}\n`, stderr: '' }
       if (args[0] === 'mod' && args[1] === 'download' && args[2] === '-json') {
         const cacheRoot = options.env.GOMODCACHE; const receiptRoot = join(cacheRoot, 'download'); await mkdir(receiptRoot, { recursive: true }); const cacheName = version.replaceAll('.', '-'); const zip = join(receiptRoot, `${cacheName}.zip`); const info = join(receiptRoot, `${cacheName}.info`); const goMod = join(receiptRoot, `${cacheName}.mod`); const dir = join(cacheRoot, 'pkg', cacheName); await cp(fixture.zipPath, zip); await cp(fixture.infoPath, info); await cp(fixture.goModPath, goMod); await mkdir(dir, { recursive: true }); return { exitCode: 0, stdout: JSON.stringify({ Path: module, Version: version, Info: info, GoMod: goMod, Zip: zip, Dir: dir, Sum: sum, GoModSum: sum, Origin: { ...origin, Ref: options.env.GOPROXY === 'direct' ? directOriginRef : proxyOriginRef }, Reuse: false }), stderr: '' }
       }
@@ -2451,7 +2003,7 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
       if (args[0] === 'run') return { exitCode: 0, stdout: '', stderr: '' }
       throw new Error(`unexpected Go fixture command ${command} ${args.join(' ')}`)
     }
-    const input = { descriptor: { module, version, tag: `packages/go/${version}`, sourceCommit: caseSourceCommit, inventory: fixture.inventory }, planSha256, preparation: { sourceCommit: '8'.repeat(40), runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: planSha256 ?? 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit: '8'.repeat(40) }, workDir: join(directory, `work-${name}`), outputFile: join(directory, `receipt-${name}.json`), toolPaths: { go: goTool, git: gitTool, python3: '/usr/bin/python3' } }
+    const input = { descriptor: { module, version, tag: `packages/go/${version}`, sourceCommit, inventory: fixture.inventory }, planSha256, preparation: { sourceCommit: '8'.repeat(40), runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: planSha256 ?? 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit: '8'.repeat(40) }, workDir: join(directory, `work-${name}`), outputFile: join(directory, `receipt-${name}.json`), toolPaths: { go: goTool, git: gitTool, python3: '/usr/bin/python3' } }
     await mkdir(input.workDir)
     if (shouldComplete) {
       const receipt = await observeGoModule(input, { run, now: (() => { let value = 0; return () => value += 1 })(), sleep: async () => {} })
@@ -2473,22 +2025,6 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
   }
   assert.equal(commands.filter(command => command.args[0] === 'mod' && command.args[1] === 'tidy').length, 4)
 
-  const recoveryVersion = 'v0.12.0'
-  const recoveryProxyRef = 'refs/tags/non-rust-v0.12.0'
-  const recoveryDirectRef = 'refs/tags/packages/go/v0.12.0'
-  const recoveryAlias = await runObserverCase({ version: recoveryVersion, name: 'recovery-proxy-alias', caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, proxyOriginRef: recoveryProxyRef, directOriginRef: recoveryDirectRef })
-  assert.equal(recoveryAlias.receipt.proxy.origin.Ref, recoveryProxyRef)
-  assert.equal(recoveryAlias.receipt.direct.origin.Ref, recoveryDirectRef)
-  assert.equal(recoveryAlias.persisted.proxy.origin.Ref, recoveryProxyRef)
-  assert.equal(recoveryAlias.persisted.direct.origin.Ref, recoveryDirectRef)
-  await runObserverCase({ version: recoveryVersion, name: 'recovery-canonical', caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryDirectRef })
-  const recoveryCaseDefaults = { version: recoveryVersion, caseSourceCommit: recovery0120.sourceM, planSha256: recovery0120.planSha256, directOriginRef: recoveryDirectRef }
-  for (const options of [
-    { name: 'recovery-unrelated-ref', proxyOriginRef: 'refs/tags/non-rust-v0.11.0', rejection: /Go proxy origin ref mismatch/ },
-    { name: 'recovery-direct-alias', proxyOriginRef: recoveryDirectRef, directOriginRef: recoveryProxyRef, rejection: /Go direct origin ref mismatch/ },
-    { name: 'recovery-other-version', version: 'v0.11.0', proxyOriginRef: recoveryProxyRef, directOriginRef: 'refs/tags/packages/go/v0.11.0', rejection: /Go proxy origin ref mismatch/ },
-  ]) await runObserverCase({ ...recoveryCaseDefaults, ...options, shouldComplete: false })
-
   const releaseCommitVersion = 'v1.2.6'
   const releaseCommitDirectRef = `refs/tags/packages/go/${releaseCommitVersion}`
   for (const [name, proxyOriginRef] of [['release-tag-proxy-ref', `refs/tags/non-rust-${releaseCommitVersion}`], ['main-proxy-ref', 'refs/heads/main']]) {
@@ -2498,6 +2034,8 @@ test('B5 Go observer binds proxy/direct receipts, ZIP inventory, and command seq
     assert.equal(result.persisted.proxy.origin.Ref, proxyOriginRef)
     assert.equal(result.persisted.direct.origin.Ref, releaseCommitDirectRef)
   }
+  await runObserverCase({ version: releaseCommitVersion, name: 'other-release-proxy-ref', proxyOriginRef: 'refs/tags/non-rust-v1.2.5', directOriginRef: releaseCommitDirectRef, shouldComplete: false, rejection: /Go proxy origin ref mismatch/ })
+  await runObserverCase({ version: releaseCommitVersion, name: 'release-tag-direct-ref', proxyOriginRef: releaseCommitDirectRef, directOriginRef: `refs/tags/non-rust-${releaseCommitVersion}`, shouldComplete: false, rejection: /Go direct origin ref mismatch/ })
   await runObserverCase({ version: releaseCommitVersion, name: 'unrelated-branch-proxy-ref', proxyOriginRef: 'refs/heads/other', directOriginRef: releaseCommitDirectRef, shouldComplete: false, rejection: /Go proxy origin ref mismatch/ })
   const missingProxyRef = await runObserverCase({ version: releaseCommitVersion, name: 'missing-proxy-ref', proxyOriginRef: undefined, directOriginRef: releaseCommitDirectRef })
   assert.equal(Object.hasOwn(missingProxyRef.receipt.proxy.origin, 'Ref'), false)
@@ -2598,10 +2136,6 @@ test('B6 GitHub observer reads paginated releases/assets and rejects races, unsa
     { role: 'release-body', filename: 'release-body.md', sha256: sha256Hex(bytes['release-body.md']), sizeInBytes: bytes['release-body.md'].length },
   ]
   const descriptor = { repository: 'elsoul/erpc-sdk', repositoryId: '1429568627', releaseTag, title: 'SDK release set: non-Rust 0.11.0 / Rust 0.10.0', bodySha256: sha256Hex(body), sourceCommit, releaseId: '777', requirePublic: true, prerelease: false, assets }
-  const snapshotRoot = join(directory, 'snapshot-root'); await mkdir(snapshotRoot); await writeFile(join(snapshotRoot, 'proof.txt'), 'snapshot proof bytes')
-  const snapshotArchive = join(directory, 'snapshot.zip'); await execFileAsync('zip', ['-q', snapshotArchive, 'proof.txt'], { cwd: snapshotRoot })
-  const snapshotManifestBytes = Buffer.from(JSON.stringify({ sourceCommit, receipts: { 'proof.txt': sha256Hex('snapshot proof bytes') } }))
-  const snapshot = { manifestUrl: 'https://api.github.com/repos/elsoul/erpc-sdk/snapshot-manifest.json', manifestSha256: sha256Hex(snapshotManifestBytes), archiveUrl: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/artifacts/990/zip', archiveId: '990', archiveSha256: sha256Hex(await readFile(snapshotArchive)), members: [{ path: 'proof.txt', sha256: sha256Hex('snapshot proof bytes') }] }
   let mode = 'positive'; let tagReads = 0; let assetListCalls = 0; const methods = []; const cdnHeaders = []; const downloadCounts = new Map(); const release = { id: 777, tag_name: releaseTag, name: descriptor.title, body, draft: false, prerelease: false, target_commitish: sourceCommit }
   const server = createServer((request, response) => {
     const authenticated = Boolean(request.headers.authorization)
@@ -2615,8 +2149,6 @@ test('B6 GitHub observer reads paginated releases/assets and rejects races, unsa
     if (url.pathname === '/repos/elsoul/erpc-sdk/releases' && url.searchParams.get('page') === '2') { const listed = mode === 'string-release-id' ? { ...visibleRelease, id: '777' } : mode === 'query-release-id' ? { ...visibleRelease, id: '777?unexpected=1' } : visibleRelease; json(mode === 'duplicate-release' ? [listed, listed] : [listed]); return }
     if (url.pathname === '/repos/elsoul/erpc-sdk/releases/777') { const value = mode === 'draft' ? { ...visibleRelease, draft: true } : mode === 'missing-state' ? { ...visibleRelease, draft: undefined, prerelease: undefined } : visibleRelease; json(value); return }
     if (url.pathname.includes('/git/ref/tags/')) { tagReads += 1; json({ ref: anonymous && mode === 'public-wrong-tag' ? 'refs/tags/wrong-public-tag' : `refs/tags/${releaseTag}`, object: { type: mode === 'tag-tree' ? 'tree' : 'commit', sha: mode === 'tag-moved' && tagReads > 1 ? '9'.repeat(40) : anonymous && mode === 'public-wrong-source' ? '9'.repeat(40) : sourceCommit } }); return }
-    if (url.pathname === '/repos/elsoul/erpc-sdk/snapshot-manifest.json') { json({ sourceCommit, receipts: { 'proof.txt': sha256Hex('snapshot proof bytes') } }); return }
-    if (url.pathname === '/repos/elsoul/erpc-sdk/actions/artifacts/990/zip') { readFile(snapshotArchive).then(bytes => { response.writeHead(200, { 'content-type': 'application/vnd.github+json' }); response.end(bytes) }); return }
     if (url.pathname === '/repos/elsoul/erpc-sdk/releases/777/assets') {
       assetListCalls += 1
       const records = assets.map((asset, index) => ({ id: 7001 + index, name: asset.filename, digest: `sha256:${asset.sha256}`, size: asset.sizeInBytes }))
@@ -2644,7 +2176,7 @@ test('B6 GitHub observer reads paginated releases/assets and rejects races, unsa
   const request = async (url, options) => { const parsed = new URL(url); const headers = { ...options.headers }; if (parsed.hostname === 'api.github.com') headers.authorization = 'Bearer fixture-auth'; else delete headers.authorization; if (parsed.hostname === 'release-assets.githubusercontent.com') cdnHeaders.push({ host: parsed.hostname, authorizationPresent: headers.authorization !== undefined }); const local = await fetch(`http://127.0.0.1:${port}${parsed.pathname}${parsed.search}`, { method: options.method, headers, redirect: 'manual' }); return { status: local.status, headers: Object.fromEntries(local.headers.entries()), body: Buffer.from(await local.arrayBuffer()) } }
   const anonymousRequest = async (url, options) => { const local = await fetch(`http://127.0.0.1:${port}${new URL(url).pathname}${new URL(url).search}`, { method: options.method, headers: options.headers, redirect: 'manual' }); return { status: local.status, headers: Object.fromEntries(local.headers.entries()), body: Buffer.from(await local.arrayBuffer()) } }
   const observe = input => observeGitHubRelease(input, { request, anonymousRequest })
-  const makeInput = name => ({ descriptor, snapshot, planSha256: 'a'.repeat(64), preparation: { sourceCommit, runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit }, workDir: join(directory, `${name}-work`), outputFile: join(directory, `${name}.json`) })
+  const makeInput = name => ({ descriptor, planSha256: 'a'.repeat(64), preparation: { sourceCommit, runId: '74153', runAttempt: '1', artifactId: '74171', bindingArtifactId: '74191', planSha256: 'a'.repeat(64) }, observer: { runId: '89201', runAttempt: '1', workflowPath: '.github/workflows/release.yml', sourceCommit }, workDir: join(directory, `${name}-work`), outputFile: join(directory, `${name}.json`) })
   const noPriorDescriptor = { ...descriptor }; delete noPriorDescriptor.releaseId
   const dynamicNoPriorDescriptor = { ...noPriorDescriptor, assets: noPriorDescriptor.assets.map((asset, index) => index === 0 ? { ...asset, role: 'go-proof' } : asset) }
   const runCase = async (name, expectedFailure = false) => { downloadCounts.clear(); assetListCalls = 0; tagReads = 0; const input = makeInput(name); await mkdir(input.workDir); await writeFile(input.outputFile, JSON.stringify({ schemaVersion: 1, kind: 'github-public-observation', state: 'observed', complete: true })); const result = observe(input); if (expectedFailure) await assert.rejects(result); else return result }
@@ -2734,157 +2266,6 @@ test('B6b anonymous public evidence requires the full approved asset inventory',
   const full = await runCase('full'); assert.equal(full.result.complete, false); assert.equal(full.result.publicRead.complete, true); assert.equal(full.result.publicRead.assets.length, 14); assert.ok(full.trace.some(item => item.authenticated)); assert.ok(full.trace.some(item => !item.authenticated)); assert.ok(full.trace.every(item => item.method === 'GET')); assert.ok(full.trace.filter(item => !item.authenticated).every(item => !item.cookie))
   mode = 'partial'; const partial = await runCase('partial'); assert.equal(partial.result.complete, false); assert.equal(partial.result.publicRead.complete, false); assert.deepEqual(partial.result.publicRead.missingAssets, [filenames.at(-1)]); assert.deepEqual(partial.result.publicRead.observedMissingAssets, [filenames.at(-1)]); assert.deepEqual(partial.result.publicRead.publicMissingAssets, [filenames.at(-1)])
   mode = 'empty'; const empty = await runCase('empty'); assert.equal(empty.result.complete, false); assert.equal(empty.result.publicRead.complete, false); assert.deepEqual(empty.result.publicRead.missingAssets, filenames); assert.deepEqual(empty.result.publicRead.observedMissingAssets, filenames); assert.deepEqual(empty.result.publicRead.publicMissingAssets, filenames)
-})
-
-test('foundation proof aggregate binds observed receipts, auth paths, and attestation claims', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-proof-set-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const plan = buildFoundationPlan({
-    sourceSha: sha,
-    artifacts: foundationArtifacts,
-    goInventory: foundationGoInventory,
-    rustReceipt: foundationRustReceipt,
-    registryPreflight: { npm: { state: 'absent', status: 404 }, pypi: { state: 'absent', status: 404 }, rubygems: { state: 'absent', status: 404 }, rust: { state: 'match', status: 200 } },
-  })
-  const common = { schemaVersion: 1, repository: 'elsoul/erpc-sdk', sourceCommit: sha, planSha256: sha256Hex(canonicalJson(plan)), version: FOUNDATION_VERSION, preparedRunId: '12345', preparedRunAttempt: '1', preparedArtifactId: '45678', observerRunId: '54321', observerAttempt: '1', observedAt: '2026-10-22T00:00:00.000Z' }
-  const provenance = { predicateType: 'https://slsa.dev/provenance/v1', predicate: { buildDefinition: { externalParameters: { workflow: { repository: 'https://github.com/elsoul/erpc-sdk', path: '.github/workflows/release.yml', ref: 'refs/heads/main' } }, internalParameters: { github: { repository_id: '1429568627', event_name: 'workflow_dispatch' } }, resolvedDependencies: [{ digest: { gitCommit: sha } }] } } }
-  const pypiStatement = { predicateType: 'https://docs.pypi.org/attestations/publish/v1', subject: [{ name: foundationArtifacts[1].filename, digest: { sha256: foundationArtifacts[1].sha256 } }] }
-  const pypiClaims = { '1.3.6.1.4.1.57264.1.8': 'https://token.actions.githubusercontent.com', '1.3.6.1.4.1.57264.1.9': 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', '1.3.6.1.4.1.57264.1.12': 'https://github.com/elsoul/erpc-sdk', '1.3.6.1.4.1.57264.1.13': sha, '1.3.6.1.4.1.57264.1.14': 'refs/heads/main', '1.3.6.1.4.1.57264.1.15': '1429568627', '1.3.6.1.4.1.57264.1.18': 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', '1.3.6.1.4.1.57264.1.19': sha, '1.3.6.1.4.1.57264.1.20': 'workflow_dispatch' }
-  const sum = `h1:${Buffer.from('a'.repeat(32)).toString('base64')}`
-  const receipts = {
-    'npm-proof.json': { ...common, registry: 'npmjs.org', identity: '@elsoul/erpc-sdk', state: 'published', tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz', integrity: 'sha512-test', expectedSha256: foundationArtifacts[0].sha256, observedSha256: foundationArtifacts[0].sha256, provenance, certificateClaims: { '1.3.6.1.4.1.57264.1.8': 'https://token.actions.githubusercontent.com', '1.3.6.1.4.1.57264.1.9': 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', '1.3.6.1.4.1.57264.1.13': sha, '1.3.6.1.4.1.57264.1.14': 'refs/heads/main', '1.3.6.1.4.1.57264.1.19': sha, '1.3.6.1.4.1.57264.1.15': '1429568627', '1.3.6.1.4.1.57264.1.18': 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main', '1.3.6.1.4.1.57264.1.20': 'workflow_dispatch' }, auth: { requested: true, uploadAttempted: true, uploadOutcome: 'success', publicProvenanceObserved: true } },
-    'pypi-proof.json': { ...common, registry: 'pypi.org', identity: 'erpc-sdk', state: 'published', files: [
-      { filename: foundationArtifacts[1].filename, url: 'https://files.pythonhosted.org/wheel', sha256: foundationArtifacts[1].sha256, yanked: false, attestations: [pypiStatement], certificateClaims: pypiClaims },
-      { filename: foundationArtifacts[2].filename, url: 'https://files.pythonhosted.org/sdist', sha256: foundationArtifacts[2].sha256, yanked: false, attestations: [pypiStatement], certificateClaims: pypiClaims },
-    ], auth: { requested: true, uploadAttempted: true, uploadOutcome: 'success', attestationsVerified: true } },
-    'rubygems-proof.json': { ...common, registry: 'rubygems.org', identity: 'erpc-sdk', state: 'published', sha256: foundationArtifacts[3].sha256, auth: { requested: true, uploadAttempted: true, credentialObserved: true }, credentialCleanup: { envCleared: true, filesCleared: true }, consumer: { installed: true } },
-    'rust-proof.json': { ...common, registry: 'crates.io', identity: 'erpc-sdk', version: '0.10.0', sourceCommit: FOUNDATION_RUST_SOURCE, foundationSourceCommit: sha, sha256: FOUNDATION_RUST_SHA256, registryStatus: 200, yanked: false, downloadStatus: 200, auth: { requested: false, uploadAttempted: false } },
-    'tag-proof.json': { ...common, registry: 'github.com', tags: { release: { ref: 'refs/tags/non-rust-v0.9.1', sha }, go: { ref: 'refs/tags/packages/go/v0.9.1', sha } }, auth: { requested: true, writeObserved: true } },
-    'go-proof.json': { ...common, registry: 'proxy.golang.org', version: 'v0.9.1', module: 'github.com/elsoul/erpc-sdk/packages/go', sum, goModSum: sum, originHash: sha, originSubdir: 'packages/go', directOriginHash: sha, directOriginSubdir: 'packages/go', zipSha256: hash, auth: { requested: false, uploadAttempted: false } },
-  }
-  for (const [file, receipt] of Object.entries(receipts)) await writeFile(join(directory, file), JSON.stringify(receipt))
-  const manifestFile = join(directory, 'foundation-proof-manifest.json')
-  const manifest = await verifyFoundationProofSet({ plan, proofDirectory: directory, manifestFile, expected: { runId: '12345', runAttempt: '1', artifactId: '45678' } })
-  assert.equal(manifest.state, 'complete')
-  const boundManifest = await verifyFoundationProofSet({ plan, proofDirectory: directory, manifestFile, expected: { runId: '12345', runAttempt: '1', artifactId: '45678', receiptArtifactId: '56789' } })
-  assert.equal(boundManifest.proofReceiptsArtifactId, '56789')
-  const planFile = `${directory}-foundation-plan.json`
-  t.after(() => rm(planFile, { force: true }))
-  await writeFile(planFile, `${canonicalJson(plan)}\n`)
-  const cliEnvironment = { FOUNDATION_PLAN_FILE: planFile, FOUNDATION_PROOF_DIR: directory, FOUNDATION_PROOF_MANIFEST_FILE: manifestFile, FOUNDATION_PREPARED_RUN_ID: '12345', FOUNDATION_PREPARED_RUN_ATTEMPT: '1', FOUNDATION_PREPARED_ARTIFACT_ID: '45678', FOUNDATION_PROOF_RECEIPTS_ARTIFACT_ID: '56789' }
-  await runVerifierCli(['--foundation-proof-verify'], cliEnvironment)
-  assert.equal(JSON.parse(await readFile(manifestFile, 'utf8')).proofReceiptsArtifactId, '56789')
-  await assert.rejects(runVerifierCli(['--foundation-proof-verify'], { ...cliEnvironment, FOUNDATION_PROOF_RECEIPTS_ARTIFACT_ID: '99999' }), /receipts artifact binding mismatch/)
-  await runVerifierCli(['--foundation-proof-verify'], { ...cliEnvironment, FOUNDATION_PROOF_RECEIPTS_ARTIFACT_ID: undefined })
-  assert.equal(JSON.parse(await readFile(manifestFile, 'utf8')).proofReceiptsArtifactId, '56789')
-  const tampered = { ...receipts['tag-proof.json'], tags: { ...receipts['tag-proof.json'].tags, go: { ref: 'refs/tags/packages/go/v0.9.1', sha: 'c'.repeat(40) } } }
-  await writeFile(join(directory, 'tag-proof.json'), JSON.stringify(tampered))
-  await assert.rejects(() => verifyFoundationProofSet({ plan, proofDirectory: directory, manifestFile, expected: { runId: '12345', runAttempt: '1', artifactId: '45678' } }))
-})
-
-test('foundation registry states keep HTTP failures distinct from absence and support PyPI subsets', () => {
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'npm', status: 403, body: '', expectedVersion: FOUNDATION_VERSION }).state, 'http-error')
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'npm', status: 404, body: '', expectedVersion: FOUNDATION_VERSION }).state, 'absent')
-  const npm = JSON.stringify({ name: '@elsoul/erpc-sdk', version: FOUNDATION_VERSION, dist: { integrity: 'sha512-test', tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz' } })
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'npm', status: 200, body: npm, expectedVersion: FOUNDATION_VERSION }).state, 'match')
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'npm', status: 200, body: JSON.stringify({ versions: { '0.9.1': JSON.parse(npm) } }), expectedVersion: FOUNDATION_VERSION }).state, 'malformed')
-  const pypi = JSON.stringify({ info: { name: 'erpc-sdk', version: FOUNDATION_VERSION }, urls: [{ filename: 'erpc_sdk-0.9.1-py3-none-any.whl', packagetype: 'bdist_wheel', digests: { sha256: '2'.repeat(64) }, yanked: false, url: 'https://files.pythonhosted.org/wheel' }] })
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'pypi', status: 200, body: pypi, expectedVersion: FOUNDATION_VERSION, expectedArtifacts: ['erpc_sdk-0.9.1-py3-none-any.whl', 'erpc_sdk-0.9.1.tar.gz'] }).state, 'partial')
-  const ruby = JSON.stringify({ name: 'erpc-sdk', version: FOUNDATION_VERSION, sha: '4'.repeat(64), platform: 'ruby' })
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'rubygems', status: 200, body: ruby, expectedVersion: FOUNDATION_VERSION, expectedSha256: '9'.repeat(64) }).state, 'conflict')
-  assert.equal(classifyFoundationRegistryResponse({ registry: 'rubygems', status: 200, body: ruby.replace('"ruby"', '"x86_64-linux"'), expectedVersion: FOUNDATION_VERSION, expectedSha256: '4'.repeat(64) }).state, 'malformed')
-  assert.deepEqual(validateFoundationPyPIResponse({ body: JSON.stringify({ info: { name: 'erpc-sdk', version: FOUNDATION_VERSION }, urls: [
-    { filename: 'erpc_sdk-0.9.1-py3-none-any.whl', packagetype: 'bdist_wheel', yanked: false, url: 'https://files.pythonhosted.org/wheel', digests: { sha256: '2'.repeat(64) }, attestations: [{ url: 'https://pypi.org/attestation/wheel' }] },
-    { filename: 'erpc_sdk-0.9.1.tar.gz', packagetype: 'sdist', yanked: false, url: 'https://files.pythonhosted.org/sdist', digests: { sha256: '3'.repeat(64) }, attestations: [{ url: 'https://pypi.org/attestation/sdist' }] },
-  ] }), expectedVersion: FOUNDATION_VERSION, expectedFiles: ['erpc_sdk-0.9.1-py3-none-any.whl', 'erpc_sdk-0.9.1.tar.gz'], expectedSha256: { 'erpc_sdk-0.9.1-py3-none-any.whl': '2'.repeat(64), 'erpc_sdk-0.9.1.tar.gz': '3'.repeat(64) } }), [
-    { filename: 'erpc_sdk-0.9.1-py3-none-any.whl', url: 'https://files.pythonhosted.org/wheel', sha256: '2'.repeat(64) },
-    { filename: 'erpc_sdk-0.9.1.tar.gz', url: 'https://files.pythonhosted.org/sdist', sha256: '3'.repeat(64) },
-  ])
-  assert.throws(() => validateFoundationPyPIResponse({ body: JSON.stringify({ info: { name: 'WRONG', version: FOUNDATION_VERSION }, urls: [] }), expectedVersion: FOUNDATION_VERSION, expectedFiles: [], expectedSha256: {} }), /identity\/version/)
-  assert.throws(() => validateFoundationPyPIResponse({ body: JSON.stringify({ info: { name: 'erpc-sdk', version: FOUNDATION_VERSION }, urls: [{ filename: 'extra.whl' }] }), expectedVersion: FOUNDATION_VERSION, expectedFiles: [], expectedSha256: {} }), /missing or unexpected/)
-  assert.throws(() => validateFoundationPyPIResponse({ body: JSON.stringify({ info: { name: 'erpc-sdk', version: FOUNDATION_VERSION }, urls: [
-    { filename: 'erpc_sdk-0.9.1-py3-none-any.whl', packagetype: 'sdist', yanked: false, url: 'https://files.pythonhosted.org/wheel', digests: { sha256: '2'.repeat(64) } },
-  ] }), expectedVersion: FOUNDATION_VERSION, expectedFiles: ['erpc_sdk-0.9.1-py3-none-any.whl'], expectedSha256: { 'erpc_sdk-0.9.1-py3-none-any.whl': '2'.repeat(64) } }), /file proof mismatch/)
-})
-
-test('foundation bundle verifier binds every sidecar and rejects tampering or extras', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-foundation-bundle-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const artifacts = foundationArtifacts.map(artifact => ({
-    ...artifact,
-    sha256: sha256Hex(`${artifact.kind}-approved`),
-  }))
-  for (const artifact of artifacts) await writeFile(join(directory, artifact.filename), `${artifact.kind}-approved`)
-  const preflight = { npm: { state: 'absent', status: 404 }, pypi: { state: 'absent', status: 404 }, rubygems: { state: 'absent', status: 404 }, rust: { state: 'match', status: 200 } }
-  const plan = buildFoundationPlan({ sourceSha: sha, artifacts, goInventory: foundationGoInventory, rustReceipt: foundationRustReceipt, registryPreflight: preflight })
-  await writeFile(join(directory, 'artifact-metadata.json'), `${canonicalJson(plan.artifacts)}\n`)
-  await writeFile(join(directory, 'go-inventory.json'), `${canonicalJson(plan.goInventory)}\n`)
-  await writeFile(join(directory, 'rust-receipt.json'), `${canonicalJson(plan.rustReceipt)}\n`)
-  await writeFile(join(directory, 'preflight.json'), `${canonicalJson(plan.registryPreflight)}\n`)
-  await writeFile(join(directory, 'foundation-plan.json'), `${canonicalJson(plan)}\n`)
-  await writeFile(join(directory, 'foundation-plan.sha256'), `${sha256Hex(canonicalJson(plan))}\n`)
-  await writeFile(join(directory, 'release-body.md'), plan.githubRelease.body)
-  const checksums = []
-  for (const file of plan.bundleFiles.filter(file => file !== 'checksums.txt')) {
-    checksums.push(`${await sha256Hex(await readFile(join(directory, file)))}  ${file}`)
-  }
-  await writeFile(join(directory, 'checksums.txt'), `${checksums.join('\n')}\n`)
-  assert.equal((await verifyFoundationBundle({ plan, artifactDirectory: directory })).files.length, 4)
-
-  await writeFile(join(directory, 'release-body.md'), 'tampered release body')
-  await assert.rejects(() => verifyFoundationBundle({ plan, artifactDirectory: directory }), /release body sidecar/)
-  await writeFile(join(directory, 'release-body.md'), plan.githubRelease.body)
-  await writeFile(join(directory, 'go-inventory.json'), '{}')
-  await assert.rejects(() => verifyFoundationBundle({ plan, artifactDirectory: directory }), /Go inventory sidecar/)
-  await writeFile(join(directory, 'go-inventory.json'), `${canonicalJson(plan.goInventory)}\n`)
-  await writeFile(join(directory, 'rust-receipt.json'), '{}')
-  await assert.rejects(() => verifyFoundationBundle({ plan, artifactDirectory: directory }), /Rust receipt sidecar/)
-  await writeFile(join(directory, 'rust-receipt.json'), `${canonicalJson(plan.rustReceipt)}\n`)
-  await rm(join(directory, 'release-body.md'))
-  await assert.rejects(() => verifyFoundationBundle({ plan, artifactDirectory: directory }))
-  await writeFile(join(directory, 'release-body.md'), plan.githubRelease.body)
-  await writeFile(join(directory, 'unexpected.txt'), 'unexpected')
-  await assert.rejects(() => verifyFoundationBundle({ plan, artifactDirectory: directory }), /Unexpected foundation bundle member/)
-})
-
-test('archive proof requires one expected root, provenance, and BTC source/tests', () => {
-  assert.deepEqual(verifyArchiveContents(validArchive()), {
-    root: 'erpc-sdk-0.10.0',
-    commit: sha,
-    pathInVcs: 'packages/rust',
-  })
-  for (const mutate of [
-    archive => ({ ...archive, fileList: archive.fileList.replace('src/bitcoin.rs', 'src/other.rs') }),
-    archive => ({ ...archive, fileList: `${archive.fileList}\nother-root/file` }),
-    archive => ({ ...archive, expectedCommit: 'c'.repeat(40) }),
-    archive => ({ ...archive, manifest: archive.manifest.replace('0.10.0', '0.9.0') }),
-    archive => ({ ...archive, vcsInfo: archive.vcsInfo.replace('false', 'true') }),
-    archive => ({ ...archive, vcsInfo: archive.vcsInfo.replace('packages/rust', 'packages/python') }),
-  ]) {
-    assert.throws(() => verifyArchiveContents(mutate(validArchive())))
-  }
-})
-
-test('clean Cargo metadata may omit dirty while true or malformed values fail', () => {
-  const cleanCargoMetadata = JSON.stringify({
-    git: { sha1: sha },
-    path_in_vcs: 'packages/rust',
-  })
-  assert.deepEqual(
-    verifyArchiveContents({ ...validArchive(), vcsInfo: cleanCargoMetadata }),
-    {
-      root: 'erpc-sdk-0.10.0',
-      commit: sha,
-      pathInVcs: 'packages/rust',
-    },
-  )
-  for (const dirty of [true, null, 'false', 0]) {
-    const vcsInfo = JSON.stringify({
-      git: { sha1: sha, dirty },
-      path_in_vcs: 'packages/rust',
-    })
-    assert.throws(() => verifyArchiveContents({ ...validArchive(), vcsInfo }))
-  }
 })
 
 const SWQOS_ONLY_MEMBERS = Object.freeze(['src/swqos', 'src/generated/swqos.rs', 'examples/swqos_quickstart.rs', 'tests/swqos.rs', 'tests/support/swqos_entry.rs'])
@@ -3149,17 +2530,6 @@ test('a helper file under tests/support is not a Cargo test target, but tests/<d
   await assert.rejects(() => currentArchiveEvidence(unlisted, '0.12.0'), /Rust original\/normalized test target mismatch/)
 })
 
-test('the published 0.12.0 profile still requires raw archive bytes after the current version moves on', () => {
-  assert.notEqual(CURRENT_RUST_VERSION, '0.12.0')
-  assert.throws(() => verifyArchiveContents({
-    fileList: 'erpc-sdk-0.12.0/Cargo.toml',
-    manifest: '[package]\nname = "erpc-sdk"\nversion = "0.12.0"\n',
-    vcsInfo: JSON.stringify({ git: { sha1: 'c'.repeat(40) }, path_in_vcs: 'packages/rust' }),
-    expectedVersion: '0.12.0',
-    expectedCommit: 'c'.repeat(40),
-  }), /requires raw archive bytes/)
-})
-
 test('a published-profile archive rejects the current manifest and notice', async t => {
   for (const [label, member, mutate, expected] of [
     ['current Prost pin', 'Cargo.toml', text => text.replaceAll('=0.14.4', '=0.14.6'), /Prost version is not exact/],
@@ -3219,16 +2589,6 @@ test('Rust source verification binds the cert.rs hash and the swqos files', asyn
   await rm(join(directory, 'packages/rust/src/swqos/client.rs'))
   const missing = await readReleaseData(directory, 'rust')
   assert.throws(() => validate(missing), /Rust 0\.11 source is missing src\/swqos\/client\.rs/)
-})
-
-test('the exported archive operation requires raw bytes for the current profile', () => {
-  assert.throws(() => verifyArchiveContents({
-    fileList: `erpc-sdk-${CURRENT_RUST_VERSION}/Cargo.toml`,
-    manifest: '[package]\nname = "erpc-sdk"\nversion = "0.11.0"\n',
-    vcsInfo: JSON.stringify({ git: { sha1: 'c'.repeat(40) }, path_in_vcs: 'packages/rust' }),
-    expectedVersion: CURRENT_RUST_VERSION,
-    expectedCommit: 'c'.repeat(40),
-  }), /raw archive bytes/)
 })
 
 test('workflow archive selection executes the exact CLI guard with real files', async t => {
@@ -3311,20 +2671,18 @@ test('every internal verifier mode rejects extra, duplicate, and conflicting CLI
     [['--archive-check', '--archive-check'], archiveEnvironment],
     [['--select-archive', '--scope', 'rust'], selectEnvironment],
     [['--select-archive', '--select-archive'], selectEnvironment],
-    [['--foundation-describe-artifacts', '--unknown'], {}],
-    [['--foundation-go-inventory', '--foundation-go-inventory'], {}],
-    [['--foundation-plan', '--scope', 'all'], {}],
-    [['--foundation-ci-select', '--unknown'], {}],
-    [['--foundation-ci-proof', '--unknown'], {}],
-    [['--foundation-preparation', '--unknown'], {}],
-    [['--foundation-verify', '--foundation-verify'], {}],
-    [['--foundation-proof-verify', '--unknown'], {}],
-    [['--foundation-registry', '--unknown'], {}],
-    [['--foundation-pypi-proof', '--unknown'], {}],
     [['--release-set-ci-select', '--unknown'], {}],
     [['--release-set-ci-proof', '--unknown'], {}],
     [['--release-set-preflight', '--unknown'], {}],
     [['--release-set-prepare-guard', '--unknown'], {}],
+    [['--release-set-prepare', '--unknown'], {}],
+    [['--release-set-validate', '--unknown'], {}],
+    [['--release-set-verify', '--unknown'], {}],
+    [['--release-set-assemble', '--unknown'], {}],
+    [['--release-set-receipts-observe', '--unknown'], {}],
+    [['--release-set-snapshot-observe', '--unknown'], {}],
+    [['--release-set-manifest-observe', '--unknown'], {}],
+    [['--release-set-checkpoint-observe', '--unknown'], {}],
     [['--release-set-npm-observe', '--unknown'], npmModeEnvironment],
     [['--release-set-npm-observe', '--release-set-npm-observe'], npmModeEnvironment],
     [['--release-set-pypi-observe', '--unknown'], pypiModeEnvironment],
@@ -3344,259 +2702,6 @@ test('every internal verifier mode rejects extra, duplicate, and conflicting CLI
       /accepts exactly one mode argument/,
     )
   }
-})
-
-test('extracted workflow Python/npm/tag blocks execute their corrected guards offline', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const pythonBuildBlock = extractWorkflowRunBlock(workflow, 'Validate and build exact Python distributions')
-  assert.doesNotMatch(pythonBuildBlock, /--no-deps/)
-  assert.match(pythonBuildBlock, /pip install --disable-pip-version-check "\$WHEEL_FILE"/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-workflow-blocks-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-
-  const bundle = join(directory, 'bundle')
-  const stage = join(directory, 'stage')
-  await import('node:fs/promises').then(({ mkdir }) => Promise.all([mkdir(bundle), mkdir(stage)]))
-  const wheel = 'erpc_sdk-0.9.1-py3-none-any.whl'
-  const sdist = 'erpc_sdk-0.9.1.tar.gz'
-  const wheelBytes = 'wheel-approved'
-  const sdistBytes = 'sdist-approved'
-  await writeFile(join(bundle, wheel), wheelBytes)
-  await writeFile(join(bundle, sdist), sdistBytes)
-  await writeFile(join(bundle, 'foundation-plan.json'), JSON.stringify({ artifacts: [
-    { kind: 'pypi-wheel', filename: wheel, sha256: sha256Hex(wheelBytes) },
-    { kind: 'pypi-sdist', filename: sdist, sha256: sha256Hex(sdistBytes) },
-  ] }))
-  const pypiResponse = join(directory, 'pypi.json')
-  await writeFile(pypiResponse, JSON.stringify({ urls: [{ filename: wheel, packagetype: 'bdist_wheel', yanked: false, digests: { sha256: sha256Hex(wheelBytes) } }] }))
-  const output = join(directory, 'github-output')
-  await writeFile(output, '')
-  const pypiCode = extractWorkflowHeredoc(workflow, 'python - "$STATUS" "$RESPONSE_FILE" "$BUNDLE_DIR" "$STAGE_DIR" "$EXPECTED_ARTIFACTS" "$STATE" <<\'PY\'', 'PY')
-  const pypiCodePath = join(directory, 'pypi-stage.py')
-  await writeFile(pypiCodePath, pypiCode)
-  await execFileAsync('python3', [pypiCodePath, '200', pypiResponse, bundle, stage, JSON.stringify([wheel, sdist]), 'partial'], { env: { ...process.env, GITHUB_OUTPUT: output } })
-  assert.equal((await readFile(join(stage, sdist), 'utf8')), sdistBytes)
-  await assert.rejects(() => readFile(join(stage, wheel), 'utf8'))
-  assert.match(await readFile(output, 'utf8'), /missing=true/)
-
-  const npmArchive = join(directory, 'npm.tgz')
-  const npmBytes = Buffer.from('npm-approved')
-  await writeFile(npmArchive, npmBytes)
-  const npmResponse = join(directory, 'npm.json')
-  const npmIntegrity = `sha512-${(await import('node:crypto')).createHash('sha512').update(npmBytes).digest('base64')}`
-  await writeFile(npmResponse, JSON.stringify({ name: '@elsoul/erpc-sdk', version: '0.9.1', dist: { integrity: npmIntegrity, tarball: 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz' } }))
-  const npmCodePath = join(directory, 'npm-check.mjs')
-  const npmCode = extractWorkflowHeredoc(workflow, 'node --input-type=module - "$RESPONSE_FILE" "$RUNNER_TEMP/npm-published.tgz" "$EXPECTED_VERSION" <<\'NODE\'', 'NODE')
-  await writeFile(npmCodePath, npmCode)
-  await execFileAsync(process.execPath, [npmCodePath, npmResponse, npmArchive, '0.9.1'])
-
-  const npmUrlCode = extractWorkflowHeredoc(workflow, 'NPM_TARBALL_URL="$(node --input-type=module - "$RESPONSE_FILE" "$EXPECTED_VERSION" <<\'NODE\'', 'NODE')
-  const npmUrlCodePath = join(directory, 'npm-url-check.mjs')
-  await writeFile(npmUrlCodePath, npmUrlCode)
-  const npmUrlResult = await execFileAsync(process.execPath, [npmUrlCodePath, npmResponse, '0.9.1'])
-  assert.equal(npmUrlResult.stdout, 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz')
-
-  const npmPublishStub = join(directory, 'npm')
-  const npmPublishLog = join(directory, 'npm-publish-argv.json')
-  const forbiddenCommandFile = join(directory, 'command-substitution-ran')
-  await writeFile(npmPublishStub, `#!/usr/bin/env node
-const fs = require('node:fs')
-fs.writeFileSync(process.env.NPM_PUBLISH_LOG, JSON.stringify(process.argv.slice(2)))
-`)
-  await chmod(npmPublishStub, 0o755)
-  const npmPublishBlock = extractWorkflowRunBlock(workflow, 'Publish exact npm tarball with OIDC')
-  await execFileAsync('bash', ['-c', `set -euo pipefail\n${npmPublishBlock}`], {
-    env: {
-      ...process.env,
-      PATH: `${directory}:${process.env.PATH ?? ''}`,
-      NPM_CONFIG_USERCONFIG: join(directory, 'empty-npmrc'),
-      NPM_FILE: `$(touch ${forbiddenCommandFile})`,
-      NPM_PUBLISH_LOG: npmPublishLog,
-      RUNNER_TEMP: directory,
-    },
-  })
-  assert.equal(JSON.parse(await readFile(npmPublishLog, 'utf8'))[2], `--registry=https://registry.npmjs.org/`)
-  await assert.rejects(() => readFile(forbiddenCommandFile), { code: 'ENOENT' })
-
-  const ghPath = join(directory, 'gh')
-  const ghLog = join(directory, 'gh-argv.jsonl')
-  await writeFile(ghLog, '')
-  await writeFile(ghPath, `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-fs.appendFileSync(process.env.GH_LOG, JSON.stringify(args) + '\\n')
-if (args.includes('--method') && args[args.indexOf('--method') + 1] === 'POST') { process.stdout.write(JSON.stringify({ ref: 'refs/tags/example', object: { sha: process.env.EXPECTED_COMMIT } })); process.exit(0) }
-if (args.includes('--jq')) { process.stdout.write(process.env.EXPECTED_COMMIT); process.exit(0) }
-process.stderr.write('HTTP 404')
-process.exit(1)
-`)
-  await chmod(ghPath, 0o755)
-  const curlPath = join(directory, 'curl')
-  const curlCount = join(directory, 'curl-count')
-  await writeFile(curlCount, '0')
-  await writeFile(curlPath, `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const count = Number(fs.readFileSync(process.env.CURL_COUNT, 'utf8')) + 1
-fs.writeFileSync(process.env.CURL_COUNT, String(count))
-const outputIndex = args.indexOf('--output')
-const status = count <= 2 ? 404 : 200
-if (outputIndex >= 0) fs.writeFileSync(args[outputIndex + 1], status === 200 ? JSON.stringify({ object: { sha: process.env.EXPECTED_COMMIT } }) : '')
-const writeOutIndex = args.indexOf('--write-out')
-if (writeOutIndex >= 0) process.stdout.write(String(status))
-`)
-  await chmod(curlPath, 0o755)
-  const tagBlock = extractWorkflowRunBlock(workflow, 'Create or verify only the two approved refs')
-  await execFileAsync('bash', ['-c', `set -euo pipefail\n${tagBlock}`], { env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ''}`, RELEASE_USER_AGENT, GH_LOG: ghLog, CURL_COUNT: curlCount, EXPECTED_COMMIT: sha, REPOSITORY: 'elsoul/erpc-sdk', RUNNER_TEMP: directory, GH_TOKEN: 'offline-test-token' } })
-  const ghCalls = (await readFile(ghLog, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line))
-  assert.ok(ghCalls.some(arguments_ => arguments_.includes('--method') && arguments_.includes('POST')))
-  assert.doesNotMatch(tagBlock, /git push/)
-
-  const conflictDirectory = join(directory, 'tag-conflict')
-  await import('node:fs/promises').then(({ mkdir }) => mkdir(conflictDirectory))
-  const conflictCurl = join(conflictDirectory, 'curl')
-  const conflictLog = join(conflictDirectory, 'curl-count')
-  const conflictGhLog = join(conflictDirectory, 'gh-log')
-  await writeFile(conflictLog, '0')
-  await writeFile(conflictGhLog, '')
-  await writeFile(conflictCurl, `#!/usr/bin/env node
-const fs = require('node:fs')
-const count = Number(fs.readFileSync(process.env.CURL_COUNT, 'utf8')) + 1
-fs.writeFileSync(process.env.CURL_COUNT, String(count))
-const args = process.argv.slice(2)
-const outputIndex = args.indexOf('--output')
-const status = count === 1 ? 404 : 200
-if (outputIndex >= 0) fs.writeFileSync(args[outputIndex + 1], status === 200 ? JSON.stringify({ object: { sha: 'c'.repeat(40) } }) : '')
-const writeOutIndex = args.indexOf('--write-out')
-if (writeOutIndex >= 0) process.stdout.write(String(status))
-`)
-  await chmod(conflictCurl, 0o755)
-  const conflictGh = join(conflictDirectory, 'gh')
-  await writeFile(conflictGh, `#!/usr/bin/env node
-const fs = require('node:fs')
-fs.appendFileSync(process.env.GH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n')
-process.exit(99)
-`)
-  await chmod(conflictGh, 0o755)
-  await assert.rejects(
-    execFileAsync('bash', ['-c', `set -euo pipefail\n${tagBlock}`], {
-      env: {
-        ...process.env,
-        PATH: `${conflictDirectory}:${process.env.PATH ?? ''}`,
-        RELEASE_USER_AGENT,
-        GH_LOG: conflictGhLog,
-        CURL_COUNT: conflictLog,
-        EXPECTED_COMMIT: sha,
-        REPOSITORY: 'elsoul/erpc-sdk',
-        RUNNER_TEMP: conflictDirectory,
-        GH_TOKEN: 'offline-test-token',
-      },
-    }),
-  )
-  assert.equal((await readFile(conflictGhLog, 'utf8')).trim(), '')
-
-  const releaseBlock = extractWorkflowRunBlock(workflow, 'Reconcile existing Release or create a draft')
-  const releasePlan = join(directory, 'release-plan.json')
-  const releaseBody = join(directory, 'release-body.md')
-  await writeFile(releasePlan, JSON.stringify({ githubRelease: { body: 'APPROVED\n', bodySha256: sha256Hex('APPROVED\n') } }))
-  await writeFile(releaseBody, 'UNAPPROVED\n')
-  const forbiddenWrite = join(directory, 'forbidden-write')
-  await writeFile(forbiddenWrite, '#!/bin/sh\nexit 99\n')
-  await chmod(forbiddenWrite, 0o755)
-  await assert.rejects(
-    execFileAsync('bash', ['-c', `set -euo pipefail\n${releaseBlock}`], {
-      env: {
-        ...process.env,
-        PATH: `${directory}:${process.env.PATH ?? ''}`,
-        RELEASE_USER_AGENT,
-        GH_TOKEN: 'offline-test-token',
-        REPOSITORY: 'elsoul/erpc-sdk',
-        TAG: 'non-rust-v0.9.1',
-        EXPECTED_COMMIT: sha,
-        RELEASE_TITLE: FOUNDATION_RELEASE_TITLE,
-        BODY_FILE: releaseBody,
-        PLAN_FILE: releasePlan,
-        RUNNER_TEMP: directory,
-      },
-    }),
-    /Release body is not the approved plan body/,
-  )
-  const releaseNetworkBin = join(directory, 'release-network-bin')
-  await import('node:fs/promises').then(({ mkdir }) => mkdir(releaseNetworkBin))
-  await writeFile(join(releaseNetworkBin, 'curl'), `#!/bin/sh
-out=''
-for arg in "$@"; do
-  if [ "$previous" = --output ]; then out="$arg"; fi
-  previous="$arg"
-done
-printf '%s\n' '{"message":"backend says 404 in a HTTP 500 response"}' > "$out"
-printf '%s' 500
-`)
-  await writeFile(join(releaseNetworkBin, 'gh'), '#!/bin/sh\nexit 99\n')
-  await chmod(join(releaseNetworkBin, 'curl'), 0o755)
-  await chmod(join(releaseNetworkBin, 'gh'), 0o755)
-  await writeFile(releaseBody, 'APPROVED\n')
-  await assert.rejects(
-    execFileAsync('bash', ['-c', `set -euo pipefail\n${releaseBlock}`], {
-      env: {
-        ...process.env,
-        PATH: `${releaseNetworkBin}:${process.env.PATH ?? ''}`,
-        RELEASE_USER_AGENT,
-        GH_TOKEN: 'offline-test-token',
-        REPOSITORY: 'elsoul/erpc-sdk',
-        TAG: 'non-rust-v0.9.1',
-        EXPECTED_COMMIT: sha,
-        RELEASE_TITLE: FOUNDATION_RELEASE_TITLE,
-        BODY_FILE: releaseBody,
-        PLAN_FILE: releasePlan,
-        RUNNER_TEMP: directory,
-      },
-    }),
-    /HTTP 500/,
-  )
-
-  const assetBlock = extractWorkflowRunBlock(workflow, 'Reconcile Release assets without overwrite')
-  assert.match(assetBlock, /proofReceiptsArtifactId/)
-  assert.match(assetBlock, /actions\/artifacts\/\$snapshot_receipts_artifact\/zip/)
-  assert.match(assetBlock, /preflight_dir/)
-  assert.ok(assetBlock.indexOf('preflight_dir=') < assetBlock.indexOf('missing=()'))
-  const assetDirectory = join(directory, 'assets')
-  const assetDownloadDirectory = join(directory, 'asset-downloads')
-  const assetBin = join(directory, 'asset-bin')
-  await import('node:fs/promises').then(({ mkdir }) => Promise.all([mkdir(assetDirectory), mkdir(assetDownloadDirectory), mkdir(assetBin)]))
-  await writeFile(join(assetDirectory, 'approved.txt'), 'approved bytes')
-  const assetGh = join(assetBin, 'gh')
-  const assetLog = join(directory, 'gh-assets-log')
-  await writeFile(assetLog, '')
-  await writeFile(assetGh, `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-fs.appendFileSync(process.env.ASSET_GH_LOG, JSON.stringify(args) + '\\n')
-if (args[0] === 'api' && args.includes('--jq')) { process.stdout.write('1'); process.exit(0) }
-if (args[0] === 'api') { process.stdout.write(process.env.GH_ASSETS_JSON); process.exit(0) }
-if (args[0] === 'release' && args[1] === 'download') {
-  const dir = args[args.indexOf('--dir') + 1]
-  const name = args[args.indexOf('--pattern') + 1]
-  fs.writeFileSync(dir + '/' + name, 'approved bytes')
-  process.exit(0)
-}
-if (args[0] === 'release' && args[1] === 'upload') process.exit(0)
-process.exit(99)
-`)
-  await chmod(assetGh, 0o755)
-  const runAssetBlock = (assetsJson) => execFileAsync('bash', ['-c', `set -euo pipefail\n${assetBlock}`], {
-    env: { ...process.env, PATH: `${assetBin}:${process.env.PATH ?? ''}`, GH_ASSETS_JSON: assetsJson, ASSET_GH_LOG: assetLog, GH_LOG: assetLog, GH_TOKEN: 'offline-test-token', REPOSITORY: 'elsoul/erpc-sdk', TAG: 'non-rust-v0.9.1', ASSET_DIR: assetDirectory, RUNNER_TEMP: assetDownloadDirectory },
-  })
-  await runAssetBlock(JSON.stringify([{ name: 'approved.txt' }]))
-  const assetCalls = (await readFile(assetLog, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line))
-  assert.equal(assetCalls.filter(arguments_ => arguments_[0] === 'release' && arguments_[1] === 'download').length, 2)
-  await assert.rejects(runAssetBlock(JSON.stringify([{ name: 'approved.txt' }, { name: 'unexpected.txt' }])), /unexpected existing Release asset/)
-  await writeFile(join(assetDirectory, 'missing.txt'), 'missing bytes')
-  await writeFile(join(assetDirectory, 'approved.txt'), 'conflicting local bytes')
-  await writeFile(assetLog, '')
-  await assert.rejects(runAssetBlock(JSON.stringify([{ name: 'approved.txt' }])))
-  const conflictCalls = (await readFile(assetLog, 'utf8')).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
-  assert.equal(conflictCalls.filter(arguments_ => arguments_[0] === 'release' && arguments_[1] === 'upload').length, 0)
 })
 
 test('a publish run that finds its npm version already public reads the original publisher from the audit', async t => {
@@ -3621,13 +2726,11 @@ test('a publish run that finds its npm version already public reads the original
   }
 })
 
-test('actual npm Fulcio claim decoder accepts legacy raw issuer OIDs and rejects issuer/source mismatches', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const pythonCode = extractWorkflowHeredoc(workflow, 'python - "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/npm-certificate-claims.json" <<\'PY\'', 'PY')
+test('the npm certificate claim decoder reads the raw issuer and the encoded claims of a real certificate', async t => {
+  const decoder = (await readFile(verifierPath, 'utf8')).match(/const npmClaimsPython = String\.raw`\n([\s\S]*?)`\n/)?.[1]
+  assert.ok(decoder)
   const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-npm-cert-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const pythonPath = join(directory, 'claims.py')
-  await writeFile(pythonPath, pythonCode)
   let python = 'python3'
   try {
     await execFileAsync(python, ['-c', 'import cryptography'])
@@ -3637,263 +2740,20 @@ test('actual npm Fulcio claim decoder accepts legacy raw issuer OIDs and rejects
     python = join(venv, 'bin', 'python')
     await execFileAsync(python, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pypi-attestations==0.0.30'])
   }
-  const makeCertificate = async (issuer, source) => {
-    const config = join(directory, `cert-${issuer.includes('evil') ? 'wrong-issuer' : source === sha ? 'valid' : 'wrong-source'}.cnf`)
-    const key = `${config}.key`
-    const cert = `${config}.der`
-    const rawIssuer = Buffer.from(issuer).toString('hex')
-    await writeFile(config, `[req]\nprompt = no\ndistinguished_name = dn\nx509_extensions = claims\n[dn]\nCN = Fulcio fixture\n[claims]\n1.3.6.1.4.1.57264.1.1 = DER:${rawIssuer}\n1.3.6.1.4.1.57264.1.9 = ASN1:UTF8String:https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main\n1.3.6.1.4.1.57264.1.10 = ASN1:UTF8String:${source}\n1.3.6.1.4.1.57264.1.12 = ASN1:UTF8String:https://github.com/elsoul/erpc-sdk\n1.3.6.1.4.1.57264.1.13 = ASN1:UTF8String:${source}\n1.3.6.1.4.1.57264.1.14 = ASN1:UTF8String:refs/heads/main\n1.3.6.1.4.1.57264.1.15 = ASN1:UTF8String:1429568627\n1.3.6.1.4.1.57264.1.18 = ASN1:UTF8String:https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main\n1.3.6.1.4.1.57264.1.19 = ASN1:UTF8String:${source}\n1.3.6.1.4.1.57264.1.20 = ASN1:UTF8String:workflow_dispatch\n`)
-    await execFileAsync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-outform', 'DER', '-days', '1', '-config', config], { maxBuffer: 1024 * 1024 })
-    return (await readFile(cert)).toString('base64')
+  const claims = {
+    '1.3.6.1.4.1.57264.1.1': 'https://token.actions.githubusercontent.com',
+    '1.3.6.1.4.1.57264.1.9': 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main',
+    '1.3.6.1.4.1.57264.1.13': sha,
+    '1.3.6.1.4.1.57264.1.15': '1429568627',
+    '1.3.6.1.4.1.57264.1.21': `https://github.com/elsoul/erpc-sdk/actions/runs/${'9'.repeat(100)}/attempts/1`,
   }
-  const auditFile = join(directory, 'npm-audit.json')
-  const claimsFile = join(directory, 'claims.json')
-  const run = async (certificate, registry = 'https://registry.npmjs.org/') => {
-    await writeFile(auditFile, JSON.stringify({ invalid: [], missing: [], verified: [{ name: '@elsoul/erpc-sdk', version: FOUNDATION_VERSION, registry, attestationBundles: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { verificationMaterial: { certificate: { rawBytes: certificate } } } }] }] }))
-    return execFileAsync(python, [pythonPath, auditFile, claimsFile], { env: { ...process.env, EXPECTED_VERSION: FOUNDATION_VERSION, FOUNDATION_SOURCE_SHA: sha, EXPECTED_REPOSITORY_ID: '1429568627' } })
-  }
-  const validCertificate = await makeCertificate('https://token.actions.githubusercontent.com', sha)
-  await run(validCertificate)
-  await assert.rejects(run(validCertificate, 'https://registry.npmjs.org.evil/'))
-  await assert.rejects(run(await makeCertificate('https://evil.invalid', sha)))
-  await assert.rejects(run(await makeCertificate('https://token.actions.githubusercontent.com', 'c'.repeat(40))))
-})
-
-test('actual bounded CI proof step parses and fails closed on stale, pending, duplicate, and truncated evidence', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Verify bounded CI proof for this immutable release')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-ci-proof-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const blockFile = join(directory, 'ci-proof.sh')
-  await writeFile(blockFile, block)
-  await execFileAsync('bash', ['-n', blockFile])
-  const gh = join(directory, 'gh')
-  await writeFile(gh, `#!/usr/bin/env node
-const args = process.argv.slice(2)
-const endpoint = args[1] || ''
-const sha = process.env.FOUNDATION_SOURCE_SHA
-const workflow = { id: 77, path: '.github/workflows/ci.yml', url: 'https://api.github.com/repos/elsoul/erpc-sdk/actions/workflows/77' }
-const oldRun = { id: 100, run_attempt: 1, workflow_id: 77, path: '.github/workflows/ci.yml', repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, head_repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, head_sha: sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success', created_at: '2026-10-22T00:00:00Z' }
-const latestRun = { id: 101, run_attempt: 1, workflow_id: 77, path: '.github/workflows/ci.yml', repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, head_repository: { full_name: 'elsoul/erpc-sdk', id: 1429568627 }, head_sha: sha, head_branch: 'main', event: 'push', status: process.env.CI_CASE === 'pending' ? 'in_progress' : 'completed', conclusion: process.env.CI_CASE === 'pending' ? null : 'success', created_at: '2026-10-22T00:01:00Z' }
-if (endpoint.endsWith('/actions/workflows/ci.yml')) process.stdout.write(JSON.stringify(workflow))
-else if (endpoint.includes('/actions/workflows/77/runs')) process.stdout.write(JSON.stringify(process.env.CI_CASE === 'truncated' ? { total_count: 101, workflow_runs: [latestRun] } : process.env.CI_CASE === 'short' ? { total_count: 2, workflow_runs: [latestRun] } : process.env.CI_CASE === 'duplicate-run' ? { total_count: 2, workflow_runs: [latestRun, { ...latestRun, status: 'completed', conclusion: 'failure' }] } : { total_count: 2, workflow_runs: [oldRun, latestRun] }))
-else if (endpoint.includes('/attempts/1/jobs')) {
-  const job = { id: 200, name: 'required-ci', status: 'completed', conclusion: process.env.CI_CASE === 'job-failure' ? 'failure' : 'success', run_id: 101, run_attempt: 1, head_sha: sha, repository_id: 1429568627 }
-  process.stdout.write(JSON.stringify({ total_count: process.env.CI_CASE === 'duplicate' ? 2 : 1, jobs: process.env.CI_CASE === 'duplicate' ? [job, { ...job, id: 201 }] : [job] }))
-} else if (endpoint.endsWith('/actions/runs/101')) process.stdout.write(JSON.stringify(latestRun))
-else process.exit(97)
-`)
-  await chmod(gh, 0o755)
-  const runCase = (caseName = 'success') => execFileAsync('bash', ['-c', `set -euo pipefail\n${block}`], {
-    env: {
-      ...process.env,
-      PATH: `${directory}:${process.env.PATH ?? ''}`,
-      GH_TOKEN: 'offline-token',
-      EXPECTED_REPOSITORY: 'elsoul/erpc-sdk',
-      FOUNDATION_SOURCE_SHA: sha,
-      CI_WORKFLOW_FILE: join(directory, 'workflow.json'),
-      CI_RUNS_FILE: join(directory, 'runs.json'),
-      CI_SELECTION_FILE: join(directory, 'selection.json'),
-      CI_RECHECK_FILE: join(directory, 'recheck.json'),
-      CI_JOBS_FILE: join(directory, 'jobs.json'),
-      CI_EVIDENCE_FILE: join(directory, 'evidence.json'),
-      CI_CASE: caseName,
-    },
-  })
-  await runCase()
-  assert.equal(JSON.parse(await readFile(join(directory, 'evidence.json'), 'utf8')).requiredJobName, 'required-ci')
-  for (const caseName of ['pending', 'duplicate', 'job-failure', 'truncated', 'short', 'duplicate-run']) await assert.rejects(runCase(caseName))
-})
-
-test('actual Go proof block rejects wrong module, origin, subdirectory, sums, and zip members', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Verify Go proxy, checksum, origin, and exact module members')
-  assert.match(block, /GOMODCACHE=\"\$RUNNER_TEMP\/go-mod-cache\"/)
-  assert.match(block, /GOPROXY=direct GOSUMDB=\"\$GOSUMDB\"/)
-  assert.doesNotMatch(block, /GOSUMDB=off/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-go-proof-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const bundle = join(directory, 'sdk-foundation-bundle')
-  await mkdir(bundle)
-  const module = 'github.com/elsoul/erpc-sdk/packages/go'
-  const version = 'v0.9.1'
-  const commit = sha
-  const sourceFiles = {
-    'go.mod': `module ${module}\n\ngo 1.22\n`,
-    'LICENSE': 'MIT\n',
-    'rpc.go': 'package erpc\n',
-  }
-  const inventoryFiles = Object.entries(sourceFiles).map(([path, contents]) => ({ path, sha256: sha256Hex(contents) }))
-  const inventory = { files: inventoryFiles, inventorySha256: sha256Hex(canonicalJson(inventoryFiles)) }
-  await writeFile(join(bundle, 'go-inventory.json'), JSON.stringify(inventory))
-  const zipPath = join(directory, 'module.zip')
-  const zipScript = `import sys, zipfile\nzip_path, prefix = sys.argv[1:]\nfiles = {'go.mod': ${JSON.stringify(sourceFiles['go.mod'])}, 'LICENSE': ${JSON.stringify(sourceFiles.LICENSE)}, 'rpc.go': ${JSON.stringify(sourceFiles['rpc.go'])}}\nwith zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as archive:\n    for name, contents in files.items(): archive.writestr(prefix + name, contents)`
-  await execFileAsync('python3', ['-c', zipScript, zipPath, `${module}@${version}/`])
-  const infoPath = join(directory, 'module.info')
-  const goModPath = join(directory, 'module.mod')
-  const moduleDirectory = join(directory, 'module-dir')
-  await mkdir(moduleDirectory)
-  await writeFile(infoPath, '{}')
-  await writeFile(goModPath, sourceFiles['go.mod'])
-  const goSum = `h1-${Buffer.from('a'.repeat(32)).toString('base64')}`.replace('-', ':')
-  const result = {
-    Path: module,
-    Version: version,
-    Info: infoPath,
-    GoMod: goModPath,
-    Zip: zipPath,
-    Dir: moduleDirectory,
-    Sum: goSum,
-    GoModSum: goSum,
-    Origin: { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: commit, Ref: 'refs/tags/packages/go/v0.9.1', Subdir: 'packages/go' },
-    Reuse: false,
-  }
-  const goStub = join(directory, 'go')
-  await writeFile(goStub, `#!/usr/bin/env node
-const args = process.argv.slice(2)
-if (args[0] === 'mod' && args[1] === 'download') process.stdout.write(process.env.GO_RESULT)
-else if (args[0] === 'run') process.exit(0)
-else process.exit(98)
-`)
-  await chmod(goStub, 0o755)
-  const gitStub = join(directory, 'git')
-  await writeFile(gitStub, `#!/usr/bin/env node
-const args = process.argv.slice(2)
-if (args[0] === 'fetch') process.exit(0)
-if (args[0] === 'rev-parse' && args[1] === 'FETCH_HEAD') process.stdout.write(process.env.EXPECTED_COMMIT + '\\n')
-else process.exit(98)
-`)
-  await chmod(gitStub, 0o755)
-  const pythonStub = join(directory, 'python')
-  await writeFile(pythonStub, '#!/bin/sh\nexec python3 "$@"\n')
-  await chmod(pythonStub, 0o755)
-  const runBlock = (receipt = result) => execFileAsync('bash', ['-c', `set -euo pipefail\n${block}`], {
-    cwd: directory,
-    env: {
-      ...process.env,
-      PATH: `${directory}:${process.env.PATH ?? ''}`,
-      RUNNER_TEMP: directory,
-      GOPROXY: 'https://proxy.golang.org',
-      GOSUMDB: 'sum.golang.org',
-      MODULE: module,
-      VERSION: version,
-      EXPECTED_COMMIT: commit,
-      EXPECTED_REPOSITORY: 'elsoul/erpc-sdk',
-      FOUNDATION_SOURCE_SHA: commit,
-      FOUNDATION_PLAN_SHA256: 'd'.repeat(64),
-      FOUNDATION_PREPARED_RUN_ID: '12345',
-      FOUNDATION_PREPARED_RUN_ATTEMPT: '2',
-      FOUNDATION_PREPARED_ARTIFACT_ID: '45678',
-      GITHUB_RUN_ID: '54321',
-      GITHUB_RUN_ATTEMPT: '1',
-      GO_RESULT: JSON.stringify(receipt),
-    },
-  })
-  await runBlock()
-  assert.equal(JSON.parse(await readFile(join(directory, 'go-proof.json'), 'utf8')).originSubdir, 'packages/go')
-  for (const receipt of [
-    { ...result, Path: 'github.com/example-owner/other/packages/go' },
-    { ...result, Version: 'v0.9.0' },
-    { ...result, Origin: { ...result.Origin, URL: 'https://example.invalid/other' } },
-    { ...result, Origin: { ...result.Origin, Subdir: 'packages/python' } },
-    { ...result, Sum: 'h1:not-a-valid-go-checksum' },
-  ]) {
-    await assert.rejects(runBlock(receipt))
-  }
-})
-
-test('actual Ruby artifact inspection requires Gem::Package metadata, matching data files, and LICENSE', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-gem-artifact-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const npmRoot = join(directory, 'npm-root')
-  const sdistRoot = join(directory, 'sdist-root')
-  const gemRoot = join(directory, 'gem-root')
-  await mkdir(join(npmRoot, 'package', 'dist'), { recursive: true })
-  await mkdir(join(sdistRoot, 'erpc_sdk-0.9.1'), { recursive: true })
-  await mkdir(join(gemRoot, 'lib', 'erpc_sdk'), { recursive: true })
-  await writeFile(join(npmRoot, 'package', 'package.json'), JSON.stringify({ name: '@elsoul/erpc-sdk', version: FOUNDATION_VERSION }))
-  await writeFile(join(npmRoot, 'package', 'LICENSE'), 'MIT\n')
-  await writeFile(join(npmRoot, 'package', 'README.md'), '# SDK\n')
-  await writeFile(join(npmRoot, 'package', 'dist', 'index.js'), 'export {}\n')
-  await writeFile(join(sdistRoot, 'erpc_sdk-0.9.1', 'PKG-INFO'), 'Name: erpc-sdk\nVersion: 0.9.1\n')
-  await writeFile(join(sdistRoot, 'erpc_sdk-0.9.1', 'LICENSE'), 'MIT\n')
-  await writeFile(join(sdistRoot, 'erpc_sdk-0.9.1', 'erpc_sdk.py'), '__version__ = "0.9.1"\n')
-  await writeFile(join(gemRoot, 'lib', 'erpc_sdk.rb'), 'module ERPC; VERSION = "0.9.1"; end\n')
-  await writeFile(join(gemRoot, 'LICENSE'), 'MIT\n')
-  await writeFile(join(gemRoot, 'README.md'), '# SDK\n')
-  await writeFile(join(gemRoot, 'erpc-sdk.gemspec'), `Gem::Specification.new do |spec|
-  spec.name = 'erpc-sdk'
-  spec.version = '0.9.1'
-  spec.summary = 'test fixture'
-  spec.authors = ['fixture']
-  spec.files = Dir['lib/**/*.rb'].sort + %w[LICENSE README.md]
-  spec.require_paths = ['lib']
-  spec.license = 'MIT'
-end
-`)
-  await execFileAsync('tar', ['-czf', join(directory, 'elsoul-erpc-sdk-0.9.1.tgz'), '-C', npmRoot, 'package'])
-  await execFileAsync('tar', ['-czf', join(directory, 'erpc_sdk-0.9.1.tar.gz'), '-C', sdistRoot, 'erpc_sdk-0.9.1'])
-  const wheelScript = `import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as archive:\n    archive.writestr('erpc_sdk/__init__.py', '')\n    archive.writestr('erpc_sdk-0.9.1.dist-info/METADATA', 'Name: erpc-sdk\\nVersion: 0.9.1\\n')\n    archive.writestr('erpc_sdk-0.9.1.dist-info/LICENSE', 'MIT\\n')`
-  await execFileAsync('python3', ['-c', wheelScript, join(directory, 'erpc_sdk-0.9.1-py3-none-any.whl')])
-  await execFileAsync('gem', ['build', 'erpc-sdk.gemspec'], { cwd: gemRoot })
-  await cp(join(gemRoot, 'erpc-sdk-0.9.1.gem'), join(directory, 'erpc-sdk-0.9.1.gem'))
-  const descriptors = await describeFoundationArtifacts(directory)
-  const gemDescriptor = descriptors.find(descriptor => descriptor.kind === 'rubygems')
-  assert.equal(gemDescriptor.name, 'erpc-sdk')
-  assert.ok(gemDescriptor.files.includes('LICENSE'))
-
-  await symlink('LICENSE', join(npmRoot, 'package', 'link'))
-  await rm(join(directory, 'elsoul-erpc-sdk-0.9.1.tgz'))
-  await execFileAsync('tar', ['-czf', join(directory, 'elsoul-erpc-sdk-0.9.1.tgz'), '-C', npmRoot, 'package'])
-  await assert.rejects(() => describeFoundationArtifacts(directory), /non-regular member/)
-  await rm(join(npmRoot, 'package', 'link'))
-  await rm(join(directory, 'elsoul-erpc-sdk-0.9.1.tgz'))
-  await execFileAsync('tar', ['-czf', join(directory, 'elsoul-erpc-sdk-0.9.1.tgz'), '-C', npmRoot, 'package'])
-
-  const fakeRoot = join(directory, 'fake-gem-root')
-  await mkdir(fakeRoot)
-  await writeFile(join(fakeRoot, 'LICENSE'), 'MIT\n')
-  await rm(join(directory, 'erpc-sdk-0.9.1.gem'))
-  await execFileAsync('tar', ['-czf', join(directory, 'erpc-sdk-0.9.1.gem'), '-C', fakeRoot, 'LICENSE'])
-  await assert.rejects(() => describeFoundationArtifacts(directory))
-})
-
-test('actual foundation Rust reuse block rejects metadata 404 before any reuse proof', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Verify Rust registry/download receipt without OIDC')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-rust-reuse-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const curlStub = join(directory, 'curl')
-  await writeFile(curlStub, `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const outputIndex = args.indexOf('--output')
-const status = Number(process.env.CURL_STATUS)
-if (outputIndex >= 0) fs.writeFileSync(args[outputIndex + 1], args.includes('--write-out') ? (process.env.CURL_BODY || '') : 'crate bytes')
-if (args.includes('--write-out')) process.stdout.write(String(status))
-if (args.includes('--fail') && status >= 400) process.exit(22)
-`)
-  await chmod(curlStub, 0o755)
-  const shaStub = join(directory, 'sha256sum')
-  await writeFile(shaStub, `#!/bin/sh
-printf '%s  %s\\n' "$EXPECTED_SHA256" "$2"
-`)
-  await chmod(shaStub, 0o755)
-  const registryBody = JSON.stringify({ version: { crate: 'erpc-sdk', num: '0.10.0', checksum: FOUNDATION_RUST_SHA256, yanked: false } })
-  const runBlock = (status, body = registryBody) => execFileAsync('bash', ['-c', `set -euo pipefail\n${block}`], {
-    cwd: new URL('../', import.meta.url).pathname,
-    env: {
-      ...process.env,
-      PATH: `${directory}:${process.env.PATH ?? ''}`,
-      RELEASE_USER_AGENT,
-      EXPECTED_SHA256: FOUNDATION_RUST_SHA256,
-      CURL_STATUS: String(status),
-      CURL_BODY: body,
-      RUNNER_TEMP: directory,
-    },
-  })
-  await assert.rejects(runBlock(404), /Rust reuse registry check stopped in absent state/)
-  assert.doesNotMatch(block, /verified:true/)
+  // The issuer in the first claim is raw text. The newer claims are UTF8String values, and the last one needs a long length.
+  const extensions = Object.entries(claims).map(([oid, value]) => `${oid} = ${oid.endsWith('.1.1') ? `DER:${Buffer.from(value).toString('hex')}` : `ASN1:UTF8String:${value}`}\n`).join('')
+  const config = join(directory, 'certificate.cnf'); const certificate = join(directory, 'certificate.der'); const certificateFile = join(directory, 'certificate.json')
+  await writeFile(config, `[req]\nprompt = no\ndistinguished_name = dn\nx509_extensions = claims\n[dn]\nCN = Fulcio fixture\n[claims]\n${extensions}`)
+  await execFileAsync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'certificate.key'), '-out', certificate, '-outform', 'DER', '-days', '1', '-config', config])
+  await writeFile(certificateFile, JSON.stringify({ rawBytes: (await readFile(certificate)).toString('base64') }))
+  assert.deepEqual(JSON.parse((await execFileAsync(python, ['-c', decoder, certificateFile])).stdout), claims)
 })
 
 test('actual workflow crates.io curl invocations require the fixed UA and preserve 403/404 states', async t => {
@@ -4047,7 +2907,7 @@ test('CI invokes split release cohorts and runs release behavior tests', async (
   assert.ok(ci.includes(rubyVerifierLine))
 })
 
-test('schema2 release-set workflow is manual, pinned, and keeps legacy foundation modes', async () => {
+test('schema2 release-set workflow is manual, pinned, and checks its inputs before it builds', async () => {
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
   assert.match(workflow, /release_set_mode/)
   assert.match(workflow, /release_set_plan_json/)
@@ -4285,616 +3145,6 @@ test('CP2 extracted production steps execute receipt branches and reject unsafe 
   await runGem('success', true)
 })
 
-test('recovery workflow is manual, M-bound, read-only for registries, and keeps the fifteen-asset boundary', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const expectedWorkflow = (await execFileAsync('git', ['cat-file', 'blob', 'd8e3b3ac1f3257123beca4462e9317f1f5fa9514'], { cwd: root.pathname })).stdout
-  const expectedVerifier = (await execFileAsync('git', ['cat-file', 'blob', '61641cd9a4ce597b8abc7278726a3ad219a670b4'], { cwd: root.pathname })).stdout
-  // Recovery remains bound to immutable M blobs while the normal verifier
-  // evolves through staged P1 checkpoints.
-  assert.match(expectedWorkflow, /workflow_dispatch:/)
-  assert.match(expectedVerifier, /validateFoundationPlan/)
-  assert.match(workflow, /workflow_dispatch:/)
-  assert.doesNotMatch(workflow, /^\s+(schedule|push|pull_request|pull_request_target|workflow_call|release):/m)
-  assert.match(workflow, /expected_control_commit:/)
-  assert.match(workflow, /cancel-in-progress:\s*false/)
-  assert.match(workflow, /permissions:\n\s+contents: read/)
-  assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}[\s\S]*CONTROL_COMMIT: \$\{\{ steps\.guard\.outputs\.control_commit \}\}/)
-  assert.match(workflow, /Recheck main remains C at the read-before-write boundary[\s\S]*CONTROL_COMMIT: \$\{\{ steps\.guard\.outputs\.control_commit \}\}/)
-  assert.doesNotMatch(workflow, /id-token:\s*write/)
-  assert.doesNotMatch(workflow, /npm\s+publish|npm\s+dist-tag|twine\s+upload|gem\s+push|pypa\/gh-action-pypi-publish|configure-rubygems-credentials/)
-  assert.doesNotMatch(workflow, /--local(?:\s|$)/m)
-  assert.match(workflow, /SOURCE_M:\s*4677d67d14c8fbb17ada3ba824d1623180c6b4d9/)
-  assert.match(workflow, /PUBLISH_RUN_ID:\s*'39871872971'/)
-  assert.match(workflow, /PREPARED_ARTIFACT_ID:\s*'12461868771'/)
-  assert.match(workflow, /PREPARED_BINDING_ARTIFACT_ID:\s*'12463070497'/)
-  assert.match(workflow, /foundation-recovery-context-\$\{\{ github\.run_id \}\}/)
-  assert.match(workflow, /gem install [^\n]*--both[^\n]*--clear-sources --source https:\/\/rubygems\.org\//)
-  assert.match(workflow, /npm audit signatures --json --include-attestations/)
-  assert.match(workflow, /pypi_attestations import Distribution, GitHubPublisher, Provenance/)
-  assert.match(workflow, /test "\$\(find "\$ASSET_DIR" -maxdepth 1 -type f \| wc -l \| tr -d ' '\)" = 15/)
-  const aggregateStep = workflow.slice(workflow.indexOf('- name: Verify current receipt/context artifact metadata and both Ruby consumers'), workflow.indexOf('\n      - name:', workflow.indexOf('- name: Verify current receipt/context artifact metadata and both Ruby consumers') + 1))
-  assert.match(aggregateStep, /FOUNDATION_PLAN_FILE:/)
-  assert.match(aggregateStep, /--foundation-verify/)
-  assert.match(aggregateStep, /--foundation-proof-verify/)
-  assert.match(workflow, /compare_consumed \"foundation-ruby-consumer-\$GITHUB_RUN_ID-3\.1\"/)
-})
-
-test('recovery control guard executes valid C/M fixtures and rejects event and projection changes', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Guard repository, event, control C, source M, and exact projection')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-guard-'))
-  const outputDirectory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-guard-output-'))
-  t.after(() => Promise.all([rm(directory, { recursive: true, force: true }), rm(outputDirectory, { recursive: true, force: true })]))
-  const runGit = arguments_ => execFileAsync('git', arguments_, { cwd: directory })
-  await runGit(['init', '-q'])
-  await runGit(['config', 'user.email', 'fixture@example.invalid'])
-  await runGit(['config', 'user.name', 'fixture'])
-  await mkdir(join(directory, '.github', 'workflows'), { recursive: true })
-  await mkdir(join(directory, 'scripts'), { recursive: true })
-  await mkdir(join(directory, 'docs'), { recursive: true })
-  await writeFile(join(directory, '.github/workflows/release.yml'), 'immutable release\n')
-  await writeFile(join(directory, 'scripts/verify-release.mjs'), 'immutable verifier\n')
-  await writeFile(join(directory, 'scripts/verify-release.test.mjs'), 'old test\n')
-  await writeFile(join(directory, 'docs/RELEASING.md'), 'old docs\n')
-  const gh = join(directory, 'gh')
-  await writeFile(gh, '#!/usr/bin/env node\n' +
-    'const args = process.argv.slice(2)\n' +
-    'if (args.includes("--jq")) process.stdout.write(process.env.CONTROL_COMMIT + "\\n")\n' +
-    'else process.stdout.write(JSON.stringify({ object: { sha: process.env.CONTROL_COMMIT } }))\n')
-  await chmod(gh, 0o755)
-  await runGit(['add', '.'])
-  await runGit(['commit', '-qm', 'M fixture'])
-  const sourceCommit = (await runGit(['rev-parse', 'HEAD'])).stdout.trim()
-  await writeFile(join(directory, '.github/workflows/reconcile-foundation.yml'), 'recovery workflow\n')
-  await writeFile(join(directory, 'scripts/verify-release.test.mjs'), 'new test\n')
-  await writeFile(join(directory, 'docs/RELEASING.md'), 'new docs\n')
-  await runGit(['add', '.'])
-  await runGit(['commit', '-qm', 'C fixture'])
-  const controlCommit = (await runGit(['rev-parse', 'HEAD'])).stdout.trim()
-  const outputFile = join(outputDirectory, 'output')
-  const runGuard = (overrides = {}) => execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: directory,
-    env: {
-      ...process.env,
-      PATH: directory + ':' + (process.env.PATH ?? ''),
-      CONTROL_COMMIT: controlCommit,
-      EVENT_SHA: controlCommit,
-      WORKFLOW_SHA: controlCommit,
-      WORKFLOW_REF: 'elsoul/erpc-sdk/.github/workflows/reconcile-foundation.yml@refs/heads/main',
-      EVENT_NAME: 'workflow_dispatch',
-      EVENT_REF: 'refs/heads/main',
-      REPOSITORY: 'elsoul/erpc-sdk',
-      REPOSITORY_ID: '1429568627',
-      EXPECTED_REPOSITORY: 'elsoul/erpc-sdk',
-      EXPECTED_REPOSITORY_ID: '1429568627',
-      SOURCE_M: sourceCommit,
-      GITHUB_OUTPUT: outputFile,
-      ...overrides,
-    },
-  })
-  await runGuard()
-  assert.match(await readFile(outputFile, 'utf8'), new RegExp('control_commit=' + controlCommit))
-  await assert.rejects(runGuard({ EVENT_NAME: 'push' }))
-  await writeFile(join(directory, 'packages-extra.txt'), 'unapproved path\n')
-  await runGit(['add', 'packages-extra.txt'])
-  await runGit(['commit', '-qm', 'unapproved projection'])
-  const hostileCommit = (await runGit(['rev-parse', 'HEAD'])).stdout.trim()
-  await assert.rejects(runGuard({ CONTROL_COMMIT: hostileCommit, EVENT_SHA: hostileCommit, WORKFLOW_SHA: hostileCommit }))
-})
-
-test('recovery Ruby consumer block executes the isolated dependency path and fails on install errors', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Run the exact gem with declared dependencies from only RubyGems.org')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-ruby-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const gemFile = join(directory, 'erpc-sdk-0.9.1.gem')
-  await writeFile(gemFile, 'approved gem fixture\n')
-  const gemArgs = join(directory, 'gem-args')
-  const gem = join(directory, 'gem')
-  await writeFile(gem, '#!/bin/sh\n' +
-    'printf "%s\\n" "$@" > "$GEM_ARGS"\n' +
-    'pwd > "$GEM_PWD_FILE"\n' +
-    'if [ "$GEM_FAIL" = 1 ]; then exit 23; fi\n')
-  await chmod(gem, 0o755)
-  const ruby = join(directory, 'ruby')
-  await writeFile(ruby, '#!/bin/sh\n' +
-    'cat > "$RUBY_STDIN"\n' +
-    'if [ "$RUBY_FAIL" = 1 ]; then exit 24; fi\n')
-  await chmod(ruby, 0o755)
-  const proof = join(directory, 'rubygems-proof.json')
-  const baseEnvironment = {
-    ...process.env,
-    PATH: directory + ':' + (process.env.PATH ?? ''),
-    RUNNER_TEMP: directory,
-    GEM_FILE: gemFile,
-    GEM_SHA256: '9af4312d655206e3f71481a2414382095cf8857fd481fed878503577b2a946d2',
-    RUBY_VERSION_UNDER_TEST: '3.4',
-    GEM_ARGS: gemArgs,
-    GEM_PWD_FILE: join(directory, 'gem-pwd'),
-    RUBY_STDIN: join(directory, 'ruby-stdin'),
-    RUBY_EVIDENCE_FILE: join(directory, 'ruby-consumer-3.4.json'),
-    EXPECTED_REPOSITORY: 'elsoul/erpc-sdk',
-    SOURCE_M: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9',
-    PLAN_SHA256: '779aa1c48dc9ba2178fcfe021e102a12df85e4098c66120b1a3d2e8d7ca1911c',
-    PREPARED_RUN_ID: '39862319930',
-    PREPARED_RUN_ATTEMPT: '1',
-    PREPARED_ARTIFACT_ID: '12461868771',
-    GITHUB_RUN_ID: '777777',
-    GITHUB_RUN_ATTEMPT: '1',
-  }
-  for (const key of ['GEM_HOST_API_KEY', 'BUNDLE_GEM__PUSH_KEY', 'RUBYGEMS_API_KEY', 'RUBYGEMS_GEMDEPS', 'BUNDLER_ORIG_BUNDLE_BIN_PATH', 'BUNDLER_ORIG_BUNDLE_GEMFILE', 'BUNDLER_ORIG_BUNDLE_PATH', 'BUNDLER_ORIG_BUNDLE_WITH', 'BUNDLER_ORIG_BUNDLE_WITHOUT', 'BUNDLER_ORIG_RUBYOPT', 'BUNDLER_ORIG_RUBYLIB', 'BUNDLE_GEMFILE', 'BUNDLE_PATH', 'BUNDLE_WITH', 'BUNDLE_WITHOUT', 'RUBYOPT', 'RUBYLIB']) delete baseEnvironment[key]
-  const runConsumer = (overrides = {}) => execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: directory,
-    env: { ...baseEnvironment, ...overrides },
-  })
-  await runConsumer()
-  assert.equal((await readFile(join(directory, 'gem-pwd'), 'utf8')).trim(), join(directory, 'ruby-consumer-3.4'))
-  const arguments_ = (await readFile(gemArgs, 'utf8')).trim().split(/\r?\n/)
-  assert.ok(arguments_.includes(gemFile))
-  assert.ok(arguments_.includes('--both'))
-  assert.ok(arguments_.includes('--clear-sources'))
-  assert.ok(arguments_.includes('--source'))
-  assert.ok(arguments_.includes('https://rubygems.org/'))
-  assert.equal(arguments_.includes('--local'), false)
-  assert.equal(arguments_.includes('--ignore-dependencies'), false)
-  const receipt = JSON.parse(await readFile(proof, 'utf8'))
-  assert.equal(receipt.state, 'reused')
-  assert.deepEqual(receipt.auth, { requested: false, uploadAttempted: false, credentialObserved: false })
-  await rm(proof, { force: true })
-  await assert.rejects(runConsumer({ GEM_FAIL: '1' }))
-  await assert.rejects(runConsumer({ RUBY_FAIL: '1' }))
-  await assert.rejects(runConsumer({ RUBYGEMS_GEMDEPS: join(directory, 'Gemfile') }))
-})
-
-test('recovery npm metadata block executes exact/full normalization and fails closed on hostile HTTP fixtures', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Download exact npm metadata with 404-only bounded observation')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-npm-metadata-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const exactFile = join(directory, 'exact.json')
-  const fullFile = join(directory, 'full.json')
-  const responseFile = join(directory, 'npm-version.json')
-  const fullResponseFile = join(directory, 'npm-packument.json')
-  const curl = join(directory, 'curl')
-  await writeFile(curl, `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const output = args[args.indexOf('--output') + 1]
-const url = args.at(-1)
-const full = !url.endsWith('/0.9.1')
-if (process.env.NPM_CASE === 'transport') { fs.writeFileSync(output, ''); process.exit(7) }
-const caseName = process.env.NPM_CASE
-const status = full ? (caseName === 'exact404-full200' || caseName === 'missing-selected' ? 200 : 200) : (caseName === 'exact404-full200' || caseName === 'missing-selected' ? 404 : caseName === 'http503' ? 503 : 200)
-const file = full ? process.env.FULL_FIXTURE : process.env.EXACT_FIXTURE
-fs.writeFileSync(output, fs.readFileSync(file))
-process.stdout.write(String(status))
-`)
-  await chmod(curl, 0o755)
-  const canonicalTarball = 'https://registry.npmjs.org/@elsoul/erpc-sdk/-/erpc-sdk-0.9.1.tgz'
-  const metadata = { name: '@elsoul/erpc-sdk', version: '0.9.1', dist: { integrity: 'sha512-AAAA', tarball: canonicalTarball } }
-  const full = { name: '@elsoul/erpc-sdk', versions: { '0.9.1': metadata } }
-  const runCase = async (caseName, exact, packument, succeeds) => {
-    await writeFile(exactFile, JSON.stringify(exact))
-    await writeFile(fullFile, JSON.stringify(packument))
-    const result = execFileAsync('bash', ['-c', `set -euo pipefail\n${block}`], {
-      cwd: new URL('../', import.meta.url).pathname,
-      env: {
-        ...process.env,
-        PATH: `${directory}:${process.env.PATH ?? ''}`,
-        NPM_CASE: caseName,
-        EXACT_FIXTURE: exactFile,
-        FULL_FIXTURE: fullFile,
-        RESPONSE_FILE: responseFile,
-        FULL_RESPONSE_FILE: fullResponseFile,
-        RUNNER_TEMP: directory,
-        RELEASE_USER_AGENT,
-        EXPECTED_VERSION: '0.9.1',
-        EXPECTED_REPOSITORY: 'elsoul/erpc-sdk',
-      },
-    })
-    if (succeeds) await result
-    else await assert.rejects(result)
-  }
-  await runCase('exact200-full200', metadata, full, true)
-  await runCase('exact404-full200', {}, full, true)
-  await runCase('missing-selected', {}, { name: '@elsoul/erpc-sdk', versions: {} }, false)
-  await runCase('malformed200', { malformed: true }, full, false)
-  await runCase('conflicting200', metadata, { name: '@elsoul/erpc-sdk', versions: { '0.9.1': { ...metadata, dist: { ...metadata.dist, integrity: 'sha512-BBBB' } } } }, false)
-  await runCase('http503', metadata, full, false)
-  await runCase('transport', metadata, full, false)
-})
-
-test('recovery npm provenance blocks execute cryptographic claim and SLSA policy negatives', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const claimsCode = extractWorkflowHeredoc(workflow, 'python - "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/npm-certificate-claims.json" <<\'PY\'', 'PY')
-  const proofCode = extractWorkflowHeredoc(workflow, 'node --input-type=module - "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/npm-proof.json" <<\'NODE\'', 'NODE')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-npm-provenance-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const pythonPath = join(directory, 'claims.py')
-  const proofPath = join(directory, 'proof.mjs')
-  await writeFile(pythonPath, claimsCode)
-  await writeFile(proofPath, proofCode)
-  let python = 'python3'
-  try { await execFileAsync(python, ['-c', 'import cryptography']) } catch {
-    const venv = join(directory, 'venv')
-    await execFileAsync('python3', ['-m', 'venv', venv])
-    python = join(venv, 'bin', 'python')
-    await execFileAsync(python, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'cryptography==50.0.2'])
-  }
-  const source = '4677d67d14c8fbb17ada3ba824d1623180c6b4d9'
-  const expectedWorkflow = 'https://github.com/elsoul/erpc-sdk/.github/workflows/release.yml@refs/heads/main'
-  const makeCertificate = async ({ sourceClaim = source, workflowClaim = expectedWorkflow, invocation = 'https://github.com/elsoul/erpc-sdk/actions/runs/39871872971/attempts/1' } = {}) => {
-    const config = join(directory, `cert-${Math.random().toString(16).slice(2)}.cnf`)
-    const key = `${config}.key`
-    const cert = `${config}.der`
-    const issuer = Buffer.from('https://token.actions.githubusercontent.com').toString('hex')
-    await writeFile(config, `[req]\nprompt = no\ndistinguished_name = dn\nx509_extensions = claims\n[dn]\nCN = Fulcio fixture\n[claims]\n1.3.6.1.4.1.57264.1.1 = DER:${issuer}\n1.3.6.1.4.1.57264.1.9 = ASN1:UTF8String:${workflowClaim}\n1.3.6.1.4.1.57264.1.10 = ASN1:UTF8String:${sourceClaim}\n1.3.6.1.4.1.57264.1.12 = ASN1:UTF8String:https://github.com/elsoul/erpc-sdk\n1.3.6.1.4.1.57264.1.13 = ASN1:UTF8String:${sourceClaim}\n1.3.6.1.4.1.57264.1.14 = ASN1:UTF8String:refs/heads/main\n1.3.6.1.4.1.57264.1.15 = ASN1:UTF8String:1429568627\n1.3.6.1.4.1.57264.1.18 = ASN1:UTF8String:${workflowClaim}\n1.3.6.1.4.1.57264.1.19 = ASN1:UTF8String:${sourceClaim}\n1.3.6.1.4.1.57264.1.20 = ASN1:UTF8String:workflow_dispatch\n1.3.6.1.4.1.57264.1.21 = ASN1:UTF8String:${invocation}\n`)
-    await execFileAsync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-outform', 'DER', '-days', '1', '-config', config], { maxBuffer: 1024 * 1024 })
-    return (await readFile(cert)).toString('base64')
-  }
-  const auditFile = join(directory, 'npm-audit.json')
-  const claimsFile = join(directory, 'npm-certificate-claims.json')
-  const runClaims = async (certificate, succeeds = true) => {
-    await writeFile(auditFile, JSON.stringify({ invalid: [], missing: [], verified: [{ name: '@elsoul/erpc-sdk', version: '0.9.1', registry: 'https://registry.npmjs.org', attestationBundles: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { verificationMaterial: { certificate: { rawBytes: certificate } } } }] }] }))
-    const result = execFileAsync(python, [pythonPath, auditFile, claimsFile], { env: { ...process.env, SOURCE_M: source } })
-    if (succeeds) await result
-    else await assert.rejects(result)
-  }
-  await runClaims(await makeCertificate())
-  await runClaims(await makeCertificate({ sourceClaim: 'c'.repeat(40) }), false)
-  await runClaims(await makeCertificate({ workflowClaim: expectedWorkflow.replace('release.yml', 'other.yml') }), false)
-  await runClaims(await makeCertificate({ invocation: 'https://github.com/elsoul/erpc-sdk/actions/runs/999/attempts/1' }), false)
-  await runClaims('not-a-certificate', false)
-
-  const archive = join(directory, 'npm.tgz')
-  const archiveBytes = Buffer.from('approved npm archive')
-  await writeFile(archive, archiveBytes)
-  const archiveSha512 = (await import('node:crypto')).createHash('sha512').update(archiveBytes).digest('hex')
-  const baseProvenance = {
-    predicateType: 'https://slsa.dev/provenance/v1',
-    subject: [{ name: 'pkg:npm/%40elsoul/erpc-sdk@0.9.1', digest: { sha512: archiveSha512 } }],
-    predicate: { buildDefinition: { externalParameters: { workflow: { repository: 'https://github.com/elsoul/erpc-sdk', path: '.github/workflows/release.yml', ref: 'refs/heads/main' } }, internalParameters: { github: { repository_id: '1429568627', event_name: 'workflow_dispatch' } }, resolvedDependencies: [{ digest: { gitCommit: source } }] }, runDetails: { metadata: { invocationId: 'https://github.com/elsoul/erpc-sdk/actions/runs/39871872971/attempts/1' } } },
-  }
-  const metadataFile = join(directory, 'npm-version.json')
-  await writeFile(metadataFile, JSON.stringify({ dist: { integrity: 'sha512-AAAA' } }))
-  await writeFile(claimsFile, JSON.stringify({ '1.3.6.1.4.1.57264.1.8': 'https://token.actions.githubusercontent.com' }))
-  const runProof = async (mutate, succeeds = true) => {
-    const provenance = mutate(structuredClone(baseProvenance))
-    const audit = { invalid: [], missing: [], verified: [{ name: '@elsoul/erpc-sdk', version: '0.9.1', registry: 'https://registry.npmjs.org', attestationBundles: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload: Buffer.from(JSON.stringify(provenance)).toString('base64') } } }] }] }
-    await writeFile(auditFile, JSON.stringify(audit))
-    const result = execFileAsync(process.execPath, [proofPath, auditFile, join(directory, 'npm-proof.json')], { env: { ...process.env, RUNNER_TEMP: directory, NPM_FILE: archive, SOURCE_M: source, EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', PLAN_SHA256: 'a'.repeat(64), PREPARED_RUN_ID: '39862319930', PREPARED_RUN_ATTEMPT: '1', PREPARED_ARTIFACT_ID: '12461868771', GITHUB_RUN_ID: '777', GITHUB_RUN_ATTEMPT: '1' } })
-    if (succeeds) await result
-    else await assert.rejects(result)
-  }
-  await runProof(value => value)
-  await runProof(value => { value.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = 'c'.repeat(40); return value }, false)
-  await runProof(value => { value.predicate.buildDefinition.externalParameters.workflow.path = '.github/workflows/other.yml'; return value }, false)
-  await runProof(value => { value.subject[0].digest.sha512 = '0'.repeat(128); return value }, false)
-  await runProof(value => { value.predicate.runDetails.metadata.invocationId = 'https://github.com/elsoul/erpc-sdk/actions/runs/999/attempts/1'; return value }, false)
-})
-
-test('recovery PyPI provenance block executes its crypto verifier and rejects malformed evidence', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const code = extractWorkflowHeredoc(workflow, 'python - "$DOWNLOADS_FILE" "$RUNNER_TEMP" <<\'PY\'', 'PY')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-pypi-provenance-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const script = join(directory, 'pypi-check.py')
-  const downloads = join(directory, 'downloads.tsv')
-  const artifact = join(directory, 'erpc_sdk-0.9.1-py3-none-any.whl')
-  const provenance = `${artifact}.provenance.json`
-  await writeFile(script, code)
-  await writeFile(artifact, 'not-a-wheel')
-  await writeFile(provenance, '{}')
-  await writeFile(downloads, `${artifact.split('/').pop()}\thttps://files.pythonhosted.org/packages/example\t${'0'.repeat(64)}\n`)
-  let python = 'python3'
-  try { await execFileAsync(python, ['-c', 'import pypi_attestations']) } catch {
-    const venv = join(directory, 'venv')
-    await execFileAsync('python3', ['-m', 'venv', venv])
-    python = join(venv, 'bin', 'python')
-    await execFileAsync(python, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pypi-attestations==0.0.30', 'sigstore==4.5.1', 'cryptography==50.0.2'])
-  }
-  await assert.rejects(
-    execFileAsync(python, [script, downloads, directory], { env: { ...process.env, SOURCE_M: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9' } }),
-  )
-})
-
-test('recovery aggregate metadata block rejects wrong run/head/observer and missing Ruby artifacts', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const code = extractWorkflowHeredoc(workflow, 'node --input-type=module - "$RUNNER_TEMP/current-artifacts.json" "$RUNNER_TEMP/proof-downloads" <<\'NODE\'', 'NODE')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-artifact-metadata-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const script = join(directory, 'metadata.mjs')
-  const artifactFile = join(directory, 'artifacts.json')
-  const proofRoot = join(directory, 'proof-downloads')
-  await writeFile(script, code)
-  const runId = '777'
-  const attempt = '1'
-  const shaValue = 'c'.repeat(40)
-  const names = [
-    `foundation-recovery-context-${runId}-${attempt}`,
-    `foundation-proof-npm-${runId}`,
-    `foundation-proof-pypi-${runId}`,
-    `foundation-proof-rubygems-${runId}`,
-    `foundation-proof-rust-${runId}`,
-    `foundation-proof-tags-${runId}`,
-    `foundation-proof-go-${runId}`,
-    `foundation-ruby-consumer-${runId}-3.1`,
-    `foundation-ruby-consumer-${runId}-3.4`,
-  ]
-  const artifacts = names.map((name, index) => ({ name, id: index + 1, expired: false, digest: `sha256:${String(index + 1).padStart(64, '0')}`, workflow_run: { id: Number(runId), head_sha: shaValue } }))
-  const writeProof = async (relative, content) => { const path = join(proofRoot, relative); await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, content) }
-  await writeProof('ruby-3.1/ruby-consumer-3.1.json', JSON.stringify({ ruby: '3.1.6', sdk: '/tmp/gem-home-3.1/gems/erpc-sdk', base64: '/tmp/gem-home-3.1/gems/base64', digest_keccak: '/tmp/gem-home-3.1/gems/digest-keccak' }))
-  await writeProof('ruby-3.4/ruby-consumer-3.4.json', JSON.stringify({ ruby: '3.4.7', sdk: '/tmp/gem-home-3.4/gems/erpc-sdk', base64: '/tmp/gem-home-3.4/gems/base64', digest_keccak: '/tmp/gem-home-3.4/gems/digest-keccak' }))
-  for (const [kind, file] of [['npm', 'npm/npm-proof.json'], ['pypi', 'pypi/pypi-proof.json'], ['rubygems', 'rubygems/rubygems-proof.json'], ['rust', 'rust/rust-proof.json'], ['tags', 'tags/tag-proof.json'], ['go', 'go/go-proof.json']]) await writeProof(file, JSON.stringify({ kind, observerRunId: runId, observerAttempt: attempt }))
-  const context = join(directory, 'recovery-context')
-  await mkdir(context, { recursive: true })
-  await writeFile(join(context, 'recovery-context.json'), '{}')
-  await writeFile(artifactFile, JSON.stringify({ artifacts }))
-  const runMetadata = async (mutate = value => value, succeeds = true) => {
-    const fixture = mutate(JSON.parse(await readFile(artifactFile, 'utf8')))
-    await writeFile(artifactFile, JSON.stringify(fixture))
-    const result = execFileAsync(process.execPath, [script, artifactFile, proofRoot], { env: { ...process.env, GITHUB_RUN_ID: runId, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: shaValue } })
-    if (succeeds) await result
-    else await assert.rejects(result)
-    await writeFile(artifactFile, JSON.stringify({ artifacts }))
-  }
-  await runMetadata()
-  await runMetadata(value => ({ artifacts: value.artifacts.map(item => item.name.includes('ruby-consumer') ? { ...item, workflow_run: { ...item.workflow_run, head_sha: 'd'.repeat(40) } } : item) }), false)
-  await runMetadata(value => ({ artifacts: value.artifacts.map(item => item.name.includes('proof-npm') ? { ...item, digest: null } : item) }), false)
-  await writeProof('npm/npm-proof.json', JSON.stringify({ kind: 'npm', observerRunId: 'wrong', observerAttempt: attempt }))
-  await runMetadata(value => value, false)
-})
-
-test('recovery artifact ZIP binding compares consumed bytes and fails on changed members or digest', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const fragment = extractWorkflowFragment(workflow, 'Verify current receipt/context artifact metadata and both Ruby consumers', 'verified_root="$RUNNER_TEMP/verified-artifacts"', 'node --input-type=module - "$RUNNER_TEMP/current-artifacts.json"')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-artifact-zip-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const proofRoot = join(directory, 'proof-downloads')
-  const contextRoot = join(directory, 'recovery-context')
-  await mkdir(contextRoot, { recursive: true })
-  await writeFile(join(contextRoot, 'recovery-context.json'), 'context bytes')
-  const members = [
-    ['foundation-recovery-context-777-1', 'recovery-context.json', join(contextRoot, 'recovery-context.json')],
-    ['foundation-proof-npm-777', 'npm-proof.json', join(proofRoot, 'npm/npm-proof.json')],
-    ['foundation-proof-pypi-777', 'pypi-proof.json', join(proofRoot, 'pypi/pypi-proof.json')],
-    ['foundation-proof-rubygems-777', 'rubygems-proof.json', join(proofRoot, 'rubygems/rubygems-proof.json')],
-    ['foundation-proof-rust-777', 'rust-proof.json', join(proofRoot, 'rust/rust-proof.json')],
-    ['foundation-proof-tags-777', 'tag-proof.json', join(proofRoot, 'tags/tag-proof.json')],
-    ['foundation-proof-go-777', 'go-proof.json', join(proofRoot, 'go/go-proof.json')],
-    ['foundation-ruby-consumer-777-3.1', 'ruby-consumer-3.1.json', join(proofRoot, 'ruby-3.1/ruby-consumer-3.1.json')],
-    ['foundation-ruby-consumer-777-3.4', 'ruby-consumer-3.4.json', join(proofRoot, 'ruby-3.4/ruby-consumer-3.4.json')],
-  ]
-  for (const [, member, consumed] of members) { await mkdir(join(consumed, '..'), { recursive: true }); await writeFile(consumed, member) }
-  const zipRoot = join(directory, 'zips')
-  await mkdir(zipRoot)
-  const artifacts = []
-  for (const [name, member, consumed] of members) {
-    const zipPath = join(zipRoot, `${name}.zip`)
-    await execFileAsync('python3', ['-c', 'import sys, zipfile; z=zipfile.ZipFile(sys.argv[1], "w"); z.write(sys.argv[2], arcname=sys.argv[3]); z.close()', zipPath, consumed, member])
-    artifacts.push({ name, id: artifacts.length + 1, digest: `sha256:${sha256Hex(await readFile(zipPath))}`, expired: false, workflow_run: { id: 777, head_sha: 'c'.repeat(40) } })
-  }
-  const metadata = join(directory, 'current-artifacts.json')
-  await writeFile(metadata, JSON.stringify({ artifacts }))
-  const curl = join(directory, 'curl')
-  await writeFile(curl, '#!/usr/bin/env node\nconst fs=require("node:fs"); const a=process.argv.slice(2); const out=a[a.indexOf("--output")+1]; const id=Number(a.at(-1).split("/").at(-2)); fs.copyFileSync(process.env.ZIP_ROOT + "/" + process.env.ZIP_NAMES.split(",")[id-1] + ".zip", out)\n')
-  await chmod(curl, 0o755)
-  const gh = join(directory, 'gh')
-  await writeFile(gh, '#!/bin/sh\ncat "$CURRENT_ARTIFACTS_FILE"\n')
-  await chmod(gh, 0o755)
-  const run = async () => {
-    await rm(join(directory, 'verified-artifacts'), { recursive: true, force: true })
-    return execFileAsync('bash', ['-c', `set -euo pipefail\n${fragment}`], { cwd: new URL('../', import.meta.url).pathname, env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ''}`, RUNNER_TEMP: directory, CURRENT_ARTIFACTS_FILE: metadata, ZIP_ROOT: zipRoot, ZIP_NAMES: members.map(item => item[0]).join(','), EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', GITHUB_RUN_ID: '777', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'c'.repeat(40), GH_TOKEN: 'fixture', RELEASE_USER_AGENT } })
-  }
-  await run()
-  await writeFile(join(proofRoot, 'npm/npm-proof.json'), 'changed member')
-  await assert.rejects(run())
-  await writeFile(join(proofRoot, 'npm/npm-proof.json'), 'npm-proof.json')
-  artifacts[0].digest = 'sha256:bad'
-  await writeFile(metadata, JSON.stringify({ artifacts }))
-  await assert.rejects(run())
-})
-
-test('recovery Go proof block exercises transitive checksum preparation and hostile ZIP/inventory/origin fixtures', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Verify Go proxy, checksum, origin, and exact module members')
-  assert.match(block, /go mod download all/)
-  const pythonCode = extractWorkflowHeredoc(workflow, 'python - "$RUNNER_TEMP/go-download.json" "$RUNNER_TEMP/go-direct-download.json" "$SOURCE_M" <<\'PY\'', 'PY')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-go-proof-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const module = 'github.com/elsoul/erpc-sdk/packages/go'
-  const version = 'v0.9.1'
-  const commit = '4677d67d14c8fbb17ada3ba824d1623180c6b4d9'
-  const sourceFiles = { 'go.mod': `module ${module}\n\ngo 1.22\n`, LICENSE: 'MIT\n' }
-  const inventoryFiles = Object.entries(sourceFiles).map(([path, contents]) => ({ path, sha256: sha256Hex(contents) }))
-  const inventory = { files: inventoryFiles, inventorySha256: sha256Hex(canonicalJson(inventoryFiles)) }
-  const planDir = join(directory, 'sdk-foundation-bundle')
-  await mkdir(planDir)
-  await writeFile(join(planDir, 'foundation-plan.json'), JSON.stringify({ goInventory: inventory }))
-  const info = join(directory, 'module.info'); const gomod = join(directory, 'module.mod'); const moduleDir = join(directory, 'module-dir')
-  await mkdir(moduleDir); await writeFile(info, '{}'); await writeFile(gomod, sourceFiles['go.mod'])
-  const checksum = `h1:${Buffer.from('a'.repeat(32)).toString('base64')}`
-  const expectedOrigin = { VCS: 'git', URL: 'https://github.com/elsoul/erpc-sdk', Hash: commit, Ref: 'refs/tags/packages/go/v0.9.1', Subdir: 'packages/go' }
-  const makeZip = async (members, name) => {
-    const zipPath = join(directory, name)
-    const fixture = join(directory, `${name}.files`); await mkdir(fixture, { recursive: true })
-    for (const [member, contents] of members) { const file = join(fixture, member.replaceAll('/', '_')); await writeFile(file, contents) }
-    const jsonMembers = JSON.stringify(members)
-    await execFileAsync('python3', ['-c', 'import json,sys,zipfile; path,root,members=sys.argv[1:]; members=json.loads(members); z=zipfile.ZipFile(path,"w"); [z.writestr(name, contents) for name,contents in members]; z.close()', zipPath, fixture, jsonMembers])
-    return zipPath
-  }
-  const validMembers = Object.entries(sourceFiles).map(([path, contents]) => [`${module}@${version}/${path}`, contents])
-  const makeReceipt = (zip, origin = expectedOrigin) => ({ Path: module, Version: version, Info: info, GoMod: gomod, Zip: zip, Dir: moduleDir, Sum: checksum, GoModSum: checksum, Origin: origin, Reuse: false })
-  const runPython = async (result, direct = result, succeeds = true) => {
-    const resultFile = join(directory, 'go-download.json'); const directFile = join(directory, 'go-direct-download.json')
-    await writeFile(resultFile, JSON.stringify(result)); await writeFile(directFile, JSON.stringify(direct))
-    const script = join(directory, 'go-proof.py'); await writeFile(script, pythonCode)
-    const command = execFileAsync('python3', [script, resultFile, directFile, commit], { cwd: directory, env: { ...process.env, RUNNER_TEMP: directory, MODULE: module, VERSION: version, SOURCE_M: commit, EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', PLAN_SHA256: 'a'.repeat(64), PREPARED_RUN_ID: '39862319930', PREPARED_RUN_ATTEMPT: '1', PREPARED_ARTIFACT_ID: '12461868771', GITHUB_RUN_ID: '777', GITHUB_RUN_ATTEMPT: '1' } })
-    if (succeeds) await command
-    else await assert.rejects(command)
-  }
-  const validZip = await makeZip(validMembers, 'valid.zip')
-  await runPython(makeReceipt(validZip))
-  const duplicateZip = await makeZip([...validMembers, validMembers[0]], 'duplicate.zip')
-  await runPython(makeReceipt(duplicateZip), makeReceipt(duplicateZip), false)
-  const unsafeZip = await makeZip([[`${module}@${version}/../escape`, 'bad'], ...validMembers], 'unsafe.zip')
-  await runPython(makeReceipt(unsafeZip), makeReceipt(unsafeZip), false)
-  const wrongInventory = await makeZip([[`${module}@${version}/go.mod`, 'wrong'], [`${module}@${version}/LICENSE`, 'MIT\n']], 'wrong-inventory.zip')
-  await runPython(makeReceipt(wrongInventory), makeReceipt(wrongInventory), false)
-  await runPython(makeReceipt(validZip, { ...expectedOrigin, Hash: 'c'.repeat(40) }), makeReceipt(validZip, { ...expectedOrigin, Hash: 'c'.repeat(40) }), false)
-})
-
-test('recovery Go disposable consumer reproduces the old failure and passes the extracted tidy/download-all recipe on a portable offline proxy', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const fragment = extractWorkflowFragment(workflow, 'Verify Go proxy, checksum, origin, and exact module members', 'cat > "$RUNNER_TEMP/go-consumer/main.go"')
-  assert.match(fragment, /go mod tidy/)
-  assert.match(fragment, /go mod download all/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-go-consumer-'))
-  t.after(async () => { await execFileAsync('chmod', ['-R', 'u+rwX', directory]).catch(() => {}); await rm(directory, { recursive: true, force: true }) })
-  const proxy = join(directory, 'proxy')
-  const consumer = join(directory, 'go-consumer')
-  await mkdir(consumer, { recursive: true })
-  const module = 'github.com/elsoul/erpc-sdk/packages/go'
-  const version = 'v0.9.1'
-  const transitive = 'fixture.invalid/transitive'
-  const transitiveVersion = 'v0.1.0'
-  const moduleGoMod = `module ${module}\n\ngo 1.22\n\nrequire ${transitive} ${transitiveVersion}\n`
-  const moduleSource = `package erpc\nimport _ "${transitive}"\n`
-  const transitiveGoMod = `module ${transitive}\n\ngo 1.22\n`
-  const transitiveSource = 'package transitive\nvar Value = 1\n'
-  const moduleModFile = join(directory, 'module-mod'); const transitiveModFile = join(directory, 'transitive-mod')
-  await writeFile(moduleModFile, moduleGoMod); await writeFile(transitiveModFile, transitiveGoMod)
-  const writeProxyModuleWithMod = async (name, moduleVersion, modFile, sourceName, source) => {
-    const versionDirectory = join(proxy, name, '@v')
-    await mkdir(versionDirectory, { recursive: true })
-    await writeFile(join(versionDirectory, 'list'), `${moduleVersion}\n`)
-    await writeFile(join(versionDirectory, `${moduleVersion}.info`), JSON.stringify({ Version: moduleVersion, Time: '2026-01-01T00:00:00Z' }))
-    await writeFile(join(versionDirectory, `${moduleVersion}.mod`), await readFile(modFile))
-    const sourceFile = join(directory, `${sourceName}-${moduleVersion}.go`)
-    await writeFile(sourceFile, source)
-    await execFileAsync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1], "w"); z.write(sys.argv[2], sys.argv[3]); z.write(sys.argv[4], sys.argv[5]); z.close()', join(versionDirectory, `${moduleVersion}.zip`), modFile, `${name}@${moduleVersion}/go.mod`, sourceFile, `${name}@${moduleVersion}/${sourceName}`])
-  }
-  await writeProxyModuleWithMod(module, version, moduleModFile, 'erpc.go', moduleSource)
-  await writeProxyModuleWithMod(transitive, transitiveVersion, transitiveModFile, 'transitive.go', transitiveSource)
-  await writeFile(join(consumer, 'go.mod'), `module example.invalid/consumer\n\ngo 1.22\n\nrequire ${module} ${version}\n`)
-  await writeFile(join(consumer, 'main.go'), `package main\nimport _ "${module}"\nfunc main() {}\n`)
-  const consumerEnv = { ...process.env, RUNNER_TEMP: directory, MODULE: module, VERSION: version, GOMODCACHE: join(directory, 'modcache'), GOPROXY: `file://${proxy}`, GOSUMDB: 'off' }
-  await execFileAsync('go', ['mod', 'download', 'all'], { cwd: consumer, env: consumerEnv })
-  await assert.rejects(execFileAsync('go', ['run', '.'], { cwd: consumer, env: consumerEnv }), /go mod tidy|updates to go\.mod needed|missing go\.sum/i)
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + fragment], { cwd: new URL('../', import.meta.url).pathname, env: consumerEnv })
-  assert.ok((await readFile(join(consumer, 'go.sum'), 'utf8')).split(/\r?\n/).filter(Boolean).length > 2)
-})
-
-test('recovery tag and Release asset blocks fail closed before writes on conflicts', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const tagBlock = extractWorkflowRunBlock(workflow, 'Create or verify lightweight tags at immutable M')
-  const releaseAssetBlock = extractWorkflowRunBlock(workflow, 'Reconcile fifteen Release assets without overwrite')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-writes-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const tagBin = join(directory, 'tag-bin')
-  await mkdir(tagBin)
-  const tagLog = join(directory, 'tag-log')
-  await writeFile(tagLog, '')
-  const curl = join(tagBin, 'curl')
-  await writeFile(curl, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); const out=args[args.indexOf("--output")+1]; const url=args.at(-1); const key=url.split("/").at(-1); const state=JSON.parse(fs.readFileSync(process.env.TAG_STATE)); const index=state.calls[key]||0; state.calls[key]=index+1; fs.writeFileSync(process.env.TAG_STATE,JSON.stringify(state)); if(process.env.TAG_CASE==="mismatch"){fs.writeFileSync(out,JSON.stringify({object:{sha:"d".repeat(40),type:"commit"}})); process.stdout.write("200"); process.exit(0)} if(index===0){fs.writeFileSync(out,"{}"); process.stdout.write("404")} else {fs.writeFileSync(out,JSON.stringify({object:{sha:process.env.SOURCE_M,type:"commit"}})); process.stdout.write("200")}\n')
-  await chmod(curl, 0o755)
-  const gh = join(tagBin, 'gh')
-  await writeFile(gh, '#!/bin/sh\nif [ "$1" = api ] && [ "$2" = --method ]; then printf \'POST\\n\' >> "$TAG_LOG"; exit 0; fi\nprintf \'{"object":{"sha":"%s","type":"commit"}}\n\' "$SOURCE_M"\n')
-  await chmod(gh, 0o755)
-  const tagState = join(directory, 'tag-state')
-  const tagEnv = { ...process.env, PATH: tagBin + ':' + (process.env.PATH ?? ''), RUNNER_TEMP: directory, SOURCE_M: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9', EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', FOUNDATION_TAG: 'non-rust-v0.9.1', FOUNDATION_GO_TAG: 'packages/go/v0.9.1', PLAN_SHA256: 'a'.repeat(64), PREPARED_RUN_ID: '39862319930', PREPARED_RUN_ATTEMPT: '1', PREPARED_ARTIFACT_ID: '12461868771', GITHUB_RUN_ID: '777', GITHUB_RUN_ATTEMPT: '1', RELEASE_USER_AGENT, GH_TOKEN: 'fixture', TAG_LOG: tagLog, TAG_STATE: tagState, TAG_CASE: 'success' }
-  await writeFile(tagState, JSON.stringify({ calls: {} }))
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + tagBlock], { cwd: new URL('../', import.meta.url).pathname, env: tagEnv })
-  assert.equal((await readFile(tagLog, 'utf8')).trim().split(/\r?\n/).filter(Boolean).length, 2)
-  await writeFile(tagLog, '')
-  await writeFile(tagState, JSON.stringify({ calls: {} }))
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + tagBlock], { cwd: new URL('../', import.meta.url).pathname, env: { ...tagEnv, TAG_CASE: 'mismatch' } }))
-  assert.equal((await readFile(tagLog, 'utf8')).trim(), '')
-
-  const assetDirectory = join(directory, 'assets')
-  const remoteDirectory = join(directory, 'remote-assets')
-  const assetBin = join(directory, 'asset-bin')
-  const assetLog = join(directory, 'asset-log')
-  await Promise.all([mkdir(assetDirectory), mkdir(remoteDirectory), mkdir(assetBin)])
-  await writeFile(assetLog, '')
-  const assetNames = Array.from({ length: 15 }, (_, index) => 'asset-' + String(index + 1).padStart(2, '0') + '.txt')
-  for (const name of assetNames) {
-    await writeFile(join(assetDirectory, name), 'local-' + name)
-    if (name !== 'asset-15.txt') await writeFile(join(remoteDirectory, name), 'local-' + name)
-  }
-  const assetState = join(directory, 'asset-state.json')
-  await writeFile(assetState, JSON.stringify(assetNames.slice(0, 14).map((name, index) => ({ id: index + 1, name }))))
-  const assetGh = join(assetBin, 'gh')
-  await writeFile(assetGh, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); if(args[0]==="api"&&args.includes("--paginate")){process.stdout.write(JSON.stringify([JSON.parse(fs.readFileSync(process.env.ASSET_STATE))]));process.exit(0)} process.exit(99)\n')
-  await chmod(assetGh, 0o755)
-  const assetCurl = join(assetBin, 'curl')
-  await writeFile(assetCurl, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); const output=args[args.indexOf("--output")+1]; const url=args.at(-1); const stateFile=process.env.ASSET_STATE; const records=JSON.parse(fs.readFileSync(stateFile)); if(args.includes("--request")&&args.includes("POST")){const file=args.find(value=>value.startsWith("@")).slice(1); const name=new URL(url).searchParams.get("name"); const id=records.length+1; fs.copyFileSync(file,process.env.REMOTE_ASSETS+"/"+name); records.push({id,name}); fs.writeFileSync(stateFile,JSON.stringify(records)); fs.appendFileSync(process.env.ASSET_LOG,"upload "+name+"\\n"); fs.writeFileSync(output,JSON.stringify({id,name,state:"uploaded",release:{id:421343859}})); process.exit(0)} const id=Number(url.split("/").at(-1)); const record=records.find(value=>value.id===id); if(!record)process.exit(44); fs.copyFileSync(process.env.REMOTE_ASSETS+"/"+record.name,output); process.exit(0)\n')
-  await chmod(assetCurl, 0o755)
-  const assetTemp = join(directory, 'asset-temp')
-  await mkdir(assetTemp)
-  const assetEnv = { ...process.env, PATH: assetBin + ':' + (process.env.PATH ?? ''), RUNNER_TEMP: assetTemp, ASSET_DIR: assetDirectory, REMOTE_ASSETS: remoteDirectory, ASSET_STATE: assetState, ASSET_LOG: assetLog, GH_TOKEN: 'fixture', REPOSITORY: 'elsoul/erpc-sdk', RELEASE_ID: '421343859', TAG: 'non-rust-v0.9.1', RELEASE_USER_AGENT, SOURCE_M: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9', PLAN_SHA256: 'a'.repeat(64), PREPARED_RUN_ID: '39862319930', PREPARED_RUN_ATTEMPT: '1', PREPARED_ARTIFACT_ID: '12461868771' }
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + releaseAssetBlock], { cwd: new URL('../', import.meta.url).pathname, env: assetEnv })
-  assert.equal((await readFile(assetLog, 'utf8')).trim().split(/\r?\n/).filter(Boolean).length, 1)
-  await writeFile(assetLog, '')
-  await writeFile(join(remoteDirectory, 'asset-01.txt'), 'conflict')
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + releaseAssetBlock], { cwd: new URL('../', import.meta.url).pathname, env: assetEnv }))
-  assert.equal((await readFile(assetLog, 'utf8')).trim(), '')
-})
-
-test('all five recovery artifact ZIP requests reject old media type and follow a real local redirect with the JSON media type', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const requests = extractWorkflowCurlInvocations(workflow).filter(invocation => invocation.includes('/actions/artifacts/') && invocation.includes('/zip'))
-  assert.equal(requests.length, 5)
-  for (const request of requests) assert.match(request, /Accept: application\/vnd\.github\+json/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-http-415-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const zipFile = join(directory, 'fixture.zip')
-  await execFileAsync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("npm-proof.json", "fixture-proof"); z.close()', zipFile])
-  const zipBytes = await readFile(zipFile)
-  const zipDigest = sha256Hex(zipBytes)
-  const received = []
-  const server = createServer((request, response) => {
-    received.push({ path: request.url, accept: request.headers.accept })
-    if (request.url === '/fixture.zip') {
-      response.writeHead(200, { 'content-type': 'application/zip', 'content-length': zipBytes.length })
-      response.end(zipBytes)
-      return
-    }
-    if (request.headers.accept !== 'application/vnd.github+json') {
-      response.writeHead(415, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ message: 'unsupported Accept' }))
-      return
-    }
-    response.writeHead(302, { location: '/fixture.zip' })
-    response.end()
-  })
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
-  t.after(() => server.close())
-  const port = server.address().port
-  const baseEnv = { ...process.env, RUNNER_TEMP: directory, EXPECTED_REPOSITORY: 'elsoul/erpc-sdk', REPOSITORY: 'elsoul/erpc-sdk', RELEASE_USER_AGENT, GH_TOKEN: 'fixture-token', artifact_id: '12468544754', RECEIPT_ARTIFACT_ID: '12468544754', AGGREGATE_ARTIFACT_ID: '12468544754', snapshot_receipts_artifact: '12468544754', REPOSITORY: 'elsoul/erpc-sdk' }
-  for (let index = 0; index < requests.length; index += 1) {
-    const corrected = requests[index].replaceAll('https://api.github.com', `http://127.0.0.1:${port}`)
-    const output = join(directory, `corrected-${index}.zip`)
-    const replaceVariables = value => value
-      .replace(/--output "\$RUNNER_TEMP\/[^" ]+"/, `--output "${output}"`)
-      .replaceAll('"$recovery_zip"', `"${output}"`)
-      .replaceAll('$snapshot_receipts_artifact', '12468544754')
-    const oldHeader = replaceVariables(corrected).replaceAll('application/vnd.github+json', 'application/zip')
-    await assert.rejects(execFileAsync('bash', ['-c', `set -euo pipefail\n${oldHeader}`], { cwd: new URL('../', import.meta.url).pathname, env: baseEnv }), /Command failed|exit code: 22/)
-    const runnable = replaceVariables(corrected)
-    await execFileAsync('bash', ['-c', `set -euo pipefail\n${runnable}`], { cwd: new URL('../', import.meta.url).pathname, env: baseEnv })
-    assert.equal(sha256Hex(await readFile(output)), zipDigest)
-  }
-  const apiRequests = received.filter(item => item.path.includes('/actions/artifacts/'))
-  assert.equal(apiRequests.filter(item => item.accept === 'application/zip').length, 5)
-  assert.equal(apiRequests.filter(item => item.accept === 'application/vnd.github+json').length, 5)
-  const tampered = Buffer.from(zipBytes); tampered[tampered.length - 1] ^= 1
-  assert.notEqual(sha256Hex(tampered), zipDigest)
-})
-
 test('the release finalizer waits for the record of a file that was just uploaded', async t => {
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
   const block = extractWorkflowRunBlock(workflow, 'Bind all actual receipt and snapshot artifact IDs')
@@ -4934,160 +3184,4 @@ console.log(JSON.stringify({ id: Number(id), name: names[id], expired: false, wo
   }
   const expected = waiting('Bind all actual receipt and snapshot artifact IDs')
   for (const name of ['Authenticate original package receipt ZIPs before tag effects', 'Build exact Release asset descriptor from prepared bytes']) assert.equal(waiting(name), expected)
-})
-
-test('final Release draft lookup paginates to the approved numeric ID and rejects missing, ambiguous, wrong, and error listings', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Resolve and validate the existing draft Release by numeric ID')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-draft-lookup-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const gh = join(directory, 'gh')
-  const calls = join(directory, 'calls')
-  await writeFile(calls, '')
-  await writeFile(gh, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); fs.appendFileSync(process.env.CALLS,JSON.stringify(args)+"\\n"); const endpoint=args.find(value=>value.includes("/releases")); const makeRelease=()=>{const mode=process.env.DRAFT_CASE; const release={id:mode==="wrong-id"?999:421343859,tag_name:"non-rust-v0.9.1",name:"SDK release state: non-Rust 0.9.1 / Rust 0.10.0",body:"APPROVED\\n",target_commitish:"4677d67d14c8fbb17ada3ba824d1623180c6b4d9",prerelease:false,draft:true}; if(mode==="wrong-body")release.body="WRONG\\n"; if(mode==="wrong-title")release.name="wrong title"; if(mode==="wrong-source")release.target_commitish="wrong"; if(mode==="wrong-prerelease")release.prerelease=true; if(mode==="published")release.draft=false; return release}; if(args.includes("--paginate")){if(process.env.DRAFT_CASE==="error")process.exit(42); const match=makeRelease(); process.stdout.write(process.env.DRAFT_CASE==="missing"?"[[]]":process.env.DRAFT_CASE==="ambiguous"?JSON.stringify([[match],[match]]):JSON.stringify([[],[match]])); process.exit(0)} if(endpoint?.endsWith("/releases/421343859")){process.stdout.write(JSON.stringify(makeRelease()));process.exit(0)} process.exit(41)\n')
-  await chmod(gh, 0o755)
-  const body = join(directory, 'body.md')
-  const plan = join(directory, 'plan.json')
-  await writeFile(body, 'APPROVED\n')
-  await writeFile(plan, JSON.stringify({ githubRelease: { body: 'APPROVED\n', bodySha256: sha256Hex('APPROVED\n') } }))
-  const baseEnv = { ...process.env, PATH: directory + ':' + (process.env.PATH ?? ''), RUNNER_TEMP: directory, CALLS: calls, DRAFT_CASE: 'success', GH_TOKEN: 'fixture', REPOSITORY: 'elsoul/erpc-sdk', TAG: 'non-rust-v0.9.1', EXPECTED_COMMIT: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9', BODY_FILE: body, PLAN_FILE: plan, FOUNDATION_RELEASE_TITLE: 'SDK release state: non-Rust 0.9.1 / Rust 0.10.0', GITHUB_OUTPUT: join(directory, 'output') }
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env: baseEnv })
-  assert.match(await readFile(join(directory, 'output'), 'utf8'), /release_id=421343859/)
-  for (const draftCase of ['missing', 'ambiguous', 'wrong-id', 'wrong-body', 'wrong-title', 'wrong-source', 'wrong-prerelease', 'error']) await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env: { ...baseEnv, DRAFT_CASE: draftCase } }))
-  assert.equal((await readFile(calls, 'utf8')).includes('releases/tags/'), false)
-})
-
-test('final numeric-ID publication block patches only the approved draft and rejects ID substitution', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Publish the matching draft and verify the final immutable Release')
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-draft-publish-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const body = join(directory, 'body.md')
-  const calls = join(directory, 'calls')
-  await writeFile(body, 'APPROVED\n')
-  await writeFile(calls, '')
-  const assetDirectory = join(directory, 'assets')
-  await mkdir(assetDirectory)
-  const assetNames = Array.from({ length: 15 }, (_, index) => 'asset-' + String(index + 1).padStart(2, '0') + '.txt')
-  for (const name of assetNames) await writeFile(join(assetDirectory, name), name + '\n')
-  const patches = join(directory, 'patches')
-  await writeFile(patches, '')
-  const verifiedAssetReceipt = join(directory, 'verified-assets.json')
-  const recordedAssets = assetNames.map((name, index) => ({ id: index + 1, name, sha256: sha256Hex(name + '\n') }))
-  await writeFile(verifiedAssetReceipt, JSON.stringify({ releaseId: 421343859, assets: recordedAssets }))
-  const gh = join(directory, 'gh')
-  await writeFile(gh, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); const endpoint=args.find(value=>value.includes("/releases/")); const baseAssets=Array.from({length:15},(_,i)=>({id:i+1,name:"asset-"+String(i+1).padStart(2,"0")+".txt"})); const getAssets=()=>{const assets=baseAssets.map(asset=>({...asset})); if(process.env.PUBLISH_CASE==="swapped-id"){assets[0].id=2; assets[1].id=1} return assets}; fs.appendFileSync(process.env.CALLS,JSON.stringify(args)+"\\n"); if(args.includes("--paginate")){process.stdout.write(JSON.stringify([getAssets()]));process.exit(0)} if(args.includes("--method")&&args.includes("PATCH")){let data="";process.stdin.on("data",chunk=>data+=chunk);process.stdin.on("end",()=>{if(data!=="{\\"draft\\":false,\\"make_latest\\":\\"false\\"}")process.exit(43);fs.appendFileSync(process.env.PATCHES,"PATCH\\n");fs.writeFileSync(process.env.STATE,"published");process.stdout.write(JSON.stringify({id:421343859}));});return} if(endpoint?.endsWith("/releases/421343859")){const mode=process.env.PUBLISH_CASE; const release={id:421343859,draft:!fs.existsSync(process.env.STATE),make_latest:false,tag_name:"non-rust-v0.9.1",name:"SDK release state: non-Rust 0.9.1 / Rust 0.10.0",body:"APPROVED\\n",target_commitish:"4677d67d14c8fbb17ada3ba824d1623180c6b4d9",prerelease:false,assets:getAssets()}; if(mode==="body")release.body="wrong\\n"; if(mode==="source")release.target_commitish="wrong"; if(mode==="prerelease")release.prerelease=true; if(mode==="assets")release.assets=release.assets.slice(0,14); process.stdout.write(JSON.stringify(release));process.exit(0)} process.exit(42)\n')
-  await chmod(gh, 0o755)
-  const curl = join(directory, 'curl')
-  await writeFile(curl, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); const output=args[args.indexOf("--output")+1]; const url=args.at(-1); const id=Number(url.split("/").at(-1)); const name="asset-"+String(id).padStart(2,"0")+".txt"; if((process.env.PUBLISH_CASE==="changed-pre"||process.env.PUBLISH_CASE==="changed-post"&&fs.existsSync(process.env.STATE))&&id===1)fs.writeFileSync(output,"changed after publication\\n"); else fs.copyFileSync(process.env.ASSET_DIR+"/"+name,output); process.exit(0)\n')
-  await chmod(curl, 0o755)
-  const env = { ...process.env, PATH: directory + ':' + (process.env.PATH ?? ''), RUNNER_TEMP: directory, CALLS: calls, PATCHES: patches, STATE: join(directory, 'published'), PUBLISH_CASE: 'success', GH_TOKEN: 'fixture', RELEASE_USER_AGENT, REPOSITORY: 'elsoul/erpc-sdk', RELEASE_ID: '421343859', TAG: 'non-rust-v0.9.1', BODY_FILE: body, ASSET_DIR: assetDirectory, VERIFIED_ASSET_RECEIPT: verifiedAssetReceipt }
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env })
-  assert.match(await readFile(calls, 'utf8'), /releases\/421343859/)
-  assert.equal((await readFile(patches, 'utf8')).trim(), 'PATCH')
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env })
-  assert.equal((await readFile(patches, 'utf8')).trim().split(/\r?\n/).filter(Boolean).length, 1)
-  const swappedDirectory = join(directory, 'swapped-publish')
-  await mkdir(swappedDirectory)
-  await writeFile(patches, '')
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: new URL('../', import.meta.url).pathname,
-    env: { ...env, PUBLISH_CASE: 'swapped-id', RUNNER_TEMP: swappedDirectory, STATE: join(swappedDirectory, 'published') },
-  }))
-  assert.equal((await readFile(patches, 'utf8')).trim(), '')
-  await writeFile(patches, '')
-  const changedPreDirectory = join(directory, 'changed-pre-publish')
-  await mkdir(changedPreDirectory)
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: new URL('../', import.meta.url).pathname,
-    env: { ...env, PUBLISH_CASE: 'changed-pre', RUNNER_TEMP: changedPreDirectory, STATE: join(changedPreDirectory, 'published') },
-  }))
-  assert.equal((await readFile(patches, 'utf8')).trim(), '')
-  const changedDirectory = join(directory, 'changed-post-publish')
-  await mkdir(changedDirectory)
-  await writeFile(patches, '')
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: new URL('../', import.meta.url).pathname,
-    env: { ...env, PUBLISH_CASE: 'changed-post', RUNNER_TEMP: changedDirectory, STATE: join(changedDirectory, 'published') },
-  }))
-  assert.equal((await readFile(patches, 'utf8')).trim(), 'PATCH')
-  await assert.rejects(readFile(join(changedDirectory, 'final-release-proof.json')))
-  for (const publishCase of ['body', 'source', 'prerelease', 'assets']) {
-    await writeFile(patches, '')
-    await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-      cwd: new URL('../', import.meta.url).pathname,
-      env: { ...env, PUBLISH_CASE: publishCase, STATE: join(directory, `published-${publishCase}`) },
-    }))
-    assert.equal((await readFile(patches, 'utf8')).trim(), '')
-  }
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], {
-    cwd: new URL('../', import.meta.url).pathname,
-    env: { ...env, RELEASE_ID: '421343858', STATE: join(directory, 'published-wrong-id') },
-  }))
-})
-
-test('final numeric-ID asset block handles partial assets idempotently and stops before upload on a late conflict', async t => {
-  const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
-  const block = extractWorkflowRunBlock(workflow, 'Reconcile fifteen Release assets without overwrite')
-  assert.match(block, /foundation-proof-manifest\.json/)
-  assert.match(block, /snapshot_receipts_artifact/)
-  const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-recovery-final-assets-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  const assetDirectory = join(directory, 'assets')
-  const remoteDirectory = join(directory, 'remote')
-  const bin = join(directory, 'bin')
-  const log = join(directory, 'uploads.log')
-  const requests = join(directory, 'requests.log')
-  const state = join(directory, 'remote.json')
-  await Promise.all([mkdir(assetDirectory), mkdir(remoteDirectory), mkdir(bin)])
-  await writeFile(log, '')
-  await writeFile(requests, '')
-  const names = Array.from({ length: 15 }, (_, i) => 'asset-' + String(i + 1).padStart(2, '0') + '.txt')
-  const remoteRecords = []
-  for (const [index, name] of names.entries()) {
-    await writeFile(join(assetDirectory, name), 'local-' + name)
-    if (index < 14) { await writeFile(join(remoteDirectory, name), 'local-' + name); remoteRecords.push({ id: index + 1, name }) }
-  }
-  await writeFile(state, JSON.stringify(remoteRecords))
-  const gh = join(bin, 'gh')
-  await writeFile(gh, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); if(args[0]==="api"&&args.includes("--paginate")){process.stdout.write(JSON.stringify([JSON.parse(fs.readFileSync(process.env.REMOTE_STATE))]));process.exit(0)} process.exit(99)\n')
-  await chmod(gh, 0o755)
-  const curl = join(bin, 'curl')
-  await writeFile(curl, '#!/usr/bin/env node\n' +
-    'const fs=require("node:fs"); const args=process.argv.slice(2); fs.appendFileSync(process.env.REQUESTS,JSON.stringify(args)+"\\n"); const out=args[args.indexOf("--output")+1]; const url=args.at(-1); if(args.includes("--request")&&args.includes("POST")){const file=args.find(x=>x.startsWith("@")).slice(1); const name=new URL(url).searchParams.get("name"); const records=JSON.parse(fs.readFileSync(process.env.REMOTE_STATE)); const id=records.length+1; fs.copyFileSync(file,process.env.REMOTE_DIR+"/"+name); records.push({id,name}); fs.writeFileSync(process.env.REMOTE_STATE,JSON.stringify(records)); fs.appendFileSync(process.env.UPLOAD_LOG,name+"\\n"); fs.writeFileSync(out,JSON.stringify({id,name,state:"uploaded",release:{id:421343859}})); process.stdout.write(""); process.exit(0)} const id=Number(url.split("/").at(-1)); const records=JSON.parse(fs.readFileSync(process.env.REMOTE_STATE)); const record=records.find(x=>x.id===id); fs.copyFileSync(process.env.REMOTE_DIR+"/"+record.name,out); process.stdout.write("");\n')
-  await chmod(curl, 0o755)
-  const env = { ...process.env, PATH: bin + ':' + (process.env.PATH ?? ''), RUNNER_TEMP: directory, REPOSITORY: 'elsoul/erpc-sdk', RELEASE_ID: '421343859', TAG: 'non-rust-v0.9.1', ASSET_DIR: assetDirectory, REMOTE_STATE: state, REMOTE_DIR: remoteDirectory, UPLOAD_LOG: log, REQUESTS: requests, GH_TOKEN: 'fixture', RELEASE_USER_AGENT, SOURCE_M: '4677d67d14c8fbb17ada3ba824d1623180c6b4d9', FOUNDATION_PLAN_SHA256: 'a'.repeat(64), FOUNDATION_PREPARED_RUN_ID: '39862319930', FOUNDATION_PREPARED_RUN_ATTEMPT: '1', FOUNDATION_PREPARED_ARTIFACT_ID: '12461868771' }
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env })
-  assert.equal((await readFile(log, 'utf8')).trim().split(/\r?\n/).filter(Boolean).length, 1)
-  const verifiedReceipt = JSON.parse(await readFile(join(directory, 'verified-release-assets.json'), 'utf8'))
-  assert.equal(verifiedReceipt.releaseId, 421343859)
-  assert.deepEqual(verifiedReceipt.assets.map(asset => asset.name).sort(), names)
-  assert.ok(verifiedReceipt.assets.every(asset => Number.isSafeInteger(asset.id) && /^[0-9a-f]{64}$/.test(asset.sha256)))
-  const requestArgs = (await readFile(requests, 'utf8')).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
-  const post = requestArgs.find(arguments_ => arguments_.includes('--request') && arguments_.includes('POST'))
-  assert.ok(post)
-  assert.equal(post.includes('--location'), false)
-  assert.equal(post.includes('--retry'), false)
-  assert.ok(post.includes('Accept: application/vnd.github+json'))
-  assert.ok(post.includes('Content-Type: application/octet-stream'))
-  assert.ok(post.some(value => value === 'https://uploads.github.com/repos/elsoul/erpc-sdk/releases/421343859/assets?name=asset-15.txt'))
-  assert.deepEqual(await readFile(join(remoteDirectory, 'asset-15.txt')), await readFile(join(assetDirectory, 'asset-15.txt')))
-  assert.ok(requestArgs.filter(arguments_ => arguments_.includes('Accept: application/octet-stream')).every(arguments_ => arguments_.some(value => value.startsWith('https://api.github.com/repos/elsoul/erpc-sdk/releases/assets/'))))
-  await writeFile(log, '')
-  await execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env })
-  assert.equal((await readFile(log, 'utf8')).trim(), '')
-  await writeFile(state, JSON.stringify([...remoteRecords, { id: 99, name: 'unexpected.txt' }]))
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env }))
-  assert.equal((await readFile(log, 'utf8')).trim(), '')
-  await writeFile(state, JSON.stringify([...remoteRecords, { id: 99, name: 'asset-01.txt' }]))
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env }))
-  assert.equal((await readFile(log, 'utf8')).trim(), '')
-  await writeFile(state, JSON.stringify(remoteRecords))
-  await writeFile(join(remoteDirectory, 'asset-01.txt'), 'late conflict')
-  await assert.rejects(execFileAsync('bash', ['-c', 'set -euo pipefail\n' + block], { cwd: new URL('../', import.meta.url).pathname, env }))
-  assert.equal((await readFile(log, 'utf8')).trim(), '')
 })

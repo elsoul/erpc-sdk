@@ -1,5 +1,24 @@
 # Releasing the ERPC SDK
 
+One release has three parts. They are published from one commit on `main`, in this
+order:
+
+1. The Rust crate, by `release-rust.yml`.
+2. The TypeScript, Python, Ruby and Go packages, by `release.yml`.
+3. The Node.js addon `@elsoul/erpc-sdk-swqos`, by `release-typescript-swqos.yml`.
+
+A person dispatches each workflow on `main` and approves its protected environments.
+No push, tag or schedule starts them, so a merge to `main` publishes nothing.
+
+Package links:
+
+- npm: [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) and
+  [`@elsoul/erpc-sdk-swqos`](https://www.npmjs.com/package/@elsoul/erpc-sdk-swqos)
+- crates.io: [`erpc-sdk`](https://crates.io/crates/erpc-sdk)
+- PyPI: [`erpc-sdk`](https://pypi.org/project/erpc-sdk/)
+- Go: [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go)
+- RubyGems: [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk)
+
 ## 0.18.0 release
 
 0.18.0 was published on 2026-12-23 from commit `bd6432a`:
@@ -13,164 +32,161 @@
 3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
    [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51328204489).
 
-Every publish run passed the first time. For the next version, use the same order, the
-notes of "0.16.1 release" and "0.16.0 release" below, and the rules at the end of
-"0.15.0 release". In the changelog, keep the empty `## Unreleased` heading above the new
-version: tests in `registry/` insert a section after it.
-
-## 0.17.0 release
-
-0.17.0 was published on 2026-12-23 from commit `4b71f81`:
-
-1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51269003213).
-2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51270495768),
-   with the tags `non-rust-v0.17.0` and `packages/go/v0.17.0` and this
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.17.0).
-3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51270499856).
-
 Every publish run passed the first time.
 
-## 0.16.1 release
+## Publish the next version
 
-0.16.1 was published on 2026-12-23 from commit `bc0351d`:
+### Prepare the version
 
-1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51201372429).
-2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51202796963),
-   with the tags `non-rust-v0.16.1` and `packages/go/v0.16.1`. Its last job failed
-   with `gh: Not Found (HTTP 404)`, so a
-   [later run](https://github.com/elsoul/erpc-sdk/actions/runs/51208143616) with the
-   same inputs created the
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.16.1).
-3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51202801431).
+1. Set the new version in the five packages and in the addon:
+   - `packages/typescript/package.json`
+   - `packages/rust/Cargo.toml` and the root `Cargo.lock`
+   - `packages/python/pyproject.toml` and `packages/python/src/erpc_sdk/__init__.py`
+   - `packages/ruby/lib/erpc_sdk/version.rb` and `packages/ruby/Gemfile.lock`
+   - `packages/typescript-swqos/package.json`, `Cargo.toml` and `Cargo.lock`. The addon
+     always has the version of the Rust crate.
+   - `README.md` of the five packages and of the addon: the install commands, and the
+     version that the guide describes. The READMEs are part of the published packages, and
+     only the addon has a check for this.
 
-The last job failed because it read the record of a file two seconds after it uploaded
-the file, and GitHub did not have the record yet. The job now reads it up to six times.
+   Go has no version file. Its version is the tag `packages/go/vX.Y.Z`.
+2. For a new Rust version, set `CURRENT_RUST_VERSION` in `scripts/verify-release.mjs`,
+   and add the version to `RUST_ARCHIVE_PROFILES` in `scripts/rust-archive-profiles.mjs`.
+3. Add the version to the changelog. Keep the empty `## Unreleased` heading above it:
+   tests in `registry/` insert a section after it.
+4. Do not update dependencies in the same change.
+5. Run `corepack pnpm release:check`. It runs the checks of the five packages, and its
+   last command fails if their versions differ. For a release without a new crate they do:
+   run `node scripts/verify-release.mjs --scope non-rust` in place of that command.
+6. Merge the change to `main` with every required check passed.
 
-One run between those two was
-[cancelled](https://github.com/elsoul/erpc-sdk/actions/runs/51204236746) before it
-published anything. Its RubyGems job stayed queued for 20 minutes and was missing from
-the list of pending approvals, so nobody could approve it. If this happens, cancel the
-run and dispatch a new one with the same inputs.
+The weekly release preparation workflow, `release-preparation.yml`, is disabled on GitHub
+([weekly maintenance](../registry/weekly-maintenance.md)).
 
-Start the `release.yml` prepare run only when the CI run of the merge commit on main has
-passed. Until then it fails at "Fetch and validate exact-source CI proof before package
-effects".
+The plan of `release.yml` names the Rust version and the version of the other packages
+separately. A release without a new crate, such as 0.14.1, skips parts 1 and 3 and names
+the crate that is already public.
 
-## 0.16.0 release
+In every run, `expected_commit` is the full SHA of the head of `main`. Do not merge to
+`main` between the first validation run and the end of the last publish run.
 
-0.16.0 was published on 2026-12-22 from commit `97f7cf9`:
+### 1. The Rust crate
 
-1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51167217043).
-2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51174557374),
-   with the tags `non-rust-v0.16.0` and `packages/go/v0.16.0`. Its last job failed
-   with `go-public-observation-incomplete`, so a
-   [second run](https://github.com/elsoul/erpc-sdk/actions/runs/51181900633) with the
-   same inputs created the
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.16.0).
-3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51174562930).
+`release-rust.yml` builds and tests the default features only. First confirm that the
+required CI of the same commit passed: it checks the `swqos` feature.
 
-The last job failed because someone asked `proxy.golang.org` for the new Go version
-before its tag existed. The proxy remembers "not found" for up to about 30 minutes. Do
-not ask it for a version before the publish run ends. If this happens, wait until the
-proxy answers 200, then start the second run.
+```sh
+gh workflow run release-rust.yml --repo elsoul/erpc-sdk --ref main \
+  -f expected_commit=<40-hex main HEAD> -f expected_version=<X.Y.Z> -f publish=false
+```
 
-## 0.15.0 release
+This validation run checks the source, the licence files and the list of files in the
+crate. It uploads `erpc-sdk-rust-validation-<run>-<attempt>`: the `.crate` archive and the
+evidence. The approver reads the evidence and the SHA-256 of the archive. Then dispatch
+the same commit and version with `publish=true` and `approved_sha256=<SHA-256>`, and
+approve the `crates-io` environment.
 
-0.15.0 was published on 2026-12-22 from commit `101ac73`:
+The publish job first asks crates.io for the version. If it is absent, the job gets a
+short-lived credential and publishes once. If the same bytes are public, it sends nothing.
+If other bytes are public, it stops. It then downloads the public crate and compares it
+with the approved archive.
 
-1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51053540670).
-2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51055160753),
-   with the tags `non-rust-v0.15.0` and `packages/go/v0.15.0` and this
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.15.0).
-3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51055166238).
-   Its version must be the Rust crate's, so it moved to 0.15.0; neither its code nor
-   the `swqos` code of the crate changed.
+### 2. TypeScript, Python, Ruby and Go
 
-For the next version, use the same order, as in "0.14.0 release" and
-"@elsoul/erpc-sdk-swqos (Node.js addon) release" below. The three workflows run on
-main at `expected_commit`. Do not merge to main between the Rust validation run and
-the end of the last publish run. After the publication, a documentation change names
-the published version in the root README, and adds the date to the changelog.
+`release.yml` takes two runs. `prepare` builds the files, and `publish` sends exactly
+those files.
 
-If the schema 2 publish run stops after a registry has the package, dispatch a new
-publish run with the same inputs. It reuses the bytes that are already public. Do
-not use Re-run failed jobs: the jobs hand over files under names that carry the
-attempt number, so they cannot find the files of the first attempt.
+Start the prepare run only when the CI run of the release commit on `main` has passed.
+Until then it fails at "Fetch and validate exact-source CI proof before package effects".
 
-## 0.14.1 release
+```sh
+gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
+  -f release_set_mode=prepare -f expected_commit=<40-hex main HEAD> \
+  -f release_set_plan_template_json="$(cat plan-template.json)"
+```
 
-0.14.1 was published on 2026-12-14, for TypeScript, Python, Ruby and Go. The Rust
-crate stayed at 0.14.0. The
-[publish run](https://github.com/elsoul/erpc-sdk/actions/runs/49292109198) stopped
-after npm, PyPI and RubyGems had the packages: the PyPI check read the version
-while only one of its two files was visible. The
-[next run](https://github.com/elsoul/erpc-sdk/actions/runs/49293336119) could not
-reuse the npm package, because it compared the registry URL without its trailing
-slash. The tags `non-rust-v0.14.1` and `packages/go/v0.14.1` and the
-[GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.1)
-were made by a person. Both faults are fixed in 0.15.0.
+The template is a schema 2 plan, the format that `validateReleaseSetPlan` in
+`scripts/verify-release.mjs` checks, without the digests and file lists of the packages:
+the run measures those. Start from the `release-set-plan.json` of the last release. It is
+in the artifact `release-set-bundle-<commit>` of its prepare run, which GitHub keeps for
+365 days. Set the commit, both versions and every name that contains one, the text of the
+GitHub Release with its SHA-256, and the Rust crate. `rust.mode` is `reuse`, with the
+source commit, the SHA-256 and the size of the crate of part 1.
 
-The Node.js addon was published as `0.14.0-rc.1` under `next`, then as `0.14.0`
-under `latest`.
+The run has read-only permission. It does not read the crate from crates.io, so it may
+run while part 1 publishes it. It builds the npm tarball, the Python wheel and source
+distribution and the gem, lists the Go files, completes the plan, and uploads two
+artifacts:
 
-## 0.14.0 release
+- `release-set-bundle-<commit>`: the four archives, `release-set-plan.json`,
+  `release-set-plan.sha256`, `release-body.md`, `go-inventory.json` and `checksums.txt`
+- `release-set-binding-<run>-<attempt>`: the identity of the run, the bundle and the plan
 
-0.14.0 was published on 2026-12-12: the Rust crate by this
-[`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/49021384961)
-and the TypeScript, Python, Ruby and Go packages by this
-[`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/49021399661),
-with the tags `non-rust-v0.14.0` and `packages/go/v0.14.0` and this
-[GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.14.0).
-The rest of this section is the procedure written before that publication.
+The approver reads the bundle and the digest of the plan in `release-set-plan.sha256`. It
+is not the `sha256sum` of `release-set-plan.json`: the digest leaves out the last newline
+of that file. When the crate is public, dispatch the publish run with this digest, and
+approve the `npm`, `pypi` and `rubygems` environments:
 
-0.14.0 removes the `price` namespace and its types from the TypeScript, Rust,
-Python, Ruby and Go packages: the Price API is no longer offered. Dropping a
-public API is a minor step for a 0.x package. TypeScript, Rust, Python and
-Ruby are at version 0.14.0; Go takes `v0.14.0` from the release tag. The
-non-Rust packages move from 0.12.0 and the Rust crate from 0.13.2. Publish the
-Rust crate first, then the remaining packages.
+```sh
+gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
+  -f release_set_mode=publish -f expected_commit=<40-hex main HEAD> \
+  -f release_set_plan_sha256=<content of release-set-plan.sha256> \
+  -f prepared_run_id=<prepare run ID> -f prepared_run_attempt=<attempt> \
+  -f prepared_artifact_id=<bundle artifact ID> \
+  -f prepared_binding_artifact_id=<binding artifact ID>
+```
 
-Dispatch `release-rust.yml` from the reviewed public main commit with
-`expected_commit` set to that commit, `expected_version=0.14.0`,
-`publish=false` and an empty approved hash. `expected_commit` must equal
-the head of main at dispatch, so nothing is merged to main between the
-validation run and the publish run. The workflow builds and tests the
-default features only; confirm that the required CI of the same commit ran
-the `swqos` feature checks before dispatching.
+The publish run:
 
-The release approver reads the validation evidence and the archive SHA-256,
-then dispatches the same commit with `publish=true` and
-`approved_sha256` set to that digest, and approves the protected
-`crates-io` environment. The publish job performs the registry
-absent/match/conflict preflight, publishes at most once and compares the
-public crate bytes with the approved archive.
+1. checks both artifacts against their IDs, the commit and the plan, and asks every
+   registry for the version;
+2. publishes to npm, PyPI and RubyGems in three protected jobs. Each job asks its registry
+   again, sends only what is missing, once, and stops if other bytes are public. It then
+   downloads the public files, compares them with the plan, and installs the package in an
+   empty project. For npm and PyPI it also checks the provenance;
+3. reads the crate from crates.io, creates the tags `non-rust-vX.Y.Z` and
+   `packages/go/vX.Y.Z` at the release commit, or accepts them if they are there, and
+   checks the Go module through the module proxy and directly;
+4. creates the GitHub Release as a draft, uploads its 13 files, publishes it, and reads it
+   back with and without a token.
 
-Verify the crate on crates.io before preparing the remaining packages. Use the
-manual schema 2 flow of `release.yml` with both versions set to 0.14.0,
-Go 1.26 and the observed Rust 0.14.0 source, size and digest. The Go module
-version is assigned by the release tag. The schema 2 publish creates the tags
-`non-rust-v0.14.0` and `packages/go/v0.14.0` and publishes one GitHub Release
-for them; no separate Rust tag is created by either workflow. Its finalize job
-observes Rust 0.14.0 on crates.io, so the Rust publication comes first. Both
-workflows require the run to be dispatched on main at `expected_commit`, so use
-the same main commit from the Rust validation run until the schema 2 publish
-run has finished, and do not merge to main in between.
+No workflow creates a tag for the Rust crate. Do not use the modes `observe` and
+`finalize`: they publish nothing and repair nothing.
 
-The Node.js SWQoS addon (`packages/typescript-swqos/`) is released on its own.
-Neither of the two workflows above publishes it; the
-next section describes how it is released.
+### 3. The Node.js addon
+
+"@elsoul/erpc-sdk-swqos (Node.js addon) release" below describes it. Its validation run
+may start together with that of the Rust crate, and its publish run together with that of
+`release.yml`.
+
+### After the last run
+
+A documentation change names the published version in the root README, adds the date to
+the changelog, and puts the new release in the place of "0.18.0 release" above.
+
+### If a run stops
+
+- **`release.yml` stops after a registry has the package.** Dispatch a new publish run with
+  the same inputs. It reuses the bytes that are already public. Do not use Re-run failed
+  jobs: the jobs hand over files under names that contain the attempt number, so they
+  cannot find the files of the first attempt.
+- **The RubyGems job stays queued for 20 minutes** and is missing from the list of pending
+  approvals, so nobody can approve it. Cancel the run and dispatch a new one with the same
+  inputs.
+- **The last job fails with `go-public-observation-incomplete`.** Someone asked
+  `proxy.golang.org` for the new Go version before its tag existed, and the proxy remembers
+  "not found" for up to about 30 minutes. Do not ask it for a version before the publish
+  run ends. Wait until the proxy answers 200, then dispatch a new publish run.
+- **A registry refuses the credential.** Repair the trusted publisher or the environment,
+  then dispatch a new run.
+- **The published source is wrong.** Publish a new patch version. A version on a registry
+  and a release tag cannot be replaced. Do not move or reuse a tag.
+
+### Do not run `corepack pnpm release`
+
+`scripts/release.mjs` belongs to an older flow, in which a pushed tag started the
+publication. No workflow reacts to its tags now, and one of them, `packages/go/vX.Y.Z`,
+would publish the Go module alone.
 
 ## @elsoul/erpc-sdk-swqos (Node.js addon) release
 
@@ -298,405 +314,6 @@ the package quickstart once.
   can never be published again, and unpublishing every version blocks any
   publish of the name for 24 hours. Fix forward with the next version.
 
-## 0.12.0 release candidate
-
-Validate the Rust crate from the reviewed public main commit with
-`release-rust.yml`, `expected_version=0.12.0` and `publish=false`.
-The release approver checks the archive and its SHA-256 before running the
-protected publish job. Verify the crate on crates.io before preparing the
-remaining packages. Use the manual schema 2 flow with both versions set to
-0.12.0, Go 1.26 and the observed Rust 0.12.0 source, size and digest.
-The Go module version is assigned by the release tag. The historical records
-below describe releases through 0.11.0.
-
-
-
-The historical aligned release process uses one stable `X.Y.Z` version for the
-TypeScript, Rust, Python, and Ruby packages. Go uses the same version through
-its subdirectory module tag. The current reviewed release is intentionally
-split and remains two manual, human-approved lines:
-
-- Rust crate: candidate `0.11.0`, released independently with the existing
-  18-chain Rust implementation
-- TypeScript, Python, Ruby, and Go: published `0.9.1` foundation cohort
-
-Rust `0.11.0` is a package candidate until its exact clean archive, registry
-metadata, and downloaded public bytes are observed. The four non-Rust packages
-remain on `0.9.1`; their pending source work is not Rust publication parity.
-
-The legacy aggregate release check and tag workflow require one shared version.
-They must not be used to publish this mixed-version snapshot; the aggregate
-check is expected to fail until all package cohorts are aligned again.
-
-Package links:
-
-- npm: [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk)
-- crates.io: [`erpc-sdk`](https://crates.io/crates/erpc-sdk)
-- PyPI: [`erpc-sdk`](https://pypi.org/project/erpc-sdk/)
-- Go: [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go)
-- RubyGems: [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk)
-
-The historical aligned-version release command is tag-oriented and human
-approved. The current `.github/workflows/release-rust.yml` and
-`.github/workflows/release.yml` are separate manual workflows. Neither has a
-push, schedule, or release-published trigger. A merge to `main` never
-publishes anything.
-
-## Finish the original 0.12.0 publication
-
-The [original publisher](https://github.com/elsoul/erpc-sdk/actions/runs/46986189332)
-uploaded both Python files. Its observer could not import the attestation
-tools from the runner's user site under its isolated Python environment.
-The standard PyPI publisher now installs those tools in a Python 3.12
-virtual environment. The recovery uses the same isolation, verifies the
-original PyPI signatures and installs both distributions in clean consumers.
-
-The package and tag commit is `4cf5d135c887aa619aa12573ffc23e7b31f71015`.
-The original [preparation](https://github.com/elsoul/erpc-sdk/actions/runs/46985456487)
-and publication are both attempt 1. Their package hashes and original
-publisher identities are immutable. Both recovery jobs check the reviewed
-controller commit and its successful main CI. The controller may change only
-the recovery code, workflow, tests and release instructions. Its run and
-commit are recorded separately from the original publication.
-
-Dispatch the reviewed control revision from main after its required CI succeeds.
-
-```sh
-gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
-  -f expected_commit="$REVIEWED_CONTROL_COMMIT" -f expected_version=0.12.0 \
-  -f recovery_mode=finish-0.12.0 -f mode=publish -f release_set_mode=disabled \
-  -f release_set_plan_sha256=60ff79e1a19f1d2cc76bd6e3d6c3549ded631e7de19a6252d62d6135ef112109
-```
-
-The first job authenticates the original bundle, binding, npm and RubyGems
-receipts and PyPI upload outcome. It observes the public Python and Rust
-artifacts with read permissions. After those proofs pass, the finisher can
-create the two approved tags at the package commit, verify the Go module,
-and publish the exact 13 assets. Neither job has a registry credential or
-an OIDC token permission.
-
-After an interruption, dispatch the full recovery again. Matching tags are
-reused. The first uploaded draft asset identifies its immutable manifest and
-receipt snapshot, so a partially staged draft can continue with the same
-receipt bytes. Conflicting refs, assets or checkpoints stop the operation.
-An already complete release is verified using authenticated and anonymous
-reads of the numeric Release, Latest and each asset.
-
-## Manual Rust 0.11.0 release
-
-Use `release-rust.yml` for the Rust crate only. It is dispatched from `main`
-with an exact source commit, `expected_version=0.11.0`, `publish=false` for
-the read-only validation run, and an empty approved archive hash. The
-validation job checks Rust 1.85, the local manifest and lock identity, the
-mixed `MIT AND Apache-2.0` profile, the original MIT and Apache licence bytes,
-the third-party notice, the adapted Sui source attribution, and the actual raw
-`.crate` member set. The archive must contain the eighteen named client
-modules, Sui gRPC-Web/projection files, and the selected examples/tests.
-
-The validation evidence records the source SHA, run identity, raw crate
-SHA-256, actual member list, VCS provenance, licence profile, and notice
-hashes. Review that evidence before dispatching the same source with
-`publish=true` and its exact approved SHA-256. The protected `crates-io`
-environment and the pinned crates.io OIDC action remain required. The publish
-job performs the registry absent/match/conflict preflight before requesting a
-short-lived credential and invokes Cargo publish at most once.
-
-After a publish attempt, the job rechecks canonical crates.io metadata and
-downloads the public archive anonymously. Public checksum, bytes, source,
-version, licence profile, notices, and member set must match the reviewed
-archive. A matching existing public version is read-only and does not request
-authentication. Ambiguous or timed-out Cargo results stop for bounded public
-observation; they do not trigger a blind retry. No registry token is stored or
-printed.
-
-The Rust-only tag and GitHub Release are later, separately reviewed effects.
-Use the reserved tag `rust-v0.11.0` and title `Rust SDK 0.11.0 — 18-chain
-release` only after the public crate proof. The release inventory is the exact
-crate, original validation evidence, original publish proof, and a
-`SHA256SUMS` file for those three raw files. Keep `make_latest:false`. Do not
-run the aggregate release workflow, `scripts/release.mjs`, a non-Rust tag, or
-any weekly release controller.
-
-## Manual non-Rust 0.9.1 foundation release
-
-The approved first proof cohort keeps Rust `0.10.0` as a read-only existing
-receipt and prepares TypeScript, Python, Ruby, and Go as `0.9.1`:
-
-- npm: `@elsoul/erpc-sdk@0.9.1`
-- PyPI: `erpc-sdk==0.9.1` wheel and source distribution
-- RubyGems: `erpc-sdk` `0.9.1` on the `ruby` platform
-- Go: `packages/go/v0.9.1`
-- GitHub Release tag: `non-rust-v0.9.1`
-
-The foundation has two manual modes in `.github/workflows/release.yml`.
-Preparation checks the exact `main` commit, builds the npm tarball, Python
-wheel/source distribution, and Ruby gem once, freezes the Go regular-file
-inventory, verifies the pre-existing Rust receipt, and emits a stable
-content-addressed approval plan. The plan contains artifact names, hashes,
-file listings, registry preflight, tags, the exact release body, and authorized
-effects. Run and artifact IDs are kept in a separate binding so reruns do not
-change the plan digest.
-
-Publish mode requires the preparation run ID/attempt, both immutable artifact
-IDs, and the reviewed plan SHA-256. It downloads and rechecks those exact
-artifacts before any OIDC request. npm, PyPI, and RubyGems use their scoped
-short-lived trusted-publishing jobs; existing matching artifacts are verified
-without credentials, and each registry gets at most one upload attempt. The
-Rust job only verifies `0.10.0` from its original source and checksum.
-
-After all package proofs succeed, the workflow creates the two lightweight refs
-`non-rust-v0.9.1` and `packages/go/v0.9.1` only when absent or already bound to
-the approved commit. It then verifies the public Go proxy/checksum and creates
-the GitHub Release titled `SDK release state: non-Rust 0.9.1 / Rust 0.10.0`
-with the reviewed body and assets. A failed or ambiguous package, tag, Go, or
-asset proof blocks the Release; retries reconcile public state without moving
-tags or overwriting assets.
-
-Preparation has read-only contents permission and no OIDC path. Only the
-publisher jobs receive `id-token: write`; only the tag/Release jobs receive
-`contents: write`. No static registry token, cargo authentication, weekly
-schedule, or merge-triggered publication is configured. The release body
-states that Bitcoin HTTP JSON-RPC remains Rust-only and that this cohort adds
-no swap or bridge behavior.
-
-
-## Future v2 release-set controller
-
-The same manual `release.yml` exposes a separate `release_set_mode` choice for
-`prepare`, `publish`, `observe`, and `finalize`. Leave it `disabled` for the historical
-foundation path. A future run requires a complete
-`erpc-sdk-release-set-approval-plan` (schema 2) and its SHA-256; the verifier
-rejects foundation schema 1, implicit `0.9.1`/`0.10.0` substitutions, unknown
-fields, mixed source identities, arbitrary artifact names, and open asset
-inventories.
-
-Preparation validates the explicit non-Rust and Rust versions, exact source,
-controller/workflow SHA, clean `main` dispatch, successful required CI proof,
-Go inventory, package hashes, release body, tags, and the closed public asset
-set. It builds from the reviewed checkout into one immutable bundle and writes
-a separate run/artifact binding. The Rust descriptor is either:
-
-- `reuse`, which carries a separately observed existing crates.io source,
-  checksum, unyanked state, and MIT profile without requesting credentials; or
-- `publish`, which carries only a prepared archive/source/run/artifact
-  descriptor. A later run of the separate Rust adapter must supply successful
-  publication proof before the aggregate can finish. A prepared descriptor is
-  never treated as a published receipt.
-
-The schema 2 producer has two review states. An initial run validates the live
-dispatch, exact checkout, workflow, and exact successful CI run/jobs before
-building; it computes the measured plan digest for human review. A reviewed run
-must supply that digest and a corresponding reviewed plan before package build;
-the measured output must match it again before any bundle upload. Runtime source
-and CI identities come from the live checks, never from a tracked template's
-run or artifact declarations. Archive inspection uses the inner Ruby spec/data
-member set, exact Python metadata/license-file mappings, and source-bound MIT,
-Apache, Google BSD, and provenance notice bytes. Historical foundation Go
-inventory keeps its MIT-only contract; the future profile adds the complete
-component inventory.
-
-Fresh runners receive the schema 2 inputs through the manual dispatch fields
-`release_set_plan_template_json` and, for a matching reviewed rerun,
-`release_set_plan_json` plus `release_set_plan_sha256`. The workflow parses each
-JSON value with Node and writes it under the runner's temporary directory before
-any plan or runtime guard. Do not rely on a caller's local path or a tracked
-`.release-set/plan*.json` file; malformed JSON and a mismatched reviewed digest
-stop before package commands or bundle uploads.
-
-The CP1 implementation records the prepared bundle, binding, and allocated
-Actions artifact IDs. The CP2 publish path now consumes that authenticated
-bundle directly, runs finite npm/PyPI/RubyGems preflight before fanout, allows
-one protected upload attempt for explicitly absent or verified-missing files,
-and always follows the attempt with the corresponding read-only observer.
-Observer receipts and separate publication-outcome/cleanup evidence retain the
-original publisher context separately from the current observer run. Ambiguous
-upload outcomes are observed once and are never retried by the workflow.
-Successful one-member receipt artifacts use the machine-readable names
-`release-set-npm-proof-<run>-<attempt>`,
-`release-set-pypi-proof-<run>-<attempt>`, and
-`release-set-rubygems-proof-<run>-<attempt>`; publication outcome evidence is
-stored in separate artifacts.
-
-The normal schema2 `publish` invocation now continues automatically after the
-three protected package jobs. It verifies the immutable Rust reuse, creates or
-reuses only exact release and Go tags, runs the public proxy/direct Go proof,
-authenticates each one-member receipt artifact and the receipt-only snapshot,
-uploads the canonical manifest checkpoint before draft creation, reconciles the
-numeric Release and every asset without overwrites, publishes the draft once,
-and finishes with authenticated plus anonymous full-A Release/Latest proof.
-Fresh completion authenticates package receipt ZIPs before tag writes and uses
-the current snapshot selector for the in-progress run. A matching resume
-selects the existing numeric Release and preserved public manifest/checkpoint,
-keeps its receipt bytes, and performs zero tag, asset, or Release mutations.
-All Release reads, asset downloads, and missing uploads use numeric API IDs;
-effective Latest is read from the dedicated latest Release endpoint.
-The `observe` and `finalize` modes remain manual recovery boundaries for
-operator-led reconciliation; they are not required for a successful normal
-publish. Do not treat the schema2 path as whole-release complete until the
-automatic DAG and independent gates finish.
-
-The aligned `0.11.0` cohort is a future candidate until package/version,
-licence, dependency, fresh-consumer, provenance, independent gate, and human
-publication evidence exist. The current Rust `0.10.0` mixed-source candidate
-remains release-invalid; do not run Cargo packaging or aggregate release
-checks to force it through. The historical fifteen-asset foundation layout
-stays fixed. A future plan explicitly enumerates its own closed inventory and
-adds the Rust `.crate` as a sixteenth role only when the plan carries a fresh
-Rust publication proof.
-## Historical Rust 0.10.0 receipt
-
-Rust `0.10.0` is an immutable published receipt used by the foundation
-workflow. It remains bound to its original source, MIT-only metadata, and
-approved checksum. The current `release-rust.yml` path above targets `0.11.0`
-and must not rewrite or reinterpret this historical evidence.
-
-The foundation's read-only Rust check continues to require the original
-0.10.0 source and checksum. A future historical receipt recheck must preserve
-its exact source, archive bytes, provenance marker, BTC source/tests, README,
-and MIT `LICENSE`; it must never be used as a 0.11.0 publication proof.
-
-This manual path is the current release process. The weekly release preparation
-workflow, `release-preparation.yml`, is disabled on GitHub. Do not run the legacy
-`corepack pnpm release:check` or tag-driven aggregate publication while the package
-versions are split.
-
-## One-cohort recovery of the 0.11.0 publication
-
-The manual `release.yml` input `recovery_mode=recover-0.11.0` is a finite
-recovery route for the reviewed non-Rust 0.11.0 bundle. It is disabled for the
-historical foundation and schema2 modes. Dispatch it only from `main` with
-`expected_commit` equal to the live recovery controller C. The route requires
-the exact package/preparation source M
-`00343b27668122cffd6d5b2b7517eda96f109d5f`, plan
-`b8775c0335289ffaf21eb272e3464cbfcbafb737994d805ca46f8c9652b52cd8`,
-preparation run `40116157011/1`, bundle `12567863653`, binding `12568401850`,
-and original failed publication `40116597887/1`.
-The original Ruby observer receipt artifact `12569655440` remains the
-canonical Ruby receipt producer; a fresh C observation is supplementary.
-
-The concrete dispatch fields are `recovery_mode=recover-0.11.0`,
-`mode=publish`, `release_set_mode=disabled`, `expected_version=0.11.0`, and
-`expected_commit=<reviewed controller C>`. The frozen preparation and
-publication IDs are authenticated from the route constants and are not
-caller-overridable.
-
-The control job proves that C is the event SHA, workflow SHA, clean checkout,
-and current `main`, that M is an ancestor, and that the M-to-C delta contains
-only `.github/workflows/release.yml`, `scripts/verify-release.mjs`,
-`scripts/verify-release.test.mjs`, and this document. The immutable preparation
-bundle remains the source of all four package archives, sidecars, plan, body,
-inventory, and checksums; no recovery step rebuilds or replaces those bytes.
-The recovery context binds M, C, the reviewed preparation, original terminal
-publication/job outcomes, C CI, and the recovery run. Normal release-set
-validators continue to reject this mixed identity unless that context has
-passed.
-
-The recovery lane observes npm, RubyGems, and the published Rust 0.11.0 crate
-read-only. It requests no npm, RubyGems, or Rust credentials. PyPI is the only
-protected publisher: exact absent or cryptographically verified missing files
-may be staged, and the job has at most one upload invocation followed by a
-fresh attestation and consumer observation. Conflicting or ambiguous metadata
-stops the route; an upload outcome is never retried automatically. Tags
-`non-rust-v0.11.0` and `packages/go/v0.11.0`, Go provenance, and the final
-thirteen-asset Release target M, while observer and finalizer identities remain
-C. The finalizer uses numeric Release/asset IDs, verifies existing bytes before
-upload, publishes once, and checks authenticated and anonymous public bytes plus
-effective Latest.
-
-Recovery tooling uses a fresh Python 3.12.15 virtual environment without user
-or system site packages and exact pins `build==1.6.0`,
-`pypi-attestations==0.0.30`, `sigstore==4.5.1`, and
-`cryptography==50.0.2`. It verifies `pip check`, package origins, the real
-`Distribution`, `GitHubPublisher`, `Provenance`, and `cryptography.x509`
-imports, and the absence of `OpenSSL`/pyOpenSSL. This is release evidence and
-tooling provenance; it is not a legal or regulatory certification.
-
-### Stage and verify the existing 0.11.0 draft
-
-Use `recovery_mode=finish-0.11.0` with `mode=publish`,
-`release_set_mode=disabled`, `expected_version=0.11.0`, and the reviewed C2
-`expected_commit`. This finisher authenticates the frozen C1 PyPI publication
-(`40125323722/1`, PyPI job `120965821282`, source
-`bb0785ec3bbc4c66569a6955a3ffb5566eee5fd4`) and observes all package bytes
-read-only. It selects numeric draft Release `422947688` from the authenticated
-release listing, accepts a by-tag 404, never creates a Release, and stages the
-exact thirteen assets without changing Release metadata. The run emits an
-immutable `awaiting-operator-publication` checkpoint artifact.
-
-After the staged checkpoint passes its independent gate, the authorized
-operator may issue only this numeric Release update:
-
-```json
-{"draft":false,"prerelease":false,"make_latest":"true"}
-```
-
-To verify the operator result, rerun with `recovery_mode=verify-0.11.0` and
-the staged checkpoint's `staged_checkpoint_artifact_id`. This route performs
-read-only authenticated and anonymous checks, reuses the checkpoint's exact
-snapshot, manifest, receipts, and asset bytes, and proves effective Latest.
-
-## One-off recovery of the published 0.9.1 cohort
-
-The accepted uploads from publication run `39871872971` are reconciled by the
-manual `.github/workflows/reconcile-foundation.yml` workflow. This workflow is
-an observer and reconciliation controller; it has no registry authentication,
-OIDC permission, npm/PyPI/RubyGems upload command, package build, or scheduled
-trigger. A missing or ambiguous public version stops the run. Read-only
-propagation probes may retry exact HTTP 404 responses for at most ten minutes;
-HTTP errors, malformed metadata, hash mismatches, yanked files, and failed
-attestation checks stop the run.
-
-Keep the two commit identities separate throughout recovery:
-
-- **M**, `4677d67d14c8fbb17ada3ba824d1623180c6b4d9`, is the approved package
-  source, original publisher source, preparation/public provenance source,
-  Go inventory source, and target for both `non-rust-v0.9.1` and
-  `packages/go/v0.9.1`.
-- **C** is the exact reviewed `main` commit containing this recovery workflow
-  and the approved recovery tests/docs. Dispatch input
-  `expected_control_commit` must equal the event SHA, workflow SHA, clean
-  checkout, and `main` at every write boundary. The M-to-C tree delta contains
-  only the three approved paths; C is never substituted into package or
-  publisher provenance claims.
-
-The run first rechecks C CI and the original successful preparation
-`39862319930/1`, bundle `12461868771`, binding `12463070497`, and plan digest
-`779aa1c48dc9ba2178fcfe021e102a12df85e4098c66120b1a3d2e8d7ca1911c`. It also
-records publication run `39871872971/1` as its actual completed failure and
-retains its job outcomes. Each exact public npm, PyPI, and RubyGems archive is
-downloaded and matched to the approved digest. npm uses the canonical exact
-version metadata and, only after an exact-version 404, the matching
-`versions["0.9.1"]` entry from the canonical full packument. npm audit
-signatures and both PyPI attestations are cryptographically verified against
-M and the original `release.yml@refs/heads/main` publisher. The existing Rust
-0.10.0 receipt remains read-only.
-
-Ruby recovery uses the downloaded, hash-checked gem file with a fresh
-`GEM_HOME`, `GEM_PATH`, cache, and empty gem configuration. It allows only
-declared runtime dependencies from `https://rubygems.org/` and does not use a
-local-only install or dependency suppression. Ruby 3.1 and 3.4 consumers must
-load `erpc-sdk` 0.9.1, `base64` 0.2.0, and `digest-keccak` 0.0.7 from the
-fresh gem directory, require the SDK, and pass deterministic Base64/Keccak
-smoke checks. Credential variables and credential files must be absent; the
-receipt records `credentialObserved=false`.
-
-Only after all package and Rust receipts pass may the workflow create missing
-lightweight tags at M, or accept existing exact M tags. It then verifies the Go
-proxy/direct origins, checksums, and frozen M inventory. The final GitHub
-Release keeps the approved title/body and exactly fifteen public assets. An
-immutable recovery-context Actions artifact records C, the observer run, M,
-the original preparation/publication identities, and the plan digest outside
-that public asset set. Existing Release assets are downloaded and compared
-before any missing asset is uploaded; mismatches are hard failures and no
-overwrite or force update is allowed.
-
-This is a bounded reconciliation of the already approved exact 0.9.1
-publication. It does not rebuild packages, change versions or dependencies,
-publish a replacement, release the unreleased Rust candidate, or create a
-weekly release controller. Release, license, dependency, SBOM, security, and
-EU OSS applicability conclusions remain evidence packets for human review;
-they do not certify legal compliance, CE conformity, or regulatory authority.
-
 ## One-time bootstrap
 
 These settings are required only when a registry is introduced or its trusted
@@ -722,11 +339,17 @@ short-lived publishing credential.
 
 ### crates.io Trusted Publishing
 
-The foundation workflow never authenticates to crates.io. It verifies the
-existing Rust `0.10.0` registry receipt and archive read-only. Any Rust
-publication uses only the separate manual `release-rust.yml` workflow with the
-named human reviewer and its pinned short-lived OIDC action. Do not configure
-or store a crates.io token for the foundation workflow.
+The crate has a trusted publisher with these exact values:
+
+| Setting | Value |
+| --- | --- |
+| Repository owner | `elsoul` |
+| Repository | `erpc-sdk` |
+| Workflow filename | `release-rust.yml` |
+| Environment | `crates-io` |
+
+`release-rust.yml` gets its short-lived credential from the pinned
+`rust-lang/crates-io-auth-action`. Do not create or store a crates.io token.
 
 ### First PyPI publication
 
@@ -763,26 +386,23 @@ GitHub.
 
 ## GitHub Environments
 
-For the historical aligned release process, create `npm`, `crates-io`,
-`pypi`, and `rubygems` environments with the legacy tag restrictions. The
-current foundation process uses manual `workflow_dispatch` from `main` and
-the `npm`, `pypi`, and `rubygems` environments only. For every environment in
-use, configure:
+| Environment | Used by |
+| --- | --- |
+| `crates-io` | `release-rust.yml` |
+| `npm`, `pypi`, `rubygems` | `release.yml` |
+| `npm-swqos` | `release-typescript-swqos.yml` |
+
+Configure each environment with:
 
 - required human reviewers;
 - prevention of self-review when two-person approval is required;
-- historical aligned deployments limited to protected `v*` release tags;
-- foundation deployments limited to the reviewed manual `main` workflow;
+- deployments from the `main` branch only;
 - no long-lived registry token secrets.
 
-The current Rust `crates-io` environment is used only by `release-rust.yml`,
-which is manually dispatched from `main` and must retain its named human
-reviewer and no long-lived secret. The foundation workflow has no Rust
-publisher job. The `npm-swqos` environment is used only by
-`release-typescript-swqos.yml` and has the same rules.
-
 The publish jobs request `id-token: write` only inside their protected
-environment. Source verification has read-only repository permission.
+environment. Source verification has read-only repository permission. The last job of
+`release.yml` has `contents: write` for the tags and the GitHub Release, and no
+`id-token` permission.
 
 ## Weekly dependency maintenance
 
@@ -905,133 +525,11 @@ protection for ordinary commits and pushes. This automation does not change
 SDK or release versions, publish packages, merge PRs, move tags, grant
 permissions, or enable weekly releases.
 
-## Legacy aligned-version release preparation
-
-1. Choose a stable version and create a normal review branch. For example:
-
-   ```bash
-   export ERPC_RELEASE_VERSION=0.6.0
-   git switch main
-   git pull --ff-only origin main
-   git switch -c "release/v${ERPC_RELEASE_VERSION}"
-   ```
-
-2. Set the same `X.Y.Z` version in `packages/typescript/package.json`,
-   `packages/rust/Cargo.toml`, `packages/python/pyproject.toml`, and
-   `packages/python/src/erpc_sdk/__init__.py`, and
-   `packages/ruby/lib/erpc_sdk/version.rb`. Update the root `Cargo.lock` and
-   `packages/ruby/Gemfile.lock` local package entries with the matching
-   package version. Go has no version file; its version comes from the
-   subdirectory tag.
-3. Confirm that all package manifests agree before committing:
-
-   ```bash
-   node scripts/verify-release.mjs "v${ERPC_RELEASE_VERSION}"
-   ```
-
-4. Do not update dependencies as part of a version-only release. Keep the
-   committed lock data and frozen Ruby install intact. Run `corepack pnpm
-   install` if the pnpm lockfile changes, `cargo update --workspace` when
-   Cargo dependencies change, and `go mod tidy` when Go dependencies change.
-   Apart from the SDK version entries above, update Python or Ruby lock data
-   only when separately reviewed dependency changes require it.
-5. Update `CHANGELOG.md` and relevant public documentation.
-6. Install each language's development dependencies and run:
-
-   ```bash
-   corepack pnpm release:check
-   git diff --check
-   ```
-
-7. Commit and push the branch, open a pull request, and wait for every required
-   check. With the GitHub CLI, the checks can be monitored with:
-
-   ```bash
-   gh pr checks PR_NUMBER --watch --interval 10
-   ```
-
-8. Have the version change reviewed and merged to `main`. Do not tag a pull
-   request branch or an unmerged commit.
-
-The release command deliberately does not modify versions, lockfiles, stage
-files, or create a commit. Those remain normal reviewed source changes.
-
-The eight release preparation outputs are the five package version sources,
-`Cargo.lock`, `packages/ruby/Gemfile.lock`, and `CHANGELOG.md`. The local Ruby
-lock must contain the unique `PATH` `erpc-sdk` entry with `remote: .` at the
-same version as `packages/ruby/lib/erpc_sdk/version.rb`; a dependency refresh
-or disabling Bundler's frozen install is outside release preparation.
-
-## Legacy aligned-version release with one command
-
-From a clean local `main` that exactly matches `origin/main`, run:
-
-```bash
-export ERPC_RELEASE_VERSION=0.6.0
-git switch main
-git pull --ff-only origin main
-git status --short --branch
-corepack pnpm release -- "$ERPC_RELEASE_VERSION"
-```
-
-Stop if `git status` reports a modified or untracked file, or if `main` is not
-tracking `origin/main`. Never delete or move an existing release tag to make
-this command pass.
-
-The command:
-
-1. verifies all package identities and shared versions;
-2. rejects prerelease or malformed versions;
-3. requires a clean `main` equal to `origin/main`;
-4. rejects existing local or remote release tags;
-5. runs the complete five-language release suite;
-6. creates annotated tags `vX.Y.Z` and `packages/go/vX.Y.Z`;
-7. atomically pushes both tags.
-
-The root tag starts the protected workflow. Approve the registry environments,
-then verify npm, crates.io, PyPI, RubyGems, the Go package documentation,
-generated Rust documentation, and the GitHub Release.
-
-## Monitor and verify a legacy aligned-version release
-
-Find the run whose branch is `vX.Y.Z`, then watch it to completion:
-
-```bash
-gh run list --workflow release.yml --limit 5
-gh run watch RUN_ID --interval 10
-```
-
-All publish jobs and `Create GitHub Release` must succeed. Confirm the four
-registry uploads using the versions currently recorded in the manifests:
-
-```bash
-node scripts/check-registry-version.mjs npm
-node scripts/check-registry-version.mjs crates
-node scripts/check-registry-version.mjs pypi
-node scripts/check-registry-version.mjs rubygems
-```
-
-Confirm the Go module, GitHub Release, and both tags separately:
-
-```bash
-GOPROXY=https://proxy.golang.org go list -m -json \
-  "github.com/elsoul/erpc-sdk/packages/go@v${ERPC_RELEASE_VERSION}"
-gh release view "v${ERPC_RELEASE_VERSION}"
-git rev-list -n 1 "v${ERPC_RELEASE_VERSION}"
-git rev-list -n 1 "packages/go/v${ERPC_RELEASE_VERSION}"
-git rev-parse origin/main
-```
-
-The three commit IDs printed by the last three Git commands must be identical.
-Registry metadata can take a short time to propagate even after its publish
-job succeeds; retry the read-only checks before treating that delay as a
-failure.
-
 ## Validation performed by CI
 
-The checks below describe the legacy aligned-version path. The current Rust
-workflow runs only the Rust cohort and does not assert that the other package
-versions match it.
+Every pull request and every push to `main` runs `ci.yml`. Its `required-ci` job passes
+only when all the other jobs pass. `release.yml` accepts a commit only when a run of
+`ci.yml` on `main` passed for exactly that commit.
 
 TypeScript validation includes strict typechecking, unit tests, builds, ESM and
 CommonJS entry-point checks, and npm dry-run package inspection. Rust
@@ -1046,31 +544,7 @@ content inspection, a packaged load-path smoke test, and the anchored local
 `Gemfile.lock` version check.
 
 CI also verifies that all five SDKs expose the same fourteen ordered RPC method
-catalogs. The root tag must match the four versioned package manifests, the
-Go tag must point to the same commit, and the release commit must be on `main`.
-Invalid tags cannot reach a protected publish job.
-
-## Legacy workflow recovery
-
-For the exact published 0.9.1 cohort, use **One-off recovery of the published
-0.9.1 cohort** above. Do not rerun `.github/workflows/release.yml`, request a
-new registry credential, or upload a replacement archive for that recovery.
-
-For the historical aligned workflow, registry versions and release tags are immutable. That workflow checks npm,
-crates.io, PyPI, and RubyGems before publishing, so rerunning a partially
-successful workflow skips versions already present and completes missing
-publications or the GitHub Release:
-
-```bash
-gh run rerun RUN_ID
-gh run watch RUN_ID --interval 10
-```
-
-If a protected environment is awaiting approval, approve that deployment
-instead of starting another release. If registry authentication fails, repair
-the trusted publisher or environment configuration and rerun the same workflow.
-If the tagged source itself is wrong, prepare a new patch version; do not move
-or reuse an old tag.
+catalogs, and that the version files of each package agree.
 
 ## End-of-release cleanup
 
