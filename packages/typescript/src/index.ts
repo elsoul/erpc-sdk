@@ -395,6 +395,22 @@ export {
   type AvalancheUtxoParams,
   type AvalancheXChainSchema,
 } from './rpc/avalanche'
+export type {
+  AvalancheAvaxResults,
+  AvalancheBlockResult,
+  AvalancheContainer,
+  AvalancheDelegator,
+  AvalancheIndexResults,
+  AvalancheInfoResults,
+  AvalancheOwner,
+  AvalanchePChainResults,
+  AvalancheProposerVmResults,
+  AvalancheTransaction,
+  AvalancheTransactionResult,
+  AvalancheUtxoPage,
+  AvalancheValidator,
+  AvalancheXChainResults,
+} from './rpc/avalanche_results'
 export {
   AVALANCHE_EXTRA_RPC_METHODS,
   ETHEREUM_EXTRA_RPC_METHODS,

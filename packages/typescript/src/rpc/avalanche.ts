@@ -25,6 +25,7 @@ export interface AvalancheAvaxSchema {
     AvalancheEncodingParams & { readonly txID: string },
     JsonValue
   >
+  /** @deprecated AvalancheGo removed it in v1.15.2. Use `getAtomicTx`. */
   readonly getAtomicTxStatus: RpcMethodSpec<
     { readonly txID: string },
     JsonValue
@@ -40,6 +41,7 @@ export interface AvalancheAvaxSchema {
 }
 
 export interface AvalancheXChainSchema {
+  /** @deprecated AvalancheGo removed it in v1.13.1, and has no method instead. */
   readonly buildGenesis: RpcMethodSpec<
     AvalancheEncodingParams & {
       readonly genesisData: Readonly<Record<string, JsonValue>>
@@ -47,11 +49,13 @@ export interface AvalancheXChainSchema {
     },
     JsonValue
   >
+  /** @deprecated AvalancheGo removed it in v1.15.4. Use `getUTXOs`. */
   readonly getAllBalances: RpcMethodSpec<{ readonly address: string }, JsonValue>
   readonly getAssetDescription: RpcMethodSpec<
     { readonly assetID: string },
     JsonValue
   >
+  /** @deprecated AvalancheGo removed it in v1.15.4. Use `getUTXOs`. */
   readonly getBalance: RpcMethodSpec<
     { readonly address: string; readonly assetID: string },
     JsonValue
@@ -66,6 +70,7 @@ export interface AvalancheXChainSchema {
     JsonValue
   >
   readonly getTxFee: RpcMethodSpec<undefined, JsonValue>
+  /** @deprecated AvalancheGo removed it in v1.15.4. Use `getTx`. */
   readonly getTxStatus: RpcMethodSpec<{ readonly txID: string }, JsonValue>
   readonly getUTXOs: RpcMethodSpec<AvalancheUtxoParams, JsonValue>
   readonly issueTx: RpcMethodSpec<
@@ -79,6 +84,7 @@ export interface AvalanchePChainSchema {
     { readonly height: number | string },
     JsonValue
   >
+  /** @deprecated AvalancheGo removed it in v1.15.4. Use `getUTXOs`. */
   readonly getBalance: RpcMethodSpec<
     { readonly addresses?: readonly string[] },
     JsonValue
@@ -101,6 +107,7 @@ export interface AvalanchePChainSchema {
     AvalancheEncodingParams & { readonly txID?: string },
     JsonValue
   >
+  /** @deprecated AvalancheGo removed it in v1.15.4, and has no method instead. */
   readonly getStake: RpcMethodSpec<
     AvalancheEncodingParams & {
       readonly addresses?: readonly string[]
@@ -174,12 +181,12 @@ export interface AvalancheIndexSchema {
     JsonValue
   >
   readonly getIndex: RpcMethodSpec<
-    AvalancheEncodingParams & { readonly containerID: string },
+    AvalancheEncodingParams & { readonly id: string },
     JsonValue
   >
   readonly getLastAccepted: RpcMethodSpec<AvalancheEncodingParams, JsonValue>
   readonly isAccepted: RpcMethodSpec<
-    AvalancheEncodingParams & { readonly containerID: string },
+    AvalancheEncodingParams & { readonly id: string },
     JsonValue
   >
 }

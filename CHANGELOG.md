@@ -10,6 +10,17 @@
   `createErpcAvalancheClient` create the client of one chain, about 26 KB. Each is the
   same as that part of `createTypedErpcClient`, with the same settings and errors.
 - Docs: the TypeScript guide shows how to limit the rate of requests.
+- TypeScript: `createTypedErpcClient` and `createErpcAvalancheClient` name the fields
+  in the results of Avalanche's own APIs too: the P-Chain, the X-Chain, the atomic
+  transactions of the C-Chain, Info, the proposer VM, and the indexes. Until now each
+  result was a `JsonValue`. What the calls send and return is the same.
+- TypeScript: `getIndex` and `isAccepted` of `erpc.avalanche.index` take `id`, the name
+  that AvalancheGo reads. Until now their types asked for `containerID`, which
+  AvalancheGo ignores: `isAccepted` answered `false` for every container, and
+  `getIndex` failed with `not found`. Code that passes `containerID` no longer compiles.
+- TypeScript: an editor strikes out the seven Avalanche methods that newer versions of
+  AvalancheGo do not have, and names the method to use instead if there is one. They
+  are still sent.
 
 ## 0.17.0 — 2026-12-23
 

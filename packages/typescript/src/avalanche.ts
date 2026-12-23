@@ -12,8 +12,28 @@ import {
   type RpcEndpointConfig,
 } from './endpoints'
 import type { AVALANCHE_EXTRA_RPC_METHODS } from './generated/documented_rpc_methods'
-import { createAvalancheClient, type AvalancheClient } from './rpc/avalanche'
+import {
+  createAvalancheClient,
+  type AvalancheAvaxSchema,
+  type AvalancheClient,
+  type AvalancheIndexClient,
+  type AvalancheIndexSchema,
+  type AvalancheInfoSchema,
+  type AvalanchePChainSchema,
+  type AvalancheProposerVmSchema,
+  type AvalancheXChainSchema,
+} from './rpc/avalanche'
+import type {
+  AvalancheAvaxResults,
+  AvalancheIndexResults,
+  AvalancheInfoResults,
+  AvalanchePChainResults,
+  AvalancheProposerVmResults,
+  AvalancheXChainResults,
+} from './rpc/avalanche_results'
+import type { RpcNamespace } from './rpc/client'
 import type { ExtendedEthereumRpc, TypedEthereumRpc } from './rpc/ethereum'
+import type { WithResults } from './rpc/types'
 import { EthereumSubscriptions } from './subscriptions'
 
 export interface ErpcAvalancheClient extends AvalancheClient {
@@ -21,8 +41,19 @@ export interface ErpcAvalancheClient extends AvalancheClient {
   readonly subscriptions: EthereumSubscriptions
 }
 
-export type TypedErpcAvalancheClient = Omit<ErpcAvalancheClient, 'rpc'> & {
+export type TypedErpcAvalancheClient = Pick<ErpcAvalancheClient, 'subscriptions'> & {
+  readonly avax: RpcNamespace<WithResults<AvalancheAvaxSchema, AvalancheAvaxResults>>
+  readonly index: Readonly<Record<
+    keyof AvalancheIndexClient,
+    RpcNamespace<WithResults<AvalancheIndexSchema, AvalancheIndexResults>>
+  >>
+  readonly info: RpcNamespace<WithResults<AvalancheInfoSchema, AvalancheInfoResults>>
+  readonly pChain: RpcNamespace<WithResults<AvalanchePChainSchema, AvalanchePChainResults>>
+  readonly proposerVm: RpcNamespace<
+    WithResults<AvalancheProposerVmSchema, AvalancheProposerVmResults>
+  >
   readonly rpc: TypedEthereumRpc<typeof AVALANCHE_EXTRA_RPC_METHODS>
+  readonly xChain: RpcNamespace<WithResults<AvalancheXChainSchema, AvalancheXChainResults>>
 }
 
 export interface ErpcAvalancheClientConfig extends ChainClientConfig {

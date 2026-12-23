@@ -653,7 +653,7 @@ the ERPC command-line client.
 
 ## Named result types and exact integers
 
-On Solana, Ethereum and Avalanche C-Chain, most results have the type `JsonValue`.
+On Solana, Ethereum and Avalanche, most results have the type `JsonValue`.
 `createTypedErpcClient` returns the same client with the documented fields named:
 
 ```ts
@@ -667,6 +667,14 @@ console.log(transaction?.meta?.fee)
 
 A field the type does not name stays readable as `JsonValue`. The other EVM chains
 have these result types in both clients.
+
+AvalancheGo writes most integers of its own APIs, such as the P-Chain API, as text.
+In versions after `0.17.0` their results are named too, so the types say which ones:
+
+```ts
+const { validators } = await erpc.avalanche.pChain.getCurrentValidators({}).send()
+const stake = validators.reduce((sum, { weight }) => sum + BigInt(weight), 0n)
+```
 
 `send()` reads JSON as `JSON.parse` does, so an integer over 2^53 - 1 is rounded.
 `sendExact()` returns it as a `bigint` and every other number as a `number`:
