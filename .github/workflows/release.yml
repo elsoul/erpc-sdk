@@ -2456,9 +2456,18 @@ jobs:
           set -euo pipefail
           meta_dir="$RUNNER_TEMP/release-set-finalizer/package-artifact-metadata"
           mkdir -p "$meta_dir"
-          gh api "repos/$REPOSITORY/actions/artifacts/$NPM_RECEIPT_ID" > "$meta_dir/npm-proof.json.meta.json"
-          gh api "repos/$REPOSITORY/actions/artifacts/$PYPI_RECEIPT_ID" > "$meta_dir/pypi-proof.json.meta.json"
-          gh api "repos/$REPOSITORY/actions/artifacts/$RUBYGEMS_RECEIPT_ID" > "$meta_dir/rubygems-proof.json.meta.json"
+          # GitHub can answer 404 for some seconds after an upload.
+          artifact_meta() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              if gh api "repos/$REPOSITORY/actions/artifacts/$1" > "$2"; then return 0; fi
+              if [ "$attempt" -lt 6 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          artifact_meta "$NPM_RECEIPT_ID" "$meta_dir/npm-proof.json.meta.json"
+          artifact_meta "$PYPI_RECEIPT_ID" "$meta_dir/pypi-proof.json.meta.json"
+          artifact_meta "$RUBYGEMS_RECEIPT_ID" "$meta_dir/rubygems-proof.json.meta.json"
           node --input-type=module - "$meta_dir" "$RUNNER_TEMP/release-set-package-receipt-artifacts.json" <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs'
           import { join } from 'node:path'
@@ -2699,15 +2708,23 @@ jobs:
           SNAPSHOT_ID: ${{ steps.receipt_snapshot.outputs.artifact-id }}
         run: |
           set -euo pipefail
-          api="repos/$REPOSITORY/actions/artifacts"
           meta_dir="$RUNNER_TEMP/release-set-finalizer/artifact-metadata"
           mkdir -p "$meta_dir"
+          # GitHub can answer 404 for some seconds after an upload.
+          artifact_meta() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              if gh api "repos/$REPOSITORY/actions/artifacts/$1" > "$2"; then return 0; fi
+              if [ "$attempt" -lt 6 ]; then sleep 5; fi
+            done
+            return 1
+          }
           for pair in "npm-proof.json:$NPM_RECEIPT_ID:release-set-npm-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "pypi-proof.json:$PYPI_RECEIPT_ID:release-set-pypi-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "rubygems-proof.json:$RUBYGEMS_RECEIPT_ID:release-set-rubygems-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "rust-proof.json:$RUST_RECEIPT_ID:release-set-rust-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "tag-proof.json:$TAG_RECEIPT_ID:release-set-tag-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "go-proof.json:$GO_RECEIPT_ID:release-set-go-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; do
             IFS=: read -r filename artifact_id artifact_name <<< "$pair"
             : "$artifact_name"
-            gh api "$api/$artifact_id" > "$meta_dir/$filename.meta.json"
+            artifact_meta "$artifact_id" "$meta_dir/$filename.meta.json"
           done
-          gh api "$api/$SNAPSHOT_ID" > "$meta_dir/snapshot.meta.json"
+          artifact_meta "$SNAPSHOT_ID" "$meta_dir/snapshot.meta.json"
           node --input-type=module - "$meta_dir" "$RUNNER_TEMP/release-set-receipt-artifacts.json" "$RUNNER_TEMP/release-set-snapshot-binding.json" "$RUNNER_TEMP/release-set-receipts" <<'NODE'
           import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
           import { join } from 'node:path'
@@ -2809,7 +2826,16 @@ jobs:
           RECEIPT_ARTIFACTS_FILE: ${{ runner.temp }}/release-set-receipt-artifacts.json
         run: |
           set -euo pipefail
-          gh api "repos/$REPOSITORY/actions/artifacts/$MANIFEST_ID" > "$RUNNER_TEMP/release-set-finalizer/manifest.meta.json"
+          # GitHub can answer 404 for some seconds after an upload.
+          artifact_meta() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              if gh api "repos/$REPOSITORY/actions/artifacts/$1" > "$2"; then return 0; fi
+              if [ "$attempt" -lt 6 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          artifact_meta "$MANIFEST_ID" "$RUNNER_TEMP/release-set-finalizer/manifest.meta.json"
           node --input-type=module - "$PLAN_FILE" "$BUNDLE_DIR" "$PROOF_DIR" "$ASSET_DIR" "$MANIFEST_FILE" "$DESCRIPTOR_FILE" "$RUNNER_TEMP/release-set-finalizer/manifest.meta.json" <<'NODE'
           import { copyFileSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
           import { createHash } from 'node:crypto'

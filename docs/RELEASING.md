@@ -2,11 +2,34 @@
 
 ## 0.16.1 release
 
-0.16.1 corrects the Sui balance that 0.16.0 rejects when one part of it is zero, and
-lets a TypeScript request send a `bigint`. The changelog names each change.
-TypeScript, Rust, Python, Ruby and the Node.js addon are at version 0.16.1; Go takes
-`v0.16.1` from the release tag. Use the order of "0.16.0 release" below, and the rules
-for the next version at the end of "0.15.0 release", with 0.16.1 as the version.
+0.16.1 was published on 2026-12-23 from commit `bc0351d`:
+
+1. The Rust crate, first, by this
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51201372429).
+2. The TypeScript, Python, Ruby and Go packages, by this
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51202796963),
+   with the tags `non-rust-v0.16.1` and `packages/go/v0.16.1`. Its last job failed
+   with `gh: Not Found (HTTP 404)`, so a
+   [later run](https://github.com/elsoul/erpc-sdk/actions/runs/51208143616) with the
+   same inputs created the
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.16.1).
+3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51202801431).
+
+The last job failed because it read the record of a file two seconds after it uploaded
+the file, and GitHub did not have the record yet. The job now reads it up to six times.
+
+One run between those two was
+[cancelled](https://github.com/elsoul/erpc-sdk/actions/runs/51204236746) before it
+published anything. Its RubyGems job stayed queued for 20 minutes and was missing from
+the list of pending approvals, so nobody could approve it. If this happens, cancel the
+run and dispatch a new one with the same inputs.
+
+Start the `release.yml` prepare run only when the CI run of the merge commit on main has
+passed. Until then it fails at "Fetch and validate exact-source CI proof before package
+effects".
+
+For the next version, use the same order and the rules at the end of "0.15.0 release".
 
 ## 0.16.0 release
 

@@ -4895,6 +4895,37 @@ test('all five recovery artifact ZIP requests reject old media type and follow a
   assert.notEqual(sha256Hex(tampered), zipDigest)
 })
 
+test('the release finalizer waits for the record of a file that was just uploaded', async t => {
+  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const block = extractWorkflowRunBlock(workflow, 'Bind all actual receipt and snapshot artifact IDs')
+  const run = async misses => {
+    const directory = await mkdtemp(join(tmpdir(), 'erpc-sdk-artifact-record-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const commit = '4'.repeat(40)
+    const families = ['npm', 'pypi', 'rubygems', 'rust', 'tag', 'go']
+    const names = { ...Object.fromEntries(families.map((family, index) => [index + 1, `release-set-${family}-proof-77-1`])), 7: 'release-set-proof-receipts-77-1' }
+    await writeFile(join(directory, 'names.json'), JSON.stringify(names))
+    await mkdir(join(directory, 'release-set-receipts'))
+    for (const family of families) await writeFile(join(directory, 'release-set-receipts', `${family}-proof.json`), '{}\n')
+    await writeFile(join(directory, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs')
+const id = process.argv.at(-1).split('/').at(-1)
+const seen = process.env.RUNNER_TEMP + '/seen-' + id
+fs.appendFileSync(seen, '.')
+if (fs.statSync(seen).size <= Number(process.env.MISSES)) { console.error('gh: Not Found (HTTP 404)'); process.exit(1) }
+const names = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/names.json', 'utf8'))
+console.log(JSON.stringify({ id: Number(id), name: names[id], expired: false, workflow_run: { id: 77, head_sha: process.env.EXPECTED_COMMIT }, digest: 'sha256:' + 'a'.repeat(64), size_in_bytes: 1 }))
+`)
+    await writeFile(join(directory, 'sleep'), '#!/bin/sh\nexit 0\n')
+    await Promise.all(['gh', 'sleep'].map(name => chmod(join(directory, name), 0o755)))
+    const ids = Object.fromEntries(['NPM_RECEIPT_ID', 'PYPI_RECEIPT_ID', 'RUBYGEMS_RECEIPT_ID', 'RUST_RECEIPT_ID', 'TAG_RECEIPT_ID', 'GO_RECEIPT_ID', 'SNAPSHOT_ID'].map((name, index) => [name, String(index + 1)]))
+    await execFileAsync('bash', ['-c', block], { env: { ...process.env, ...ids, PATH: `${directory}:${process.env.PATH ?? ''}`, RUNNER_TEMP: directory, REPOSITORY: 'elsoul/erpc-sdk', EXPECTED_COMMIT: commit, GITHUB_RUN_ID: '77', GITHUB_RUN_ATTEMPT: '1', MISSES: String(misses) } })
+    return JSON.parse(await readFile(join(directory, 'release-set-snapshot-binding.json'), 'utf8'))
+  }
+  assert.equal((await run(2)).artifactId, '7')
+  await assert.rejects(run(100), /HTTP 404/)
+})
+
 test('final Release draft lookup paginates to the approved numeric ID and rejects missing, ambiguous, wrong, and error listings', async t => {
   const workflow = await readFile(new URL('../.github/workflows/reconcile-foundation.yml', import.meta.url), 'utf8')
   const block = extractWorkflowRunBlock(workflow, 'Resolve and validate the existing draft Release by numeric ID')
