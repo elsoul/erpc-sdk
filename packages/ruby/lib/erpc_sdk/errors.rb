@@ -3,6 +3,8 @@
 require "uri"
 require "base64"
 
+require_relative "internal/percent_encoding"
+
 module ERPC
   class Error < StandardError; end
 
@@ -102,15 +104,7 @@ module ERPC
         next [] if value.nil? || value.to_s.empty?
 
         text = value.to_s.dup.force_encoding(Encoding::UTF_8)
-        percent_encoded = text.b.each_byte.map do |byte|
-          character = byte.chr
-          character.match?(/[A-Za-z0-9_.~-]/) ? character : format("%%%02X", byte)
-        end.join
-        [
-          text,
-          URI.encode_www_form_component(text),
-          percent_encoded
-        ]
+        [text, URI.encode_www_form_component(text), PercentEncoding.encode(text)]
       end
       # Bytes that are not UTF-8 cannot appear in a JSON text as they are.
       encoded.select(&:valid_encoding?).uniq.sort_by { |value| [-value.length, value] }
