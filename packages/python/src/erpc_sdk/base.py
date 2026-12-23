@@ -10,7 +10,7 @@ from typing import cast
 import httpx
 
 from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient, EvmCoreMethods
-from .bitcoin_transport import _origin_root, _post_once
+from ._http_post import _origin_root, _post_once
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .errors import ErpcConfigError, ErpcInvalidResponseError, ErpcNotConfiguredError
 from .near_transport import _request_headers, _set_api_key

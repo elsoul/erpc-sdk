@@ -14,7 +14,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.http11 import Request, Response
 
 import erpc_sdk
-import erpc_sdk.subscriptions as subscription_module
+import erpc_sdk._websocket_transport as websocket_module
 from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
@@ -297,7 +297,7 @@ async def test_base_subscriptions_use_the_hosted_root_or_the_direct_url(
         del open_timeout
         return connections.setdefault(url, _Connection())
 
-    monkeypatch.setattr(subscription_module, "_DirectConnect", connect)
+    monkeypatch.setattr(websocket_module, "_DirectConnect", connect)
     node = "https://node.example/rpc"
     async with (
         ErpcClient(ErpcClientConfig("base-key")) as hosted,
@@ -331,7 +331,7 @@ async def test_base_subscriptions_never_show_the_path_of_a_direct_url(
         assert url == "wss://node.example:8443/v1/path-secret"
         return connection
 
-    monkeypatch.setattr(subscription_module, "_DirectConnect", connect)
+    monkeypatch.setattr(websocket_module, "_DirectConnect", connect)
     config = ErpcClientConfig(
         base_rpc=RpcEndpointConfig(
             "https://node.example/rpc", "wss://node.example:8443/v1/path-secret"

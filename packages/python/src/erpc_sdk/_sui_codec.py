@@ -7,7 +7,7 @@ import struct
 from functools import cache, partial
 from typing import NoReturn, cast
 
-from ._sui_proto import (
+from ._sui_wire import (
     MAX_DEPTH,
     MAX_U64,
     SUI_REQUEST_LIMIT,

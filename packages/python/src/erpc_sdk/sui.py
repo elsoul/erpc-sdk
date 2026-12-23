@@ -16,7 +16,6 @@ from ._sui_proto import (
     SuiBalanceWire,
     SuiObjectSummaryWire,
     SuiServiceInfoWire,
-    _frame_request,
     decode_balance_response,
     decode_object_response,
     decode_service_info_response,
@@ -24,6 +23,7 @@ from ._sui_proto import (
     encode_get_object_request,
     encode_get_service_info_request,
 )
+from ._sui_wire import _frame_request
 from .errors import ErpcConfigError
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 

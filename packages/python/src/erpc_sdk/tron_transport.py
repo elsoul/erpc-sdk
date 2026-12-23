@@ -9,8 +9,8 @@ from typing import TypeAlias, TypeVar, cast
 import httpx
 
 from ._exact_json import encode_exact_json, parse_exact_json
+from ._http_post import _append_path, _origin_root, _post_once
 from ._service_rpc import Argument, PendingServiceRequest, service_params
-from .bitcoin_transport import _append_path, _origin_root, _post_once
 from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
 from .errors import ErpcNotConfiguredError
 from .near_transport import _request_headers, _set_api_key

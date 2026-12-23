@@ -11,7 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from ..config import _origin_url
+from ..config._endpoints import _origin_url
 from ._errors import BridgeErrorCode, _fail
 
 
