@@ -296,7 +296,7 @@ from .tron import (
 )
 from .types import *  # noqa: F403
 
-__version__ = "0.17.0"
+__version__ = "0.18.0"
 
 __all__ = [
     "AVALANCHE_AVAX_METHODS",

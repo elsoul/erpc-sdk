@@ -7,7 +7,7 @@ data, leader and validator data, analytics, subscriptions, and account
 information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. You can also point a chain at your own node.
 
-This guide describes version `0.17.0`. Check the
+This guide describes version `0.18.0`. Check the
 [npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
 published package availability before installing.
 
@@ -15,8 +15,8 @@ published package availability before installing.
 
 ```bash
 # Check the npm registry for availability before installing:
-npm install @elsoul/erpc-sdk@0.17.0
-# or: pnpm add @elsoul/erpc-sdk@0.17.0
+npm install @elsoul/erpc-sdk@0.18.0
+# or: pnpm add @elsoul/erpc-sdk@0.18.0
 # For source validation, use this checkout and its configured local checks.
 ```
 
@@ -135,7 +135,7 @@ through the `BitcoinJsonNumber` type, and `getBlockCount()` returns `bigint`.
 
 `createErpcClient` holds every chain. When a program reads only Solana, Ethereum, or
 Avalanche and its size matters, as in a browser or an edge worker, create the client
-of that chain alone. This needs a version after `0.17.0`:
+of that chain alone. This needs version `0.18.0` or later:
 
 ```ts
 import { createErpcSolanaClient } from '@elsoul/erpc-sdk'
@@ -669,7 +669,7 @@ A field the type does not name stays readable as `JsonValue`. The other EVM chai
 have these result types in both clients.
 
 AvalancheGo writes most integers of its own APIs, such as the P-Chain API, as text.
-In versions after `0.17.0` their results are named too, so the types say which ones:
+From `0.18.0` on, their results are named too, so the types say which ones:
 
 ```ts
 const { validators } = await erpc.avalanche.pChain.getCurrentValidators({}).send()

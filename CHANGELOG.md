@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
+- The five packages move from 0.17.0 to 0.18.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. Only the TypeScript package has
+  other changes. The Rust, Python, Go, and Ruby packages and the addon work as before.
 - TypeScript: a bundler leaves out the parts of the package that a program does not use.
   Minified with esbuild, one error class is 3 KB instead of 136 KB, and `createErpcClient`
   is 185 KB instead of 262 KB. Until now the network contract, the token, DEX, and
@@ -10,6 +13,8 @@
   `createErpcAvalancheClient` create the client of one chain, about 26 KB. Each is the
   same as that part of `createTypedErpcClient`, with the same settings and errors.
 - Docs: the TypeScript guide shows how to limit the rate of requests.
+- TypeScript: new exported types name the clients of one chain, their settings, and the
+  Avalanche results, such as `ErpcSolanaClientConfig` and `AvalanchePChainResults`.
 - TypeScript: `createTypedErpcClient` and `createErpcAvalancheClient` name the fields
   in the results of Avalanche's own APIs too: the P-Chain, the X-Chain, the atomic
   transactions of the C-Chain, Info, the proposer VM, and the indexes. Until now each
