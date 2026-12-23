@@ -28,6 +28,7 @@ import {
   SOLANA_RPC_METHODS,
   type AvalancheContainer,
   type AvalanchePChainResults,
+  type AvalancheTransaction,
   type AvalancheValidator,
   type BitcoinJsonValue,
   type EthereumBlock,
@@ -39,6 +40,8 @@ import {
   type JsonValue,
   type ErpcClient,
   type PendingRpcRequest,
+  type RpcMethodSpec,
+  type RpcNamespace,
   type SolanaRpcResults,
   type TypedErpcClient,
 } from '../src'
@@ -638,6 +641,8 @@ describe('ERPC client', () => {
     expectTypeOf(validators.send).returns.resolves.toEqualTypeOf<AvalanchePChainResults['getCurrentValidators']>()
     expectTypeOf<AvalancheValidator['weight']>().toEqualTypeOf<string>()
     expectTypeOf<AvalancheValidator['txID']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<AvalanchePChainResults['getSubnets']['subnets']>().toBeNullable()
+    expectTypeOf<AvalancheTransaction['credentials']>().toBeNullable()
     expectTypeOf(index.xChainTransactions.getContainerByID({ id: 'tx-id' }).send).returns.resolves.toEqualTypeOf<AvalancheContainer>()
     expectTypeOf<ExactResult<ReturnType<typeof pChain.getFeeState>>['excess']>().toEqualTypeOf<bigint | number>()
 
@@ -654,6 +659,8 @@ describe('ERPC client', () => {
     expectTypeOf<ExactResult<typeof call>>().toEqualTypeOf<ExactJsonValue>()
     expectTypeOf<ExactIntegers<readonly JsonValue[]>>().toEqualTypeOf<readonly ExactJsonValue[]>()
     expectTypeOf<ExactIntegers<BitcoinJsonValue>>().toEqualTypeOf<BitcoinJsonValue>()
+    type Schema = { optional?: RpcMethodSpec<readonly [], string> }
+    expectTypeOf<RpcNamespace<Schema>['optional']>().toBeFunction()
   })
 
   it('returns an empty batch without making a request', async () => {

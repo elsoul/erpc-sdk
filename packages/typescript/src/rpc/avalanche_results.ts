@@ -74,7 +74,8 @@ export type AvalancheValidator = JsonShape<{
  * those over 2^53 - 1 nAVAX with `sendExact()`.
  */
 export type AvalancheTransaction = JsonShape<{
-  readonly credentials: readonly JsonObject[]
+  /** Can be `null` for an asset that the genesis of the X-Chain created. */
+  readonly credentials: readonly JsonObject[] | null
   readonly id: string
   readonly unsignedTx: JsonObject
 }>
