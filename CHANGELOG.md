@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.18.0
 
 - The five packages move from 0.17.0 to 0.18.0, and so does the Node.js addon
@@ -12,14 +14,14 @@
 - TypeScript: `createErpcSolanaClient`, `createErpcEthereumClient`, and
   `createErpcAvalancheClient` create the client of one chain, about 26 KB. Each is the
   same as that part of `createTypedErpcClient`, with the same settings and errors.
-- Docs: the TypeScript guide shows how to limit the rate of requests.
 - TypeScript: new exported types name the clients of one chain, their settings, and the
   Avalanche results, such as `ErpcSolanaClientConfig` and `AvalanchePChainResults`.
 - TypeScript: `createTypedErpcClient` and `createErpcAvalancheClient` name the fields
   in the results of Avalanche's own APIs too: the P-Chain, the X-Chain, the atomic
   transactions of the C-Chain, Info, the proposer VM, and the indexes. Until now each
-  result was a `JsonValue`, so a cast of it to a type of your own may no longer compile.
-  Read the fields without a cast then. What the calls send and return is the same.
+  result was a `JsonValue`, so a cast of it to a type of your own, a check of its fields,
+  or a test double that returns a `JsonValue` may no longer compile. Use the named fields
+  then. What the calls send and return is the same.
 - TypeScript: `getIndex` and `isAccepted` of `erpc.avalanche.index` take `id`, the name
   that AvalancheGo reads. Until now their types asked for `containerID`, which
   AvalancheGo ignores: `isAccepted` answered `false` for every container, and
@@ -30,6 +32,7 @@
 - TypeScript: in Cloudflare Workers, the error of an HTTP call whose connection was
   refused or closed has the reason `closed`. Until now it had no reason there, because
   Workers gives a text and no code. A host name that is not found still has none.
+- Docs: the TypeScript guide shows how to limit the rate of requests.
 
 ## 0.17.0 — 2026-12-23
 
