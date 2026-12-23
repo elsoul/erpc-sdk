@@ -95,7 +95,8 @@ checks; those language tools check the working tree. `pre-push` scans Git histor
 and tracked working-tree files, and checks the length of the source files. It runs the
 checks, tests, and public API comparison of each language whose package the branch
 changes. A change outside `packages/` that is not a document runs all five and the gate
-tests. CI runs everything every time. Install the development dependencies listed above
+tests. The hook does not check `packages/typescript-swqos`. CI runs everything for each
+pull request and each push to `main`. Install the development dependencies listed above
 before pushing. Fix false positives in the relevant rule with a regression test
 and explain the change in the same commit; never use `--no-verify`.
 

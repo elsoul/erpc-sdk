@@ -78,14 +78,21 @@ expect_push() { # <what changed> <checks that must run>
 }
 git commit -qm 'the staged sample' > "$tmp/commit.log" 2>&1
 git update-ref refs/remotes/origin/main HEAD
-git rm -q packages/go/a.go
-printf '# Guide\n' > README.md
-git add README.md
-git commit -qm 'delete a Go file' > "$tmp/commit.log" 2>&1
-expect_push 'the Go package and a document' 'go '
+for file in $(git ls-files packages); do
+  package="$(cut -d/ -f2 <<<"$file")"
+  git rm -q "$file"
+  printf '# Guide to %s\n' "$package" > README.md
+  git add README.md
+  git commit -qm "delete a file of $package" > "$tmp/commit.log" 2>&1
+  expect_push "the package $package and a document" "$package "
+  git update-ref refs/remotes/origin/main HEAD
+done
 mkdir -p registry
 printf '{}\n' > registry/values.json
 git add registry
 git commit -qm 'change a shared file' > "$tmp/commit.log" 2>&1
 expect_push 'a shared file' 'gates go python ruby rust typescript '
-printf '7 hook integration checks passed\n'
+git update-ref refs/remotes/origin/main HEAD
+printf 'broken(\n' > scripts/push-touches.mjs
+expect_push 'nothing, with a script that fails,' 'gates go python ruby rust typescript '
+printf '12 hook integration checks passed\n'
