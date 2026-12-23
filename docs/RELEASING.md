@@ -2,13 +2,21 @@
 
 ## 0.18.0 release
 
-0.18.0 changes the TypeScript package: a bundler leaves out what a program does not use,
-three functions create the client of one chain, and two calls of the Avalanche index take
-the parameter that AvalancheGo reads. The changelog names each change. TypeScript, Rust,
-Python, Ruby and the Node.js addon are at version 0.18.0; Go takes `v0.18.0` from the
-release tag. Use the order and the notes of "0.16.1 release" below, and the rules for the
-next version at the end of "0.15.0 release", with 0.18.0 as the version. As "0.16.0
-release" says, do not ask `proxy.golang.org` for the version before the publish run ends.
+0.18.0 was published on 2026-12-23 from commit `bd6432a`:
+
+1. The Rust crate, first, by this
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51326658797).
+2. The TypeScript, Python, Ruby and Go packages, by this
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51328197436),
+   with the tags `non-rust-v0.18.0` and `packages/go/v0.18.0` and this
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.0).
+3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51328204489).
+
+Every publish run passed the first time. For the next version, use the same order, the
+notes of "0.16.1 release" and "0.16.0 release" below, and the rules at the end of
+"0.15.0 release". In the changelog, keep the empty `## Unreleased` heading above the new
+version: tests in `registry/` insert a section after it.
 
 ## 0.17.0 release
 
@@ -23,9 +31,7 @@ release" says, do not ask `proxy.golang.org` for the version before the publish 
 3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
    [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51270499856).
 
-Every publish run passed the first time. For the next version, use the same order, the
-notes of "0.16.1 release" and "0.16.0 release" below, and the rules at the end of
-"0.15.0 release".
+Every publish run passed the first time.
 
 ## 0.16.1 release
 
