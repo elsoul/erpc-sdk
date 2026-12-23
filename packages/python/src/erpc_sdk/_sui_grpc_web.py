@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
+from ._failure import http_error, transport_error
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_proto import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
@@ -294,7 +295,7 @@ class SuiGrpcWebTransport:
                 stream=True,
             )
             if response.status_code != 200:
-                raise ErpcHttpError(response.status_code)
+                raise await http_error(response, self._redactions)
             if response.headers.get("content-type") != SUI_GRPC_WEB_CONTENT_TYPE:
                 raise ErpcInvalidResponseError("Sui response content type is invalid")
             response_bytes = await _read_body(response)
@@ -304,8 +305,8 @@ class SuiGrpcWebTransport:
             failure = error
         except ErpcTransportError as error:
             failure = error
-        except HTTP_LIBRARY_ERRORS:
-            failure = ErpcTransportError("Unable to reach Sui gRPC-Web endpoint")
+        except HTTP_LIBRARY_ERRORS as error:
+            failure = transport_error(error, "Unable to reach Sui gRPC-Web endpoint")
         finally:
             await _close_response(response)
         if failure is not None:

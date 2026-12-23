@@ -251,6 +251,10 @@ export class NearHttpTransport {
       fetch: this.#fetch,
       headers: this.#headers,
       options,
+      secrets: {
+        credential: this.#direct ? undefined : this.#apiKey,
+        variants: this.#redactionVariants,
+      },
       timeoutMs: this.#timeoutMs,
       url,
     })

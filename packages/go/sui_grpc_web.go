@@ -171,14 +171,14 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		return nil, sdkError(ErrorTransport, "unable to reach ERPC")
+		return nil, transportError(err)
 	}
 	if response.Body == nil {
 		return nil, bitcoinInvalidResponse()
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, &Error{Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode}
+		return nil, httpError(requestContext, response, transport.redactions.get())
 	}
 	contentTypes := response.Header.Values("Content-Type")
 	if len(contentTypes) != 1 || contentTypes[0] != SuiGRPCWebContentType {

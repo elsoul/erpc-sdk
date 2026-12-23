@@ -342,6 +342,8 @@ export {
   ErpcTimeoutError,
   ErpcTransportError,
   type ErpcErrorCode,
+  type ErpcHttpErrorDetail,
+  type ErpcTransportReason,
 } from './errors'
 export {
   CloudResourcesClient,

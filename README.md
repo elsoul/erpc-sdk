@@ -1052,8 +1052,22 @@ When ERPC recognizes why a call failed on an EVM chain, NEAR or Bitcoin,
 `error.message` says so and `error.data.reason` names it, such as
 `INSUFFICIENT_FUNDS` or `BLOCK_RANGE_TOO_LARGE`. For a reverted call `rpcCode` is
 `3` and `error.data` is the revert data, if the node returned it. When the message is `ERPC upstream error`
-or `ERPC request failed`, the reason is not known. A response with an HTTP error
-status raises the HTTP error instead, without a reason.
+or `ERPC request failed`, the reason is not known.
+
+A response with an HTTP error status raises `ErpcHttpError` instead. In versions
+after 0.16.1 its `reason` is what the endpoint said, such as `Unauthorized API KEY`,
+and its `retryAfterMs` is how long the endpoint asks to wait. Both are absent when
+the endpoint did not say, and a browser may hide `retryAfterMs`.
+
+When no answer arrives, the call fails with `ErpcTransportError`. In versions after
+0.16.1 its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is
+absent when it is not known, as in a browser. After `dns` and `refused` the request
+was not sent. After `closed` the endpoint may have received it, so check whether a
+transaction landed before you send it again.
+
+Python and Ruby name the time to wait `retry_after`, in seconds, and Go has
+`RetryAfter` and `Reason` on `*erpc.Error`. Rust says why a connection failed in the
+message of `ErpcError::Transport`, and its `ErpcError::Http` has only the status.
 
 Error URLs redact the API key. Requests are not retried automatically, which
 avoids unexpectedly repeating state-changing calls.

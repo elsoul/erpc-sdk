@@ -55,16 +55,39 @@ class ErpcNotConfiguredError(ErpcError):
 
 
 class ErpcTransportError(ErpcError):
-    def __init__(self, message: str = "Unable to reach ERPC") -> None:
+    """No answer arrived.
+
+    `reason` is "dns", "refused", "unreachable", "closed", "tls", or None when it
+    is not known. After "dns" and "refused" the request was not sent. After
+    "closed" the endpoint may have received it.
+    """
+
+    reason: str | None
+
+    def __init__(self, message: str = "Unable to reach ERPC", *, reason: str | None = None) -> None:
+        self.reason = reason
         super().__init__(ErpcErrorCode.TRANSPORT, message)
 
 
 class ErpcHttpError(ErpcError):
-    status: int
+    """The endpoint answered with a status that is not a success.
 
-    def __init__(self, status: int) -> None:
+    `reason` is what the endpoint said, with credentials redacted. `retry_after`
+    is how many seconds it asks to wait before another request.
+    """
+
+    status: int
+    reason: str | None
+    retry_after: float | None
+
+    def __init__(
+        self, status: int, *, reason: str | None = None, retry_after: float | None = None
+    ) -> None:
         self.status = status
-        super().__init__(ErpcErrorCode.HTTP, f"ERPC request failed with HTTP {status}")
+        self.reason = reason
+        self.retry_after = retry_after
+        message = f"ERPC request failed with HTTP {status}"
+        super().__init__(ErpcErrorCode.HTTP, message if reason is None else f"{message}: {reason}")
 
 
 class ErpcTimeoutError(ErpcError):

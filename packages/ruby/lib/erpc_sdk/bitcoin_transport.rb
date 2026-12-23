@@ -214,7 +214,9 @@ module ERPC
           timeout: remaining(deadline)
         ) do |status, chunks, response_headers|
           consumed = true
-          raise HttpError, status unless status.to_i.between?(200, 299)
+          unless status.to_i.between?(200, 299)
+            raise Failure.http(status, chunks, response_headers, @redactions)
+          end
 
           encoded = non_identity_content_encoding?(response_headers)
           text, close_resource = read_chunks(
@@ -226,7 +228,7 @@ module ERPC
 
         unless consumed
           status, chunks, close_resource = unpack_stream_response(result)
-          raise HttpError, status unless status.to_i.between?(200, 299)
+          raise Failure.http(status, chunks, nil, @redactions) unless status.to_i.between?(200, 299)
 
           text = read_chunks(chunks, deadline).first
         end
@@ -238,8 +240,8 @@ module ERPC
       raise
     rescue ConfigError, TimeoutError, TransportError
       raise
-    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout => error
+      raise Failure.transport(error), cause: nil
     ensure
       close_stream(close_resource)
     end

@@ -5,14 +5,13 @@ import {
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  ErpcTransportError,
   directRedactionVariants,
   hostedRedactionVariants,
-  httpError,
   redactJsonRpcError,
 } from '../errors'
 import { endpointWithPath } from '../config'
 import { parseExactIntegers } from './exact_json'
+import { httpError, transportError } from './failure'
 import { requestJson } from './request_json'
 import type {
   JsonRpcFailure,
@@ -300,8 +299,13 @@ export class HttpJsonRpcTransport {
         redirect: 'manual',
         ...(this.#direct ? { credentials: 'omit' as const } : {}),
       })
+      if (!response.ok) {
+        throw await httpError(response, {
+          credential: this.#direct ? undefined : this.#apiKey,
+          variants: this.#redactionVariants,
+        })
+      }
       const text = await response.text()
-      if (!response.ok) throw httpError(response)
       return options.exactIntegers ? parseExactIntegers(text) : parseJson(text)
     } catch (error) {
       if (error instanceof ErpcHttpError || error instanceof ErpcInvalidResponseError) {
@@ -309,9 +313,7 @@ export class HttpJsonRpcTransport {
       }
       if (controlled.timedOut()) throw new ErpcTimeoutError(this.#timeoutMs)
       if (options.signal?.aborted) throw new ErpcAbortedError()
-      // Do not retain the underlying fetch error: custom runtimes may include
-      // the credential-bearing request URL or headers in its message.
-      throw new ErpcTransportError('Unable to reach ERPC')
+      throw transportError(error)
     } finally {
       controlled.cleanup()
     }

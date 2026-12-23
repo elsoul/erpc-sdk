@@ -108,6 +108,41 @@ pub(crate) fn invalid_response(message: impl Into<String>) -> ErpcError {
     ErpcError::InvalidResponse(message.into())
 }
 
+/// Names why no answer arrived. The library's error is not kept, because it may
+/// hold the request URL.
+pub(crate) fn transport(error: &reqwest::Error, message: &str) -> ErpcError {
+    ErpcError::Transport(match transport_reason(error) {
+        Some(reason) => format!("{message}: {reason}"),
+        None => message.to_owned(),
+    })
+}
+
+fn transport_reason(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
+    use std::io::ErrorKind;
+
+    const CLOSED: &str = "the connection was closed before the answer";
+    std::iter::successors(Some(error), |error| error.source()).find_map(|error| {
+        // The HTTP library has no public type for these two.
+        match error.to_string().as_str() {
+            "dns error" => return Some("the host name was not found"),
+            "connection closed before message completed" => return Some(CLOSED),
+            _ => {}
+        }
+        match error.downcast_ref::<std::io::Error>()?.kind() {
+            ErrorKind::ConnectionRefused => Some("the connection was refused"),
+            ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => {
+                Some("the network is unreachable")
+            }
+            ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => {
+                Some(CLOSED)
+            }
+            // The TLS library wraps its own errors in these two.
+            ErrorKind::InvalidData | ErrorKind::Other => Some("the TLS connection failed"),
+            _ => None,
+        }
+    })
+}
+
 pub(crate) fn timeout(duration: std::time::Duration) -> ErpcError {
     let millis = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
     ErpcError::Timeout { timeout_ms: millis }

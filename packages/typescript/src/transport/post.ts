@@ -2,23 +2,23 @@ import {
   ErpcAbortedError,
   ErpcHttpError,
   ErpcTimeoutError,
-  ErpcTransportError,
-  httpError,
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
+import { httpError, transportError, type SentSecrets } from './failure'
 
 export interface JsonPost {
   readonly body: string
   readonly fetch: typeof globalThis.fetch
   readonly headers: Readonly<Record<string, string>>
   readonly options: RpcSendOptions
+  readonly secrets: SentSecrets
   readonly timeoutMs: number
   readonly url: URL
 }
 
 /** Sends one JSON body once, without following a redirect, and returns the answer's text. */
 export const postJson = async (
-  { body, fetch, headers, options, timeoutMs, url }: JsonPost,
+  { body, fetch, headers, options, secrets, timeoutMs, url }: JsonPost,
 ): Promise<string> => {
   if (options.signal?.aborted) throw new ErpcAbortedError()
   const controller = new AbortController()
@@ -41,15 +41,13 @@ export const postJson = async (
       credentials: 'omit',
       redirect: 'manual',
     })
-    const text = await response.text()
-    if (!response.ok) throw httpError(response)
-    return text
+    if (!response.ok) throw await httpError(response, secrets)
+    return await response.text()
   } catch (error) {
     if (error instanceof ErpcHttpError) throw error
     if (didTimeOut) throw new ErpcTimeoutError(timeoutMs)
     if (options.signal?.aborted) throw new ErpcAbortedError()
-    // The fetch error may name the request URL, which can hold a credential.
-    throw new ErpcTransportError('Unable to reach ERPC')
+    throw transportError(error)
   } finally {
     clearTimeout(timeout)
     options.signal?.removeEventListener('abort', abort)

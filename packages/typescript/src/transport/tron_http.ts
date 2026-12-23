@@ -1,5 +1,5 @@
 import { endpointWithPath } from '../config'
-import { ErpcNotConfiguredError } from '../errors'
+import { directRedactionVariants, ErpcNotConfiguredError, hostedRedactionVariants } from '../errors'
 import {
   TronJsonNumber,
   type TronHttpApi,
@@ -53,6 +53,12 @@ export class TronHttpTransport implements TronHttpApi {
       fetch: this.#fetch,
       headers,
       options,
+      secrets: {
+        credential: apiKey,
+        variants: apiKey === undefined
+          ? directRedactionVariants(endpoint, headers)
+          : hostedRedactionVariants(endpoint, headers),
+      },
       timeoutMs,
       url,
     })

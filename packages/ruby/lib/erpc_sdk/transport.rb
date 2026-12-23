@@ -9,7 +9,8 @@ require "uri"
 require "zlib"
 
 module ERPC
-  HttpResponse = Struct.new(:status, :body, keyword_init: true)
+  # `headers` is optional: without it an HttpError has no `retry_after`.
+  HttpResponse = Struct.new(:status, :body, :headers, keyword_init: true)
   HttpStreamResponse = Struct.new(:status, :body, :close, keyword_init: true)
 
   # What Net::HTTP raises when a request fails. The text may quote the answer of
@@ -25,11 +26,11 @@ module ERPC
       uri = URI.parse(url)
       request = build_request(method, uri, headers, body)
       response = start(uri, timeout) { |http| http.request(request) }
-      HttpResponse.new(status: response.code.to_i, body: response.body.to_s)
+      HttpResponse.new(status: response.code.to_i, body: response.body.to_s, headers: response.to_hash)
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue *HTTP_LIBRARY_ERRORS
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue *HTTP_LIBRARY_ERRORS => error
+      raise Failure.transport(error), cause: nil
     end
 
     # Execute a POST and yield the HTTP status plus an incremental body
@@ -54,8 +55,8 @@ module ERPC
       result
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue *HTTP_LIBRARY_ERRORS
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue *HTTP_LIBRARY_ERRORS => error
+      raise Failure.transport(error), cause: nil
     end
 
     private
@@ -203,7 +204,7 @@ module ERPC
         body: JSON.generate(body),
         timeout: @timeout
       )
-      raise HttpError, response.status unless response.status.between?(200, 299)
+      raise Failure.answer(response, @redactions) unless response.status.between?(200, 299)
 
       yield response.body if block_given?
       decode(response.body)
@@ -270,7 +271,9 @@ module ERPC
         headers: @headers.merge("authorization" => "Bearer #{@credential}", "accept" => "application/json"),
         timeout: @timeout
       )
-      raise HttpError, response.status unless response.status.between?(200, 299)
+      unless response.status.between?(200, 299)
+        raise Failure.answer(response, Redaction.hosted_variants(@credential, @headers, @endpoint))
+      end
 
       JSON.parse(response.body)
     rescue JSON::ParserError

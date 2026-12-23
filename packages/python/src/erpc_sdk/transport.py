@@ -11,12 +11,12 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from ._failure import http_error, transport_error
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from .config import endpoint_with_path, hosted_redactions
 from .errors import (
     ErpcAbortedError,
     ErpcConfigError,
-    ErpcHttpError,
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
@@ -131,11 +131,13 @@ async def _send_once(
     timeout: float,
     options: RequestOptions,
     *,
+    redactions: Iterable[str],
     direct: bool = False,
 ) -> httpx.Response:
     """Send one request once, without following a redirect."""
     response: httpx.Response | None = None
-    with suppress(*HTTP_LIBRARY_ERRORS):
+    failure: ErpcTransportError | None = None
+    try:
         response = await _wait(
             client.send(
                 request,
@@ -145,11 +147,13 @@ async def _send_once(
             timeout,
             options,
         )
+    except HTTP_LIBRARY_ERRORS as error:
+        failure = transport_error(error)
     if response is None:
         # Raised here, outside the handler, so that it does not hold the library's error.
-        raise ErpcTransportError()
+        raise failure or ErpcTransportError()
     if not response.is_success:
-        raise ErpcHttpError(response.status_code)
+        raise await http_error(response, redactions)
     return response
 
 
@@ -281,7 +285,14 @@ class HttpJsonRpcTransport:
                 json=body,
             )
         return _response_json(
-            await _send_once(self._client, request, self._timeout, options, direct=self._direct)
+            await _send_once(
+                self._client,
+                request,
+                self._timeout,
+                options,
+                redactions=self._redactions,
+                direct=self._direct,
+            )
         )
 
     def _unwrap(self, response: object, expected_id: JsonRpcId) -> JsonValue:
@@ -405,7 +416,13 @@ class RestTransport:
                 "accept": "application/json",
             },
         )
-        response = await _send_once(self._client, request, self._timeout, options)
+        response = await _send_once(
+            self._client,
+            request,
+            self._timeout,
+            options,
+            redactions=hosted_redactions(self._credential, self._headers, self._endpoint),
+        )
         return cast(JsonValue, _response_json(response))
 
 

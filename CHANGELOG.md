@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- TypeScript, Python, Go, and Ruby: the error of an HTTP refusal says why. Its
+  `reason` is what the endpoint said, such as `Unauthorized API KEY`, with
+  credentials redacted, and the message ends with it. `retryAfterMs` in TypeScript,
+  `retry_after` in Python and Ruby, and `RetryAfter` in Go are how long the endpoint
+  asks to wait before another request. Until now the error had only the status.
+- TypeScript, Python, Go, and Ruby: the error of a request without an answer has a
+  `reason`: `dns`, `refused`, `unreachable`, `closed`, or `tls`. After `dns` and
+  `refused` the request was not sent. After `closed` the endpoint may have received
+  it. The message says the same in words, in Rust too.
+- TypeScript, Python, Go, and Ruby: a refusal whose text does not end fails after at
+  most one second on Bitcoin and Sui, and in TypeScript and Go on every chain.
+- Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
+  that does not set it still works, and its errors have no `retry_after`.
+
 ## 0.16.1 — 2026-12-23
 
 - The five packages move from 0.16.0 to 0.16.1, and so does the Node.js addon

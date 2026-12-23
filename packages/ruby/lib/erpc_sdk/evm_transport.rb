@@ -46,8 +46,8 @@ module ERPC
       raise TimeoutError, @timeout, cause: nil
     rescue JSON::JSONError, TypeError, ArgumentError
       raise InvalidResponseError, "ERPC returned an invalid response", cause: nil
-    rescue IOError, SocketError, SystemCallError
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue IOError, SocketError, SystemCallError => error
+      raise Failure.transport(error), cause: nil
     end
 
     # Error data keeps its decimals exact; results use the numbers every other RPC client returns.

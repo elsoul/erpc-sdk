@@ -1702,7 +1702,7 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
     Mock::given(method("POST"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_delay(Duration::from_millis(250))
+                .set_delay(Duration::from_secs(5))
                 .insert_header("content-type", SUI_GRPC_WEB_CONTENT_TYPE)
                 .set_body_bytes(data_body()),
         )
@@ -1712,7 +1712,7 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
     let timeout_client = ErpcClient::new(
         ErpcClientConfig::for_rpc()
             .with_sui_grpc_web(timeout_server.uri())
-            .with_timeout(Duration::from_millis(40)),
+            .with_timeout(Duration::from_millis(500)),
     )
     .expect("timeout configuration");
     let error = timeout_client
@@ -1728,7 +1728,7 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
     Mock::given(method("POST"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_delay(Duration::from_millis(250))
+                .set_delay(Duration::from_secs(5))
                 .insert_header("content-type", SUI_GRPC_WEB_CONTENT_TYPE)
                 .set_body_bytes(data_body()),
         )
@@ -1761,7 +1761,7 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
         &[("content-type", SUI_GRPC_WEB_CONTENT_TYPE)],
         data_body(),
         Some(1),
-        Some(Duration::from_millis(250)),
+        Some(Duration::from_millis(1500)),
     )
     .await;
     let delayed_client = direct_client(delayed_body.uri.clone());
@@ -1777,7 +1777,7 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
                 .await
         }
     });
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     cancellation.cancel();
     let error = task
         .await
@@ -1791,13 +1791,13 @@ async fn timeout_and_cancellation_cover_response_headers_and_delayed_body() {
         &[("content-type", SUI_GRPC_WEB_CONTENT_TYPE)],
         data_body(),
         Some(1),
-        Some(Duration::from_millis(250)),
+        Some(Duration::from_millis(1500)),
     )
     .await;
     let timeout_client = ErpcClient::new(
         ErpcClientConfig::for_rpc()
             .with_sui_grpc_web(delayed_timeout.uri.clone())
-            .with_timeout(Duration::from_millis(40)),
+            .with_timeout(Duration::from_millis(500)),
     )
     .expect("body timeout configuration");
     let error = timeout_client
