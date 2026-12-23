@@ -988,14 +988,13 @@ describe('RPC-only swap quotes', () => {
     client.close()
   })
 
-  it('captures native DEX parity only when the CI output path is configured', async () => {
-    const outputPath = process.env.ERPC_SDK_DEX_PARITY_OUTPUT
-    if (!outputPath) return
+  it('replays the shared quote cases, and writes the snapshot where CI asks for it', async () => {
     const sdk = await loadCaptureSdk()
     const quoteFixture = await readCaptureFixture<QuoteFixture>('swap-quote-cases.json')
     const snapshot = await captureNativeSnapshot(sdk, quoteFixture)
+    const outputPath = process.env.ERPC_SDK_DEX_PARITY_OUTPUT
+    if (!outputPath) return
     await mkdir(dirname(outputPath), { recursive: true })
     await writeFile(outputPath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8')
-    expect(outputPath.length).toBeGreaterThan(0)
   })
 })

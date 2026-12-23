@@ -1,8 +1,63 @@
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createErpcClient, createMayanSwiftV2BridgeClient, ErpcInvalidResponseError } from '../src/index'
+import {
+  createErpcAvalancheClient,
+  createErpcClient,
+  createErpcCloudClient,
+  createErpcEthereumClient,
+  createErpcSolanaClient,
+  createMayanSwiftV2BridgeClient,
+  ErpcInvalidResponseError,
+  ErpcTimeoutError,
+  type MayanSwiftV2LocalContext,
+  type MayanSwiftV2Quote,
+  type MayanSwiftV2QuoteRequest,
+} from '../src/index'
 
-const BRIDGE_CASES = new URL('../../../registry/fixtures/mayan-swift-v2-cases.json', import.meta.url)
+const fixture = async <T>(name: string): Promise<T> =>
+  JSON.parse(await readFile(new URL(`../../../registry/fixtures/${name}`, import.meta.url), 'utf8')) as T
+
+const { addresses, batchLimit, timeoutSeconds } = await fixture<{
+  readonly addresses: Readonly<Record<string, string>>
+  readonly batchLimit: number
+  readonly timeoutSeconds: number
+}>('default-values.json')
+
+const TRANSACTION = {
+  sourceChainId: 'eip155:1',
+  sourceTransactionHash: `0x${'1'.repeat(64)}`,
+} as const
+
+/** A quote that Mayan signed, as a request and as what a local build starts from. Its deadline is 60 seconds away. */
+const sourceSwap = async (): Promise<{
+  request: MayanSwiftV2QuoteRequest
+  context: MayanSwiftV2LocalContext
+}> => {
+  const { cases, quotes } = await fixture<{
+    readonly cases: readonly { caseId: string; context: MayanSwiftV2LocalContext & { quoteRef?: string } }[]
+    readonly quotes: readonly { quoteId: string; normalizedQuote: MayanSwiftV2Quote }[]
+  }>('mayan-swift-v2-local-build-cases.json')
+  const { context: { quoteRef, ...context } } = cases.find(
+    ({ caseId }) => caseId === 'prepare-eurc-ethereum-to-solana',
+  )!
+  const quote = quotes.find(({ quoteId }) => quoteId === quoteRef)!.normalizedQuote
+  const {
+    amountIn, destinationChainId, destinationTokenDeploymentId, slippageBps, sourceChainId, sourceTokenDeploymentId,
+  } = quote
+  vi.setSystemTime((Number(quote.deadline) - 60) * 1000)
+  return {
+    request: {
+      amountIn, destinationChainId, destinationTokenDeploymentId, slippageBps, sourceChainId, sourceTokenDeploymentId,
+    } as MayanSwiftV2QuoteRequest,
+    context: { ...context, quote },
+  }
+}
+
+/** A server that never answers. */
+const silent: typeof fetch = async (_input, init) =>
+  new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+  })
 
 /** What applies when a program leaves an option out. No type shows these values. */
 describe('default values', () => {
@@ -14,28 +69,102 @@ describe('default values', () => {
     vi.useRealTimers()
   })
 
-  it('a bridge request times out after 30 seconds', async () => {
-    const bridge = createMayanSwiftV2BridgeClient({
-      fetch: async (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
-        }),
+  it('each service is asked at its documented address', async () => {
+    let asked = ''
+    const config = {
+      apiKey: 'test-secret',
+      fetch: async (input: string | URL | Request): Promise<Response> => {
+        const { origin, pathname } = new URL(String(input))
+        asked = origin + pathname
+        throw new Error('recorded')
+      },
+    }
+    const client = createErpcClient(config)
+    const cloud = createErpcCloudClient({ accessToken: 'test-secret', fetch: config.fetch })
+    const bridge = createMayanSwiftV2BridgeClient({ fetch: config.fetch, localBuild: {} })
+    const swap = await sourceSwap()
+    const calls: Record<string, () => Promise<unknown>> = {
+      solana: () => client.solana.rpc.getSlot().send(),
+      ethereum: () => client.ethereum.rpc.eth_chainId().send(),
+      bitcoin: () => client.bitcoin.rpc.getBlockCount().send(),
+      avalanche: () => client.avalanche.rpc.eth_chainId().send(),
+      base: () => client.base.rpc.eth_chainId().send(),
+      arbitrum: () => client.arbitrum.rpc.eth_chainId().send(),
+      polygon: () => client.polygon.rpc.eth_chainId().send(),
+      bsc: () => client.bsc.rpc.eth_chainId().send(),
+      optimism: () => client.optimism.rpc.eth_chainId().send(),
+      kaia: () => client.kaia.rpc.eth_chainId().send(),
+      soneium: () => client.soneium.rpc.eth_chainId().send(),
+      monad: () => client.monad.rpc.eth_chainId().send(),
+      hyperliquid: () => client.hyperliquid.rpc.eth_chainId().send(),
+      arc: () => client.arc.rpc.eth_chainId().send(),
+      robinhood: () => client.robinhood.rpc.eth_chainId().send(),
+      near: () => client.near.rpc.status().send(),
+      tron: () => client.tron.rpc.eth_chainId().send(),
+      sui: () => client.sui.grpc.getServiceInfo().send(),
+      account: () => client.account.getTokenBalance(),
+      usage: () => client.usage.getMonthlyApiKeyUsage(),
+      cloudUsage: () => cloud.usage.getMonthlyApiKeyUsage(),
+      bridgeQuote: () => bridge.quoteExactInput(swap.request),
+      bridgeStatus: () => bridge.getStatus(TRANSACTION),
+      bridgeSourceSwap: () => bridge.prepareSourceSwap(swap.context),
+      solanaAlone: () => createErpcSolanaClient(config).rpc.getSlot().send(),
+      ethereumAlone: () => createErpcEthereumClient(config).rpc.eth_chainId().send(),
+      avalancheAlone: () => createErpcAvalancheClient(config).rpc.eth_chainId().send(),
+    }
+    const found: Record<string, string> = {}
+    for (const [name, call] of Object.entries(calls)) {
+      asked = ''
+      await expect(call(), name).rejects.toBeDefined()
+      found[name] = asked
+    }
+    expect(found).toEqual({
+      ...addresses,
+      solanaAlone: addresses.solana,
+      ethereumAlone: addresses.ethereum,
+      avalancheAlone: addresses.avalanche,
     })
+  })
+
+  it('a request times out after the documented time', async () => {
+    const config = { apiKey: 'test-secret', fetch: silent }
+    const client = createErpcClient(config)
+    const cloud = createErpcCloudClient({ accessToken: 'test-secret', fetch: silent })
+    const ends = [
+      client.solana.rpc.getSlot().send(),
+      client.base.rpc.eth_chainId().send(),
+      client.usage.getMonthlyApiKeyUsage(),
+      client.sui.grpc.getServiceInfo().send(),
+      createErpcEthereumClient(config).rpc.eth_chainId().send(),
+      cloud.usage.getMonthlyApiKeyUsage(),
+    ].map((call) => {
+      const failed = vi.fn()
+      call.catch(failed)
+      return failed
+    })
+
+    await vi.advanceTimersByTimeAsync(timeoutSeconds * 1000 - 1)
+    for (const failed of ends) expect(failed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    for (const failed of ends) expect(failed).toHaveBeenCalledWith(expect.any(ErpcTimeoutError))
+  })
+
+  it('a bridge request times out after the documented time', async () => {
     const failed = vi.fn()
-    void bridge
-      .getStatus({ sourceChainId: 'eip155:1', sourceTransactionHash: `0x${'1'.repeat(64)}` })
+    void createMayanSwiftV2BridgeClient({ fetch: silent })
+      .getStatus(TRANSACTION)
       .catch(failed)
 
-    await vi.advanceTimersByTimeAsync(29_999)
+    await vi.advanceTimersByTimeAsync(timeoutSeconds * 1000 - 1)
     expect(failed).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'BRIDGE_TIMEOUT' }))
   })
 
   it('a bridge quote must stay valid for 60 seconds', async () => {
-    const { cases } = JSON.parse(await readFile(BRIDGE_CASES, 'utf8')) as {
+    const { cases } = await fixture<{
       readonly cases: readonly { caseId: string; request: never; providerBody: string }[]
-    }
+    }>('mayan-swift-v2-cases.json')
     const { request, providerBody } = cases.find(
       ({ caseId }) => caseId === 'quote-eth-sol-zero-validity-margin',
     )!
@@ -50,7 +179,7 @@ describe('default values', () => {
     })
   })
 
-  it('a batch holds 256 calls, over HTTP and over WebSocket', async () => {
+  it('a batch holds the documented number of calls, over HTTP and over WebSocket', async () => {
     const answers = (body: string): string =>
       JSON.stringify(
         (JSON.parse(body) as { id: number }[]).map(({ id }) => ({ jsonrpc: '2.0', id, result: 1 })),
@@ -72,10 +201,10 @@ describe('default values', () => {
       webSocket: AnsweringWebSocket as unknown as typeof WebSocket,
     })
     const overWebSocket = client.solana.subscriptions.rpc as unknown as typeof client.solana.rpc
-    const calls = Array.from({ length: 257 }, () => ({ method: 'getSlot', params: [] }) as const)
+    const calls = Array.from({ length: batchLimit + 1 }, () => ({ method: 'getSlot', params: [] }) as const)
 
     for (const rpc of [client.solana.rpc, overWebSocket]) {
-      await expect(rpc.batch(calls.slice(1)).send()).resolves.toHaveLength(256)
+      await expect(rpc.batch(calls.slice(1)).send()).resolves.toHaveLength(batchLimit)
       await expect(rpc.batch(calls).send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
     }
     client.close()

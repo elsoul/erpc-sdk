@@ -1,16 +1,115 @@
 //! What applies when a program leaves an option out. The record of the public
-//! API does not show these values.
+//! API does not show these values. All languages share the table of them.
 
-use erpc_sdk::MayanSwiftV2BridgeConfig;
+use std::time::Duration;
+
+use erpc_sdk::{
+    ErpcClient, ErpcClientConfig, ErpcCloudClientConfig, ErpcError, MayanSwiftV2BridgeConfig,
+    MayanSwiftV2LocalBuildConfig, RpcBatchCall,
+};
+use serde_json::{Value, json};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
+
+fn defaults() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../registry/fixtures/default-values.json"
+    ))
+    .unwrap()
+}
+
+fn timeout(defaults: &Value) -> Duration {
+    Duration::from_secs(defaults["timeoutSeconds"].as_u64().unwrap())
+}
 
 #[test]
-fn a_bridge_request_takes_30_seconds_and_a_quote_stays_valid_for_60() {
+fn each_service_is_asked_at_its_documented_address_and_for_the_documented_time() {
+    let defaults = defaults();
+    let config = ErpcClientConfig::new("test-secret");
+    let cloud = ErpcCloudClientConfig::new("test-secret");
+    assert_eq!(config.timeout, timeout(&defaults));
+    assert_eq!(cloud.timeout, timeout(&defaults));
+
+    let client = ErpcClient::new(config.clone()).unwrap();
+    let source_swap = MayanSwiftV2LocalBuildConfig::new().source_swap_endpoint;
+    // Some addresses are the base of the documented one: the path of the call follows.
+    for (name, address, path) in [
+        ("solana", client.solana.rpc.endpoint(), ""),
+        ("ethereum", client.ethereum.rpc.endpoint(), ""),
+        ("bitcoin", config.endpoint, "/bitcoin"),
+        (
+            "avalanche",
+            client.avalanche.rpc.endpoint(),
+            "/ext/bc/C/rpc",
+        ),
+        ("base", client.base.rpc.endpoint(), ""),
+        ("arbitrum", client.arbitrum.rpc.endpoint(), ""),
+        ("polygon", client.polygon.rpc.endpoint(), ""),
+        ("bsc", client.bsc.rpc.endpoint(), ""),
+        ("optimism", client.optimism.rpc.endpoint(), ""),
+        ("kaia", client.kaia.rpc.endpoint(), ""),
+        ("soneium", client.soneium.rpc.endpoint(), ""),
+        ("monad", client.monad.rpc.endpoint(), ""),
+        ("hyperliquid", client.hyperliquid.rpc.endpoint(), ""),
+        ("arc", client.arc.rpc.endpoint(), ""),
+        ("robinhood", client.robinhood.rpc.endpoint(), ""),
+        ("near", client.near.rpc.endpoint(), ""),
+        ("tron", client.tron.rpc.endpoint(), ""),
+        (
+            "sui",
+            client.sui.grpc.endpoint(),
+            "sui.rpc.v2.LedgerService/GetServiceInfo",
+        ),
+        ("account", config.account_endpoint, "/v3/erpc/token-balance"),
+        ("usage", config.user_endpoint, "/v3/user/api-keys/usage"),
+        ("cloudUsage", cloud.endpoint, "/v3/user/api-keys/usage"),
+        ("bridgeSourceSwap", source_swap, "/get-swap/evm"),
+    ] {
+        assert_eq!(
+            defaults["addresses"][name],
+            format!("{address}{path}"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_bridge_request_takes_the_documented_time_and_a_quote_stays_valid_for_60_seconds() {
     let config = format!("{:?}", MayanSwiftV2BridgeConfig::new());
-    assert!(config.contains(" timeout: 30s,"), "{config}");
+    let timeout = format!(" timeout: {:?},", timeout(&defaults()));
+    assert!(config.contains(&timeout), "{config}");
     assert!(
         config.contains(" minimum_quote_validity_seconds: 60,"),
         "{config}"
     );
+}
+
+#[tokio::test]
+async fn a_batch_holds_the_documented_number_of_calls() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|request: &Request| {
+            let calls: Vec<Value> = request.body_json().unwrap();
+            let answers: Vec<Value> = calls
+                .iter()
+                .map(|call| json!({ "jsonrpc": "2.0", "id": call["id"], "result": 1 }))
+                .collect();
+            ResponseTemplate::new(200).set_body_json(answers)
+        })
+        .mount(&server)
+        .await;
+    let limit = usize::try_from(defaults()["batchLimit"].as_u64().unwrap()).unwrap();
+    let hosted = ErpcClientConfig::new("test-secret").with_endpoint(server.uri());
+    let direct = ErpcClientConfig::for_rpc().with_ethereum_rpc(server.uri());
+    for config in [hosted, direct] {
+        let rpc = ErpcClient::new(config).unwrap().ethereum.rpc;
+        let calls = |count| rpc.batch(vec![RpcBatchCall::without_params("eth_chainId"); count]);
+        assert_eq!(calls(limit).unwrap().send().await.unwrap().len(), limit);
+        let error = calls(limit + 1).unwrap().send().await.unwrap_err();
+        assert!(
+            matches!(error, ErpcError::InvalidResponse { .. }),
+            "{error:?}"
+        );
+    }
 }
 
 #[cfg(feature = "swqos")]

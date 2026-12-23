@@ -56,7 +56,7 @@ describe.each(vectors.clients)('$namespace', ({ namespace, wireOperations, batch
     const client = answer(({ id }) => `0x${id}`, sent)
     const { batch } = (client as unknown as Record<string, { rpc: typeof client.polygon.rpc }>)[namespace.split('.')[0] ?? '']!.rpc
     const calls = (length: number) => Array.from({ length }, () => ({ method: 'eth_chainId', params: [] }) as const)
-    await expect(batch(calls(3)).send()).resolves.toEqual(['0x1', '0x2', '0x3'])
+    await expect(batch(calls(batchLimit)).send()).resolves.toEqual(calls(batchLimit).map((_, index) => `0x${index + 1}`))
     await expect(batch(calls(batchLimit + 1)).send()).rejects.toBeInstanceOf(ErpcInvalidResponseError)
     expect(sent).toHaveLength(1)
     client.close()

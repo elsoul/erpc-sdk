@@ -2993,6 +2993,9 @@ fn status_from_response(
 }
 
 #[cfg(test)]
+mod default_addresses;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::{env, fs, path::Path};
@@ -3671,15 +3674,8 @@ mod tests {
             .collect()
     }
 
-    fn expected_error(value: &Value) -> Value {
-        value.clone()
-    }
-
     #[tokio::test]
-    async fn capture_native_bridge_snapshot_when_requested() {
-        let Some(output) = env::var_os("ERPC_SDK_BRIDGE_PARITY_OUTPUT") else {
-            return;
-        };
+    async fn replays_the_shared_bridge_cases() {
         let fixture = fixture_value();
         let mut behavior = Map::from_iter([
             ("quote".to_owned(), Value::Array(Vec::new())),
@@ -3703,8 +3699,7 @@ mod tests {
             let method = case["method"].as_str().expect("method");
             let (outcome, trace) = execute_fixture_case(case, &fixture).await;
             assert_eq!(
-                outcome,
-                expected_error(&case["expected"]),
+                outcome, case["expected"],
                 "bridge fixture outcome mismatch for {case_id}"
             );
             let expected_trace = case["httpTrace"]
@@ -3750,6 +3745,9 @@ mod tests {
             "localFixtureDigest": local_fixture["localFixtureDigest"],
             "behavior": behavior,
         });
+        let Some(output) = env::var_os("ERPC_SDK_BRIDGE_PARITY_OUTPUT") else {
+            return;
+        };
         let output = Path::new(&output);
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent).expect("bridge parity output directory");

@@ -50,6 +50,8 @@ describe('default confirm options', () => {
     const { landing, status } = await readTimes()
     expect(landing).toEqual({ kind: 'timed_out', seenInSlot: undefined })
     expect(status).toEqual(Array.from({ length: 225 }, (_, read) => read * 400))
+    expect((await readTimes({ pollIntervalMs: 89_999 })).status).toEqual([0, 89_999])
+    expect((await readTimes({ pollIntervalMs: 90_000 })).status).toEqual([0])
   })
 
   it('asks whether the blockhash is still valid from 5 seconds on', async () => {

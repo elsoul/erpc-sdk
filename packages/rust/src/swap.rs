@@ -3254,10 +3254,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn capture_native_swap_execution_snapshot_when_requested() {
-        let Some(output) = env::var_os("ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT") else {
-            return;
-        };
+    async fn replays_the_shared_swap_execution_cases() {
         let fixture = execution_fixture_value();
         let mut behavior = Map::from_iter([
             ("prepare".to_owned(), json!([])),
@@ -3312,6 +3309,9 @@ mod tests {
             "capabilityDigest": SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST,
             "behavior": behavior,
         });
+        let Some(output) = env::var_os("ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT") else {
+            return;
+        };
         let output = Path::new(&output);
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent).expect("execution parity output directory");
@@ -3373,10 +3373,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn capture_native_dex_parity_snapshot_when_requested() {
-        let Some(output) = env::var_os("ERPC_SDK_DEX_PARITY_OUTPUT") else {
-            return;
-        };
+    async fn replays_the_shared_quote_cases() {
         let quote_cases = fixture_value("swap-quote-cases.json");
         let mut behavior = lookup_behavior();
         for section in ["validCases", "invalidCases", "rpcCases", "arithmeticCases"] {
@@ -3413,6 +3410,9 @@ mod tests {
         }
 
         let snapshot = build_snapshot(&behavior);
+        let Some(output) = env::var_os("ERPC_SDK_DEX_PARITY_OUTPUT") else {
+            return;
+        };
         let output = Path::new(&output);
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent).expect("parity output directory");
