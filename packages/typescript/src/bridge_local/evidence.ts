@@ -1,14 +1,12 @@
 // Reads what a build needs from the source chain: the code of the contracts, or a
 // blockhash and the lookup tables.
 
-import type { BridgeErrorCode } from '../bridge/errors'
 import { ETHEREUM_CHAIN_ID, ETHEREUM_FORWARDER } from '../bridge/request'
 import type {
   BridgeCapability,
   BridgeRequestOptions,
-  MayanSwiftV2BridgeConfig,
 } from '../bridge/types'
-import { createErpcClient, type ErpcClient } from '../client'
+import type { RpcEndpointConfig } from '../config'
 import {
   ErpcAbortedError,
   ErpcConfigError,
@@ -18,8 +16,10 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
 } from '../errors'
+import { createErpcEthereumClient } from '../ethereum'
 import { base58Encode, HEX_BYTES, UINT64_MAX } from '../shared/encoding'
 import { isRecord } from '../shared/values'
+import { createErpcSolanaClient } from '../solana'
 import { canonicalSolanaAddress, normalizeEvmAddress } from './address'
 import { hexToBytes, keccakHex, parseJsonObject, sha256Hex } from './encoding'
 import type { LocalLookupTable } from './solana_message'
@@ -37,7 +37,6 @@ import {
 } from './types'
 
 interface SourceRpcResult {
-  readonly erpc: ErpcClient
   readonly evidence: MayanSwiftV2LocalSourceRpcEvidence
   readonly lookupTables: readonly LocalLookupTable[]
   readonly recentBlockhash: string | null
@@ -60,14 +59,16 @@ const sourceRpcError = (
   return runtime.fail('BRIDGE_SOURCE_RPC_INVALID_RESPONSE')
 }
 
-const directRpc = (
-  endpoint: NonNullable<MayanSwiftV2BridgeConfig['localBuild']>['ethereumRpc'] | NonNullable<MayanSwiftV2BridgeConfig['localBuild']>['solanaRpc'] | undefined,
+/**
+ * The settings of a client that reads the source chain at the caller's own endpoint. Its
+ * `fetch` limits the size of an answer, and sends every call with the id 1.
+ */
+const sourceRpcSettings = (
+  endpoint: RpcEndpointConfig | null | undefined,
   runtime: MayanSwiftV2LocalRuntimeConfig,
-  code: BridgeErrorCode,
-  chain: 'ethereum' | 'solana',
-): ErpcClient => {
-  if (endpoint === undefined || endpoint === null) runtime.fail(code)
-  if (!isRecord(endpoint)) runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
+) => {
+  if (endpoint === undefined || endpoint === null) return runtime.fail('BRIDGE_LOCAL_RPC_REQUIRED')
+  if (!isRecord(endpoint)) return runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
   const rpcFetch: typeof globalThis.fetch = async (input, init) => {
     const requestBody = init?.body
     if (typeof requestBody !== 'string') return runtime.fetch(input, init)
@@ -133,11 +134,7 @@ const directRpc = (
       headers: response.headers,
     })
   }
-  return createErpcClient({
-    ...(chain === 'ethereum' ? { ethereumRpc: endpoint } : { solanaRpc: endpoint }),
-    fetch: rpcFetch,
-    timeoutMs: runtime.timeoutMs,
-  })
+  return { endpoint, fetch: rpcFetch, timeoutMs: runtime.timeoutMs }
 }
 
 const parseRpcAccount = (account: unknown): { readonly data: Uint8Array; readonly owner: string } => {
@@ -196,42 +193,35 @@ export const fetchSourceRpc = async (
   runtime: MayanSwiftV2LocalRuntimeConfig,
   options: BridgeRequestOptions | undefined,
 ): Promise<SourceRpcResult> => {
-  const endpoint = route.sourceChainId === ETHEREUM_CHAIN_ID
-    ? runtime.localBuild?.ethereumRpc
-    : runtime.localBuild?.solanaRpc
-  let erpc: ErpcClient
-  try {
-    erpc = directRpc(endpoint, runtime, 'BRIDGE_LOCAL_RPC_REQUIRED', route.sourceChainId === ETHEREUM_CHAIN_ID ? 'ethereum' : 'solana')
-  } catch (error) {
-    return sourceRpcError(runtime, error)
-  }
   const rpcOptions = options?.signal === undefined ? undefined : { signal: options.signal }
   try {
     if (route.sourceChainId === ETHEREUM_CHAIN_ID) {
-      const rpcChainId = await erpc.ethereum.rpc.eth_chainId().send(rpcOptions)
+      const { endpoint, ...settings } = sourceRpcSettings(runtime.localBuild?.ethereumRpc, runtime)
+      const { rpc } = createErpcEthereumClient({ ...settings, ethereumRpc: endpoint })
+      const rpcChainId = await rpc.eth_chainId().send(rpcOptions)
       if (rpcChainId.toLowerCase() !== '0x1') throw new Error('chain')
       const codeAddresses = [ETHEREUM_FORWARDER, route.swiftContract]
       if (plan.sourceSwap.kind === 'evm-router') codeAddresses.push(plan.sourceSwap.routerAddress)
       const code: { address: string; keccak256: string }[] = []
       for (const address of codeAddresses) {
-        const bytecode = await erpc.ethereum.rpc.eth_getCode(address as `0x${string}`, 'latest').send(rpcOptions)
+        const bytecode = await rpc.eth_getCode(address as `0x${string}`, 'latest').send(rpcOptions)
         if (typeof bytecode !== 'string' || !HEX_BYTES.test(bytecode) || bytecode === '0x') throw new Error('code')
         code.push({ address: normalizeEvmAddress(address), keccak256: `0x${keccakHex(hexToBytes(bytecode))}` })
       }
       return {
-        erpc,
         evidence: { kind: 'evm', rpcChainId: '0x1', code },
         lookupTables: [],
         recentBlockhash: null,
       }
     }
-    const genesisHash = await erpc.solana.rpc.getGenesisHash().send(rpcOptions)
+    const { endpoint, ...settings } = sourceRpcSettings(runtime.localBuild?.solanaRpc, runtime)
+    const { rpc } = createErpcSolanaClient({ ...settings, solanaRpc: endpoint })
+    const genesisHash = await rpc.getGenesisHash().send(rpcOptions)
     if (genesisHash !== SOLANA_MAINNET_GENESIS_HASH) throw new Error('genesis')
-    const blockhashResult = await erpc.solana.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(rpcOptions)
+    const blockhashResult: unknown = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(rpcOptions)
     if (!isRecord(blockhashResult)) throw new Error('blockhash')
-    const blockhashWrapper = blockhashResult as unknown as Record<string, unknown>
-    const blockhashContext = blockhashWrapper.context
-    const blockhashValue = blockhashWrapper.value
+    const blockhashContext = blockhashResult.context
+    const blockhashValue = blockhashResult.value
     if (!isRecord(blockhashContext) || !isRecord(blockhashValue)) throw new Error('blockhash')
     const blockhashSlot = blockhashContext.slot
     const recentBlockhash = blockhashValue.blockhash
@@ -249,14 +239,13 @@ export const fetchSourceRpc = async (
     const providerAlts = plan.sourceSwap.kind === 'solana-jupiter-v6' ? plan.sourceSwap.addressLookupTableAddresses : []
     const altAddresses = [...new Set([SOLANA_MAYAN_LOOKUP_TABLE, ...providerAlts])]
     if (altAddresses.length > MAX_LOOKUP_TABLES) throw new Error('ALT')
-    const accountsResult = await erpc.solana.rpc.getMultipleAccounts(
+    const accountsResult: unknown = await rpc.getMultipleAccounts(
       altAddresses,
       { encoding: 'base64', commitment: 'confirmed', minContextSlot: blockhashSlot },
     ).send(rpcOptions)
     if (!isRecord(accountsResult)) throw new Error('accounts')
-    const accountsWrapper = accountsResult as unknown as Record<string, unknown>
-    const accountContext = accountsWrapper.context
-    const accountValues = accountsWrapper.value
+    const accountContext = accountsResult.context
+    const accountValues = accountsResult.value
     if (!isRecord(accountContext) || !Array.isArray(accountValues)) throw new Error('accounts')
     const accountSlot = accountContext.slot
     if (
@@ -269,7 +258,6 @@ export const fetchSourceRpc = async (
     ) throw new Error('accounts')
     const lookupTables = altAddresses.map((address, index) => decodeLookupTable(address, parseRpcAccount(accountValues[index]), accountSlot))
     return {
-      erpc,
       evidence: {
         kind: 'solana',
         genesisHash,
@@ -283,7 +271,6 @@ export const fetchSourceRpc = async (
       recentBlockhash,
     }
   } catch (error) {
-    erpc.close()
     return sourceRpcError(runtime, error)
   }
 }

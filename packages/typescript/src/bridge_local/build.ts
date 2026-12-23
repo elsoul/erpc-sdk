@@ -156,67 +156,63 @@ const buildLocalPlan = (
   try {
     const plan = validatePlan(context, route, rawQuote, context.sourceSwapPlan, rawQuoteSha256, orderHash, binding, swapperAddress, destinationAddress)
     const rpc = await fetchSourceRpc(route, plan, runtime, options)
-    try {
-      let transaction: MayanSwiftV2UnsignedTransaction
-      if (route.sourceChainId === ETHEREUM_CHAIN_ID) {
-        const data = buildEvmOrderCall(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.mode, context.orderNonce)
-        transaction = {
-          kind: 'evm-unsigned-transaction',
-          chainId: ETHEREUM_CHAIN_ID as 'eip155:1',
-          from: swapperAddress,
-          to: ETHEREUM_FORWARDER,
-          data,
-          value: '0',
-        }
-      } else {
-        const instructions = buildSolanaInstructions(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.submitFee, rawQuote.mode, context.orderNonce, rawQuote.raw)
-        if (rpc.recentBlockhash === null) throw new Error('blockhash')
-        const compiled = compileSolanaV0(swapperAddress, rpc.recentBlockhash, instructions, rpc.lookupTables)
-        transaction = {
-          kind: 'solana-v0-unsigned-transaction',
-          chainId: SOLANA_CHAIN_ID,
-          feePayer: swapperAddress,
-          transactionBase64: compiled.transactionBase64,
-        }
+    let transaction: MayanSwiftV2UnsignedTransaction
+    if (route.sourceChainId === ETHEREUM_CHAIN_ID) {
+      const data = buildEvmOrderCall(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.mode, context.orderNonce)
+      transaction = {
+        kind: 'evm-unsigned-transaction',
+        chainId: ETHEREUM_CHAIN_ID as 'eip155:1',
+        from: swapperAddress,
+        to: ETHEREUM_FORWARDER,
+        data,
+        value: '0',
       }
-      const allowance = route.sourceChainId === ETHEREUM_CHAIN_ID
-        ? {
-            tokenDeploymentId: route.sourceTokenDeploymentId,
-            tokenAddress: route.sourceTokenAddress,
-            owner: swapperAddress,
-            spender: ETHEREUM_FORWARDER,
-            requiredAmount: context.quote.amountIn,
-          }
-        : null
-      return {
-        buildKind: 'mayan-swift-v2-local-unsigned',
-        providerId: 'mayan-swift-v2',
-        capabilityId: route.bridgeCapabilityId,
-        quote: cloneJson(context.quote),
-        sourceChainId: route.sourceChainId,
-        destinationChainId: route.destinationChainId,
-        sourceSwapPlan: cloneJson(plan),
-        transaction,
-        allowance,
-        construction: {
-          mode: 'local',
-          referenceCommit: MAYAN_REFERENCE_COMMIT,
-          orderNonce: context.orderNonce,
-          orderHash,
-          minimumIntermediateAmount: rawQuote.minimumIntermediateAmount,
-          effectiveDependencies: localBuildDependencies(route),
-          sourceRpcEvidence: rpc.evidence,
-        },
-        validation: {
-          level: 'local-structural',
-          quoteSignatureLocallyVerified: false,
-          planBindingLocallyVerified: true,
-          transactionBytesLocallyConstructed: true,
-          settlementLocallyVerified: false,
-        },
+    } else {
+      const instructions = buildSolanaInstructions(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.submitFee, rawQuote.mode, context.orderNonce, rawQuote.raw)
+      if (rpc.recentBlockhash === null) throw new Error('blockhash')
+      const compiled = compileSolanaV0(swapperAddress, rpc.recentBlockhash, instructions, rpc.lookupTables)
+      transaction = {
+        kind: 'solana-v0-unsigned-transaction',
+        chainId: SOLANA_CHAIN_ID,
+        feePayer: swapperAddress,
+        transactionBase64: compiled.transactionBase64,
       }
-    } finally {
-      rpc.erpc.close()
+    }
+    const allowance = route.sourceChainId === ETHEREUM_CHAIN_ID
+      ? {
+          tokenDeploymentId: route.sourceTokenDeploymentId,
+          tokenAddress: route.sourceTokenAddress,
+          owner: swapperAddress,
+          spender: ETHEREUM_FORWARDER,
+          requiredAmount: context.quote.amountIn,
+        }
+      : null
+    return {
+      buildKind: 'mayan-swift-v2-local-unsigned',
+      providerId: 'mayan-swift-v2',
+      capabilityId: route.bridgeCapabilityId,
+      quote: cloneJson(context.quote),
+      sourceChainId: route.sourceChainId,
+      destinationChainId: route.destinationChainId,
+      sourceSwapPlan: cloneJson(plan),
+      transaction,
+      allowance,
+      construction: {
+        mode: 'local',
+        referenceCommit: MAYAN_REFERENCE_COMMIT,
+        orderNonce: context.orderNonce,
+        orderHash,
+        minimumIntermediateAmount: rawQuote.minimumIntermediateAmount,
+        effectiveDependencies: localBuildDependencies(route),
+        sourceRpcEvidence: rpc.evidence,
+      },
+      validation: {
+        level: 'local-structural',
+        quoteSignatureLocallyVerified: false,
+        planBindingLocallyVerified: true,
+        transactionBytesLocallyConstructed: true,
+        settlementLocallyVerified: false,
+      },
     }
   } catch (error) {
     if (error instanceof Error && error.name === 'BridgeError') throw error
