@@ -10,7 +10,7 @@
   API of the addon.
 - The long source files of the five packages are split into smaller ones, one for each
   topic. The files to download are larger for it: 19 % for Python, 6 % for Rust, 4 % for
-  Ruby, and 2 % for Go.
+  Ruby, and 2 % for Go. The one for TypeScript is 3 % smaller.
 - TypeScript: the package no longer depends on `@noble/curves`. With its dependencies it
   takes 5.9 MB on disk, not 8.1 MB. If your own code imports `@noble/curves`, add it to
   your `package.json`.
@@ -22,34 +22,42 @@
 - TypeScript: the local build of a bridge transfer that starts on Solana also works where
   Node's `Buffer` does not exist, such as in a browser. Until now it failed there.
 - Rust: creating a client takes less than half the time, 38 µs instead of 90 µs. A call
-  with an answer of 942 KB takes about half the time, and asks for 30 % less memory.
+  with an answer of 942 KB takes about half the time and about 30 % less memory.
 - Rust: the calls that one local build of a bridge transfer makes to your node share a
-  connection. Until now each call opened its own.
+  connection. Until now each call opened its own. If the node closes it between two calls
+  without `connection: close`, the build can fail. The next build opens a new one.
 - Python: `import erpc_sdk` takes 6 ms instead of 260 ms, and a program has its first
   client after 250 ms instead of 342 ms. A part of the package is loaded when a program
   first uses a name of it. If `httpx` or another dependency is missing or broken, the
-  error comes then, not at the import. The first subscription and the first local build of
-  a bridge transfer load their part inside the event loop, once, in about 10 ms and 30 ms.
+  error comes then, not at the import.
+- Python: the first subscription and the first local build of a bridge transfer load their
+  part inside the event loop, once, in about 10 ms and 30 ms. A program that starts with
+  `import erpc_sdk.bridge_local` loads the part of the bridge there.
 - Python: `dir(erpc_sdk)` lists every name as before, and `vars(erpc_sdk)` no longer holds
   them.
 - Python: if a program calls `logging.config.dictConfig` after the import and before its
   first client, the logger of `httpx` stays on. At the INFO level it writes one line for
-  each request, with the origin of the endpoint and never with your API key.
+  each request, with the origin of the endpoint and never with your API key. To turn it
+  off, call `logging.getLogger("httpx").setLevel(logging.WARNING)` after `dictConfig`.
 - Python: a JSON-RPC or account API call whose cancel event is already set returns when
   the request that it canceled has ended, as the other calls do.
 - Python: a module such as `erpc_sdk.client` still offers every public name that it had in
   0.18.0. It no longer offers names that are not the SDK's, such as `httpx` or `json`, and
-  28 helpers that no guide names. If a test of yours patches
-  `erpc_sdk.client.httpx.AsyncClient`, patch `httpx.AsyncClient`.
+  28 helpers that no guide names.
+- Python: a test that patches a name in `erpc_sdk.client` has to change. A patch of
+  `erpc_sdk.client.httpx.AsyncClient` fails. One of `erpc_sdk.client.HttpJsonRpcTransport`
+  no longer has an effect, so the test can send real requests. Patch `httpx.AsyncClient`,
+  which works with both versions.
 - Python: a pickle that this version writes may not load in 0.18.0. One that 0.18.0 wrote
   loads in this version.
 - Python: some errors no longer hold the error of the HTTP library in `__context__`, and
   `accept` stands before `content-type` in a Sui request.
 - Go: a program starts with less work and is smaller. Its first client takes 0.1 ms
   instead of 0.9 ms. A program that only creates a client is 6.2 MB instead of 7.0 MB.
-- Go: an answer needs less memory. A call with a small answer allocates 10 KB instead of
-  43 KB. An answer of 10 MB takes 11 MB instead of 21 MB if the server announces its
-  length.
+- Go: an answer needs less memory on every chain except Solana, Ethereum, and Avalanche,
+  which read it as before. A call to Base with a small answer allocates 10 KB instead of
+  43 KB. Reading the body of an answer of 10 MB takes 11 MB instead of 21 MB if the server
+  announces its length.
 - Go: `TokenDeploymentByID` and the other lookups in the catalogs no longer build a whole
   list for each call.
 - Ruby: the answers of Bitcoin, NEAR, and the bridge are read faster. With a character
