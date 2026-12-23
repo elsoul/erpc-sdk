@@ -1,9 +1,8 @@
-import { ErpcConfigError } from './errors'
-import { wrapFetch } from './transport/fetch'
+// One endpoint: the settings of a caller's own, and the checks of its URL and headers.
 
-export const DEFAULT_ENDPOINT = 'https://edge.erpc.global'
-export const DEFAULT_AVALANCHE_ENDPOINT = 'https://ava-rpc.erpc.global'
-export const DEFAULT_TIMEOUT_MS = 30_000
+import { ErpcConfigError } from '../errors'
+import { wrapFetch } from '../transport/fetch'
+import { DEFAULT_TIMEOUT_MS } from './defaults'
 
 export interface RpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>
@@ -156,4 +155,75 @@ export const websocketUrl = (
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('api-key', apiKey)
   return url
+}
+
+/** Caller-owned Base endpoints. Subscriptions need `webSocketUrl`. */
+export interface BaseRpcEndpointConfig extends RpcEndpointConfig {}
+
+export interface ResolvedBitcoinRpcEndpointConfig {
+  readonly headers: Readonly<Record<string, string>>
+  readonly httpUrl: URL
+}
+
+export interface ResolvedArbitrumRpcEndpointConfig {
+  readonly headers: Readonly<Record<string, string>>
+  readonly httpUrl: URL
+}
+
+export interface ResolvedSuiGrpcWebEndpointConfig {
+  readonly headers: Readonly<Record<string, string>>
+  readonly baseUrl: URL
+}
+
+export const normalizeHostedEndpoint = (value: unknown, namespace: string): URL => {
+  if (typeof value !== 'string') {
+    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
+  }
+  const input = value.trim()
+  if (!input || !explicitAuthority(input) || input.includes('#') || hasUserInfo(input)) {
+    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
+  }
+  let endpoint: URL
+  try {
+    endpoint = new URL(input)
+  } catch {
+    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
+  }
+  if (
+    (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:') ||
+    !endpoint.hostname ||
+    endpoint.username ||
+    endpoint.password
+  ) {
+    throw new ErpcConfigError(`${namespace} must be an absolute HTTP(S) URL`)
+  }
+  return normalizeLegacyEndpoint(endpoint)
+}
+
+export const resolveSealedRpcEndpoint = (
+  value: unknown,
+  namespace: string,
+): { readonly headers: Readonly<Record<string, string>>; readonly httpUrl: URL } => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ErpcConfigError(`${namespace} must define an HTTP(S) URL`)
+  }
+  const config = value as Record<string, unknown>
+  if (Object.prototype.hasOwnProperty.call(config, 'webSocketUrl')) {
+    throw new ErpcConfigError(`${namespace} does not support WebSocket URLs`)
+  }
+  const httpUrl = parseDirectUrl(config.httpUrl, `${namespace}.httpUrl`, 'HTTP(S)')
+  const headers = directHeaders(config.headers, namespace)
+  return { headers, httpUrl }
+}
+
+export const resolveSuiGrpcWebEndpoint = (
+  value: unknown,
+): ResolvedSuiGrpcWebEndpointConfig => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ErpcConfigError('suiGrpcWeb must define a base HTTP(S) URL')
+  }
+  const config = value as Record<string, unknown>
+  const baseUrl = parseDirectUrl(config.baseUrl, 'suiGrpcWeb.baseUrl', 'HTTP(S)')
+  const headers = directHeaders(config.headers, 'suiGrpcWeb')
+  return { headers, baseUrl }
 }

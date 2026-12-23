@@ -4,12 +4,9 @@ import {
   resolveChainConfig,
   type ChainClientConfig,
   type ConnectionSettings,
-} from './connect'
-import {
-  DEFAULT_ENDPOINT,
-  type ResolvedRpcEndpointConfig,
-  type RpcEndpointConfig,
-} from './endpoints'
+} from './client/transports'
+import { DEFAULT_ENDPOINT } from './config/defaults'
+import type { ResolvedRpcEndpointConfig, RpcEndpointConfig } from './config/endpoints'
 import {
   createSolanaClient,
   type SolanaClient,
