@@ -41,7 +41,7 @@ export interface AvalancheAvaxSchema {
 }
 
 export interface AvalancheXChainSchema {
-  /** @deprecated AvalancheGo removed it in v1.13.1, and has no method instead. */
+  /** @deprecated AvalancheGo removed it in v1.10.18, and has no method instead. */
   readonly buildGenesis: RpcMethodSpec<
     AvalancheEncodingParams & {
       readonly genesisData: Readonly<Record<string, JsonValue>>

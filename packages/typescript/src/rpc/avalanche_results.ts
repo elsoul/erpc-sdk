@@ -27,7 +27,7 @@ export type AvalancheDelegator = JsonShape<{
 /**
  * A validator of the Primary Network, of a subnet, or of an L1. A field that only some
  * of them have is optional: an L1 validator has no `txID`, and a validator of a
- * permissioned subnet has only the period and the weight.
+ * permissioned subnet has only its transaction, the period, and the weight.
  */
 export type AvalancheValidator = JsonShape<{
   readonly accruedDelegateeReward?: string
@@ -155,11 +155,12 @@ export interface AvalanchePChainResults {
   }>
   readonly getStakingAssetID: JsonShape<{ readonly assetID: string }>
   readonly getSubnets: JsonShape<{
+    /** `null` when the call names IDs and the node knows none of them. */
     readonly subnets: readonly JsonShape<{
       readonly controlKeys: readonly string[]
       readonly id: string
       readonly threshold: string
-    }>[]
+    }>[] | null
   }>
   readonly getTimestamp: JsonShape<{ readonly timestamp: string }>
   readonly getTotalStake: JsonShape<{

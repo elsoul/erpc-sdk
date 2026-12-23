@@ -13,7 +13,8 @@
 - TypeScript: `createTypedErpcClient` and `createErpcAvalancheClient` name the fields
   in the results of Avalanche's own APIs too: the P-Chain, the X-Chain, the atomic
   transactions of the C-Chain, Info, the proposer VM, and the indexes. Until now each
-  result was a `JsonValue`. What the calls send and return is the same.
+  result was a `JsonValue`, so a cast of it to a type of your own may no longer compile.
+  Read the fields without a cast then. What the calls send and return is the same.
 - TypeScript: `getIndex` and `isAccepted` of `erpc.avalanche.index` take `id`, the name
   that AvalancheGo reads. Until now their types asked for `containerID`, which
   AvalancheGo ignores: `isAccepted` answered `false` for every container, and
