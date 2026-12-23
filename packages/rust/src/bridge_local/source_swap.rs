@@ -62,12 +62,12 @@ pub(super) async fn fetch_source_swap(
             BridgeErrorCode::ProviderInvalidResponse,
         )
         .await?;
-        let parsed = parse_provider_response(text.clone())
+        let parsed = parse_provider_response(text)
             .map_err(|_| local_error(BridgeErrorCode::ProviderInvalidResponse))?;
         if !matches!(parsed.root.value, Value::Object(_)) {
             return Err(local_error(BridgeErrorCode::ProviderInvalidResponse));
         }
-        Ok((text, parsed.root.value))
+        Ok((parsed.text, parsed.root.value))
     };
     limited(client_timeout, cancellation, pin!(operation))
         .await

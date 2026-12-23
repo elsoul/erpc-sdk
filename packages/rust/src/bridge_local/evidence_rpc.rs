@@ -14,7 +14,7 @@ use crate::{
         BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, interrupted,
         object_value, parse_provider_response, read_text,
     },
-    shared::{http::http_client, limits::limited},
+    shared::limits::limited,
 };
 
 pub(super) fn source_rpc_endpoint_config(
@@ -47,6 +47,7 @@ fn rpc_endpoint_url(endpoint: &RpcEndpointConfig) -> BridgeResult<Url> {
 }
 
 pub(super) async fn fetch_rpc_result(
+    http: &reqwest::Client,
     endpoint: &RpcEndpointConfig,
     method: &str,
     params: &str,
@@ -62,7 +63,6 @@ pub(super) async fn fetch_rpc_result(
         method = serde_json::to_string(method)
             .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?,
     );
-    let http = http_client().map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
     let mut request = http
         .post(endpoint_url)
         .header(

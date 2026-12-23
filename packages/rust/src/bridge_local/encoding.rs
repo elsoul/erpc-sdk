@@ -11,9 +11,11 @@ pub(super) fn local_error(code: BridgeErrorCode) -> crate::bridge::BridgeError {
 }
 
 pub(super) fn bytes_to_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        output.push_str(&format!("{byte:02x}"));
+        output.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        output.push(char::from(DIGITS[usize::from(byte & 15)]));
     }
     output
 }

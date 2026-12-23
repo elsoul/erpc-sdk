@@ -52,6 +52,18 @@ impl HttpJsonRpcTransport {
         params: Option<Value>,
         options: &RequestOptions,
     ) -> Result<T> {
+        let result = self.request_value(method, params, options).await?;
+        decode_result(result)
+    }
+
+    /// The part of a request that is the same for every result type, so that a
+    /// program holds it once.
+    async fn request_value(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        options: &RequestOptions,
+    ) -> Result<Value> {
         self.ensure_configured()?;
         let id = self.id();
         let request = WireRequest {
@@ -66,7 +78,7 @@ impl HttpJsonRpcTransport {
             self.evm_endpoint()
         };
         let response = self.post_to(url, &request, options).await?;
-        self.unwrap(&response, &id)
+        self.take_result(response, &id)
     }
 
     /// Sends one intact JSON-RPC batch and returns results in caller order.
@@ -124,7 +136,7 @@ impl HttpJsonRpcTransport {
                 let response = by_id.remove(&request.id).ok_or_else(|| {
                     invalid_response(format!("ERPC omitted batch response id {}", request.id))
                 })?;
-                self.unwrap(&response, &request.id)
+                decode_result(self.take_result(response, &request.id)?)
             })
             .collect::<Result<Vec<_>>>()?;
         if !by_id.is_empty() {
@@ -194,10 +206,11 @@ impl HttpJsonRpcTransport {
             .map_err(interrupted)?
     }
 
-    fn unwrap<T: DeserializeOwned>(&self, response: &Value, expected: &JsonRpcId) -> Result<T> {
-        let object = response
-            .as_object()
-            .ok_or_else(|| invalid_response("ERPC returned an invalid response"))?;
+    /// Takes the result out of one answer, or returns the error that it holds.
+    fn take_result(&self, response: Value, expected: &JsonRpcId) -> Result<Value> {
+        let Value::Object(mut object) = response else {
+            return Err(invalid_response("ERPC returned an invalid response"));
+        };
         let id = parse_json_rpc_id(
             object
                 .get("id")
@@ -207,24 +220,26 @@ impl HttpJsonRpcTransport {
         if &id != expected {
             return Err(invalid_response("ERPC returned an unexpected response id"));
         }
-        if let Some(error) = object.get("error") {
+        if let Some(error) = object.remove("error") {
             if !matches!(self.response_policy, ResponsePolicy::Bitcoin) || !error.is_null() {
-                let error: JsonRpcErrorObject = serde_json::from_value(error.clone())
+                let error: JsonRpcErrorObject = serde_json::from_value(error)
                     .map_err(|_| invalid_response("ERPC returned an invalid RPC error"))?;
                 return Err(rpc_error_with_secrets(error, &self.redaction_secrets));
             }
         }
-        let result = object
-            .get("result")
-            .cloned()
-            .ok_or_else(|| invalid_response("ERPC returned an invalid response"))?;
-        serde_json::from_value(result)
-            .map_err(|_| invalid_response("ERPC returned an unexpected result shape"))
+        object
+            .remove("result")
+            .ok_or_else(|| invalid_response("ERPC returned an invalid response"))
     }
 
     pub(crate) fn ensure_configured(&self) -> Result<()> {
         require_configured(self.configured, &self.namespace)
     }
+}
+
+fn decode_result<T: DeserializeOwned>(result: Value) -> Result<T> {
+    serde_json::from_value(result)
+        .map_err(|_| invalid_response("ERPC returned an unexpected result shape"))
 }
 
 #[derive(Serialize)]

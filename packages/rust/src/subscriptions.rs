@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use futures_util::{SinkExt, StreamExt};
 use reqwest::header::HeaderMap;
@@ -47,7 +51,9 @@ pub(crate) struct WebSocketJsonRpcTransport {
     next_id: std::sync::atomic::AtomicU64,
     outbound: Mutex<Option<mpsc::UnboundedSender<Message>>>,
     pending: PendingMap,
-    notifications: broadcast::Sender<RpcNotification>,
+    /// Made by the first use, because its buffer takes most of the time and the
+    /// memory of a transport.
+    notifications: OnceLock<broadcast::Sender<Arc<RpcNotification>>>,
     configured: bool,
     namespace: String,
 }
@@ -103,7 +109,6 @@ impl WebSocketJsonRpcTransport {
         } else {
             String::new()
         };
-        let (notifications, _) = broadcast::channel(256);
         Self {
             connection_url,
             public_endpoint,
@@ -112,7 +117,7 @@ impl WebSocketJsonRpcTransport {
             next_id: std::sync::atomic::AtomicU64::new(1),
             outbound: Mutex::new(None),
             pending: Arc::new(Mutex::new(HashMap::new())),
-            notifications,
+            notifications: OnceLock::new(),
             configured,
             namespace: namespace.into(),
         }
@@ -163,31 +168,23 @@ impl WebSocketJsonRpcTransport {
         });
 
         let pending_for_reader = Arc::clone(&self.pending);
-        let notifications = self.notifications.clone();
+        let notifications = self.notifications().clone();
         let redaction_secrets = self.redaction_secrets.clone();
         tokio::spawn(async move {
             while let Some(message) = stream.next().await {
                 let Ok(message) = message else { break };
-                let text = match message {
-                    Message::Text(text) => text.to_string(),
-                    Message::Binary(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                let values = match &message {
+                    Message::Text(text) => decode_json(text),
+                    Message::Binary(bytes) => decode_json(&String::from_utf8_lossy(bytes)),
                     Message::Close(_) => break,
                     _ => continue,
                 };
-                let Ok(value) = decode_json::<Value>(&text) else {
-                    continue;
+                let values = match values {
+                    Ok(Value::Array(values)) => values,
+                    Ok(value) => vec![value],
+                    Err(_) => continue,
                 };
-                if let Value::Array(values) = value {
-                    for value in values {
-                        dispatch(
-                            value,
-                            &pending_for_reader,
-                            &notifications,
-                            &redaction_secrets,
-                        )
-                        .await;
-                    }
-                } else {
+                for value in values {
                     dispatch(
                         value,
                         &pending_for_reader,
@@ -251,8 +248,12 @@ impl WebSocketJsonRpcTransport {
             .map_err(|_| invalid_response("ERPC returned an unexpected result shape"))
     }
 
-    pub fn subscribe_notifications(&self) -> broadcast::Receiver<RpcNotification> {
-        self.notifications.subscribe()
+    fn notifications(&self) -> &broadcast::Sender<Arc<RpcNotification>> {
+        self.notifications.get_or_init(|| broadcast::channel(256).0)
+    }
+
+    pub fn subscribe_notifications(&self) -> broadcast::Receiver<Arc<RpcNotification>> {
+        self.notifications().subscribe()
     }
 
     pub async fn close(&self) {
@@ -265,10 +266,10 @@ impl WebSocketJsonRpcTransport {
 async fn dispatch(
     value: Value,
     pending: &PendingMap,
-    notifications: &broadcast::Sender<RpcNotification>,
+    notifications: &broadcast::Sender<Arc<RpcNotification>>,
     redaction_secrets: &[String],
 ) {
-    let Some(object) = value.as_object() else {
+    let Value::Object(mut object) = value else {
         return;
     };
     if object.contains_key("id") {
@@ -281,29 +282,30 @@ async fn dispatch(
         let Some(response) = pending.lock().await.remove(&id) else {
             return;
         };
-        if let Some(error) = object.get("error") {
-            let result = serde_json::from_value::<JsonRpcErrorObject>(error.clone()).map_or_else(
+        if let Some(error) = object.remove("error") {
+            let result = serde_json::from_value::<JsonRpcErrorObject>(error).map_or_else(
                 |_| Err(invalid_response("ERPC returned an invalid RPC error")),
                 |error| Err(rpc_error_with_secrets(error, redaction_secrets)),
             );
             let _ = response.send(result);
-        } else if let Some(result) = object.get("result") {
-            let _ = response.send(Ok(result.clone()));
+        } else if let Some(result) = object.remove("result") {
+            let _ = response.send(Ok(result));
         } else {
             let _ = response.send(Err(invalid_response("ERPC returned an invalid response")));
         }
         return;
     }
-    if object.get("jsonrpc").and_then(Value::as_str) == Some("2.0")
-        && object.get("method").and_then(Value::as_str).is_some()
-        && object.contains_key("params")
+    if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return;
+    }
+    if let (Some(Value::String(method)), Some(params)) =
+        (object.remove("method"), object.remove("params"))
     {
-        let notification = RpcNotification {
+        let _ = notifications.send(Arc::new(RpcNotification {
             jsonrpc: "2.0".to_owned(),
-            method: object["method"].as_str().unwrap_or_default().to_owned(),
-            params: object["params"].clone(),
-        };
-        let _ = notifications.send(notification);
+            method,
+            params,
+        }));
     }
 }
 
@@ -313,7 +315,7 @@ pub struct RpcSubscription {
     pub id: SubscriptionId,
     transport: Arc<WebSocketJsonRpcTransport>,
     unsubscribe_method: String,
-    receiver: Mutex<broadcast::Receiver<RpcNotification>>,
+    receiver: Mutex<broadcast::Receiver<Arc<RpcNotification>>>,
     closed: std::sync::atomic::AtomicBool,
 }
 
@@ -322,7 +324,7 @@ impl RpcSubscription {
         id: SubscriptionId,
         transport: Arc<WebSocketJsonRpcTransport>,
         unsubscribe_method: impl Into<String>,
-        receiver: broadcast::Receiver<RpcNotification>,
+        receiver: broadcast::Receiver<Arc<RpcNotification>>,
     ) -> Self {
         Self {
             id,
@@ -339,10 +341,7 @@ impl RpcSubscription {
             let notification = self.receiver.lock().await.recv().await.map_err(|_| {
                 ErpcError::Transport("ERPC WebSocket notification stream closed".to_owned())
             })?;
-            let Some(params) = notification.params.as_object() else {
-                continue;
-            };
-            let Some(subscription) = params.get("subscription") else {
+            let Some(subscription) = notification.params.get("subscription") else {
                 continue;
             };
             let Ok(subscription) = serde_json::from_value::<SubscriptionId>(subscription.clone())
@@ -352,7 +351,8 @@ impl RpcSubscription {
             if subscription != self.id {
                 continue;
             }
-            let result = params
+            let result = notification
+                .params
                 .get("result")
                 .cloned()
                 .ok_or_else(|| invalid_response("ERPC returned an invalid notification"))?;

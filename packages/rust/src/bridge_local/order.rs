@@ -66,14 +66,14 @@ pub(super) fn parse_local_quote(
     if !matches!(response.root.value, Value::Object(_)) {
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
-    let root = response.root.value.clone();
+    let root = &response.root.value;
     let middle_node = required_node(&response.root, "minMiddleAmount")
         .map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
     let middle_lexeme = middle_node
         .raw_number
         .as_deref()
         .ok_or_else(|| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-    let mode = local_required_value(&root, "swiftAuctionMode", BridgeErrorCode::LocalPlanInvalid)?
+    let mode = local_required_value(root, "swiftAuctionMode", BridgeErrorCode::LocalPlanInvalid)?
         .as_u64()
         .and_then(|value| u8::try_from(value).ok())
         .ok_or_else(|| local_error(BridgeErrorCode::LocalPlanInvalid))?;
@@ -89,10 +89,10 @@ pub(super) fn parse_local_quote(
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
     if mode == 3
-        && (local_raw_string(&root, "expectedAmountOutBaseUnits", false)?
-            != local_raw_string(&root, "minAmountOutBaseUnits", false)?
-            || local_raw_string(&root, "minAmountOutBaseUnits", false)?
-                != local_raw_string(&root, "minReceivedBaseUnits", false)?)
+        && (local_raw_string(root, "expectedAmountOutBaseUnits", false)?
+            != local_raw_string(root, "minAmountOutBaseUnits", false)?
+            || local_raw_string(root, "minAmountOutBaseUnits", false)?
+                != local_raw_string(root, "minReceivedBaseUnits", false)?)
     {
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
@@ -131,13 +131,13 @@ pub(super) fn parse_local_quote(
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
     Ok(ParsedLocalQuote {
-        raw: root.clone(),
         minimum_intermediate_amount,
         mode,
-        cancel_fee: local_raw_u64(&root, "cancelRelayerFee64", false)?,
-        refund_fee: local_raw_u64(&root, "refundRelayerFee64", false)?,
-        submit_fee: local_raw_u64(&root, "submitRelayerFee64", false)?,
+        cancel_fee: local_raw_u64(root, "cancelRelayerFee64", false)?,
+        refund_fee: local_raw_u64(root, "refundRelayerFee64", false)?,
+        submit_fee: local_raw_u64(root, "submitRelayerFee64", false)?,
         suggested_priority_fee,
+        raw: response.root.value,
     })
 }
 

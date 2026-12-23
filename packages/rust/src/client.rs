@@ -78,6 +78,40 @@ impl ErpcClient {
     pub fn new(config: ErpcClientConfig) -> Result<Self> {
         let resolved = ResolvedErpcClientConfig::try_from(config)?;
         let http = ResolvedErpcClientConfig::http_client()?;
+        // What can fail comes first: there is less to drop when it does, and so less code.
+        let sui_transport = sui_grpc_web_transport(&resolved, &http)?;
+        let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http)?;
+        let solana_ws = Arc::new(websocket_transport(
+            &resolved,
+            resolved.solana_rpc.as_ref(),
+            &resolved.endpoint,
+            "",
+            "solana.subscriptions",
+        )?);
+        let ethereum_ws = Arc::new(websocket_transport(
+            &resolved,
+            resolved.ethereum_rpc.as_ref(),
+            &resolved.endpoint,
+            "/eth",
+            "ethereum.subscriptions",
+        )?);
+        let avalanche_ws = Arc::new(websocket_transport(
+            &resolved,
+            resolved.avalanche_c_rpc.as_ref(),
+            &resolved.avalanche_endpoint,
+            "/ava-ws",
+            "avalanche.subscriptions",
+        )?);
+        let base_ws = Arc::new(
+            websocket_transport(
+                &resolved,
+                resolved.base_rpc.as_ref(),
+                &resolved.base_endpoint,
+                "",
+                "base.subscriptions",
+            )?
+            .with_origin_endpoint(),
+        );
         let rpc = |direct: &Option<ResolvedRpcEndpoint>, hosted: &Url, namespace, limit| {
             rpc_transport(&resolved, direct.as_ref(), hosted, &http, namespace, limit)
         };
@@ -178,8 +212,6 @@ impl ErpcClient {
                 TRON_BATCH_LIMIT,
             )
         };
-        let sui_transport = sui_grpc_web_transport(&resolved, &http)?;
-        let bitcoin_transport = bitcoin_rpc_transport(&resolved, &http)?;
         let solana_transport = Arc::new(rpc(
             &resolved.solana_rpc,
             &resolved.endpoint,
@@ -211,37 +243,6 @@ impl ErpcClient {
             DEFAULT_BATCH_LIMIT,
         ));
         let avalanche_index = avalanche_index_transports(&resolved, &http);
-        let solana_ws = Arc::new(websocket_transport(
-            &resolved,
-            resolved.solana_rpc.as_ref(),
-            &resolved.endpoint,
-            "",
-            "solana.subscriptions",
-        )?);
-        let ethereum_ws = Arc::new(websocket_transport(
-            &resolved,
-            resolved.ethereum_rpc.as_ref(),
-            &resolved.endpoint,
-            "/eth",
-            "ethereum.subscriptions",
-        )?);
-        let avalanche_ws = Arc::new(websocket_transport(
-            &resolved,
-            resolved.avalanche_c_rpc.as_ref(),
-            &resolved.avalanche_endpoint,
-            "/ava-ws",
-            "avalanche.subscriptions",
-        )?);
-        let base_ws = Arc::new(
-            websocket_transport(
-                &resolved,
-                resolved.base_rpc.as_ref(),
-                &resolved.base_endpoint,
-                "",
-                "base.subscriptions",
-            )?
-            .with_origin_endpoint(),
-        );
         let account_rest = rest_transport(&resolved, &resolved.account_endpoint, &http, "account");
         let user_rest = rest_transport(&resolved, &resolved.user_endpoint, &http, "usage");
         let swap = SwapClient::new(

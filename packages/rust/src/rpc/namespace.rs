@@ -1,6 +1,6 @@
 //! A namespace of methods, and the requests it creates.
 
-use std::{collections::HashSet, marker::PhantomData, sync::Arc};
+use std::{marker::PhantomData, sync::Arc};
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -158,21 +158,16 @@ impl RpcNamespace {
 }
 
 fn validate_solana_standard_batch(calls: &[RpcBatchCall]) -> Result<()> {
-    let heavy: HashSet<&str> = [
-        "getPriorityFeeEstimate",
-        "getProgramAccounts",
-        "getProgramAccountsV2",
-        "getTokenLargestAccounts",
-    ]
-    .into_iter()
-    .collect();
-    let contains_heavy = calls
-        .iter()
-        .any(|call| heavy.contains(call.method.as_str()));
-    let contains_standard = calls
-        .iter()
-        .any(|call| !heavy.contains(call.method.as_str()));
-    if contains_heavy && contains_standard {
+    let heavy = |call: &RpcBatchCall| {
+        matches!(
+            call.method.as_str(),
+            "getPriorityFeeEstimate"
+                | "getProgramAccounts"
+                | "getProgramAccountsV2"
+                | "getTokenLargestAccounts"
+        )
+    };
+    if calls.iter().any(heavy) && !calls.iter().all(heavy) {
         return Err(ErpcError::BatchPolicy(
             "Solana indexed and standard RPC methods cannot share a batch".to_owned(),
         ));

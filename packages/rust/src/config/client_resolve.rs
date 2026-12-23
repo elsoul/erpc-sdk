@@ -92,81 +92,99 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             return Err(ErpcError::Config("timeout must be positive".to_owned()));
         }
         let headers = parse_headers(&config.headers)?;
-        let direct = |endpoint: &Option<RpcEndpointConfig>| {
-            endpoint.as_ref().map(resolve_rpc_endpoint).transpose()
+        // The caller sees the first mistake. One way out at the end takes less code
+        // than one after each of the values.
+        let mut mistake = None;
+        let mut direct = |endpoint: &Option<RpcEndpointConfig>, http_only: Option<&str>| {
+            let endpoint = endpoint.as_ref()?;
+            let resolved = match http_only {
+                Some(chain) => resolve_http_only_endpoint(endpoint, chain),
+                None => resolve_rpc_endpoint(endpoint),
+            };
+            keep(&mut mistake, resolved)
         };
-        let http_only = |endpoint: &Option<RpcEndpointConfig>, chain| {
-            endpoint
-                .as_ref()
-                .map(|endpoint| resolve_http_only_endpoint(endpoint, chain))
-                .transpose()
-        };
-        let solana_rpc = direct(&config.solana_rpc)?;
-        let ethereum_rpc = direct(&config.ethereum_rpc)?;
-        let avalanche_rpc = direct(&config.avalanche_c_rpc)?;
-        let bitcoin_rpc = http_only(&config.bitcoin_rpc, "bitcoin RPC")?;
-        let base_rpc = direct(&config.base_rpc)?;
-        let arbitrum_rpc = http_only(&config.arbitrum_rpc, "Arbitrum RPC")?;
-        let polygon_rpc = http_only(&config.polygon_rpc, "Polygon RPC")?;
-        let bsc_rpc = http_only(&config.bsc_rpc, "BSC RPC")?;
-        let optimism_rpc = http_only(&config.optimism_rpc, "Optimism RPC")?;
-        let kaia_rpc = http_only(&config.kaia_rpc, "Kaia RPC")?;
-        let soneium_rpc = http_only(&config.soneium_rpc, "Soneium RPC")?;
-        let monad_rpc = http_only(&config.monad_rpc, "Monad RPC")?;
-        let hyperliquid_rpc = http_only(&config.hyperliquid_rpc, "Hyperliquid RPC")?;
-        let arc_rpc = http_only(&config.arc_rpc, "Arc RPC")?;
-        let robinhood_rpc = http_only(&config.robinhood_rpc, "Robinhood RPC")?;
-        let near_rpc = http_only(&config.near_rpc, "NEAR RPC")?;
-        let tron_rpc = http_only(&config.tron_rpc, "TRON")?;
-        let tron_http = http_only(&config.tron_http, "TRON")?;
+        let solana_rpc = direct(&config.solana_rpc, None);
+        let ethereum_rpc = direct(&config.ethereum_rpc, None);
+        let avalanche_rpc = direct(&config.avalanche_c_rpc, None);
+        let bitcoin_rpc = direct(&config.bitcoin_rpc, Some("bitcoin RPC"));
+        let base_rpc = direct(&config.base_rpc, None);
+        let arbitrum_rpc = direct(&config.arbitrum_rpc, Some("Arbitrum RPC"));
+        let polygon_rpc = direct(&config.polygon_rpc, Some("Polygon RPC"));
+        let bsc_rpc = direct(&config.bsc_rpc, Some("BSC RPC"));
+        let optimism_rpc = direct(&config.optimism_rpc, Some("Optimism RPC"));
+        let kaia_rpc = direct(&config.kaia_rpc, Some("Kaia RPC"));
+        let soneium_rpc = direct(&config.soneium_rpc, Some("Soneium RPC"));
+        let monad_rpc = direct(&config.monad_rpc, Some("Monad RPC"));
+        let hyperliquid_rpc = direct(&config.hyperliquid_rpc, Some("Hyperliquid RPC"));
+        let arc_rpc = direct(&config.arc_rpc, Some("Arc RPC"));
+        let robinhood_rpc = direct(&config.robinhood_rpc, Some("Robinhood RPC"));
+        let near_rpc = direct(&config.near_rpc, Some("NEAR RPC"));
+        let tron_rpc = direct(&config.tron_rpc, Some("TRON"));
+        let tron_http = direct(&config.tron_http, Some("TRON"));
         let sui_grpc_web = config
             .sui_grpc_web
             .as_ref()
-            .map(resolve_sui_grpc_web_endpoint)
-            .transpose()?;
-        Ok(Self {
+            .and_then(|endpoint| keep(&mut mistake, resolve_sui_grpc_web_endpoint(endpoint)));
+        let mut hosted =
+            |value: &str| keep(&mut mistake, endpoint(value, false)).unwrap_or_else(no_endpoint);
+        let resolved = Self {
             api_key: (!api_key.is_empty()).then_some(api_key),
-            endpoint: endpoint(&config.endpoint, false)?,
-            avalanche_endpoint: endpoint(&config.avalanche_endpoint, false)?,
-            account_endpoint: endpoint(&config.account_endpoint, false)?,
-            user_endpoint: endpoint(&config.user_endpoint, false)?,
+            endpoint: hosted(&config.endpoint),
+            avalanche_endpoint: hosted(&config.avalanche_endpoint),
+            account_endpoint: hosted(&config.account_endpoint),
+            user_endpoint: hosted(&config.user_endpoint),
             headers,
             timeout: config.timeout,
             solana_rpc,
             ethereum_rpc,
             avalanche_c_rpc: avalanche_rpc,
             bitcoin_rpc,
-            base_endpoint: endpoint(&config.base_endpoint, false)?,
+            base_endpoint: hosted(&config.base_endpoint),
             base_rpc,
-            arbitrum_endpoint: endpoint(&config.arbitrum_endpoint, false)?,
+            arbitrum_endpoint: hosted(&config.arbitrum_endpoint),
             arbitrum_rpc,
-            polygon_endpoint: endpoint(&config.polygon_endpoint, false)?,
+            polygon_endpoint: hosted(&config.polygon_endpoint),
             polygon_rpc,
-            bsc_endpoint: endpoint(&config.bsc_endpoint, false)?,
+            bsc_endpoint: hosted(&config.bsc_endpoint),
             bsc_rpc,
-            optimism_endpoint: endpoint(&config.optimism_endpoint, false)?,
+            optimism_endpoint: hosted(&config.optimism_endpoint),
             optimism_rpc,
-            kaia_endpoint: endpoint(&config.kaia_endpoint, false)?,
+            kaia_endpoint: hosted(&config.kaia_endpoint),
             kaia_rpc,
-            soneium_endpoint: endpoint(&config.soneium_endpoint, false)?,
+            soneium_endpoint: hosted(&config.soneium_endpoint),
             soneium_rpc,
-            monad_endpoint: endpoint(&config.monad_endpoint, false)?,
+            monad_endpoint: hosted(&config.monad_endpoint),
             monad_rpc,
-            hyperliquid_endpoint: endpoint(&config.hyperliquid_endpoint, false)?,
+            hyperliquid_endpoint: hosted(&config.hyperliquid_endpoint),
             hyperliquid_rpc,
-            arc_endpoint: endpoint(&config.arc_endpoint, false)?,
+            arc_endpoint: hosted(&config.arc_endpoint),
             arc_rpc,
-            robinhood_endpoint: endpoint(&config.robinhood_endpoint, false)?,
+            robinhood_endpoint: hosted(&config.robinhood_endpoint),
             robinhood_rpc,
-            near_endpoint: endpoint(&config.near_endpoint, false)?,
+            near_endpoint: hosted(&config.near_endpoint),
             near_rpc,
-            tron_endpoint: endpoint(&config.tron_endpoint, false)?,
+            tron_endpoint: hosted(&config.tron_endpoint),
             tron_rpc,
             tron_http,
-            sui_endpoint: resolve_sui_hosted_endpoint(&config.sui_endpoint)?,
+            sui_endpoint: keep(
+                &mut mistake,
+                resolve_sui_hosted_endpoint(&config.sui_endpoint),
+            )
+            .unwrap_or_else(no_endpoint),
             sui_grpc_web,
-        })
+        };
+        mistake.map_or(Ok(resolved), Err)
     }
+}
+
+/// Returns a checked value, or keeps the first mistake.
+fn keep<T>(mistake: &mut Option<ErpcError>, checked: Result<T>) -> Option<T> {
+    checked.map_err(|error| mistake.get_or_insert(error)).ok()
+}
+
+/// Stands in for an endpoint that is a mistake, until the mistake is returned.
+fn no_endpoint() -> Url {
+    Url::parse("http://127.0.0.1/").expect("static endpoint")
 }
 
 impl ResolvedErpcClientConfig {

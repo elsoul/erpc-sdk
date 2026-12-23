@@ -1,5 +1,7 @@
 //! The secrets of an endpoint and its headers that errors and debug output must not show.
 
+use std::borrow::Cow;
+
 use percent_encoding::percent_decode_str;
 use reqwest::header::HeaderMap;
 use url::Url;
@@ -11,36 +13,29 @@ pub(crate) fn header_names(headers: &[(String, String)]) -> Vec<&String> {
     headers.iter().map(|(name, _)| name).collect()
 }
 
+/// Adds a value that is not empty and not in the list yet.
+fn add_secret(secrets: &mut Vec<String>, value: Cow<'_, str>) {
+    if !value.is_empty() && !secrets.iter().any(|secret| *secret == value) {
+        secrets.push(value.into_owned());
+    }
+}
+
 pub(super) fn collect_query_values(url: &Url, secrets: &mut Vec<String>) {
     for component in url.query().unwrap_or_default().split('&') {
         let raw_value = component
             .split_once('=')
             .map_or(component, |(_, value)| value);
-        let decoded = percent_decode_str(&raw_value.replace('+', " "))
-            .decode_utf8_lossy()
-            .into_owned();
-        for value in [raw_value.to_owned(), decoded] {
-            if !value.is_empty() && !secrets.contains(&value) {
-                secrets.push(value);
-            }
-        }
+        add_secret(secrets, raw_value.into());
+        let spaced = raw_value.replace('+', " ");
+        add_secret(secrets, percent_decode_str(&spaced).decode_utf8_lossy());
     }
 }
 
 pub(super) fn collect_path_values(url: &Url, secrets: &mut Vec<String>) {
-    for component in url
-        .path()
-        .split('/')
-        .filter(|component| !component.is_empty())
-    {
-        if !secrets.contains(&component.to_owned()) {
-            secrets.push(component.to_owned());
-        }
+    for component in url.path().split('/') {
+        add_secret(secrets, component.into());
         if let Ok(decoded) = percent_decode_str(component).decode_utf8() {
-            let decoded = decoded.into_owned();
-            if !decoded.is_empty() && !secrets.contains(&decoded) {
-                secrets.push(decoded);
-            }
+            add_secret(secrets, decoded);
         }
     }
 }
@@ -93,15 +88,9 @@ fn add_header_redaction_secrets(secrets: &mut Vec<String>, name: &str, value: &s
     if value.is_empty() {
         return;
     }
-    for candidate in [
-        value.to_owned(),
-        format!("{name}: {value}"),
-        format!("{name}:{value}"),
-        format!("{name}={value}"),
-    ] {
-        if !secrets.contains(&candidate) {
-            secrets.push(candidate);
-        }
+    add_secret(secrets, value.into());
+    for separator in [": ", ":", "="] {
+        add_secret(secrets, format!("{name}{separator}{value}").into());
     }
     let mut parts = value.splitn(2, char::is_whitespace);
     let scheme = parts.next().unwrap_or_default();
@@ -118,9 +107,7 @@ fn add_header_redaction_secrets(secrets: &mut Vec<String>, name: &str, value: &s
     else {
         return;
     };
-    if !secrets.iter().any(|secret| secret == component) {
-        secrets.push(component.to_owned());
-    }
+    add_secret(secrets, component.into());
     if !scheme.eq_ignore_ascii_case("basic") {
         return;
     }
@@ -128,15 +115,10 @@ fn add_header_redaction_secrets(secrets: &mut Vec<String>, name: &str, value: &s
     else {
         return;
     };
-    if !secrets.iter().any(|secret| secret == &decoded) {
-        secrets.push(decoded.clone());
-    }
+    add_secret(secrets, decoded.as_str().into());
     if let Some((username, password)) = decoded.split_once(':') {
-        for value in [username, password] {
-            if !value.is_empty() && !secrets.iter().any(|secret| secret == value) {
-                secrets.push(value.to_owned());
-            }
-        }
+        add_secret(secrets, username.into());
+        add_secret(secrets, password.into());
     }
 }
 
