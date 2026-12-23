@@ -148,6 +148,43 @@ async def _run_fixture_case(entry: dict[str, Any]) -> tuple[dict[str, Any], list
     return outcome, trace
 
 
+# What a swap says when one answer of the RPC is not what it asked for, by its place in the trace.
+_ANSWERS = {
+    0: "SWAP_CHAIN_MISMATCH",
+    **dict.fromkeys((1, 9, 10, 15, 18), "SWAP_STATE_STALE"),
+    **dict.fromkeys(range(2, 9), "SWAP_INVALID_POOL_STATE"),
+    **dict.fromkeys((11, 12, 13, 14, 17), "SWAP_INVALID_SIMULATION"),
+    16: "SWAP_INSUFFICIENT_ALLOWANCE",
+}
+
+
+@pytest.mark.parametrize("place", sorted(_ANSWERS))
+async def test_an_answer_of_the_wrong_shape_stops_the_simulation(place: int) -> None:
+    fixture = _load_fixture()
+    if fixture is None:
+        pytest.skip("shared execution fixtures are available only in the repository workspace")
+    entry = next(
+        case for case in fixture["cases"] if case["caseId"] == "simulate-ethereum-weth-usdc-forward"
+    )
+    answers = entry["rpcResponses"]
+    assert len(answers) == len(_ANSWERS)
+    good = answers[place]
+    if isinstance(good, dict):
+        wrong = [None, []]
+        wrong += [{**good, name: value} for name in good for value in (None, 1, "1", "0x", "0xg")]
+        wrong += [{**good, "hash": good["hash"][:-1]}, {**good, "number": "0x01"}]
+    else:
+        wrong = [None, 1, good[2:], good + "0", good + "g0", "0X" + good[2:], " " + good]
+        if len(good) == 66:
+            wrong += [good[:-2], good + "00"]
+        if place in {4, 5, 6, 7, 12, 13}:
+            wrong += ["0x01" + good[4:]]
+    for answer in wrong:
+        changed = {**entry, "rpcResponses": [*answers[:place], answer, *answers[place + 1 :]]}
+        outcome, _ = await _run_fixture_case(changed)
+        assert outcome == {"kind": "sdk-error", "code": _ANSWERS[place]}, answer
+
+
 def _expected_outcome(entry: dict[str, Any]) -> dict[str, Any]:
     expected = json.loads(json.dumps(entry["outcome"]))
     if expected.get("kind") != "success" or not isinstance(expected.get("value"), dict):
