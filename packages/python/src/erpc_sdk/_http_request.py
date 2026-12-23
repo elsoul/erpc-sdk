@@ -37,19 +37,22 @@ def _response_json(response: httpx.Response) -> object:
     return value
 
 
-def _direct_headers(headers: Mapping[str, str]) -> httpx.Headers:
-    """Build direct headers without retaining native construction errors."""
+def _request_headers(
+    headers: Mapping[str, str],
+    *,
+    owner: str = "HTTP",
+    content_type: str = "application/json",
+) -> httpx.Headers:
+    """Build the headers of one request without retaining native construction errors."""
     construction_error: ErpcConfigError | None = None
     try:
-        result = httpx.Headers(headers)
+        result = httpx.Headers(dict(headers))
     except (TypeError, UnicodeError, ValueError):
-        construction_error = ErpcConfigError(
-            "direct endpoint headers must contain valid HTTP values"
-        )
+        construction_error = ErpcConfigError(f"{owner} headers must contain valid HTTP values")
     if construction_error is not None:
         raise construction_error
-    result["accept"] = "application/json"
-    result["content-type"] = "application/json"
+    result["accept"] = content_type
+    result["content-type"] = content_type
     return result
 
 
@@ -65,33 +68,36 @@ def _direct_request(endpoint: str, headers: httpx.Headers, body: object) -> http
     return request
 
 
-async def _wait(awaitable: Awaitable[T], timeout: float, options: RequestOptions) -> T:
-    request_task = asyncio.ensure_future(awaitable)
+async def _run_with_deadline(
+    awaitable: Awaitable[T], timeout: float, options: RequestOptions
+) -> T:
+    """Wait for one awaitable under one total timeout and cancellation scope."""
+    task = asyncio.ensure_future(awaitable)
     cancel_task: asyncio.Task[bool] | None = None
     try:
         async with asyncio.timeout(timeout):
             if options.cancel_event is None:
-                return await request_task
+                return await task
             if options.cancel_event.is_set():
-                request_task.cancel()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
                 raise ErpcAbortedError
             cancel_task = asyncio.create_task(options.cancel_event.wait())
-            done, _ = await asyncio.wait(
-                {request_task, cancel_task}, return_when=asyncio.FIRST_COMPLETED
-            )
+            done, _ = await asyncio.wait({task, cancel_task}, return_when=asyncio.FIRST_COMPLETED)
             if cancel_task in done:
-                request_task.cancel()
-                await asyncio.gather(request_task, return_exceptions=True)
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
                 raise ErpcAbortedError
             cancel_task.cancel()
-            return await request_task
+            return await task
     except TimeoutError:
-        request_task.cancel()
-        await asyncio.gather(request_task, return_exceptions=True)
-        raise ErpcTimeoutError(timeout) from None
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
     finally:
         if cancel_task is not None and not cancel_task.done():
             cancel_task.cancel()
+    # Raised here, outside the handler, so that it does not hold the native error.
+    raise ErpcTimeoutError(timeout)
 
 
 def _hosted_request(
@@ -123,7 +129,7 @@ async def _send_once(
     response: httpx.Response | None = None
     failure: ErpcTransportError | None = None
     try:
-        response = await _wait(
+        response = await _run_with_deadline(
             client.send(
                 request,
                 auth=None if direct else httpx.USE_CLIENT_DEFAULT,

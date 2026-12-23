@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from .._base58 import _base58_encode
 from ..bridge._errors import BridgeError, BridgeErrorCode
-from ..bridge._request import ETHEREUM_CHAIN_ID
-from ..bridge._wire import _base58_decode, _base58_encode
+from ..bridge._request import ETHEREUM_CHAIN_ID, UINT64_MAX
+from ..bridge._wire import _base58_decode
 from ._encoding import _concat, _hex_to_bytes, _local_invalid
 from ._types import (
     EVM_ADDRESS_RE,
     SOLANA_ASSOCIATED_TOKEN_PROGRAM,
     SOLANA_TOKEN_PROGRAM,
-    UINT64_MAX,
     UINT64_RE,
 )
 
@@ -26,6 +26,7 @@ def _normalize_evm_address(value: object) -> str:
 
 
 def _base58_decode_local(value: object) -> bytes:
+    """Decode the 32 bytes of an address, of which only the canonical text is accepted."""
     if not isinstance(value, str) or not value:
         _local_invalid()
     try:
@@ -34,16 +35,10 @@ def _base58_decode_local(value: object) -> bytes:
         _local_invalid()
 
 
-def _base58_encode_local(value: bytes) -> str:
-    return _base58_encode(value)
-
-
 def _canonical_solana_address(value: object) -> str:
     if not isinstance(value, str):
         _local_invalid()
-    raw = _base58_decode_local(value)
-    if len(raw) != 32 or _base58_encode_local(raw) != value:
-        _local_invalid()
+    _base58_decode_local(value)
     return value
 
 
@@ -63,7 +58,7 @@ def _word_address(value: str) -> bytes:
 def _native_address_bytes(value: str, chain_id: str) -> bytes:
     if chain_id == ETHEREUM_CHAIN_ID:
         return _word_address(value)
-    return _base58_decode_local(_canonical_solana_address(value))
+    return _base58_decode_local(value)
 
 
 # Field arithmetic below is only the bounded Edwards decompression predicate
@@ -102,23 +97,19 @@ def _find_program_address(seeds: Sequence[bytes], program_id: str) -> tuple[str,
     if len(seeds) > 16 or any(len(seed) > 32 for seed in seeds):
         _local_invalid()
     program = _base58_decode_local(program_id)
-    if len(program) != 32:
-        _local_invalid()
     suffix = b"ProgramDerivedAddress"
     import hashlib
 
     for bump in range(255, -1, -1):
         candidate = hashlib.sha256(_concat(*seeds, bytes([bump]), program, suffix)).digest()
         if not _is_on_curve_zip215(candidate):
-            return _base58_encode_local(candidate), bump
+            return _base58_encode(candidate), bump
     _local_invalid()
 
 
 def _associated_token_address(owner: str, mint: str, allow_owner_off_curve: bool) -> str:
     owner_bytes = _base58_decode_local(owner)
     mint_bytes = _base58_decode_local(mint)
-    if len(owner_bytes) != 32 or len(mint_bytes) != 32:
-        _local_invalid()
     if not allow_owner_off_curve and not _is_on_curve_zip215(owner_bytes):
         _local_invalid()
     return _find_program_address(

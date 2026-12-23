@@ -41,7 +41,6 @@ from ._types import (
     LocalRuntime,
     MayanSwiftV2LocalSourceSwapPlan,
     MayanSwiftV2SourceSwapPlan,
-    _LocalTransportError,
     _LocalValidationError,
 )
 
@@ -244,7 +243,7 @@ async def prepare_source_swap(
         except BridgeError as error:
             source_failure_code = error.code
             source_failure_status = error.status
-        except (_LocalValidationError, _LocalTransportError):
+        except _LocalValidationError:
             source_failure_code = BridgeErrorCode.LOCAL_PLAN_INVALID
         except Exception:
             source_failure_code = BridgeErrorCode.LOCAL_PLAN_INVALID

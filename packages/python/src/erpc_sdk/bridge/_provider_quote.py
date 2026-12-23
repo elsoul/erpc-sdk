@@ -18,7 +18,6 @@ from ._request import (
     MAX_RAW_QUOTE_BYTES,
     MAX_SAFE_INTEGER,
     SOLANA_JUPITER_V6,
-    _normalize_canonical_uint64,
     _normalize_evm_address,
     _normalize_positive_uint64,
 )
@@ -69,13 +68,9 @@ def _provider_integer(node: _JsonNode, key: str) -> int:
     return int(value)
 
 
-def _provider_uint64(node: _JsonNode, key: str, *, positive: bool) -> tuple[str, int]:
+def _provider_positive_uint64(node: _JsonNode, key: str) -> tuple[str, int]:
     value = _required_node(node, key).value
-    return (
-        _normalize_positive_uint64(value, BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-        if positive
-        else _normalize_canonical_uint64(value, BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-    )
+    return _normalize_positive_uint64(value, BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
 
 
 def _provider_address_matches(value: object, expected: str) -> bool:
@@ -157,21 +152,17 @@ def _validate_provider_quote(
         _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
     if _provider_boolean(node, "onlyBridging"):
         _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-    effective_amount, _ = _provider_uint64(node, "effectiveAmountIn64", positive=True)
+    effective_amount, _ = _provider_positive_uint64(node, "effectiveAmountIn64")
     if effective_amount != request["amountIn"]:
         _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-    expected_amount, expected_value = _provider_uint64(
-        node, "expectedAmountOutBaseUnits", positive=True
-    )
-    minimum_amount, minimum_value = _provider_uint64(
-        node, "minAmountOutBaseUnits", positive=True
-    )
-    minimum_received, minimum_received_value = _provider_uint64(
-        node, "minReceivedBaseUnits", positive=True
+    expected_amount, expected_value = _provider_positive_uint64(node, "expectedAmountOutBaseUnits")
+    minimum_amount, minimum_value = _provider_positive_uint64(node, "minAmountOutBaseUnits")
+    minimum_received, minimum_received_value = _provider_positive_uint64(
+        node, "minReceivedBaseUnits"
     )
     if minimum_value > expected_value or minimum_received_value > minimum_value:
         _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-    deadline, deadline_value = _provider_uint64(node, "deadline64", positive=True)
+    deadline, deadline_value = _provider_positive_uint64(node, "deadline64")
     _ensure_quote_deadline(deadline_value, config.minimum_quote_validity_seconds)
 
     source_token = _required_node(node, "fromToken")

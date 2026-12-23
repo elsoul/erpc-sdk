@@ -39,13 +39,6 @@ def _direct_url(value: object, *, websocket: bool) -> str:
     parsed = _split_url(value)
     if parsed is None or not parsed.scheme or not parsed.netloc or not parsed.hostname:
         raise ErpcConfigError("direct endpoint must be an absolute URL")
-    if parsed.scheme.lower() not in (("ws", "wss") if websocket else ("http", "https")):
-        message = (
-            "direct endpoint must use HTTP(S)"
-            if not websocket
-            else "direct endpoint must use WS(S)"
-        )
-        raise ErpcConfigError(message)
     # urlsplit exposes userinfo through username/password, but checking the
     # authority itself also catches an empty `@` prefix.
     if "@" in parsed.netloc or parsed.username is not None or parsed.password is not None:
@@ -143,9 +136,9 @@ def normalize_endpoint(value: str, *, local_http_only: bool = False) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
-def _normalize_new_hosted_endpoint(value: object, field_name: str) -> str:
-    """Normalize a sealed-client hosted root without retaining userinfo."""
-    message = f"{field_name} must be an absolute HTTP(S) URL"
+def _http_url(value: object, name: str) -> tuple[str, SplitResult]:
+    """Return a plain HTTP(S) URL and its parts, or refuse it without retaining userinfo."""
+    message = f"{name} must be an absolute HTTP(S) URL"
     if not isinstance(value, str):
         raise ErpcConfigError(message)
     candidate = value.strip()
@@ -161,6 +154,12 @@ def _normalize_new_hosted_endpoint(value: object, field_name: str) -> str:
         or parsed.password is not None
     ):
         raise ErpcConfigError(message)
+    return candidate, parsed
+
+
+def _normalize_new_hosted_endpoint(value: object, field_name: str) -> str:
+    """Normalize a sealed-client hosted root."""
+    _, parsed = _http_url(value, field_name)
     path = parsed.path.rstrip("/") or "/"
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
@@ -179,6 +178,27 @@ def websocket_url(endpoint: str, api_key: str, path: str = "") -> str:
     return urlunsplit((scheme, parsed.netloc, parsed.path, query, ""))
 
 
+def _checked_headers(headers: object, owner: str) -> dict[str, str]:
+    """Copy the headers of one endpoint, which must be ones that HTTP can carry."""
+    if not isinstance(headers, Mapping):
+        raise ErpcConfigError(f"{owner} headers must be a mapping")
+    if not all(
+        isinstance(name, str)
+        and name
+        and name.isascii()
+        and all(character.isalnum() or character in "!#$%&'*+-.^_`|~" for character in name)
+        and isinstance(value, str)
+        and value.isascii()
+        and all(
+            ord(character) >= 0x20 and ord(character) != 0x7F or character == "\t"
+            for character in value
+        )
+        for name, value in headers.items()
+    ):
+        raise ErpcConfigError(f"{owner} headers must contain valid HTTP values")
+    return dict(headers)
+
+
 @dataclass(frozen=True, repr=False, slots=True)
 class RpcEndpointConfig:
     """A caller-owned direct JSON-RPC HTTP/WebSocket endpoint."""
@@ -195,23 +215,7 @@ class RpcEndpointConfig:
                 "websocket_url",
                 _direct_url(self.websocket_url, websocket=True),
             )
-        if not isinstance(self.headers, Mapping):
-            raise ErpcConfigError("direct endpoint headers must be a mapping")
-        if not all(
-            isinstance(name, str)
-            and name
-            and name.isascii()
-            and all(character.isalnum() or character in "!#$%&'*+-.^_`|~" for character in name)
-            and isinstance(value, str)
-            and value.isascii()
-            and all(
-                ord(character) >= 0x20 and ord(character) != 0x7F or character == "\t"
-                for character in value
-            )
-            for name, value in self.headers.items()
-        ):
-            raise ErpcConfigError("direct endpoint headers must contain valid HTTP values")
-        object.__setattr__(self, "headers", dict(self.headers))
+        object.__setattr__(self, "headers", _checked_headers(self.headers, "direct endpoint"))
 
     def __repr__(self) -> str:
         websocket = None if self.websocket_url is None else _origin_url(self.websocket_url)
@@ -219,27 +223,6 @@ class RpcEndpointConfig:
             f"RpcEndpointConfig(http_url={_origin_url(self.http_url)!r}, "
             f"websocket_url={websocket!r}, header_names={list(self.headers)!r})"
         )
-
-
-def _sui_base_url(value: object) -> str:
-    """Validate a direct Sui gRPC-Web prefix without rewriting its target."""
-    message = "Sui gRPC-Web endpoint must be an absolute HTTP(S) URL"
-    if not isinstance(value, str):
-        raise ErpcConfigError(message)
-    candidate = value.strip()
-    parsed = _split_url(candidate)
-    if (
-        parsed is None
-        or "#" in candidate
-        or parsed.scheme.lower() not in {"http", "https"}
-        or not parsed.netloc
-        or not parsed.hostname
-        or "@" in parsed.netloc
-        or parsed.username is not None
-        or parsed.password is not None
-    ):
-        raise ErpcConfigError(message)
-    return candidate
 
 
 @dataclass(frozen=True, repr=False, slots=True)
@@ -250,24 +233,10 @@ class SuiGrpcWebEndpointConfig:
     headers: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "base_url", _sui_base_url(self.base_url))
-        if not isinstance(self.headers, Mapping):
-            raise ErpcConfigError("Sui gRPC-Web endpoint headers must be a mapping")
-        if not all(
-            isinstance(name, str)
-            and name
-            and name.isascii()
-            and all(character.isalnum() or character in "!#$%&'*+-.^_`|~" for character in name)
-            and isinstance(value, str)
-            and value.isascii()
-            and all(
-                ord(character) >= 0x20 and ord(character) != 0x7F or character == "\t"
-                for character in value
-            )
-            for name, value in self.headers.items()
-        ):
-            raise ErpcConfigError("Sui gRPC-Web endpoint headers must contain valid HTTP values")
-        object.__setattr__(self, "headers", dict(self.headers))
+        # The target is checked, but not rewritten.
+        base_url, _ = _http_url(self.base_url, "Sui gRPC-Web endpoint")
+        object.__setattr__(self, "base_url", base_url)
+        object.__setattr__(self, "headers", _checked_headers(self.headers, "Sui gRPC-Web endpoint"))
 
     def __repr__(self) -> str:
         public = _origin_url(self.base_url)

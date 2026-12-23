@@ -40,8 +40,6 @@ MAX_JSON_DEPTH: Final = 32
 MAX_QUOTES: Final = 16
 UINT64_MAX: Final = (1 << 64) - 1
 MAX_SAFE_INTEGER: Final = (1 << 53) - 1
-BASE58_ALPHABET: Final = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-BASE58_INDEX: Final = {character: index for index, character in enumerate(BASE58_ALPHABET)}
 BASE_DEPENDENCIES: Final = [
     "mayan-hosted-quote-api",
     "mayan-hosted-transaction-builder",
@@ -66,11 +64,6 @@ _QUOTE_ID_RE = re.compile(r"0x[0-9a-fA-F]{32}")
 _EVM_SIGNATURE_RE = re.compile(r"0x[0-9a-fA-F]{130}")
 _HEX_BYTES_RE = re.compile(r"0x[0-9a-fA-F]*")
 _POSITIVE_UINT64_RE = re.compile(r"[1-9][0-9]*")
-_CANONICAL_UINT64_RE = re.compile(r"(?:0|[1-9][0-9]*)")
-
-
-def _is_mapping(value: object) -> bool:
-    return isinstance(value, Mapping)
 
 
 def _mapping(value: object, code: BridgeErrorCode) -> Mapping[str, object]:
@@ -110,18 +103,6 @@ def _normalize_positive_uint64(
         _fail(code)
     parsed = int(source, 10)
     if parsed <= 0 or parsed > UINT64_MAX:
-        _fail(code)
-    return source, parsed
-
-
-def _normalize_canonical_uint64(
-    value: object, code: BridgeErrorCode
-) -> tuple[str, int]:
-    source = _require_string(value, code)
-    if len(source) > 20 or _CANONICAL_UINT64_RE.fullmatch(source) is None:
-        _fail(code)
-    parsed = int(source, 10)
-    if parsed > UINT64_MAX:
         _fail(code)
     return source, parsed
 

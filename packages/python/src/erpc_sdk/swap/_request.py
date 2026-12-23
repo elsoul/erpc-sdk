@@ -8,15 +8,9 @@ from typing import Final
 
 from ..dex_catalog import DEX_CHAIN_IDS, get_dex_deployment, get_pool_definition
 from ..token_catalog import get_token_deployment
-from ._abi import _EVM_ADDRESS, _UINT256_MAX, _as_mapping, _ensure_uint256
+from ._abi import _EVM_ADDRESS, _as_mapping, _parse_decimal_quantity
 from ._capabilities import SUPPORTED_QUOTE_ADAPTER, _matches_supported_quote_capability
-from ._errors import (
-    SwapExecutionErrorCode,
-    SwapQuoteError,
-    SwapQuoteErrorCode,
-    _execution_fail,
-    _fail,
-)
+from ._errors import SwapExecutionErrorCode, SwapQuoteError, SwapQuoteErrorCode, _fail
 from ._types import (
     _ExecutionRequestSnapshot,
     _Freshness,
@@ -25,7 +19,6 @@ from ._types import (
 )
 
 _DEFAULT_FRESHNESS = _Freshness(120, 3, 5)
-_UINT256_DECIMAL = re.compile(r"[1-9][0-9]*")
 _OPAQUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
 _KNOWN_CHAIN_IDS: Final[frozenset[str]] = frozenset(
     {DEX_CHAIN_IDS["ethereum"], DEX_CHAIN_IDS["solana"], DEX_CHAIN_IDS["avalancheC"]}
@@ -52,18 +45,6 @@ _EXECUTION_QUOTE_KEYS: Final[tuple[str, ...]] = (
     "amountIn",
     "freshness",
 )
-
-
-def _parse_amount(value: str) -> int:
-    if len(value) > 78 or _UINT256_DECIMAL.fullmatch(value) is None:
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-    try:
-        parsed = int(value, 10)
-    except ValueError:
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-    if parsed <= 0:
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-    return _ensure_uint256(parsed, SwapQuoteErrorCode.INVALID_ARGUMENT)
 
 
 def _normalize_freshness(value: object) -> _Freshness:
@@ -134,7 +115,9 @@ def _normalize_request(request: object) -> _NormalizedRequest:
 
     freshness_value = mapping["freshness"] if "freshness" in mapping else _MISSING
     freshness = _normalize_freshness(freshness_value)
-    amount_in = _parse_amount(values["amountIn"])
+    amount_in = _parse_decimal_quantity(
+        values["amountIn"], SwapQuoteErrorCode.INVALID_ARGUMENT, minimum=1
+    )
     chain_id = values["chainId"]
     if chain_id not in _KNOWN_CHAIN_IDS:
         _fail(SwapQuoteErrorCode.UNSUPPORTED_CHAIN)
@@ -187,7 +170,6 @@ def _normalize_request(request: object) -> _NormalizedRequest:
         pool_definition_id=values["poolDefinitionId"],
         input_token_deployment_id=values["inputTokenDeploymentId"],
         output_token_deployment_id=values["outputTokenDeploymentId"],
-        amount_in_text=values["amountIn"],
         amount_in=amount_in,
         freshness=freshness,
         pool=pool,
@@ -202,7 +184,7 @@ def _snapshot_execution_request(request: object) -> _ExecutionRequestSnapshot:
     if mapping is None or any(
         not isinstance(key, str) or key not in _EXECUTION_REQUEST_KEYS for key in mapping
     ):
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
 
     quote_request: dict[str, object] = {}
     for key in _EXECUTION_QUOTE_KEYS:
@@ -227,33 +209,17 @@ def _snapshot_execution_request(request: object) -> _ExecutionRequestSnapshot:
 
 def _normalize_execution_address(value: object) -> str:
     if not isinstance(value, str) or _EVM_ADDRESS.fullmatch(value) is None:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
     normalized = value.lower()
     if normalized == "0x" + "0" * 40:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
     return normalized
 
 
 def _normalize_execution_slippage(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > 9999:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
     return value
-
-
-def _parse_execution_deadline(value: object) -> tuple[str, int]:
-    if (
-        not isinstance(value, str)
-        or len(value) > 78
-        or _UINT256_DECIMAL.fullmatch(value) is None
-    ):
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
-    try:
-        parsed = int(value, 10)
-    except ValueError:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
-    if parsed <= 0 or parsed > _UINT256_MAX:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
-    return value, parsed
 
 
 def _normalize_execution_request(
@@ -264,13 +230,15 @@ def _normalize_execution_request(
     sender = _normalize_execution_address(snapshot.sender)
     recipient = _normalize_execution_address(snapshot.recipient)
     slippage_bps = _normalize_execution_slippage(snapshot.slippage_bps)
-    deadline, deadline_value = _parse_execution_deadline(snapshot.deadline)
+    deadline_value = _parse_decimal_quantity(
+        snapshot.deadline, SwapExecutionErrorCode.INVALID_ARGUMENT, minimum=1
+    )
 
     # Reject an already-expired deadline before the first RPC. The quote block
     # timestamp and completion clock are checked again after their reads.
     now = current_clock()
     if deadline_value <= now:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
 
     try:
         normalized = _normalize_request(snapshot.quote_request)
@@ -281,7 +249,7 @@ def _normalize_execution_request(
             SwapQuoteErrorCode.UNSUPPORTED_TOKEN,
             SwapQuoteErrorCode.UNSUPPORTED_TOKEN_STANDARD,
         }:
-            _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+            _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
         raise
 
     return _NormalizedExecutionRequest(
@@ -289,6 +257,6 @@ def _normalize_execution_request(
         sender=sender,
         recipient=recipient,
         slippage_bps=slippage_bps,
-        deadline=deadline,
+        deadline=str(deadline_value),
         deadline_value=deadline_value,
     )

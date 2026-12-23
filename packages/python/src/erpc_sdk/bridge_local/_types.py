@@ -158,14 +158,6 @@ class _LocalValidationError(Exception):
     """Internal marker for a local plan/build validation failure."""
 
 
-class _LocalTransportError(Exception):
-    """Internal marker for a sanitized source transport failure."""
-
-
-class _SourceResponseInvalidError(Exception):
-    """Internal marker for a malformed or oversized source response."""
-
-
 ETHEREUM_FORWARDER_PROVIDER: Final = "0x337685fdaB40D39bd02028545a4FfA7D287cC3E2"
 SOLANA_TOKEN_PROGRAM: Final = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 SOLANA_ASSOCIATED_TOKEN_PROGRAM: Final = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
@@ -205,16 +197,12 @@ EVM_SOURCE_SWAP_SELECTOR: Final = "0x3f0bde25"
 SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT: Final = "https://price-api.mayan.finance/v3"
 MAYAN_REFERENCE_COMMIT: Final = "c4c98031aaad9264d17630d7b4de0cb18688cf78"
 MAYAN_ORACLE_SDK_VERSION: Final = "15_2_2"
-MAX_RESPONSE_BYTES: Final = 1024 * 1024
-MAX_JSON_DEPTH: Final = 32
 MAX_ROUTER_CALLDATA_BYTES: Final = 16_384
 MAX_SOLANA_SWAP_ACCOUNTS: Final = 64
 MAX_SOLANA_SWAP_DATA_BYTES: Final = 4096
 MAX_LOOKUP_TABLES: Final = 8
 MAX_LOOKUP_TABLE_ADDRESSES: Final = 256
 MAX_SOLANA_TRANSACTION_BYTES: Final = 1232
-UINT64_MAX: Final = (1 << 64) - 1
-MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 EVM_ADDRESS_RE: Final = re.compile(r"0x[0-9a-fA-F]{40}")
 HEX_BYTES_RE: Final = re.compile(r"0x(?:[0-9a-fA-F]{2})*")
 UINT64_RE: Final = re.compile(r"(?:0|[1-9][0-9]*)")

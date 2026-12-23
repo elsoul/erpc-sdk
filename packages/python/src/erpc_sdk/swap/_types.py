@@ -8,7 +8,6 @@ from typing import Literal, NotRequired, TypedDict
 
 from .._token_catalog_data import TokenDeployment
 from ..dex_catalog import DexDeployment, PoolDefinition
-from ..transport import HttpJsonRpcTransport
 
 
 class SwapFreshness(TypedDict, total=False):
@@ -148,7 +147,6 @@ class _NormalizedRequest:
     pool_definition_id: str
     input_token_deployment_id: str
     output_token_deployment_id: str
-    amount_in_text: str
     amount_in: int
     freshness: _Freshness
     pool: PoolDefinition
@@ -198,9 +196,7 @@ class _NormalizedExecutionRequest:
 
 @dataclass(frozen=True, slots=True)
 class _PreparedExecutionContext:
-    normalized: _NormalizedExecutionRequest
     capability: Mapping[str, object]
-    transport: HttpJsonRpcTransport
     state: _EvmState
     quote: ExactInputQuoteResult
     preparation: ExactInputSwapPreparation

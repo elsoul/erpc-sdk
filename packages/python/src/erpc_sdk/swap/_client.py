@@ -6,10 +6,9 @@ import time
 from collections.abc import Callable
 
 from ..dex_catalog import DEX_CHAIN_IDS
-from ..errors import ErpcAbortedError
 from ..transport import HttpJsonRpcTransport
 from ..types import DEFAULT_REQUEST_OPTIONS, RequestOptions
-from ._capabilities import SUPPORTED_QUOTE_ADAPTER, _execution_capability_for
+from ._capabilities import _execution_capability_for
 from ._errors import SwapQuoteErrorCode, _fail
 from ._execution import _prepare_execution_context
 from ._quote import _calculate_quote, _quote_result
@@ -51,20 +50,7 @@ class SwapClient:
         """Read a consistent EVM V2 snapshot and calculate an exact-input quote."""
 
         normalized = _normalize_request(request)
-        if (
-            normalized.pool.adapter.kind != SUPPORTED_QUOTE_ADAPTER
-            or normalized.dex.adapter_kind != SUPPORTED_QUOTE_ADAPTER
-        ):
-            _fail(SwapQuoteErrorCode.UNSUPPORTED_ADAPTER)
-        if normalized.chain_id == DEX_CHAIN_IDS["ethereum"]:
-            transport = self._ethereum
-        elif normalized.chain_id == DEX_CHAIN_IDS["avalancheC"]:
-            transport = self._avalanche
-        else:
-            _fail(SwapQuoteErrorCode.UNSUPPORTED_ADAPTER)
-
-        if options.cancel_event is not None and options.cancel_event.is_set():
-            raise ErpcAbortedError()
+        transport = self._transport_for_normalized(normalized)
         state = await _read_evm_state(transport, normalized, options, self._current_clock_seconds)
         # Recheck immediately before decoding/calculating the result so a
         # test clock or a moving wall clock cannot silently age the quote.

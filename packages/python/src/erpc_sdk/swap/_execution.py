@@ -13,18 +13,19 @@ from ..transport import HttpJsonRpcTransport
 from ..types import RequestOptions
 from ._abi import (
     _EVM_ADDRESS,
-    _HEX_BYTES,
     _ROUTER_FACTORY_SELECTOR,
     _ROUTER_GET_AMOUNTS_OUT_SELECTOR,
     _abi_call,
+    _address_word,
     _block_header,
     _encode_address_argument,
     _ensure_uint256,
     _parse_decimal_quantity,
+    _parse_hex_bytes,
     _rpc_request,
     _rpc_selector,
 )
-from ._errors import SwapExecutionErrorCode, SwapQuoteErrorCode, _execution_fail
+from ._errors import SwapExecutionErrorCode, SwapQuoteErrorCode, _fail
 from ._quote import _calculate_quote, _quote_result
 from ._state import _assert_freshness, _read_evm_state
 from ._types import (
@@ -38,52 +39,14 @@ from ._types import (
 )
 
 
-def _parse_execution_hex_bytes(
-    value: object,
-    expected_bytes: int | None = None,
-    code: SwapExecutionErrorCode = SwapExecutionErrorCode.INVALID_SIMULATION,
-) -> str:
-    if not isinstance(value, str) or _HEX_BYTES.fullmatch(value) is None or len(value) % 2 != 0:
-        _execution_fail(code)
-    if expected_bytes is not None and len(value) != expected_bytes * 2 + 2:
-        _execution_fail(code)
-    return value.lower()
-
-
-def _execution_address_word(
-    value: object,
-    code: SwapExecutionErrorCode = SwapExecutionErrorCode.INVALID_SIMULATION,
-) -> str:
-    word = _parse_execution_hex_bytes(value, 32, code)[2:]
-    if not word.startswith("0" * 24) or _EVM_ADDRESS.fullmatch("0x" + word[24:]) is None:
-        _execution_fail(code)
-    return "0x" + word[24:]
-
-
-def _execution_uint_word(
-    value: object,
-    code: SwapExecutionErrorCode = SwapExecutionErrorCode.INVALID_SIMULATION,
-) -> int:
-    return int(_parse_execution_hex_bytes(value, 32, code)[2:], 16)
-
-
 def _execution_uint_array_of_two(value: object) -> tuple[int, int]:
-    payload = _parse_execution_hex_bytes(value)[2:]
     # offset, length, and two values are exactly four ABI words. Reject both
     # truncated and trailing data instead of silently accepting a prefix.
-    if len(payload) != 256:
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
-    try:
-        offset = int(payload[0:64], 16)
-        length = int(payload[64:128], 16)
-    except ValueError:
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+    payload = _parse_hex_bytes(value, 128, SwapExecutionErrorCode.INVALID_SIMULATION)[2:]
+    offset, length, first, second = (int(payload[at : at + 64], 16) for at in range(0, 256, 64))
     if offset != 0x20 or length != 2:
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
-    return (
-        _execution_uint_word("0x" + payload[128:192]),
-        _execution_uint_word("0x" + payload[192:256]),
-    )
+        _fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+    return first, second
 
 
 def _encode_execution_uint256_word(value: int) -> str:
@@ -93,7 +56,7 @@ def _encode_execution_uint256_word(value: int) -> str:
 
 def _execution_token_address(token: TokenDeployment) -> str:
     if token.address is None or _EVM_ADDRESS.fullmatch(token.address) is None:
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+        _fail(SwapExecutionErrorCode.INVALID_SIMULATION)
     return token.address.lower()
 
 
@@ -135,7 +98,7 @@ def _assert_execution_deadline(
     completion_clock: int,
 ) -> None:
     if execution.deadline_value <= quote_timestamp or execution.deadline_value <= completion_clock:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
 
 
 def _build_execution_preparation(
@@ -153,11 +116,11 @@ def _build_execution_preparation(
     _ensure_uint256(product, SwapQuoteErrorCode.ARITHMETIC)
     minimum_amount_out = product // 10000
     if minimum_amount_out <= 0:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
 
     router_address = capability.get("routerAddress")
     if not isinstance(router_address, str):
-        _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+        _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
     transaction: ExactInputSwapTransaction = {
         "kind": "evm-unsigned-transaction",
         "chainId": quote["chainId"],
@@ -231,7 +194,7 @@ async def _prepare_execution_context(
         fee_denominator,
     )
     if execution.deadline_value <= state.initial.timestamp:
-        _execution_fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
+        _fail(SwapExecutionErrorCode.INVALID_ARGUMENT)
 
     input_address = _execution_token_address(execution.normalized.input_token)
     output_address = _execution_token_address(execution.normalized.output_token)
@@ -243,7 +206,7 @@ async def _prepare_execution_context(
         or not isinstance(factory_address, str)
         or not isinstance(wrapped_selector, str)
     ):
-        _execution_fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
+        _fail(SwapExecutionErrorCode.UNSUPPORTED_EXECUTION)
     selector = _rpc_selector(state.initial.block_hash)
 
     router_code_raw = await _rpc_request(
@@ -252,9 +215,11 @@ async def _prepare_execution_context(
         [router_address, selector],
         options,
     )
-    router_code = _parse_execution_hex_bytes(router_code_raw)
+    router_code = _parse_hex_bytes(
+        router_code_raw, code=SwapExecutionErrorCode.INVALID_SIMULATION
+    )
     if len(router_code) <= 2:
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+        _fail(SwapExecutionErrorCode.INVALID_SIMULATION)
 
     router_factory_raw = await _rpc_request(
         transport,
@@ -262,9 +227,9 @@ async def _prepare_execution_context(
         [_abi_call(router_address, _ROUTER_FACTORY_SELECTOR), selector],
         options,
     )
-    router_factory = _execution_address_word(router_factory_raw)
+    router_factory = _address_word(router_factory_raw, SwapExecutionErrorCode.INVALID_SIMULATION)
     if router_factory != factory_address:
-        _execution_fail(SwapExecutionErrorCode.PROGRAM_MISMATCH)
+        _fail(SwapExecutionErrorCode.PROGRAM_MISMATCH)
 
     wrapped_native_raw = await _rpc_request(
         transport,
@@ -272,9 +237,9 @@ async def _prepare_execution_context(
         [_abi_call(router_address, wrapped_selector), selector],
         options,
     )
-    wrapped_native = _execution_address_word(wrapped_native_raw)
+    wrapped_native = _address_word(wrapped_native_raw, SwapExecutionErrorCode.INVALID_SIMULATION)
     if wrapped_native != capability.get("wrappedNativeTokenAddress"):
-        _execution_fail(SwapExecutionErrorCode.PROGRAM_MISMATCH)
+        _fail(SwapExecutionErrorCode.PROGRAM_MISMATCH)
 
     amounts_out_raw = await _rpc_request(
         transport,
@@ -298,7 +263,7 @@ async def _prepare_execution_context(
         SwapQuoteErrorCode.ARITHMETIC,
     )
     if amounts_out != (execution.normalized.amount_in, quote_amount_out):
-        _execution_fail(SwapExecutionErrorCode.INVALID_SIMULATION)
+        _fail(SwapExecutionErrorCode.INVALID_SIMULATION)
 
     latest_after_router_reads = _block_header(
         await _rpc_request(
@@ -320,9 +285,7 @@ async def _prepare_execution_context(
         current_clock(),
     )
     return _PreparedExecutionContext(
-        normalized=execution,
         capability=capability,
-        transport=transport,
         state=state,
         quote=quote,
         preparation=preparation,

@@ -5,21 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import TypeAlias, TypeVar, cast
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from ._exact_json import encode_exact_json, parse_exact_json
-from ._http_post import _origin_root, _post_once, _validate_http_url
+from ._exact_json import parse_exact_json
+from ._http_post import _JsonRpcServiceTransport, _validate_http_url, _with_api_key
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
-from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
-from .errors import (
-    ErpcConfigError,
-    ErpcInvalidResponseError,
-    ErpcJsonRpcError,
-    ErpcNotConfiguredError,
-    redact_text,
-)
+from .config import RpcEndpointConfig, hosted_redactions
+from .errors import ErpcInvalidResponseError, ErpcJsonRpcError, redact_text, redact_value
 from .near_references import NEAR_SELECTORS
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions, RpcBatchCall
 
@@ -50,27 +43,6 @@ def _ordinary_integer_token(token: _NearIntegerToken) -> int:
         raise ErpcInvalidResponseError()
     assert value is not None
     return value
-
-
-def _set_api_key(value: str, api_key: str) -> str:
-    parsed = urlsplit(value)
-    pairs = [
-        (name, item)
-        for name, item in parse_qsl(parsed.query, keep_blank_values=True)
-        if name.lower() != "api-key"
-    ]
-    pairs.append(("api-key", api_key))
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(pairs), ""))
-
-
-def _request_headers(headers: Mapping[str, str]) -> httpx.Headers:
-    try:
-        result = httpx.Headers(dict(headers))
-    except (TypeError, UnicodeError, ValueError):
-        raise ErpcConfigError("HTTP headers must contain valid HTTP values") from None
-    result["accept"] = "application/json"
-    result["content-type"] = "application/json"
-    return result
 
 
 def _numeric_id_matches(value: object, expected: int) -> bool:
@@ -127,28 +99,7 @@ def _integer_error_code(value: object) -> int | None:
     return result
 
 
-def _redact_near_value(value: object, redactions: tuple[str, ...], depth: int = 0) -> object:
-    if depth >= 32:
-        return "[REDACTED]"
-    if isinstance(value, str):
-        return redact_text(value, redactions)
-    if isinstance(value, _NearIntegerToken):
-        return _ordinary_integer_token(value)
-    if isinstance(value, list):
-        return [_redact_near_value(item, redactions, depth + 1) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_redact_near_value(item, redactions, depth + 1) for item in value)
-    if isinstance(value, dict):
-        return {
-            redact_text(key, redactions) if isinstance(key, str) else key: _redact_near_value(
-                item, redactions, depth + 1
-            )
-            for key, item in value.items()
-        }
-    return value
-
-
-class NearHttpTransport:
+class NearHttpTransport(_JsonRpcServiceTransport):
     """One-attempt exact JSON transport."""
 
     def __init__(
@@ -163,49 +114,23 @@ class NearHttpTransport:
         namespace: str = "near.rpc",
         max_batch_size: int = 100,
     ) -> None:
-        self._max_batch_size = max_batch_size
-        self._api_key = api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
-        self._timeout = float(timeout)
-        if self._timeout <= 0:
-            raise ErpcConfigError("timeout must be positive")
-        self._namespace = namespace
-        self._http_client = http_client or httpx.AsyncClient(timeout=None, follow_redirects=False)
-        self._owns_http_client = http_client is None
-        self._next_id = 1
-        self._direct = direct_endpoint is not None
-        self._redactions: tuple[str, ...] = ()
-
-        if direct_endpoint is not None:
-            config = (
-                direct_endpoint
-                if isinstance(direct_endpoint, RpcEndpointConfig)
-                else RpcEndpointConfig(direct_endpoint, headers=headers or {})
-            )
-            if config.websocket_url is not None:
-                raise ErpcConfigError(f"{namespace} does not support WebSocket URLs")
-            self._target = _validate_http_url(config.http_url, direct=True)
-            self._headers = dict(config.headers)
-            self._redactions = direct_endpoint_redactions(config)
-            self._available = True
-        elif self._api_key is not None:
-            self._target = _set_api_key(
-                _validate_http_url(endpoint or "https://near.erpc.global/", direct=False),
-                self._api_key,
-            )
-            self._headers = dict(headers or {})
-            self._redactions = hosted_redactions(self._api_key, headers or {}, self._target)
-            self._available = True
-        else:
-            self._target = ""
-            self._headers = {}
-            self._available = False
-        self._request_headers = (
-            _request_headers(self._headers) if self._available else httpx.Headers()
+        super().__init__(
+            api_key=api_key,
+            timeout=timeout,
+            http_client=http_client,
+            namespace=namespace,
+            max_batch_size=max_batch_size,
         )
-
-    @property
-    def endpoint(self) -> str:
-        return _origin_root(self._target) if self._available else ""
+        if direct_endpoint is not None:
+            self._use_direct(direct_endpoint, headers, namespace)
+        elif self._api_key is not None:
+            root = _validate_http_url(endpoint or "https://near.erpc.global/")
+            target = _with_api_key(root, self._api_key)
+            self._use(
+                target,
+                dict(headers or {}),
+                hosted_redactions(self._api_key, headers or {}, target),
+            )
 
     async def request(
         self,
@@ -236,26 +161,8 @@ class NearHttpTransport:
             unwrap=self._unwrap,
         )
 
-    def _ensure_configured(self) -> None:
-        if not self._available:
-            raise ErpcNotConfiguredError(self._namespace)
-
-    def _id(self) -> int:
-        request_id = self._next_id
-        self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
-        return request_id
-
     async def _post(self, body: object, options: RequestOptions) -> object:
-        text = await _post_once(
-            self._http_client,
-            self._target,
-            self._request_headers,
-            encode_exact_json(body),
-            self._timeout,
-            options,
-            self._redactions,
-        )
-        return parse_exact_json(text, _NearIntegerToken)
+        return parse_exact_json(await self._post_text(body, options), _NearIntegerToken)
 
     def _raise_error(self, response: object) -> None:
         """Raise the JSON-RPC error of a response that carries one."""
@@ -272,7 +179,7 @@ class NearHttpTransport:
         raise ErpcJsonRpcError(
             code,
             redact_text(message, self._redactions),
-            _redact_near_value(data, self._redactions) if data is not None else None,
+            as_near_json(redact_value(data, self._redactions)) if data is not None else None,
         )
 
     def _unwrap(self, response: object, expected_id: int) -> object:
@@ -282,10 +189,6 @@ class NearHttpTransport:
         if "result" not in response:
             raise ErpcInvalidResponseError()
         return response["result"]
-
-    async def close(self) -> None:
-        if self._owns_http_client:
-            await self._http_client.aclose()
 
 
 def as_near_json(value: object) -> NearJsonValue:

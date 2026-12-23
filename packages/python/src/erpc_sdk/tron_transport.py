@@ -9,11 +9,11 @@ from typing import TypeAlias, TypeVar, cast
 import httpx
 
 from ._exact_json import encode_exact_json, parse_exact_json
-from ._http_post import _append_path, _origin_root, _post_once
+from ._http_post import _append_path, _origin_root, _post_once, _with_api_key
+from ._http_request import _request_headers
 from ._service_rpc import Argument, PendingServiceRequest, service_params
 from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
 from .errors import ErpcNotConfiguredError
-from .near_transport import _request_headers, _set_api_key
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 
 T = TypeVar("T")
@@ -44,7 +44,7 @@ class TronHttpTransport:
             headers = endpoint.headers
             self._redactions = direct_endpoint_redactions(endpoint)
         else:
-            self._target = _set_api_key(endpoint, api_key) if endpoint and api_key else ""
+            self._target = _with_api_key(endpoint, api_key) if endpoint and api_key else ""
             self._redactions = hosted_redactions(api_key, headers or {}, self._target)
         self._request_headers = _request_headers(headers or {}) if self._target else httpx.Headers()
         self._timeout = timeout

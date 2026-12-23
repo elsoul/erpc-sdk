@@ -2,29 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import math
 from collections.abc import Mapping, Sequence
-from contextlib import suppress
 from typing import Literal, cast
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-import httpx
-
-from .._log_privacy import private_logs
-from ..bridge._errors import BridgeError, BridgeErrorCode, _fail
-from ..bridge._http import _await_provider
+from ..bridge._errors import BridgeErrorCode, _fail
+from ..bridge._http import _build_request, _exchange
 from ..bridge._strict_json import _MISSING, _JsonNode, _parse_provider_response
 from ..types import RequestOptions
 from ._encoding import _local_invalid
-from ._types import (
-    MAX_RESPONSE_BYTES,
-    SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT,
-    LocalRuntime,
-    _LocalTransportError,
-    _LocalValidationError,
-    _SourceResponseInvalidError,
-)
+from ._types import SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT, LocalRuntime
 
 
 def _config_value(config: Mapping[str, object] | None, *names: str) -> object:
@@ -92,28 +80,9 @@ def _source_swap_url(
     return urlunsplit((parsed.scheme, parsed.netloc, path, query, ""))
 
 
-async def _read_local_response_body(response: httpx.Response) -> str:
-    chunks = bytearray()
-    read_failed = False
-    try:
-        async for chunk in response.aiter_bytes():
-            if len(chunks) + len(chunk) > MAX_RESPONSE_BYTES:
-                raise _SourceResponseInvalidError
-            chunks.extend(chunk)
-    except _SourceResponseInvalidError:
-        raise
-    except Exception:
-        read_failed = True
-    if read_failed:
-        _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
-    decode_failed = False
-    try:
-        return bytes(chunks).decode("utf-8", errors="strict")
-    except UnicodeDecodeError:
-        decode_failed = True
-    if decode_failed:
-        raise _SourceResponseInvalidError
-    return ""
+def _check_status(status: int) -> None:
+    if not 200 <= status < 300:
+        _fail(BridgeErrorCode.PROVIDER_HTTP)
 
 
 async def _fetch_source_swap(
@@ -121,65 +90,13 @@ async def _fetch_source_swap(
     url: str,
     options: RequestOptions,
 ) -> tuple[str, _JsonNode, Mapping[str, object]]:
-    try:
-        request = httpx.Request("GET", url, headers={"accept": "application/json"})
-    except (TypeError, UnicodeError, ValueError, httpx.InvalidURL):
+    request = _build_request("GET", url, {"accept": "application/json"})
+    if request is None:
         _local_invalid()
-
-    @private_logs
-    async def request_and_read() -> str:
-        response: httpx.Response | None = None
-        try:
-            response = await runtime.http_client.send(
-                request,
-                auth=None,
-                follow_redirects=False,
-                stream=True,
-            )
-            if not 200 <= response.status_code < 300:
-                _fail(BridgeErrorCode.PROVIDER_HTTP)
-            return await _read_local_response_body(response)
-        finally:
-            if response is not None:
-                with suppress(Exception):
-                    await response.aclose()
-
-    result: tuple[str, _JsonNode, Mapping[str, object]] | None = None
-    failure_code: BridgeErrorCode | None = None
-    failure_status: int | None = None
-    try:
-        task = asyncio.create_task(request_and_read())
-        text = await _await_provider(task, runtime.timeout, options)
-        parse_failed = False
-        try:
-            root = _parse_provider_response(text)
-        except BridgeError:
-            parse_failed = True
-        if parse_failed:
-            _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-        if root.object_entries is None or not isinstance(root.value, Mapping):
-            _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
-        raw = cast(Mapping[str, object], root.value)
-        result = (text, root, raw)
-    except BridgeError as error:
-        failure_code = error.code
-        failure_status = error.status
-    except _SourceResponseInvalidError:
-        failure_code = BridgeErrorCode.PROVIDER_INVALID_RESPONSE
-    except _LocalTransportError:
-        failure_code = BridgeErrorCode.PROVIDER_TRANSPORT
-    except _LocalValidationError:
-        failure_code = BridgeErrorCode.LOCAL_PLAN_INVALID
-    except httpx.HTTPError:
-        failure_code = BridgeErrorCode.PROVIDER_TRANSPORT
-    except asyncio.CancelledError:
-        if options.cancel_event is not None and options.cancel_event.is_set():
-            failure_code = BridgeErrorCode.ABORTED
-        else:
-            raise
-    except Exception:
-        failure_code = BridgeErrorCode.PROVIDER_TRANSPORT
-    if failure_code is not None:
-        _fail(failure_code, failure_status)
-    assert result is not None
-    return result
+    text = await _exchange(
+        runtime.http_client, request, runtime.timeout, options, _check_status
+    )
+    root = _parse_provider_response(text)
+    if root.object_entries is None or not isinstance(root.value, Mapping):
+        _fail(BridgeErrorCode.PROVIDER_INVALID_RESPONSE)
+    return text, root, cast(Mapping[str, object], root.value)

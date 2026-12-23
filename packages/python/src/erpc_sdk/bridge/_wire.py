@@ -5,8 +5,9 @@ from __future__ import annotations
 import base64
 import binascii
 
+from .._base58 import BASE58_INDEX, _base58_encode
 from ._errors import BridgeError, BridgeErrorCode, _fail
-from ._request import BASE58_ALPHABET, BASE58_INDEX, MAX_SAFE_INTEGER, _require_string
+from ._request import MAX_SAFE_INTEGER, _require_string
 
 
 def _base58_decode(value: object, expected_bytes: int, code: BridgeErrorCode) -> bytes:
@@ -24,18 +25,6 @@ def _base58_decode(value: object, expected_bytes: int, code: BridgeErrorCode) ->
     if len(result) != expected_bytes or _base58_encode(result) != text:
         _fail(code)
     return result
-
-
-def _base58_encode(value: bytes) -> str:
-    leading_zeroes = len(value) - len(value.lstrip(b"\0"))
-    number = int.from_bytes(value, "big")
-    if number == 0:
-        return "1" * leading_zeroes
-    chars: list[str] = []
-    while number:
-        number, remainder = divmod(number, 58)
-        chars.append(BASE58_ALPHABET[remainder])
-    return "1" * leading_zeroes + "".join(reversed(chars))
 
 
 def _is_canonical_solana_address(value: object) -> bool:

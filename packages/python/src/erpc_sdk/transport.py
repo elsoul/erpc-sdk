@@ -10,9 +10,9 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from ._http_request import (
-    _direct_headers,
     _direct_request,
     _hosted_request,
+    _request_headers,
     _response_json,
     _send_once,
 )
@@ -153,7 +153,8 @@ class HttpJsonRpcTransport:
 
     async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
         if self._direct:
-            request = _direct_request(endpoint, _direct_headers(self._headers), body)
+            headers = _request_headers(self._headers, owner="direct endpoint")
+            request = _direct_request(endpoint, headers, body)
         elif self._api_key is None:
             raise ErpcNotConfiguredError("rpc")
         else:

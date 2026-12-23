@@ -9,7 +9,7 @@ from typing import Final, NoReturn, final
 
 from Crypto.PublicKey import ECC
 
-from ..bridge._wire import _base58_encode
+from .._base58 import _base58_encode
 from ._errors import ConfigErrorKind, SwqosConfigError
 
 _KEYPAIR_BYTES: Final = 64
