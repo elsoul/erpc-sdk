@@ -4,14 +4,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Any, cast
 
 from ._documented_rpc_methods import NearExtendedMethods
+from ._near_values import (
+    _additional,
+    _boolean,
+    _freeze_json,
+    _invalid,
+    _object,
+    _optional_string,
+    _optional_u64,
+    _required,
+    _string,
+    _u64,
+)
 from ._service_rpc import documented_wire_operations, require_method
-from .errors import ErpcConfigError, ErpcInvalidResponseError
+from .errors import ErpcConfigError
 from .near_references import (
-    U64_MAX,
     NearAccessKeyReference,
     NearBlockId,
     NearBlockReference,
@@ -22,101 +32,10 @@ from .near_references import (
     NearWaitUntil,
     reference_params,
 )
-from .near_transport import (
-    NearJsonValue,
-    NearPendingRequest,
-    _NearIntegerToken,
-    _ordinary_integer_token,
-    as_near_json,
-)
+from .near_transport import NearJsonValue, NearPendingRequest, as_near_json
 from .types import JsonRpcParams, RequestOptions, RpcBatchCall
 
 NEAR_RPC_METHODS = documented_wire_operations("client-near-rpc")
-
-
-def _invalid() -> ErpcInvalidResponseError:
-    return ErpcInvalidResponseError("ERPC returned an invalid NEAR response")
-
-
-def _freeze_json(value: object) -> object:
-    if isinstance(value, _NearIntegerToken):
-        return _ordinary_integer_token(value)
-    if isinstance(value, dict):
-        return MappingProxyType(
-            {str(key): cast(NearJsonValue, _freeze_json(item)) for key, item in value.items()}
-        )
-    if isinstance(value, list):
-        return tuple(_freeze_json(item) for item in value)
-    return value
-
-
-def _object(value: object) -> dict[str, NearJsonValue]:
-    if not isinstance(value, dict):
-        raise _invalid()
-    return value
-
-
-def _required(value: dict[str, NearJsonValue], key: str) -> NearJsonValue:
-    if key not in value:
-        raise _invalid()
-    return value[key]
-
-
-def _string(value: object) -> str:
-    if not isinstance(value, str):
-        raise _invalid()
-    return value
-
-
-def _boolean(value: object) -> bool:
-    if not isinstance(value, bool):
-        raise _invalid()
-    return value
-
-
-def _u64(value: object) -> int:
-    if isinstance(value, _NearIntegerToken):
-        raw = value.raw
-        if raw == "0":
-            return 0
-        if (
-            not raw
-            or raw[0] == "-"
-            or raw[0] == "0"
-            or not all("0" <= character <= "9" for character in raw)
-            or len(raw) > len(str(U64_MAX))
-            or (len(raw) == len(str(U64_MAX)) and raw > str(U64_MAX))
-        ):
-            raise _invalid()
-        return int(raw)
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0 or value > U64_MAX:
-        raise _invalid()
-    return value
-
-
-def _optional_u64(value: dict[str, NearJsonValue], key: str) -> int | None:
-    if key not in value or value[key] is None:
-        return None
-    return _u64(value[key])
-
-
-def _optional_string(value: dict[str, NearJsonValue], key: str) -> str | None:
-    if key not in value or value[key] is None:
-        return None
-    return _string(value[key])
-
-
-def _additional(value: dict[str, NearJsonValue], known: set[str]) -> dict[str, NearJsonValue]:
-    return cast(
-        dict[str, NearJsonValue],
-        MappingProxyType(
-            {
-                key: cast(NearJsonValue, _freeze_json(item))
-                for key, item in value.items()
-                if key not in known
-            }
-        ),
-    )
 
 
 @dataclass(frozen=True, slots=True)

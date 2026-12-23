@@ -11,10 +11,10 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 import httpx
 
 from ._failure import http_error, transport_error
+from ._http_post import _close_response, _run_with_deadline
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
-from ._sui_proto import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
-from .bitcoin_transport import _close_response, _run_with_deadline
+from ._sui_wire import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
 from .config import (
     RpcEndpointConfig,
     SuiGrpcWebEndpointConfig,

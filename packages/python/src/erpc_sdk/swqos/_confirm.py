@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from ..errors import ErpcError
 from ._check import CheckedTransaction
-from ._client import SendReceipt
 from ._errors import ConfirmErrorKind, SwqosConfirmError
+from ._types import SendReceipt
 
 if TYPE_CHECKING:
     from ..client import SolanaClient

@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
-import erpc_sdk.subscriptions as subscription_module
+import erpc_sdk._websocket_transport as websocket_module
 from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
@@ -209,7 +209,7 @@ async def test_direct_subscription_without_wss_fails_locally_even_with_key(
     async def unexpected_connect(*_: object, **__: object) -> object:
         raise AssertionError("direct subscription attempted an unexpected connection")
 
-    monkeypatch.setattr(subscription_module, "_DirectConnect", unexpected_connect)
+    monkeypatch.setattr(websocket_module, "_DirectConnect", unexpected_connect)
     client = ErpcClient(
         ErpcClientConfig(
             "shared-key",
@@ -269,7 +269,7 @@ async def test_direct_subscription_redacts_independent_ws_query_and_header_secre
         connected_urls.append(url)
         return connection
 
-    monkeypatch.setattr(subscription_module, "_DirectConnect", fake_connect)
+    monkeypatch.setattr(websocket_module, "_DirectConnect", fake_connect)
     client = ErpcClient(
         ErpcClientConfig(
             ethereum_rpc=RpcEndpointConfig(

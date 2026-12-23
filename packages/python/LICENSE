@@ -28,7 +28,7 @@ from Mayan Finance swap-sdk commit
 c4c98031aaad9264d17630d7b4de0cb18688cf78 (SHA-256:
 a5b74ba954fd256feffa4c25251a0cbbfb7002af43278e3e4e6268a2e8208865).
 Adapted source paths: Mayan swap-sdk source utilities; local path:
-packages/python/src/erpc_sdk/bridge_local.py. Modifications add bounded Python
+packages/python/src/erpc_sdk/bridge_local/. Modifications add bounded Python
 serialization, hashing, validation, and read-only transport integration; no
 signing or custody code is included.
 

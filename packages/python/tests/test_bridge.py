@@ -8,13 +8,13 @@ import importlib.util
 import json
 import os
 import platform
+import time
 from pathlib import Path
 from typing import Any, cast
 
 import httpx
 import pytest
 
-import erpc_sdk.bridge as bridge_module
 from erpc_sdk import (
     BRIDGE_CAPABILITIES_AS_OF_DATE,
     BRIDGE_CAPABILITIES_CONTENT_DIGEST,
@@ -156,8 +156,8 @@ async def _run_case(
     entry: dict[str, Any],
     quotes: dict[str, dict[str, object]],
 ) -> tuple[dict[str, object], list[dict[str, object]]]:
-    previous_time = bridge_module.time.time
-    bridge_module.time.time = lambda: float(entry["nowSeconds"])
+    previous_time = time.time
+    time.time = lambda: float(entry["nowSeconds"])
     trace: list[dict[str, object]] = []
     cancellation = asyncio.Event()
 
@@ -216,7 +216,7 @@ async def _run_case(
         await client.close()
         assert not http_client.is_closed
         await http_client.aclose()
-        bridge_module.time.time = previous_time
+        time.time = previous_time
     return outcome, trace
 
 
@@ -374,8 +374,8 @@ async def test_hosted_raw_quote_trailing_whitespace_remains_rejected() -> None:
         },
         http_client=http_client,
     )
-    previous_time = bridge_module.time.time
-    bridge_module.time.time = lambda: float(quote_case["nowSeconds"])
+    previous_time = time.time
+    time.time = lambda: float(quote_case["nowSeconds"])
     try:
         quotes = await client.quote_exact_input(quote_case["request"])
         quote = dict(quotes[0])
@@ -385,7 +385,7 @@ async def test_hosted_raw_quote_trailing_whitespace_remains_rejected() -> None:
         assert raised.value.code.value == "BRIDGE_QUOTE_MISMATCH"
         assert len(calls) == 1
     finally:
-        bridge_module.time.time = previous_time
+        time.time = previous_time
         await client.close()
         await http_client.aclose()
 

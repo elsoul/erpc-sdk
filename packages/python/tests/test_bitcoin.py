@@ -231,7 +231,7 @@ async def test_stream_limit_uses_decoded_bytes_and_closes_real_response(
         return httpx.Response(200, headers={"content-length": "1"}, stream=stream)
 
     monkeypatch.setattr(
-        "erpc_sdk.bitcoin_transport.BITCOIN_RESPONSE_LIMITS",
+        "erpc_sdk._http_post.BITCOIN_RESPONSE_LIMITS",
         BitcoinResponseLimits(decoded_entity_bytes=3),
     )
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))

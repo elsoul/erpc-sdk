@@ -18,13 +18,7 @@ from .._swqos_data import SwqosProvider, SwqosRegion
 from ._budget import DEFAULT_PROVIDER
 from ._cert import certificate_public_key, client_certificate_der
 from ._check import CheckedTransaction, TransactionFormat, check_transaction
-from ._client import (
-    ConnectionInfo,
-    SendReceipt,
-    Swqos,
-    SwqosWarning,
-    SwqosWarningKind,
-)
+from ._client import Swqos
 from ._confirm import (
     BlockhashExpired,
     ConfirmOptions,
@@ -51,6 +45,7 @@ from ._errors import (
 )
 from ._identity import SwqosIdentity
 from ._tip import tip_recipient
+from ._types import ConnectionInfo, SendReceipt, SwqosWarning, SwqosWarningKind
 
 DATA_AS_OF = _swqos_data.DATA_AS_OF
 """The date the bundled entry data (addresses, limits) was last confirmed, `YYYY-MM-DD`."""

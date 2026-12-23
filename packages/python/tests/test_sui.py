@@ -21,8 +21,8 @@ from erpc_sdk._sui_proto import (
     encode_get_balance_request,
     encode_get_object_request,
     encode_get_service_info_request,
-    encode_varint,
 )
+from erpc_sdk._sui_wire import encode_varint
 
 
 def _field_varint(field: int, value: int) -> bytes:
