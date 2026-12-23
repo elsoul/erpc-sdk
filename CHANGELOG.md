@@ -15,6 +15,8 @@
   `reason`: `dns`, `refused`, `unreachable`, `closed`, or `tls`. After `dns` and
   `refused` the request was not sent. After `closed` the endpoint may have received
   it. The message says the same in words, in Rust too.
+- TypeScript: two new exported types, `ErpcTransportReason` and `ErpcHttpErrorDetail`,
+  describe these values.
 - Python: a TLS failure under an older httpcore fails with `ErpcTransportError`. Until
   now its `ssl.SSLError` reached the caller.
 - Ruby: a Sui answer that is cut because the TLS connection broke fails with

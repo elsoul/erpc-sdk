@@ -6,7 +6,8 @@
 wait. The changelog names each change. TypeScript, Rust, Python, Ruby and the Node.js
 addon are at version 0.17.0; Go takes `v0.17.0` from the release tag. Use the order and
 the notes of "0.16.1 release" below, and the rules for the next version at the end of
-"0.15.0 release", with 0.17.0 as the version.
+"0.15.0 release", with 0.17.0 as the version. As "0.16.0 release" says, do not ask
+`proxy.golang.org` for the version before the publish run ends.
 
 ## 0.16.1 release
 
