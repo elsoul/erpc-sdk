@@ -809,7 +809,8 @@ jobs:
       - name: Install the minimum supported Ruby
         uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
         with:
-          ruby-version: '3.1'
+          # Debian 12 has this version, whose Net::HTTP lacks `ignore_eof`.
+          ruby-version: '3.1.2'
           bundler-cache: true
           working-directory: packages/ruby
       - name: Verify release identities

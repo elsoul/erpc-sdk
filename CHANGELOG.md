@@ -15,7 +15,12 @@
   now its `ssl.SSLError` reached the caller.
 - Go and Ruby: an answer that is cut fails with a transport error whose reason is
   `closed`, on every chain and the account APIs. Until now some of them failed with an
-  invalid-response error, such as `ERPC returned malformed JSON`.
+  invalid-response error, such as `ERPC returned malformed JSON`. On Ruby 3.1.0 to
+  3.1.2, a compressed answer that is cut still does.
+- Go: a `POST` request is sent once over HTTP/2 too. Until now `net/http` sent it again,
+  without a limit, when the endpoint reset it with `PROTOCOL_ERROR`. That call, and one
+  that `net/http` could repeat safely, now fails with a transport error whose reason is
+  `closed`. Every method uses `POST`, except those of the account APIs.
 - Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
   answer arrives fails with `context.DeadlineExceeded`, and one that is canceled then
   with `context.Canceled`, as on the other chains. Until now it failed with

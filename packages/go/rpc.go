@@ -166,6 +166,16 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return t
 }
 
+// newRequestSentOnce keeps net/http from sending the body a second time. Over HTTP/2 it
+// repeats a POST that the endpoint reset, and the endpoint may have acted on the first.
+func newRequestSentOnce(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
+	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err == nil {
+		request.GetBody = nil
+	}
+	return request, err
+}
+
 // withoutRedirects copies a client so that a redirect answer is returned as it
 // is. The supplied client is not changed.
 func withoutRedirects(client *http.Client) *http.Client {
@@ -340,7 +350,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	}
 	requestContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
+	request, err := newRequestSentOnce(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
 	if err != nil {
 		return sdkError(ErrorConfig, "unable to create RPC request")
 	}

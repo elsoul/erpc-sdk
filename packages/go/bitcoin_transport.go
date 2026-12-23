@@ -453,7 +453,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 	}
 	requestContext, cancel := context.WithTimeout(ctx, transport.timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
+	request, err := newRequestSentOnce(requestContext, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create RPC request")
 	}

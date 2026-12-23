@@ -2139,7 +2139,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.get().timeout)
 	defer cancel()
 	body := localRPCRequestBody(method, params)
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
+	request, err := newRequestSentOnce(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
 	if err != nil {
 		return nil, localError(BridgeSourceRPCInvalidResponse)
 	}

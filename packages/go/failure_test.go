@@ -2,6 +2,7 @@ package erpc
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -143,6 +145,45 @@ func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
 			}
 		}
 		_ = response.Body.Close()
+	}
+}
+
+// Over HTTP/2 net/http repeats a request that the server resets this way.
+func TestACallThatTheServerResetsIsSentOnce(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewUnstartedServer(nil)
+	server.EnableHTTP2 = true
+	server.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(_ *http.Server, connection *tls.Conn, _ http.Handler) {
+			const headers, endStream = 1, 1
+			_, _ = io.CopyN(io.Discard, connection, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")))
+			_, _ = connection.Write([]byte{0, 0, 0, 4, 0, 0, 0, 0, 0}) // SETTINGS
+			for {
+				var frame [9]byte // length (3 bytes), type, flags, stream (4 bytes)
+				if _, err := io.ReadFull(connection, frame[:]); err != nil {
+					return
+				}
+				_, _ = io.CopyN(io.Discard, connection, int64(frame[0])<<16|int64(frame[1])<<8|int64(frame[2]))
+				if frame[3] == headers {
+					requests.Add(1)
+				}
+				if frame[3] <= headers && frame[4]&endStream != 0 {
+					// RST_STREAM with PROTOCOL_ERROR
+					_, _ = connection.Write(append(append([]byte{0, 0, 4, 3, 0}, frame[5:]...), 0, 0, 0, 1))
+				}
+			}
+		},
+	}
+	server.StartTLS()
+	defer server.Close()
+	calls := callsOf(t, server, time.Second)
+	delete(calls, "rest") // a GET, which net/http may repeat
+	for name, call := range calls {
+		requests.Store(0)
+		failure := failureOf(t, call())
+		if sent := requests.Load(); sent != 1 || failure.Kind != ErrorTransport || failure.Reason != "closed" {
+			t.Errorf("%s: sent %d times: error = %#v", name, sent, failure)
+		}
 	}
 }
 
