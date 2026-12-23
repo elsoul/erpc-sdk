@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 import pytest
@@ -20,7 +21,7 @@ from erpc_sdk._base58 import _base58_encode
 from erpc_sdk._sui_proto import decode_balance_response
 from erpc_sdk.bridge._capabilities import _catalog_token_matches
 from erpc_sdk.bridge._wire import _base58_decode
-from erpc_sdk.bridge_local._route import _exact_decimal_units
+from erpc_sdk.bridge_local._route import _assert_catalog_token, _exact_decimal_units
 from erpc_sdk.bridge_local._types import _LocalValidationError
 from erpc_sdk.swap._abi import (
     _address_word,
@@ -120,6 +121,8 @@ def test_a_token_of_a_route_is_the_one_in_the_catalog(
     found = _catalog_token_matches(deployment.deployment_id, chain, claimed, standard)
     assert found is matches
     assert not _catalog_token_matches("deployment-none", chain, claimed, standard)
+    with nullcontext() if matches else pytest.raises(_LocalValidationError):
+        _assert_catalog_token(deployment.deployment_id, chain, claimed, standard)
 
 
 QUOTE = SwapQuoteErrorCode.INVALID_POOL_STATE

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Callable
-from contextlib import suppress
 from typing import TypeVar
 
 from .errors import ErpcConfigError, ErpcInvalidResponseError
@@ -51,12 +50,7 @@ def _append_bytes(output: bytearray, field: int, value: bytes) -> None:
 
 
 def _append_string(output: bytearray, field: int, value: str) -> None:
-    encoded: bytes | None = None
-    with suppress(UnicodeError):
-        encoded = value.encode("utf-8")
-    if encoded is None:
-        raise ErpcConfigError("Sui string is invalid")
-    _append_bytes(output, field, encoded)
+    _append_bytes(output, field, value.encode("utf-8"))
 
 
 def _append_u64(output: bytearray, field: int, value: int) -> None:
