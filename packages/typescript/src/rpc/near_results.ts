@@ -1,8 +1,7 @@
 // The results of NEAR calls, and the checks that read them from JSON.
 
 import { ErpcInvalidResponseError } from '../errors'
-
-export const U64_MAX = 18_446_744_073_709_551_615n
+import { UINT64_MAX } from '../shared/encoding'
 
 export class NearJsonNumber {
   readonly value: string
@@ -113,18 +112,18 @@ const booleanValue = (value: NearJsonValue | undefined): boolean => {
 const bigintValue = (value: NearJsonValue | undefined): bigint => {
   if (!(value instanceof NearJsonNumber) || !/^(?:0|[1-9]\d*)$/u.test(value.value)) throw invalid()
   const result = BigInt(value.value)
-  if (result > U64_MAX) throw invalid()
+  if (result > UINT64_MAX) throw invalid()
   return result
 }
 
-const optionalBigint = (object: Record<string, NearJsonValue>, key: string): bigint | undefined =>
-  Object.prototype.hasOwnProperty.call(object, key)
-    ? object[key] === null ? undefined : bigintValue(object[key])
-    : undefined
-
-const optionalString = (object: Record<string, NearJsonValue>, key: string): string | undefined =>
-  Object.prototype.hasOwnProperty.call(object, key)
-    ? object[key] === null ? undefined : stringValue(object[key])
+/** The value under `key`, or undefined when it is missing or null. */
+const optional = <T>(
+  object: Record<string, NearJsonValue>,
+  key: string,
+  read: (value: NearJsonValue | undefined) => T,
+): T | undefined =>
+  Object.prototype.hasOwnProperty.call(object, key) && object[key] !== null
+    ? read(object[key])
     : undefined
 
 const requiredJson = (object: Record<string, NearJsonValue>, key: string): NearJsonValue => {
@@ -167,7 +166,7 @@ const decodeSyncInfo = (value: NearJsonValue): NearSyncInfo => {
 
 const decodeNodeVersion = (value: NearJsonValue): NearNodeVersion => {
   const object = objectValue(value)
-  const rustcVersion = optionalString(object, 'rustc_version')
+  const rustcVersion = optional(object, 'rustc_version', stringValue)
   return Object.freeze({
     version: stringValue(object.version),
     build: stringValue(object.build),
@@ -222,11 +221,11 @@ export const decodeBlock = (value: NearJsonValue): NearBlockView => {
 
 export const decodeAccount = (value: NearJsonValue): NearAccountView => {
   const object = objectValue(value)
-  const storagePaidAt = optionalBigint(object, 'storage_paid_at')
-  const state = optionalString(object, 'state')
-  const bootstrapNonce = optionalBigint(object, 'bootstrap_nonce')
-  const globalContractAccountId = optionalString(object, 'global_contract_account_id')
-  const globalContractHash = optionalString(object, 'global_contract_hash')
+  const storagePaidAt = optional(object, 'storage_paid_at', bigintValue)
+  const state = optional(object, 'state', stringValue)
+  const bootstrapNonce = optional(object, 'bootstrap_nonce', bigintValue)
+  const globalContractAccountId = optional(object, 'global_contract_account_id', stringValue)
+  const globalContractHash = optional(object, 'global_contract_hash', stringValue)
   return Object.freeze({
     amount: stringValue(object.amount),
     locked: stringValue(object.locked),

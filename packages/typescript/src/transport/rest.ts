@@ -8,6 +8,7 @@ import {
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError } from './failure'
+import { controlledSignal, type ControlledSignal } from './signal'
 
 export type QueryValue =
   | boolean
@@ -27,48 +28,10 @@ export interface RestTransportConfig {
   readonly unavailableNamespace?: string
 }
 
-interface ControlledSignal {
-  readonly cleanup: () => void
-  readonly signal: AbortSignal
-  readonly timeoutMs: number
-  readonly timedOut: () => boolean
-}
-
-const controlledSignal = (
-  timeoutMs: number,
-  external?: AbortSignal,
-): ControlledSignal => {
-  const controller = new AbortController()
-  let didTimeOut = false
-  let timeout: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-
-  const stopTimeout = () => {
-    if (timeout === undefined) return
-    clearTimeout(timeout)
-    timeout = undefined
-  }
-
-  return {
-    signal: controller.signal,
-    timeoutMs,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      stopTimeout()
-      external?.removeEventListener('abort', abort)
-    },
-  }
-}
-
 const normalizeError = (
   error: unknown,
   controlled: ControlledSignal,
+  timeoutMs: number,
   external?: AbortSignal,
 ): Error => {
   if (
@@ -80,7 +43,7 @@ const normalizeError = (
     return error
   }
   if (controlled.timedOut()) {
-    return new ErpcTimeoutError(controlled.timeoutMs)
+    return new ErpcTimeoutError(timeoutMs)
   }
   if (external?.aborted) return new ErpcAbortedError()
   return transportError(error)
@@ -155,7 +118,7 @@ export class RestTransport {
         throw new ErpcInvalidResponseError('ERPC returned malformed JSON')
       }
     } catch (error) {
-      throw normalizeError(error, controlled, options.signal)
+      throw normalizeError(error, controlled, this.#timeoutMs, options.signal)
     } finally {
       controlled.cleanup()
     }

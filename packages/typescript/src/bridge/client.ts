@@ -9,6 +9,8 @@ import {
   type MayanSwiftV2LocalRuntimeConfig,
   type MayanSwiftV2SourceSwapPlan,
 } from '../bridge_local'
+import { endpointWithPath } from '../config/endpoints'
+import { deepFreeze } from '../shared/values'
 import {
   buildBody,
   buildRequestSnapshot,
@@ -21,10 +23,10 @@ import {
 } from './build'
 import { validateBridgeRoute } from './capabilities'
 import { BridgeError, fail } from './errors'
-import { endpointWithPath, normalizeBridgeConfig } from './http'
+import { normalizeBridgeConfig } from './http'
 import { ensureQuoteDeadline, providerJson, providerRequest } from './provider_quote'
 import { quoteFromResponse, quoteRequestBodyForRoute } from './quote'
-import { deepFreeze, normalizePositiveUint64 } from './request'
+import { normalizePositiveUint64 } from './request'
 import { normalizeStatusRequest, statusFromResponse } from './status'
 import type {
   BridgeRequestOptions,

@@ -1,9 +1,10 @@
 // Makes the Solana instructions of an order, and compiles them into a v0 message.
 
-import type { MayanSwiftV2Quote } from '../bridge/types'
+import { SOLANA_SWIFT_PROGRAM } from '../bridge/request'
+import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
+import { base58Decode, base64Encode } from '../shared/encoding'
 import {
   associatedTokenAddress,
-  base58Decode,
   canonicalSolanaAddress,
   nativeAddressBytes,
   uint64,
@@ -19,11 +20,9 @@ import {
   SOLANA_CPI_PROXY_PROGRAM,
   SOLANA_FEE_MANAGER_PROGRAM,
   SOLANA_INIT_ORDER_DISCRIMINATOR,
-  SOLANA_SWIFT_PROGRAM,
   SOLANA_SYSTEM_PROGRAM,
   SOLANA_SYSVAR_RENT,
   SOLANA_TOKEN_PROGRAM,
-  type LocalCapability,
   type MayanSwiftV2LocalSourceSwapInstruction,
 } from './types'
 
@@ -69,7 +68,7 @@ export const makeSplTransferInstruction = (
     { pubkey: destination, isSigner: false, isWritable: true },
     { pubkey: owner, isSigner: true, isWritable: false },
   ],
-  dataBase64: Buffer.from(Uint8Array.from([3, ...writeUint64Le(amount)])).toString('base64'),
+  dataBase64: base64Encode(Uint8Array.from([3, ...writeUint64Le(amount)])),
 })
 
 export const makeComputeUnitPriceInstruction = (
@@ -77,12 +76,12 @@ export const makeComputeUnitPriceInstruction = (
 ): MayanSwiftV2LocalSourceSwapInstruction => ({
   programId: SOLANA_COMPUTE_BUDGET_PROGRAM,
   accounts: [],
-  dataBase64: Buffer.from(Uint8Array.from([3, ...writeUint64Le(microLamports)])).toString('base64'),
+  dataBase64: base64Encode(Uint8Array.from([3, ...writeUint64Le(microLamports)])),
 })
 
 export const makeSwiftInitInstruction = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   swapperAddress: string,
   destinationAddress: string,
   stateAddress: string,
@@ -128,7 +127,7 @@ export const makeSwiftInitInstruction = (
   return {
     programId: SOLANA_SWIFT_PROGRAM,
     accounts,
-    dataBase64: Buffer.from(data).toString('base64'),
+    dataBase64: base64Encode(data),
   }
 }
 
@@ -291,7 +290,7 @@ export const compileSolanaV0 = (
   )
   if (transaction.length > MAX_SOLANA_TRANSACTION_BYTES) throw new Error('transaction size')
   return {
-    transactionBase64: Buffer.from(transaction).toString('base64'),
+    transactionBase64: base64Encode(transaction),
     lookupTableLookups,
   }
 }

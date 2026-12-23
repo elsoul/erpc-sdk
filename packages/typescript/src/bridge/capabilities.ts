@@ -1,11 +1,11 @@
 // The directions the bridge supports, and the check that a request matches one.
 
 import { BRIDGE_CAPABILITIES_JSON } from '../generated/bridge_capabilities'
+import { deepFreeze, isRecord } from '../shared/values'
 import { getTokenDeployment } from '../token_catalog'
 import { fail } from './errors'
 import {
   catalogTokenMatches,
-  deepFreeze,
   DEFAULT_BUILDER_ENDPOINT,
   DEFAULT_EXPLORER_ENDPOINT,
   DEPENDENCIES,
@@ -22,7 +22,6 @@ import {
   ETHEREUM_USDC_DEPLOYMENT_ID,
   ETHEREUM_USDC_FORWARDER_SELECTOR,
   ETHEREUM_WORMHOLE_CHAIN_ID,
-  isRecord,
   MAYAN_USDC_MINT,
   normalizePositiveUint64,
   normalizeSlippage,
@@ -51,7 +50,7 @@ const readCapabilities = (): readonly BridgeCapability[] => {
         : []) as BridgeCapability[],
   )
 }
-const BRIDGE_CAPABILITIES = /* @__PURE__ */ readCapabilities()
+export const BRIDGE_CAPABILITIES = /* @__PURE__ */ readCapabilities()
 
 export interface DirectionFacts {
   readonly asset: 'eurc' | 'usdc'

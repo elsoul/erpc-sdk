@@ -1,56 +1,23 @@
-// Addresses, base58, unsigned 64-bit integers, and the addresses that a Solana
-// program derives.
+// Addresses, unsigned 64-bit integers, and the addresses that a Solana program
+// derives.
 
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 
-import { concatBytes, hexToBytes } from './encoding'
+import { ETHEREUM_CHAIN_ID } from '../bridge/request'
 import {
-  BASE58_ALPHABET,
-  ETHEREUM_CHAIN_ID,
-  EVM_ADDRESS,
-  SOLANA_ASSOCIATED_TOKEN_PROGRAM,
-  SOLANA_TOKEN_PROGRAM,
-  UINT64,
-  UINT64_MAX,
-} from './types'
+  base58Decode,
+  base58Encode,
+  parseNonzeroEvmAddress,
+  parseUint64,
+} from '../shared/encoding'
+import { concatBytes, hexToBytes } from './encoding'
+import { SOLANA_ASSOCIATED_TOKEN_PROGRAM, SOLANA_TOKEN_PROGRAM } from './types'
 
 export const normalizeEvmAddress = (value: unknown): string => {
-  if (typeof value !== 'string' || !EVM_ADDRESS.test(value) || /^0x0{40}$/iu.test(value)) throw new Error('EVM address')
-  return value.toLowerCase()
-}
-
-export const base58Decode = (value: unknown): Uint8Array => {
-  if (typeof value !== 'string' || value.length === 0) throw new Error('base58')
-  let result = 0n
-  for (const character of value) {
-    const digit = BASE58_ALPHABET.indexOf(character)
-    if (digit < 0) throw new Error('base58')
-    result = result * 58n + BigInt(digit)
-  }
-  const bytes: number[] = []
-  while (result > 0n) {
-    bytes.push(Number(result & 0xffn))
-    result >>= 8n
-  }
-  bytes.reverse()
-  let leading = 0
-  while (leading < value.length && value[leading] === '1') leading += 1
-  return Uint8Array.from([...new Uint8Array(leading), ...bytes])
-}
-
-export const base58Encode = (value: Uint8Array): string => {
-  let number = 0n
-  for (const byte of value) number = number * 256n + BigInt(byte)
-  let result = ''
-  while (number > 0n) {
-    const digit = Number(number % 58n)
-    result = BASE58_ALPHABET[digit] + result
-    number /= 58n
-  }
-  let leading = 0
-  while (leading < value.length && value[leading] === 0) leading += 1
-  return `${'1'.repeat(leading)}${result}`
+  const address = parseNonzeroEvmAddress(value)
+  if (address === undefined) throw new Error('EVM address')
+  return address
 }
 
 export const canonicalSolanaAddress = (value: unknown): string => {
@@ -60,9 +27,8 @@ export const canonicalSolanaAddress = (value: unknown): string => {
 }
 
 export const uint64 = (value: unknown, positive = false): bigint => {
-  if (typeof value !== 'string' || !UINT64.test(value) || value.length > 20) throw new Error('uint64')
-  const parsed = BigInt(value)
-  if (parsed > UINT64_MAX || (positive && parsed === 0n)) throw new Error('uint64')
+  const parsed = parseUint64(value)
+  if (parsed === undefined || (positive && parsed === 0n)) throw new Error('uint64')
   return parsed
 }
 

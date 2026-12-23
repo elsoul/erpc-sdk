@@ -2,6 +2,7 @@
 
 import { ErpcConfigError } from '../errors'
 import { SUI_ENUMS, SUI_MESSAGES } from '../generated/sui_rpc_v2'
+import { isRecord } from '../shared/values'
 import { MAX_DEPTH, SuiPayload, SuiReader, invalidSuiResponse } from './sui-proto'
 
 export type SuiFieldType =
@@ -61,7 +62,7 @@ const writeValue = (output: SuiPayload, field: SuiField, value: unknown, path: s
 }
 
 export const encodeMessage = (name: string, value: unknown, path = name, depth = 0): Uint8Array => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return fail(path, 'an object')
+  if (!isRecord(value)) return fail(path, 'an object')
   if (depth > MAX_DEPTH) return fail(path, `nested at most ${MAX_DEPTH} deep`)
   const fields = message(name)
   const unknown = Object.keys(value).find((key) => !fields.some((field) => field[1] === key))
@@ -70,7 +71,7 @@ export const encodeMessage = (name: string, value: unknown, path = name, depth =
   const chosen = new Map<string, string>()
   for (const field of fields) {
     const [number, key, type, , kind] = field
-    const item = (value as Value)[key]
+    const item = value[key]
     if (item === undefined) continue
     const at = `${path}.${key}`
     if (kind?.startsWith('oneof ')) {

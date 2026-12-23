@@ -243,6 +243,28 @@ describe('RPC-backed EVM swap execution', () => {
     }
   })
 
+  it('refuses an answer of the chain that is not hex, or of another length', async () => {
+    const entry = (await readFixture()).cases.find(({ caseId }) => caseId === 'prepare-ethereum-weth-usdc-forward') as FixtureCase
+    const reserves = String(entry.rpcResponses[8])
+    vi.useFakeTimers()
+    try {
+      for (const [index, answer, code] of [
+        [2, '0x6', 'SWAP_INVALID_POOL_STATE'],
+        [3, '0xzz', 'SWAP_INVALID_POOL_STATE'],
+        [4, `0x${'0'.repeat(62)}`, 'SWAP_INVALID_POOL_STATE'],
+        [8, reserves.slice(0, -2), 'SWAP_INVALID_POOL_STATE'],
+        [8, `${reserves}00`, 'SWAP_INVALID_POOL_STATE'],
+        [11, '0x6', 'SWAP_INVALID_SIMULATION'],
+      ] as const) {
+        const rpcResponses = entry.rpcResponses.map((one, at) => at === index ? answer : one)
+        expect((await runFixtureCase({ ...entry, rpcResponses })).outcome, `${index}: ${answer}`)
+          .toEqual({ kind: 'sdk-error', code })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('writes a native parity capture only when requested', async () => {
     const outputPath = process.env.ERPC_SDK_SWAP_EXECUTION_PARITY_OUTPUT
     if (!outputPath) return

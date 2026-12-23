@@ -4,6 +4,8 @@ import {
   NEAR_EXTENDED_CALLS,
   type NearExtendedMethods,
 } from '../generated/documented_rpc_methods'
+import { UINT64_MAX } from '../shared/encoding'
+import { isRecord } from '../shared/values'
 import {
   PendingRpcBatchRequest,
   PendingRpcRequest,
@@ -14,7 +16,6 @@ import {
   decodeAccount,
   decodeBlock,
   decodeStatus,
-  U64_MAX,
   type NearAccountView,
   type NearBlockView,
   type NearJsonValue,
@@ -100,7 +101,7 @@ export interface NearRpcClient extends NearReadRpcClient, NearExtendedMethods {
 export interface ErpcNearClient { readonly rpc: NearRpcClient }
 
 const selector = (reference: NearBlockReference): Record<string, string | bigint> => {
-  if (typeof reference !== 'object' || reference === null || Array.isArray(reference)) throw new ErpcConfigError('NEAR block reference is invalid')
+  if (!isRecord(reference)) throw new ErpcConfigError('NEAR block reference is invalid')
   const keys = Object.keys(reference)
   if (keys.length !== 1) throw new ErpcConfigError('NEAR block reference requires exactly one selector')
   if (keys[0] === 'finality') {
@@ -111,14 +112,14 @@ const selector = (reference: NearBlockReference): Record<string, string | bigint
   if (keys[0] === 'blockId') {
     const blockId = (reference as { readonly blockId?: unknown }).blockId
     if (typeof blockId === 'string') return { block_id: blockId }
-    if (typeof blockId === 'bigint' && blockId >= 0n && blockId <= U64_MAX) return { block_id: blockId }
+    if (typeof blockId === 'bigint' && blockId >= 0n && blockId <= UINT64_MAX) return { block_id: blockId }
   }
   throw new ErpcConfigError('NEAR block reference is invalid')
 }
 
 const blockIdParameter = (blockId: unknown): string | bigint => {
   if (typeof blockId === 'string') return blockId
-  if (typeof blockId === 'bigint' && blockId >= 0n && blockId <= U64_MAX) return blockId
+  if (typeof blockId === 'bigint' && blockId >= 0n && blockId <= UINT64_MAX) return blockId
   throw new ErpcConfigError('NEAR block ID is invalid')
 }
 
@@ -129,7 +130,7 @@ const textParameter = (value: unknown, label: string): string => {
 
 const u64Parameter = (value: unknown, label: string): number | bigint => {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value
-  if (typeof value === 'bigint' && value >= 0n && value <= U64_MAX) return value
+  if (typeof value === 'bigint' && value >= 0n && value <= UINT64_MAX) return value
   throw new ErpcConfigError(`NEAR ${label} is invalid`)
 }
 

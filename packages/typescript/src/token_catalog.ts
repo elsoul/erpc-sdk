@@ -17,6 +17,8 @@ import type {
   TokenStandard,
   TokenStatus,
 } from './generated/token_catalog'
+import { parseNonzeroEvmAddress } from './shared/encoding'
+import { isRecord } from './shared/values'
 
 export {
   TOKEN_ALIASES,
@@ -86,11 +88,9 @@ const indexByAddress = (): ReadonlyMap<string, TokenDeployment> => {
     if (deployment.address === null || deployment.address === '') continue
 
     const normalizedAddress = isEvmChain(deployment.chainId)
-      ? normalizeEvmAddress(deployment.address)
+      ? parseNonzeroEvmAddress(deployment.address)
       : deployment.address
-    if (normalizedAddress === undefined || isZeroEvmAddress(normalizedAddress)) {
-      continue
-    }
+    if (normalizedAddress === undefined) continue
 
     const key = `${deployment.chainId}\u0000${normalizedAddress}`
     if (!index.has(key)) index.set(key, deployment)
@@ -186,14 +186,9 @@ export function findTokenDeploymentByAddress(
   if (address.length === 0) return undefined
 
   const normalizedAddress = isEvmChain(chainId)
-    ? normalizeEvmAddress(address)
+    ? parseNonzeroEvmAddress(address)
     : address
-  if (
-    normalizedAddress === undefined ||
-    (isEvmChain(chainId) && isZeroEvmAddress(normalizedAddress))
-  ) {
-    return undefined
-  }
+  if (normalizedAddress === undefined) return undefined
 
   return deploymentsByAddress.get(`${chainId}\u0000${normalizedAddress}`)
 }
@@ -210,10 +205,6 @@ export function getNativeTokenDeployment(
       deployment.standard === 'native' &&
       deployment.address === null,
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isKnownChainId(value: unknown): value is TokenChainId {
@@ -235,13 +226,4 @@ function isEvmChain(chainId: string): boolean {
     chainId === TOKEN_CHAIN_IDS.avalancheCMainnet ||
     chainId === TOKEN_CHAIN_IDS.baseMainnet
   )
-}
-
-function normalizeEvmAddress(address: string): string | undefined {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return undefined
-  return address.toLowerCase()
-}
-
-function isZeroEvmAddress(address: string): boolean {
-  return address === `0x${'0'.repeat(40)}`
 }

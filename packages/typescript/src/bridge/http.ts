@@ -1,6 +1,8 @@
 // The time and size limits of a response, and the settings of the bridge client.
 
+import { isHttpsOrLocal } from '../config/endpoints'
 import { wrapFetch } from '../transport/fetch'
+import type { ControlledSignal } from '../transport/signal'
 import { BridgeError, fail } from './errors'
 import {
   DEFAULT_BUILDER_ENDPOINT,
@@ -16,35 +18,6 @@ import type {
   NormalizedBridgeConfig,
 } from './types'
 
-export interface RequestSignal {
-  readonly signal: AbortSignal
-  readonly timedOut: () => boolean
-  readonly cleanup: () => void
-}
-
-export const requestSignal = (
-  timeoutMs: number,
-  external: AbortSignal | undefined,
-): RequestSignal => {
-  const controller = new AbortController()
-  let timedOut = false
-  const timeout = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, timeoutMs)
-  const onAbort = (): void => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', onAbort, { once: true })
-  return {
-    signal: controller.signal,
-    timedOut: () => timedOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', onAbort)
-    },
-  }
-}
-
 export const byteLength = (value: string): number =>
   new TextEncoder().encode(value).byteLength
 
@@ -52,7 +25,7 @@ const requestAbortError = (): DOMException =>
   new DOMException('The bridge provider request was aborted', 'AbortError')
 
 export const throwIfRequestAborted = (
-  controlled: RequestSignal,
+  controlled: ControlledSignal,
   external: AbortSignal | undefined,
 ): void => {
   if (controlled.timedOut()) fail('BRIDGE_TIMEOUT')
@@ -115,7 +88,7 @@ export const cancelResponseBody = (response: Response): void => {
 
 export const decodeResponseBody = async (
   response: Response,
-  controlled: RequestSignal,
+  controlled: ControlledSignal,
   external: AbortSignal | undefined,
 ): Promise<string> => {
   throwIfRequestAborted(controlled, external)
@@ -209,9 +182,6 @@ const CONFIG_KEYS = new Set([
   'localBuild',
 ])
 
-export const endpointWithPath = (base: URL, path: string): URL =>
-  new URL(path.replace(/^\/+/, ''), `${base.toString().replace(/\/+$/u, '')}/`)
-
 const normalizeProviderEndpoint = (
   value: unknown,
   fallback: string,
@@ -236,13 +206,7 @@ const normalizeProviderEndpoint = (
   } catch {
     return fail('BRIDGE_INVALID_ARGUMENT')
   }
-  if (
-    endpoint.protocol !== 'https:' &&
-    !(endpoint.protocol === 'http:' &&
-      ['localhost', '127.0.0.1', '[::1]', '::1'].includes(endpoint.hostname))
-  ) {
-    fail('BRIDGE_INVALID_ARGUMENT')
-  }
+  if (!isHttpsOrLocal(endpoint)) fail('BRIDGE_INVALID_ARGUMENT')
   if (
     !endpoint.hostname ||
     endpoint.username ||

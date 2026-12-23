@@ -1,31 +1,8 @@
 // Decodes base58 and base64, and checks the shape of a Solana transaction.
 
+import { base58Decode, base58Encode, base64Decode } from '../shared/encoding'
 import { fail, type BridgeErrorCode } from './errors'
-import { BASE58_ALPHABET, BASE64, requireString } from './request'
-
-const encodeBase58 = (bytes: Uint8Array): string => {
-  let zeroes = 0
-  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes += 1
-  if (zeroes === bytes.length) return '1'.repeat(zeroes)
-  const digits: number[] = [0]
-  for (const byte of bytes) {
-    let carry = byte
-    for (let index = 0; index < digits.length; index += 1) {
-      const value = (digits[index] ?? 0) * 256 + carry
-      digits[index] = value % 58
-      carry = Math.floor(value / 58)
-    }
-    while (carry > 0) {
-      digits.push(carry % 58)
-      carry = Math.floor(carry / 58)
-    }
-  }
-  let result = '1'.repeat(zeroes)
-  for (let index = digits.length - 1; index >= 0; index -= 1) {
-    result += BASE58_ALPHABET[digits[index] ?? 0] ?? ''
-  }
-  return result === '' ? '1' : result
-}
+import { requireString } from './request'
 
 export const decodeBase58 = (
   value: unknown,
@@ -33,52 +10,19 @@ export const decodeBase58 = (
   code: BridgeErrorCode,
 ): Uint8Array => {
   const text = requireString(value, code)
-  if (text.length > expectedBytes * 2 || [...text].some((char) => !BASE58_ALPHABET.includes(char))) {
-    fail(code)
+  if (text.length > expectedBytes * 2) fail(code)
+  let bytes: Uint8Array
+  try {
+    bytes = base58Decode(text)
+  } catch {
+    return fail(code)
   }
-  const bytes: number[] = [0]
-  for (const char of text) {
-    const digit = BASE58_ALPHABET.indexOf(char)
-    let carry = digit
-    for (let index = 0; index < bytes.length; index += 1) {
-      const current = (bytes[index] ?? 0) * 58 + carry
-      bytes[index] = current % 256
-      carry = Math.floor(current / 256)
-    }
-    while (carry > 0) {
-      bytes.push(carry % 256)
-      carry = Math.floor(carry / 256)
-    }
-  }
-  let zeroes = 0
-  while (zeroes < text.length && text[zeroes] === '1') zeroes += 1
-  const result = new Uint8Array(zeroes + (bytes.length === 1 && bytes[0] === 0 ? 0 : bytes.length))
-  for (let index = 0; index < bytes.length && !(bytes.length === 1 && bytes[0] === 0); index += 1) {
-    result[result.length - 1 - index] = bytes[index] ?? 0
-  }
-  if (result.length !== expectedBytes || encodeBase58(result) !== text) fail(code)
-  return result
+  if (bytes.length !== expectedBytes || base58Encode(bytes) !== text) fail(code)
+  return bytes
 }
 
-const decodeBase64 = (value: unknown, code: BridgeErrorCode): Uint8Array => {
-  const text = requireString(value, code)
-  if (!BASE64.test(text)) fail(code)
-  let binary: string
-  try {
-    binary = globalThis.atob(text)
-  } catch {
-    return fail(code)
-  }
-  const result = Uint8Array.from(binary, (character) => character.charCodeAt(0))
-  let canonical: string
-  try {
-    canonical = globalThis.btoa(binary)
-  } catch {
-    return fail(code)
-  }
-  if (canonical !== text) fail(code)
-  return result
-}
+const decodeBase64 = (value: unknown, code: BridgeErrorCode): Uint8Array =>
+  base64Decode(requireString(value, code)) ?? fail(code)
 
 interface ByteCursor {
   readonly bytes: Uint8Array

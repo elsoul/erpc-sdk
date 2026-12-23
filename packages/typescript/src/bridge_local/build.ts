@@ -1,10 +1,19 @@
 // Builds the unsigned transaction without the hosted builder.
 
+import {
+  ETHEREUM_CHAIN_ID,
+  ETHEREUM_FORWARDER,
+  SOLANA_CHAIN_ID,
+  SOLANA_JUPITER_V6,
+  SOLANA_SWIFT_PROGRAM,
+} from '../bridge/request'
 import type {
+  BridgeCapability,
   BridgeRequestOptions,
   MayanSwiftV2Quote,
   MayanSwiftV2UnsignedTransaction,
 } from '../bridge/types'
+import { isRecord } from '../shared/values'
 import {
   associatedTokenAddress,
   canonicalSolanaAddress,
@@ -32,15 +41,9 @@ import {
   wrapInCpiProxy,
 } from './solana_message'
 import {
-  ETHEREUM_CHAIN_ID,
-  ETHEREUM_FORWARDER,
   MAYAN_REFERENCE_COMMIT,
   NONCE,
-  SOLANA_CHAIN_ID,
   SOLANA_COMPUTE_BUDGET_PROGRAM,
-  SOLANA_JUPITER_V6,
-  SOLANA_SWIFT_PROGRAM,
-  type LocalCapability,
   type MayanSwiftV2LocalBuild,
   type MayanSwiftV2LocalBuildRequest,
   type MayanSwiftV2LocalContext,
@@ -51,7 +54,7 @@ import {
 
 const buildSolanaInstructions = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   plan: MayanSwiftV2SourceSwapPlan,
   swapperAddress: string,
   destinationAddress: string,
@@ -128,13 +131,13 @@ const buildLocalPlan = (
     ...snapshot,
     quote: runtime.validateQuote(snapshot.quote, 'BRIDGE_LOCAL_BUILD_INVALID'),
   }
-  let route: LocalCapability
+  let route: BridgeCapability
   let rawQuote: ReturnType<typeof parseSourceQuote>
   let swapperAddress: string
   let destinationAddress: string
   try {
-    if (context === null || typeof context !== 'object' || Array.isArray(context)) throw new Error('context')
-    const keys = Object.keys(context as unknown as Record<string, unknown>).sort().join(',')
+    if (!isRecord(context)) throw new Error('context')
+    const keys = Object.keys(context).sort().join(',')
     if (keys !== 'destinationAddress,orderNonce,quote,sourceSwapPlan,swapperAddress') throw new Error('context')
     route = validateLocalRoute(context.quote)
     rawQuote = parseSourceQuote(context.quote, route)

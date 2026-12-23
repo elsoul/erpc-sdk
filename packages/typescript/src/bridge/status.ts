@@ -1,12 +1,11 @@
 // The request for a status, and its answer.
 
+import { deepFreeze, isRecord } from '../shared/values'
 import { fail, type BridgeErrorCode } from './errors'
 import { exactObjectKeys } from './quote'
 import {
-  deepFreeze,
   ETHEREUM_CHAIN_ID,
   EVM_HASH,
-  isRecord,
   requireRecord,
   requireString,
   SOLANA_CHAIN_ID,

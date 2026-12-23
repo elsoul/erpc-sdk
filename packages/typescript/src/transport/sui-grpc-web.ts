@@ -17,7 +17,8 @@ import {
 } from './sui-proto'
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError } from './failure'
-import { wrapFetch } from './fetch'
+import { endpointHeaders, wrapFetch } from './fetch'
+import { controlledSignal } from './signal'
 
 export const SUI_GRPC_WEB_CONTENT_TYPE = 'application/grpc-web+proto'
 const listPaths = () => Object.freeze([
@@ -34,47 +35,6 @@ export interface SuiGrpcWebTransportConfig {
   readonly headers: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly unavailableNamespace?: string
-}
-
-const controlledSignal = (timeoutMs: number, external?: AbortSignal) => {
-  const controller = new AbortController()
-  let didTimeOut = false
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-  const abort = () => controller.abort()
-  if (external?.aborted) controller.abort()
-  else external?.addEventListener('abort', abort, { once: true })
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeOut,
-    cleanup: () => {
-      clearTimeout(timeout)
-      external?.removeEventListener('abort', abort)
-    },
-  }
-}
-
-const withoutAuthorization = (
-  headers: Readonly<Record<string, string>>,
-): Record<string, string> => Object.fromEntries(
-  Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'authorization'),
-)
-
-const requestHeaders = (
-  direct: boolean,
-  headers: Readonly<Record<string, string>>,
-  apiKey: string,
-): Headers => {
-  const result = direct
-    ? { ...headers }
-    : { ...withoutAuthorization(headers), authorization: `Bearer ${apiKey}` }
-  const normalized = new Headers(result)
-  normalized.set('content-type', SUI_GRPC_WEB_CONTENT_TYPE)
-  normalized.set('accept', SUI_GRPC_WEB_CONTENT_TYPE)
-  normalized.set('x-grpc-web', '1')
-  return normalized
 }
 
 const appendMethod = (base: URL, method: string): URL => {
@@ -235,9 +195,13 @@ export class SuiGrpcWebTransport {
     if (options.signal?.aborted) throw new ErpcAbortedError()
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
     try {
+      const headers = endpointHeaders(this.#direct, this.#headers, this.#apiKey)
+      headers.set('content-type', SUI_GRPC_WEB_CONTENT_TYPE)
+      headers.set('accept', SUI_GRPC_WEB_CONTENT_TYPE)
+      headers.set('x-grpc-web', '1')
       const response = await this.#fetch(appendMethod(this.#baseUrl, method), {
         method: 'POST',
-        headers: requestHeaders(this.#direct, this.#headers, this.#apiKey),
+        headers,
         body: body as unknown as BodyInit,
         signal: controlled.signal,
         credentials: 'omit',

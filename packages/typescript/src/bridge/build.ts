@@ -1,5 +1,7 @@
 // The request for a transaction, and the check that its answer matches the quote.
 
+import { HEX_BYTES, parseNonzeroEvmAddress } from '../shared/encoding'
+import { deepFreeze, isRecord, stableJson } from '../shared/values'
 import { validateBridgeRoute, type DirectionFacts } from './capabilities'
 import { BridgeError, fail, type BridgeErrorCode } from './errors'
 import {
@@ -11,14 +13,10 @@ import {
   validateProviderQuote,
   type ValidatedProviderQuote,
 } from './provider_quote'
-import { cloneQuote, stableJson, validateNormalizedQuoteShape } from './quote'
+import { cloneQuote, validateNormalizedQuoteShape } from './quote'
 import {
-  deepFreeze,
   ETHEREUM_CHAIN_ID,
   ETHEREUM_PROVIDER_CHAIN_ID,
-  EVM_ADDRESS,
-  HEX_BYTES,
-  isRecord,
   normalizeEvmAddress,
   providerAddressEquals,
   requireRecord,
@@ -89,10 +87,7 @@ export const rejectAddressFromOtherChain = (
   value: unknown,
   expectedChainId: string,
 ): void => {
-  const isEvm =
-    typeof value === 'string' &&
-    EVM_ADDRESS.test(value) &&
-    !/^0x0{40}$/iu.test(value)
+  const isEvm = parseNonzeroEvmAddress(value) !== undefined
   const isSolana = isCanonicalSolanaAddress(value)
   if (
     (expectedChainId === ETHEREUM_CHAIN_ID && isSolana) ||
@@ -197,7 +192,6 @@ const validateEvmBuildResult = (
   const minimumWords = facts.asset === 'usdc' ? 10 : 13
   if (
     !HEX_BYTES.test(data) ||
-    data.length % 2 !== 0 ||
     !data.startsWith(forwarderFunctionSelector) ||
     data.length < 2 + 8 + minimumWords * 64
   ) {

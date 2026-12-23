@@ -1,6 +1,17 @@
 // Makes a source swap plan, and checks a plan that a caller passes back.
 
-import type { BridgeRequestOptions, MayanSwiftV2Quote } from '../bridge/types'
+import {
+  ETHEREUM_CHAIN_ID,
+  SOLANA_CHAIN_ID,
+  SOLANA_SWIFT_PROGRAM,
+} from '../bridge/request'
+import type {
+  BridgeCapability,
+  BridgeRequestOptions,
+  MayanSwiftV2Quote,
+} from '../bridge/types'
+import { HEX_BYTES } from '../shared/encoding'
+import { isRecord, stableJson } from '../shared/values'
 import {
   associatedTokenAddress,
   canonicalSolanaAddress,
@@ -8,7 +19,7 @@ import {
   normalizeEvmAddress,
   uint64,
 } from './address'
-import { cloneJson, hexToBytes, parseJsonObject, sha256Hex, stableJson } from './encoding'
+import { cloneJson, hexToBytes, parseJsonObject, sha256Hex } from './encoding'
 import {
   hashOrder,
   parseSourceQuote,
@@ -30,17 +41,12 @@ import {
   validateJupiterInstruction,
 } from './source_swap_check'
 import {
-  ETHEREUM_CHAIN_ID,
   ETHEREUM_FORWARDER_PROVIDER,
   EVM_SOURCE_SWAP_SELECTOR,
-  HEX_BYTES,
   MAX_LOOKUP_TABLES,
   MAX_ROUTER_CALLDATA_BYTES,
   MAYAN_ORACLE_SDK_VERSION,
   NONCE,
-  SOLANA_CHAIN_ID,
-  SOLANA_SWIFT_PROGRAM,
-  type LocalCapability,
   type MayanSwiftV2LocalBuildRequest,
   type MayanSwiftV2LocalContext,
   type MayanSwiftV2LocalRuntimeConfig,
@@ -50,7 +56,7 @@ import {
 
 const validateSourceSwapEnvelope = (
   quote: MayanSwiftV2Quote,
-  route: LocalCapability,
+  route: BridgeCapability,
   raw: Record<string, unknown>,
   stateAddress: string,
   stateTokenAccount: string,
@@ -112,14 +118,14 @@ export const preparePlan = (
       ...snapshot,
       quote: runtime.validateQuote(snapshot.quote, 'BRIDGE_LOCAL_PLAN_INVALID'),
     }
-    let route: LocalCapability
+    let route: BridgeCapability
     let rawQuote: ReturnType<typeof parseSourceQuote>
     let swapperAddress: string
     let destinationAddress: string
     let orderNonce: string
     try {
-      if (context === null || typeof context !== 'object' || Array.isArray(context)) throw new Error('context')
-      const keys = Object.keys(context as unknown as Record<string, unknown>).sort().join(',')
+      if (!isRecord(context)) throw new Error('context')
+      const keys = Object.keys(context).sort().join(',')
       if (keys !== 'destinationAddress,orderNonce,quote,swapperAddress') throw new Error('context')
       route = validateLocalRoute(context.quote)
       rawQuote = parseSourceQuote(context.quote, route)
@@ -216,15 +222,15 @@ export const preparePlan = (
 }
 
 const exactKeys = (value: unknown, expected: readonly string[]): boolean => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-  const actual = Object.keys(value as Record<string, unknown>).sort()
+  if (!isRecord(value)) return false
+  const actual = Object.keys(value).sort()
   const wanted = [...expected].sort()
   return actual.length === wanted.length && actual.every((key, index) => key === wanted[index])
 }
 
 export const validatePlan = (
   request: MayanSwiftV2LocalBuildRequest,
-  route: LocalCapability,
+  route: BridgeCapability,
   rawQuote: ReturnType<typeof parseSourceQuote>,
   plan: MayanSwiftV2SourceSwapPlan,
   rawQuoteSha256: string,
@@ -269,7 +275,7 @@ export const validatePlan = (
   return plan
 }
 
-export const localBuildDependencies = (route: LocalCapability): readonly string[] => [
+export const localBuildDependencies = (route: BridgeCapability): readonly string[] => [
   ...route.dependencies.filter((dependency) => dependency !== 'mayan-hosted-transaction-builder'),
   route.sourceChainId === ETHEREUM_CHAIN_ID ? 'configured-ethereum-rpc' : 'configured-solana-rpc',
 ]

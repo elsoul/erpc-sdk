@@ -80,6 +80,7 @@ describe('Bitcoin streamed transport and named facade', () => {
     expect(calls[0]?.url).toBe('https://edge.erpc.global/bitcoin')
     expect(calls[0]?.url).not.toContain('api-key')
     expect(calls[0]?.headers.get('authorization')).toBe('Bearer bitcoin-secret')
+    expect(calls[0]?.headers.get('accept')).toBe('application/json')
     expect(calls[0]?.headers.get('x-global')).toBe('global-header')
     expect(calls[0]?.init.redirect).toBe('manual')
     expect(calls[0]?.init.credentials).toBe('omit')

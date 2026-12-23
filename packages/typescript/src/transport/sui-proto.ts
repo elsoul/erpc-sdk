@@ -44,12 +44,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import { ErpcConfigError, ErpcInvalidResponseError } from '../errors'
+import { UINT64_MAX } from '../shared/encoding'
 
 export const SUI_REQUEST_LIMIT = 1_048_576
 export const SUI_RESPONSE_LIMIT = 8 * 1024 * 1024
 export const SUI_TRAILER_LIMIT = 8 * 1024
 
-const MAX_U64 = 18_446_744_073_709_551_615n
 const MAX_I64 = (1n << 63n) - 1n
 export const MAX_DEPTH = 100
 // The messages and `bytes` values of one response: an empty one is two bytes on
@@ -59,7 +59,7 @@ const MAX_OBJECTS = 1 << 20
 export const invalidSuiResponse = (): ErpcInvalidResponseError => new ErpcInvalidResponseError('Sui protobuf response is invalid')
 
 const encodeVarint = (value: bigint): number[] => {
-  if (value < 0n || value > MAX_U64) throw new ErpcConfigError('Sui integer is out of range')
+  if (value < 0n || value > UINT64_MAX) throw new ErpcConfigError('Sui integer is out of range')
   const bytes: number[] = []
   do {
     const next = Number(value & 0x7fn)

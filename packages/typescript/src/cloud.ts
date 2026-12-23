@@ -3,10 +3,15 @@ import { CloudCatalogClient } from './catalog'
 import { CloudCreditClient } from './credit'
 import type { RpcSendOptions } from './rpc/types'
 import { RestTransport } from './transport/rest'
-import { wrapFetch } from './transport/fetch'
 import { UsageClient } from './usage'
 import { CloudResourcesClient } from './resources'
-import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_ENDPOINT } from './config'
+import { DEFAULT_USER_ENDPOINT } from './config'
+import {
+  isHttpsOrLocal,
+  normalizeLegacyEndpoint,
+  requireFetch,
+  resolveTimeout,
+} from './config/endpoints'
 
 export interface ErpcCloudClientConfig {
   readonly accessToken: string
@@ -23,16 +28,6 @@ export interface ErpcCloudClient {
   readonly usage: UsageClient
 }
 
-const requireFetch = (provided?: typeof globalThis.fetch) => {
-  const implementation = provided ?? globalThis.fetch
-  if (typeof implementation !== 'function') {
-    throw new ErpcConfigError(
-      'A Fetch API implementation is required in this runtime',
-    )
-  }
-  return wrapFetch(implementation)
-}
-
 const cloudEndpoint = (value?: string): URL => {
   let endpoint: URL
   try {
@@ -40,15 +35,10 @@ const cloudEndpoint = (value?: string): URL => {
   } catch {
     throw new ErpcConfigError('endpoint must be an absolute HTTP(S) URL')
   }
-  const isLocalHttp = endpoint.protocol === 'http:' &&
-    ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(endpoint.hostname)
-  if (endpoint.protocol !== 'https:' && !isLocalHttp) {
+  if (!isHttpsOrLocal(endpoint)) {
     throw new ErpcConfigError('endpoint must use HTTPS except on localhost')
   }
-  endpoint.search = ''
-  endpoint.hash = ''
-  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') || '/'
-  return endpoint
+  return normalizeLegacyEndpoint(endpoint)
 }
 
 export const createErpcCloudClient = (
@@ -58,10 +48,7 @@ export const createErpcCloudClient = (
   if (!accessToken) {
     throw new ErpcConfigError('accessToken must not be empty')
   }
-  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    throw new ErpcConfigError('timeoutMs must be a positive finite number')
-  }
+  const timeoutMs = resolveTimeout(config.timeoutMs)
 
   const transport = new RestTransport({
     apiKey: accessToken,

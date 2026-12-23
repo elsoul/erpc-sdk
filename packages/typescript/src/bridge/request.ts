@@ -1,5 +1,7 @@
 // Constants, and the checks of the values a caller passes in.
 
+import { EVM_ADDRESS, parseNonzeroEvmAddress, parseUint64 } from '../shared/encoding'
+import { isRecord } from '../shared/values'
 import { TOKEN_CHAIN_IDS, type TokenDeployment } from '../token_catalog'
 import { fail, type BridgeErrorCode } from './errors'
 import type { JsonRecord } from './types'
@@ -39,15 +41,8 @@ export const MAX_RESPONSE_BYTES = 1024 * 1024
 export const MAX_RAW_QUOTE_BYTES = 256 * 1024
 export const MAX_JSON_DEPTH = 32
 export const MAX_QUOTES = 16
-const UINT64_MAX = (1n << 64n) - 1n
-const CANONICAL_UINT64 = /^(0|[1-9][0-9]*)$/u
-const POSITIVE_UINT64 = /^[1-9][0-9]*$/u
-export const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/u
 export const EVM_HASH = /^0x[0-9a-fA-F]{64}$/u
 export const EVM_SIGNATURE = /^0x[0-9a-fA-F]{130}$/u
-export const HEX_BYTES = /^0x[0-9a-fA-F]*$/u
-export const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u
-export const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 export const DEPENDENCIES = /* @__PURE__ */ Object.freeze([
   'mayan-hosted-quote-api',
   'mayan-hosted-transaction-builder',
@@ -66,17 +61,6 @@ export const DIRECT_USDC_DEPENDENCIES = /* @__PURE__ */ Object.freeze([
   'mayan-explorer-indexer',
 ])
 
-export const isRecord = (value: unknown): value is JsonRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-export const deepFreeze = <T>(value: T): T => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value)
-    for (const child of Object.values(value as JsonRecord)) deepFreeze(child)
-  }
-  return value
-}
-
 export const requireRecord = (value: unknown, code: BridgeErrorCode): JsonRecord => {
   if (!isRecord(value)) fail(code)
   return value as JsonRecord
@@ -91,44 +75,23 @@ export const requireString = (
   return value as string
 }
 
-export const normalizeEvmAddress = (value: unknown, code: BridgeErrorCode): string => {
-  const address = requireString(value, code)
-  if (!EVM_ADDRESS.test(address) || /^0x0{40}$/iu.test(address)) fail(code)
-  return address.toLowerCase()
-}
+export const normalizeEvmAddress = (value: unknown, code: BridgeErrorCode): string =>
+  parseNonzeroEvmAddress(value) ?? fail(code)
 
 export const normalizePositiveUint64 = (
   value: unknown,
   code: BridgeErrorCode,
 ): { readonly source: string; readonly value: bigint } => {
-  const source = requireString(value, code)
-  if (!POSITIVE_UINT64.test(source) || source.length > 20) fail(code)
-  let parsed: bigint
-  try {
-    parsed = BigInt(source)
-  } catch {
-    return fail(code)
-  }
-  const valueParsed = parsed as bigint
-  if (valueParsed <= 0n || valueParsed > UINT64_MAX) fail(code)
-  return { source, value: valueParsed }
+  const parsed = normalizeCanonicalUint64(value, code)
+  return parsed.value === 0n ? fail(code) : parsed
 }
 
 export const normalizeCanonicalUint64 = (
   value: unknown,
   code: BridgeErrorCode,
 ): { readonly source: string; readonly value: bigint } => {
-  const source = requireString(value, code)
-  if (!CANONICAL_UINT64.test(source) || source.length > 20) fail(code)
-  let parsed: bigint
-  try {
-    parsed = BigInt(source)
-  } catch {
-    return fail(code)
-  }
-  const valueParsed = parsed as bigint
-  if (valueParsed > UINT64_MAX) fail(code)
-  return { source, value: valueParsed }
+  const parsed = parseUint64(value)
+  return parsed === undefined ? fail(code) : { source: value as string, value: parsed }
 }
 
 export const normalizeSlippage = (value: unknown, code: BridgeErrorCode): number => {
@@ -146,6 +109,10 @@ export const normalizeSlippage = (value: unknown, code: BridgeErrorCode): number
 export const providerAddressEquals = (value: unknown, expected: string): boolean =>
   typeof value === 'string' &&
   (EVM_ADDRESS.test(value) ? value.toLowerCase() === expected.toLowerCase() : value === expected)
+
+/** What the provider calls the token standard of a chain. */
+export const providerStandard = (chainId: string): 'erc20' | 'spl' =>
+  chainId === ETHEREUM_CHAIN_ID ? 'erc20' : 'spl'
 
 export const catalogTokenMatches = (
   token: TokenDeployment | undefined,

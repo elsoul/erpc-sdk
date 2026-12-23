@@ -65,10 +65,6 @@ export type RpcMethodSpec<
   readonly result: TResult
 }
 
-export type RpcSchemaShape<TSchema> = {
-  readonly [TMethod in keyof TSchema]: RpcMethodSpec<JsonRpcParams | undefined, unknown>
-}
-
 export type RpcParams<TSpec> = TSpec extends RpcMethodSpec<infer TParams, unknown>
   ? TParams
   : never
@@ -121,12 +117,4 @@ export interface RpcTransportOptions extends RpcSendOptions {
 export interface RpcBatchCall {
   readonly method: string
   readonly params?: JsonRpcParams
-}
-
-export interface TypedRpcBatchCall<
-  TMethod extends PropertyKey = string,
-  TParams extends JsonRpcParams | undefined = JsonRpcParams | undefined,
-> {
-  readonly method: TMethod
-  readonly params?: TParams
 }

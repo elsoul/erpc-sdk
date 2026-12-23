@@ -2,7 +2,12 @@
 // blockhash and the lookup tables.
 
 import type { BridgeErrorCode } from '../bridge/errors'
-import type { BridgeRequestOptions, MayanSwiftV2BridgeConfig } from '../bridge/types'
+import { ETHEREUM_CHAIN_ID, ETHEREUM_FORWARDER } from '../bridge/request'
+import type {
+  BridgeCapability,
+  BridgeRequestOptions,
+  MayanSwiftV2BridgeConfig,
+} from '../bridge/types'
 import { createErpcClient, type ErpcClient } from '../client'
 import {
   ErpcAbortedError,
@@ -13,22 +18,19 @@ import {
   ErpcTimeoutError,
   ErpcTransportError,
 } from '../errors'
-import { base58Encode, canonicalSolanaAddress, normalizeEvmAddress } from './address'
+import { base58Encode, HEX_BYTES, UINT64_MAX } from '../shared/encoding'
+import { isRecord } from '../shared/values'
+import { canonicalSolanaAddress, normalizeEvmAddress } from './address'
 import { hexToBytes, keccakHex, parseJsonObject, sha256Hex } from './encoding'
 import type { LocalLookupTable } from './solana_message'
 import { readSourceResponseText, SourceResponseInvalidError } from './source_swap'
-import { base64Decode } from './source_swap_check'
+import { decodeBase64 } from './source_swap_check'
 import {
-  ETHEREUM_CHAIN_ID,
-  ETHEREUM_FORWARDER,
-  HEX_BYTES,
   MAX_LOOKUP_TABLE_ADDRESSES,
   MAX_LOOKUP_TABLES,
   SOLANA_ADDRESS_LOOKUP_TABLE_OWNER,
   SOLANA_MAINNET_GENESIS_HASH,
   SOLANA_MAYAN_LOOKUP_TABLE,
-  UINT64_MAX,
-  type LocalCapability,
   type MayanSwiftV2LocalRuntimeConfig,
   type MayanSwiftV2LocalSourceRpcEvidence,
   type MayanSwiftV2SourceSwapPlan,
@@ -65,15 +67,15 @@ const directRpc = (
   chain: 'ethereum' | 'solana',
 ): ErpcClient => {
   if (endpoint === undefined || endpoint === null) runtime.fail(code)
-  if (endpoint === null || typeof endpoint !== 'object' || Array.isArray(endpoint)) runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
+  if (!isRecord(endpoint)) runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
   const rpcFetch: typeof globalThis.fetch = async (input, init) => {
     const requestBody = init?.body
     if (typeof requestBody !== 'string') return runtime.fetch(input, init)
     let request: Record<string, unknown>
     try {
       const parsed = JSON.parse(requestBody) as unknown
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return runtime.fetch(input, init)
-      request = parsed as Record<string, unknown>
+      if (!isRecord(parsed)) return runtime.fetch(input, init)
+      request = parsed
     } catch {
       return runtime.fetch(input, init)
     }
@@ -138,9 +140,8 @@ const directRpc = (
   })
 }
 
-const parseRpcAccount = (value: unknown): { readonly data: Uint8Array; readonly owner: string } => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('account')
-  const account = value as Record<string, unknown>
+const parseRpcAccount = (account: unknown): { readonly data: Uint8Array; readonly owner: string } => {
+  if (!isRecord(account)) throw new Error('account')
   if (
     !Array.isArray(account.data) ||
     account.data.length !== 2 ||
@@ -149,7 +150,7 @@ const parseRpcAccount = (value: unknown): { readonly data: Uint8Array; readonly 
     typeof account.owner !== 'string' ||
     account.executable !== false
   ) throw new Error('account')
-  const data = base64Decode(account.data[0], 16_384)
+  const data = decodeBase64(account.data[0], 16_384)
   return { data, owner: canonicalSolanaAddress(account.owner) }
 }
 
@@ -190,7 +191,7 @@ const decodeLookupTable = (
 }
 
 export const fetchSourceRpc = async (
-  route: LocalCapability,
+  route: BridgeCapability,
   plan: MayanSwiftV2SourceSwapPlan,
   runtime: MayanSwiftV2LocalRuntimeConfig,
   options: BridgeRequestOptions | undefined,
@@ -227,14 +228,14 @@ export const fetchSourceRpc = async (
     const genesisHash = await erpc.solana.rpc.getGenesisHash().send(rpcOptions)
     if (genesisHash !== SOLANA_MAINNET_GENESIS_HASH) throw new Error('genesis')
     const blockhashResult = await erpc.solana.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(rpcOptions)
-    if (blockhashResult === null || typeof blockhashResult !== 'object' || Array.isArray(blockhashResult)) throw new Error('blockhash')
+    if (!isRecord(blockhashResult)) throw new Error('blockhash')
     const blockhashWrapper = blockhashResult as unknown as Record<string, unknown>
     const blockhashContext = blockhashWrapper.context
     const blockhashValue = blockhashWrapper.value
-    if (blockhashContext === null || typeof blockhashContext !== 'object' || Array.isArray(blockhashContext) || blockhashValue === null || typeof blockhashValue !== 'object' || Array.isArray(blockhashValue)) throw new Error('blockhash')
-    const blockhashSlot = (blockhashContext as Record<string, unknown>).slot
-    const recentBlockhash = (blockhashValue as Record<string, unknown>).blockhash
-    const lastValidBlockHeight = (blockhashValue as Record<string, unknown>).lastValidBlockHeight
+    if (!isRecord(blockhashContext) || !isRecord(blockhashValue)) throw new Error('blockhash')
+    const blockhashSlot = blockhashContext.slot
+    const recentBlockhash = blockhashValue.blockhash
+    const lastValidBlockHeight = blockhashValue.lastValidBlockHeight
     if (
       typeof blockhashSlot !== 'number' ||
       !Number.isSafeInteger(blockhashSlot) ||
@@ -252,12 +253,12 @@ export const fetchSourceRpc = async (
       altAddresses,
       { encoding: 'base64', commitment: 'confirmed', minContextSlot: blockhashSlot },
     ).send(rpcOptions)
-    if (accountsResult === null || typeof accountsResult !== 'object' || Array.isArray(accountsResult)) throw new Error('accounts')
+    if (!isRecord(accountsResult)) throw new Error('accounts')
     const accountsWrapper = accountsResult as unknown as Record<string, unknown>
     const accountContext = accountsWrapper.context
     const accountValues = accountsWrapper.value
-    if (accountContext === null || typeof accountContext !== 'object' || Array.isArray(accountContext) || !Array.isArray(accountValues)) throw new Error('accounts')
-    const accountSlot = (accountContext as Record<string, unknown>).slot
+    if (!isRecord(accountContext) || !Array.isArray(accountValues)) throw new Error('accounts')
+    const accountSlot = accountContext.slot
     if (
       typeof accountSlot !== 'number' ||
       !Number.isSafeInteger(accountSlot) ||

@@ -5,6 +5,7 @@ import {
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError, type SentSecrets } from './failure'
+import { controlledSignal } from './signal'
 
 export interface JsonPost {
   readonly body: string
@@ -21,14 +22,7 @@ export const postJson = async (
   { body, fetch, headers, options, secrets, timeoutMs, url }: JsonPost,
 ): Promise<string> => {
   if (options.signal?.aborted) throw new ErpcAbortedError()
-  const controller = new AbortController()
-  let didTimeOut = false
-  const timeout = setTimeout(() => {
-    didTimeOut = true
-    controller.abort()
-  }, timeoutMs)
-  const abort = () => controller.abort()
-  options.signal?.addEventListener('abort', abort, { once: true })
+  const controlled = controlledSignal(timeoutMs, options.signal)
   try {
     const requestHeaders = new Headers(headers)
     requestHeaders.set('accept', 'application/json')
@@ -37,7 +31,7 @@ export const postJson = async (
       method: 'POST',
       headers: requestHeaders,
       body,
-      signal: controller.signal,
+      signal: controlled.signal,
       credentials: 'omit',
       redirect: 'manual',
     })
@@ -45,11 +39,10 @@ export const postJson = async (
     return await response.text()
   } catch (error) {
     if (error instanceof ErpcHttpError) throw error
-    if (didTimeOut) throw new ErpcTimeoutError(timeoutMs)
+    if (controlled.timedOut()) throw new ErpcTimeoutError(timeoutMs)
     if (options.signal?.aborted) throw new ErpcAbortedError()
     throw transportError(error)
   } finally {
-    clearTimeout(timeout)
-    options.signal?.removeEventListener('abort', abort)
+    controlled.cleanup()
   }
 }

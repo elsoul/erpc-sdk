@@ -2,6 +2,7 @@
 
 import { ErpcJsonRpcError } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
+import { deepFreeze } from '../shared/values'
 import {
   abiCall,
   blockHeader,
@@ -12,7 +13,6 @@ import {
   rpcRequest,
   rpcSelector,
 } from './abi'
-import { deepFreeze } from './capabilities'
 import { executionFail } from './errors'
 import { assertExecutionDeadline } from './execution'
 import { currentClockSeconds, ERC20_ALLOWANCE_SELECTOR } from './request'

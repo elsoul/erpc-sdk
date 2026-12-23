@@ -12,6 +12,8 @@ import type {
   NativeWrapDefinition,
   PoolDefinition,
 } from './generated/dex_catalog'
+import { parseEvmAddress } from './shared/encoding'
+import { deepFreeze, isRecord } from './shared/values'
 
 export {
   DEX_CATALOG_AS_OF_DATE,
@@ -38,15 +40,12 @@ export interface ListPoolDefinitionsOptions {
 
 const EMPTY_POOLS: readonly PoolDefinition[] = /* @__PURE__ */ Object.freeze([])
 
-const deepFreeze = <T>(value: T): T => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value)
-    for (const child of Object.values(value as Record<string, unknown>)) {
-      deepFreeze(child)
-    }
-  }
-  return value
-}
+const byPoolDefinitionId = (left: PoolDefinition, right: PoolDefinition): number =>
+  left.poolDefinitionId < right.poolDefinitionId
+    ? -1
+    : left.poolDefinitionId > right.poolDefinitionId
+      ? 1
+      : 0
 
 // The generated module is a package data boundary. Freeze it again here so
 // hand-authored generator changes cannot accidentally expose mutable records.
@@ -103,7 +102,7 @@ export function findPoolDefinitionByAddress(
     return undefined
   }
   const normalizedAddress = isEvmChain(chainId)
-    ? normalizeEvmAddress(address)
+    ? parseEvmAddress(address)
     : address
   if (normalizedAddress === undefined) return undefined
   return POOL_DEFINITIONS.find(
@@ -135,13 +134,7 @@ export function findPoolDefinitionsByPair(
       .sort()
       .join('\u0000')
     return pool.chainId === chainId && actual === wanted
-  }).sort((left, right) =>
-    left.poolDefinitionId < right.poolDefinitionId
-      ? -1
-      : left.poolDefinitionId > right.poolDefinitionId
-        ? 1
-        : 0,
-  )
+  }).sort(byPoolDefinitionId)
   return matches.length === 0 ? EMPTY_POOLS : Object.freeze(matches)
 }
 
@@ -178,13 +171,7 @@ export function listPoolDefinitions(
       return false
     }
     return true
-  }).sort((left, right) =>
-    left.poolDefinitionId < right.poolDefinitionId
-      ? -1
-      : left.poolDefinitionId > right.poolDefinitionId
-        ? 1
-        : 0,
-  )
+  }).sort(byPoolDefinitionId)
   return matches.length === 0 ? EMPTY_POOLS : Object.freeze(matches)
 }
 
@@ -197,10 +184,6 @@ export function getNativeWrapDefinition(
     : undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isKnownChain(value: unknown): value is DexChainId {
   return typeof value === 'string' && knownChainIds.has(value)
 }
@@ -210,9 +193,4 @@ function isEvmChain(chainId: string): boolean {
     chainId === DEX_CHAIN_IDS.ethereum ||
     chainId === DEX_CHAIN_IDS.avalancheC
   )
-}
-
-function normalizeEvmAddress(address: string): string | undefined {
-  if (!/^0x[0-9a-fA-F]{40}$/u.test(address)) return undefined
-  return address.toLowerCase()
 }
