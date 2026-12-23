@@ -1,5 +1,7 @@
 //! The reviewed pools a quote and an execution may use, matched against the catalog.
 
+use std::sync::LazyLock;
+
 use super::types::{NormalizedRequest, SwapExecutionCapability};
 use crate::{
     dex_catalog::{DexDeployment, NATIVE_WRAP_DEFINITIONS, PoolDefinition},
@@ -75,17 +77,18 @@ const SUPPORTED_QUOTE_CAPABILITIES: &[SupportedQuoteCapability] = &[
     },
 ];
 
-fn generated_execution_capabilities() -> Vec<SwapExecutionCapability> {
+/// The generated table, read once.
+static EXECUTION_CAPABILITIES: LazyLock<Vec<SwapExecutionCapability>> = LazyLock::new(|| {
     let _ = std::hint::black_box(SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE);
     serde_json::from_str(SWAP_EXECUTION_CAPABILITIES_JSON)
         .expect("generated swap execution capabilities must be valid")
-}
+});
 
 pub(super) fn execution_capability_for(
     normalized: &NormalizedRequest,
 ) -> Option<SwapExecutionCapability> {
-    let capability = generated_execution_capabilities()
-        .into_iter()
+    let capability = EXECUTION_CAPABILITIES
+        .iter()
         .find(|entry| entry.pool_definition_id == normalized.pool.pool_definition_id)?;
     let quote_capability = SUPPORTED_QUOTE_CAPABILITIES
         .iter()
@@ -158,7 +161,7 @@ pub(super) fn execution_capability_for(
         || normalized.input.deployment_id == capability.token1_deployment_id)
         && (normalized.output.deployment_id == capability.token0_deployment_id
             || normalized.output.deployment_id == capability.token1_deployment_id);
-    token_pair_matches.then_some(capability)
+    token_pair_matches.then(|| capability.clone())
 }
 
 pub(super) fn matches_supported_quote_capability(

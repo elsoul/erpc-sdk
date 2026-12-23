@@ -1,5 +1,7 @@
 //! Matches a direction against the generated bridge capabilities.
 
+use std::sync::LazyLock;
+
 use serde::Deserialize;
 
 use super::{
@@ -71,6 +73,10 @@ struct BridgeCapability {
     status: String,
 }
 
+/// The generated table, read once. It is `None` when it does not have this shape.
+static CAPABILITIES: LazyLock<Option<Vec<BridgeCapability>>> =
+    LazyLock::new(|| serde_json::from_str(BRIDGE_CAPABILITIES_JSON).ok());
+
 pub(super) fn expected_dependencies(facts: &DirectionFacts) -> Vec<String> {
     let mut dependencies = if facts.asset == BridgeAsset::Usdc {
         DIRECT_USDC_DEPENDENCIES
@@ -100,9 +106,7 @@ pub(super) fn check_capability(facts: &DirectionFacts) -> BridgeResult<()> {
     {
         return Err(bridge_error(BridgeErrorCode::UnsupportedRoute));
     }
-    let capabilities: Vec<BridgeCapability> = serde_json::from_str(BRIDGE_CAPABILITIES_JSON)
-        .map_err(|_| bridge_error(BridgeErrorCode::UnsupportedRoute))?;
-    let Some(capability) = capabilities.into_iter().find(|entry| {
+    let Some(capability) = CAPABILITIES.iter().flatten().find(|entry| {
         entry.bridge_capability_id == facts.bridge_capability_id
             && entry.source_chain_id == facts.source_chain_id
             && entry.destination_chain_id == facts.destination_chain_id
