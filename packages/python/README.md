@@ -487,12 +487,15 @@ normal asyncio task cancellation is also preserved.
 ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on
 a client that has one. Use a key from
 [Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
-`erpcat_`, or a scoped access token, in a Cloud client:
+`erpcat_`, in a Cloud client:
 
 ```python
+import os
+
 from erpc_sdk import ErpcCloudClient, ErpcCloudClientConfig
 
-async with ErpcCloudClient(ErpcCloudClientConfig(access_token)) as cloud:
+config = ErpcCloudClientConfig(os.environ["ERPC_ACCOUNT_KEY"])
+async with ErpcCloudClient(config) as cloud:
     usage = await cloud.usage.get_monthly_api_key_usage()
 ```
 

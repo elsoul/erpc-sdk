@@ -868,7 +868,7 @@ Solana provides `account_subscribe`, `transaction_subscribe`, and
 ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on
 a client that has one. Use a key from
 [Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
-`erpcat_`, or a scoped access token, in a Cloud client:
+`erpcat_`, in a Cloud client:
 
 ```rust,no_run
 # use erpc_sdk::{ErpcCloudClient, ErpcCloudClientConfig};

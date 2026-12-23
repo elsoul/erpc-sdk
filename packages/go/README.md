@@ -276,9 +276,9 @@ err = client.Avalanche.Index.XChainTransactions.Request(
 ERPC does not accept an RPC key for account data, so `client.Usage` fails with HTTP 401 on
 a client that has one. Create a `CloudClient` with a key from
 [Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
-`erpcat_`, or with a scoped access token, and use its `Usage`. The server does not have the
-routes of `Catalog`, `Credit`, and `Resources` yet, so those calls fail. Refresh
-credentials are not accepted or retained.
+`erpcat_`, and use its `Usage`. The server does not have the routes of `Catalog`,
+`Credit`, and `Resources` yet, so those calls fail. Refresh credentials are not accepted
+or retained.
 
 ## Offline token catalog
 

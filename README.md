@@ -974,26 +974,9 @@ console.log(usage.totalCredits, august.apiKeys[0]?.apiKeyLast4)
 
 ## Cloud read client
 
-The Cloud client reads account data with an account key or a scoped ERPC Cloud OAuth
-access token. It does not accept or retain a refresh credential. Only
-`cloud.usage` works today. The server does not have the routes of `cloud.catalog`,
-`cloud.credit`, and `cloud.resources` yet, so those calls fail.
-
-```ts
-import { createErpcCloudClient } from '@elsoul/erpc-sdk'
-
-const cloud = createErpcCloudClient({ accessToken })
-const catalog = await cloud.catalog.list()
-const credit = await cloud.credit.get()
-const resources = await cloud.resources.list()
-const usage = await cloud.usage.getMonthlyApiKeyUsage()
-
-const first = resources[0]
-const resource = first ? await cloud.resources.get(first.id) : undefined
-const status = first
-  ? await cloud.resources.getStatus(first.id)
-  : undefined
-```
+The Cloud client reads account data with an account key, as above. It does not accept or
+retain a refresh credential. Only `cloud.usage` works today. The server does not have the
+routes of `cloud.catalog`, `cloud.credit`, and `cloud.resources` yet, so those calls fail.
 
 Cloud resource responses deliberately exclude usernames, passwords, hosts, and
 internal product or subscription identifiers. The Cloud OAuth and resource

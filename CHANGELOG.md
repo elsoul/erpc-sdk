@@ -21,7 +21,7 @@
   again a few times at most, and the call then fails with a transport error whose reason
   is `closed`. Until now it was sent again without a limit until the time ended, and the
   call failed with `context.DeadlineExceeded`.
-- Go: after `net/http` sent a request again, a failed connection has the reason `closed`,
+- Go: after `net/http` sent a `POST` again, a failed connection has the reason `closed`,
   not `dns` or `refused`, because the endpoint may have received the first request.
 - Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
   answer arrives fails with `context.DeadlineExceeded`, and one that is canceled then

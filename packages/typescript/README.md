@@ -580,13 +580,13 @@ itself. `heads.closed` is a promise that resolves when the subscription ends: af
 
 ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on a
 client that has one. Use a key from [Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys),
-which starts with `erpcat_`, or a scoped ERPC Cloud OAuth access token, in a Cloud client.
-It cannot receive or retain refresh credentials:
+which starts with `erpcat_`, in a Cloud client. It cannot receive or retain refresh
+credentials:
 
 ```ts
 import { createErpcCloudClient } from '@elsoul/erpc-sdk'
 
-const cloud = createErpcCloudClient({ accessToken })
+const cloud = createErpcCloudClient({ accessToken: process.env.ERPC_ACCOUNT_KEY! })
 const usage = await cloud.usage.getMonthlyApiKeyUsage({ yearMonth: '2026-08' })
 ```
 
