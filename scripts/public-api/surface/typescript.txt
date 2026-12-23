@@ -1,4 +1,5 @@
 ARBITRUM_RPC_METHODS: const readonly string[]
+ARBITRUM_RPC_METHODS: object at run time
 ARBITRUM_RPC_METHODS[0] = "debug_traceBlockByHash"
 ARBITRUM_RPC_METHODS[10] = "eth_getBalance"
 ARBITRUM_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -31,6 +32,7 @@ ARBITRUM_RPC_METHODS[7] = "eth_estimateGas"
 ARBITRUM_RPC_METHODS[8] = "eth_feeHistory"
 ARBITRUM_RPC_METHODS[9] = "eth_gasPrice"
 ARC_RPC_METHODS: const readonly string[]
+ARC_RPC_METHODS: object at run time
 ARC_RPC_METHODS[0] = "debug_traceBlockByHash"
 ARC_RPC_METHODS[10] = "eth_getBalance"
 ARC_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -67,6 +69,7 @@ ARC_RPC_METHODS[7] = "eth_estimateGas"
 ARC_RPC_METHODS[8] = "eth_feeHistory"
 ARC_RPC_METHODS[9] = "eth_gasPrice"
 AVALANCHE_AVAX_METHODS: const readonly [ … ]
+AVALANCHE_AVAX_METHODS: object at run time
 AVALANCHE_AVAX_METHODS[0] = "avax.getAtomicTx"
 AVALANCHE_AVAX_METHODS[0]: "avax.getAtomicTx"
 AVALANCHE_AVAX_METHODS[1] = "avax.getAtomicTxStatus"
@@ -76,6 +79,7 @@ AVALANCHE_AVAX_METHODS[2]: "avax.getUTXOs"
 AVALANCHE_AVAX_METHODS[3] = "avax.issueTx"
 AVALANCHE_AVAX_METHODS[3]: "avax.issueTx"
 AVALANCHE_EXTRA_RPC_METHODS: const readonly [ … ]
+AVALANCHE_EXTRA_RPC_METHODS: object at run time
 AVALANCHE_EXTRA_RPC_METHODS[0] = "debug_traceBlockByHash"
 AVALANCHE_EXTRA_RPC_METHODS[0]: "debug_traceBlockByHash"
 AVALANCHE_EXTRA_RPC_METHODS[1] = "debug_traceBlockByNumber"
@@ -85,6 +89,7 @@ AVALANCHE_EXTRA_RPC_METHODS[2]: "debug_traceCall"
 AVALANCHE_EXTRA_RPC_METHODS[3] = "debug_traceTransaction"
 AVALANCHE_EXTRA_RPC_METHODS[3]: "debug_traceTransaction"
 AVALANCHE_INDEX_METHODS: const readonly [ … ]
+AVALANCHE_INDEX_METHODS: object at run time
 AVALANCHE_INDEX_METHODS[0] = "index.getContainerByID"
 AVALANCHE_INDEX_METHODS[0]: "index.getContainerByID"
 AVALANCHE_INDEX_METHODS[1] = "index.getContainerByIndex"
@@ -98,13 +103,16 @@ AVALANCHE_INDEX_METHODS[4]: "index.getLastAccepted"
 AVALANCHE_INDEX_METHODS[5] = "index.isAccepted"
 AVALANCHE_INDEX_METHODS[5]: "index.isAccepted"
 AVALANCHE_INFO_METHODS: const readonly [ "info.upgrades" ]
+AVALANCHE_INFO_METHODS: object at run time
 AVALANCHE_INFO_METHODS[0] = "info.upgrades"
 AVALANCHE_PROPOSER_VM_METHODS: const readonly [ … ]
+AVALANCHE_PROPOSER_VM_METHODS: object at run time
 AVALANCHE_PROPOSER_VM_METHODS[0] = "proposervm.getCurrentEpoch"
 AVALANCHE_PROPOSER_VM_METHODS[0]: "proposervm.getCurrentEpoch"
 AVALANCHE_PROPOSER_VM_METHODS[1] = "proposervm.getProposedHeight"
 AVALANCHE_PROPOSER_VM_METHODS[1]: "proposervm.getProposedHeight"
 AVALANCHE_P_CHAIN_METHODS: const readonly [ … ]
+AVALANCHE_P_CHAIN_METHODS: object at run time
 AVALANCHE_P_CHAIN_METHODS[0] = "platform.getAllValidatorsAt"
 AVALANCHE_P_CHAIN_METHODS[0]: "platform.getAllValidatorsAt"
 AVALANCHE_P_CHAIN_METHODS[10] = "platform.getRewardUTXOs"
@@ -158,6 +166,7 @@ AVALANCHE_P_CHAIN_METHODS[8]: "platform.getHeight"
 AVALANCHE_P_CHAIN_METHODS[9] = "platform.getMinStake"
 AVALANCHE_P_CHAIN_METHODS[9]: "platform.getMinStake"
 AVALANCHE_X_CHAIN_METHODS: const readonly [ … ]
+AVALANCHE_X_CHAIN_METHODS: object at run time
 AVALANCHE_X_CHAIN_METHODS[0] = "avm.buildGenesis"
 AVALANCHE_X_CHAIN_METHODS[0]: "avm.buildGenesis"
 AVALANCHE_X_CHAIN_METHODS[10] = "avm.issueTx"
@@ -183,6 +192,7 @@ AVALANCHE_X_CHAIN_METHODS[9]: "avm.getUTXOs"
 AccountClient :: constructor(transport: ~RestTransport)
 AccountClient :: getTokenBalance(options?: RpcSendOptions): Promise<TokenBalance>
 AccountClient: class (has private members)
+AccountClient: function at run time
 AddressTransaction :: readonly [key: string]: unknown
 AddressTransaction :: readonly blockTime: null | number
 AddressTransaction :: readonly confirmationStatus: SolanaCommitment
@@ -404,6 +414,7 @@ AvalancheXChainSchema :: readonly getUTXOs: RpcMethodSpec<AvalancheUtxoParams, J
 AvalancheXChainSchema :: readonly issueTx: RpcMethodSpec<AvalancheEncodingParams & { readonly tx: string; }, JsonValue>
 AvalancheXChainSchema: interface
 BASE_RPC_METHODS: const readonly string[]
+BASE_RPC_METHODS: object at run time
 BASE_RPC_METHODS[0] = "eth_accounts"
 BASE_RPC_METHODS[10] = "eth_feeHistory"
 BASE_RPC_METHODS[11] = "eth_gasPrice"
@@ -452,6 +463,7 @@ BASE_RPC_METHODS[7] = "eth_chainId"
 BASE_RPC_METHODS[8] = "eth_createAccessList"
 BASE_RPC_METHODS[9] = "eth_estimateGas"
 BITCOIN_RPC_METHODS: const readonly string[]
+BITCOIN_RPC_METHODS: object at run time
 BITCOIN_RPC_METHODS[0] = "decoderawtransaction"
 BITCOIN_RPC_METHODS[10] = "getchaintips"
 BITCOIN_RPC_METHODS[11] = "getchaintxstats"
@@ -483,9 +495,12 @@ BITCOIN_RPC_METHODS[8] = "getblockheader"
 BITCOIN_RPC_METHODS[9] = "getblockstats"
 BRIDGE_CAPABILITIES_AS_OF_DATE = "2026-09-17"
 BRIDGE_CAPABILITIES_AS_OF_DATE: const "2026-09-17"
+BRIDGE_CAPABILITIES_AS_OF_DATE: string at run time
 BRIDGE_CAPABILITIES_CONTENT_DIGEST = "691a77498c5ff876dadc437a8265d8288ec51cbc1d44f8beacb746626bf5b98d"
 BRIDGE_CAPABILITIES_CONTENT_DIGEST: const "691a77498c5ff876dadc437a8265d8288ec51cbc1d44f8beacb746626bf5b98d"
+BRIDGE_CAPABILITIES_CONTENT_DIGEST: string at run time
 BRIDGE_CAPABILITIES_JSON: const (JSON document)
+BRIDGE_CAPABILITIES_JSON: string at run time
 BRIDGE_ERROR_MESSAGES.BRIDGE_ABORTED = "Bridge provider request was aborted"
 BRIDGE_ERROR_MESSAGES.BRIDGE_BUILD_INVALID = "Bridge provider build is invalid"
 BRIDGE_ERROR_MESSAGES.BRIDGE_INVALID_ARGUMENT = "Bridge request is invalid"
@@ -505,7 +520,9 @@ BRIDGE_ERROR_MESSAGES.BRIDGE_STATUS_NOT_FOUND = "Bridge status was not found"
 BRIDGE_ERROR_MESSAGES.BRIDGE_TIMEOUT = "Bridge provider request timed out"
 BRIDGE_ERROR_MESSAGES.BRIDGE_UNSUPPORTED_ROUTE = "Bridge route is unsupported"
 BRIDGE_ERROR_MESSAGES: const Readonly<Record<BridgeErrorCode, string>>
+BRIDGE_ERROR_MESSAGES: object at run time
 BSC_RPC_METHODS: const readonly string[]
+BSC_RPC_METHODS: object at run time
 BSC_RPC_METHODS[0] = "debug_traceBlockByHash"
 BSC_RPC_METHODS[10] = "eth_getBalance"
 BSC_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -551,6 +568,7 @@ BitcoinJsonNumber :: constructor(value: string)
 BitcoinJsonNumber :: readonly value: string
 BitcoinJsonNumber :: toString(): string
 BitcoinJsonNumber: class
+BitcoinJsonNumber: function at run time
 BitcoinJsonValue: type = readonly BitcoinJsonValue[] | { readonly [key: string]: BitcoinJsonValue; } | ~BitcoinJsonPrimitive
 BitcoinRpcClient :: batch(calls: readonly RpcBatchCall[]): PendingRpcBatchRequest<readonly BitcoinJsonValue[]>
 BitcoinRpcClient :: decodeRawTransaction(hex: string, isWitness?: boolean): PendingRpcRequest<BitcoinJsonValue>
@@ -595,6 +613,7 @@ BridgeError :: constructor(code: BridgeErrorCode, status?: number)
 BridgeError :: readonly code: BridgeErrorCode
 BridgeError :: readonly status?: number
 BridgeError: class extends Error
+BridgeError: function at run time
 BridgeErrorCode: type = 'BRIDGE_ABORTED' | 'BRIDGE_BUILD_INVALID' | 'BRIDGE_INVALID_ARGUMENT' | 'BRIDGE_LOCAL_BUILD_INVALID' | 'BRIDGE_LOCAL_PLAN_INVALID' | 'BRIDGE_LOCAL_RPC_REQUIRED' | 'BRIDGE_PROVIDER_AUTH_REQUIRED' | 'BRIDGE_PROVIDER_HTTP' | 'BRIDGE_PROVIDER_INVALID_RESPONSE' | 'BRIDGE_PROVIDER_TRANSPORT' | 'BRIDGE_QUOTE_EXPIRED' | 'BRIDGE_QUOTE_MISMATCH' | 'BRIDGE_QUOTE_UNAVAILABLE' | 'BRIDGE_SOURCE_RPC_INVALID_RESPONSE' | 'BRIDGE_SOURCE_RPC_TRANSPORT' | 'BRIDGE_STATUS_NOT_FOUND' | 'BRIDGE_TIMEOUT' | 'BRIDGE_UNSUPPORTED_ROUTE'
 BridgeRequestOptions :: readonly signal?: AbortSignal
 BridgeRequestOptions: interface
@@ -606,6 +625,7 @@ BscRpcEndpointConfig: interface
 CloudCatalogClient :: constructor(transport: ~RestTransport)
 CloudCatalogClient :: list(options?: RpcSendOptions): Promise<readonly CloudOffering[]>
 CloudCatalogClient: class (has private members)
+CloudCatalogClient: function at run time
 CloudCredit :: readonly alertLevel: CloudCreditAlertLevel
 CloudCredit :: readonly balanceCents: number
 CloudCredit :: readonly burnRateCentsPerHour: number
@@ -617,6 +637,7 @@ CloudCreditAlertLevel: type = 'critical' | 'normal' | 'suspended' | 'warning'
 CloudCreditClient :: constructor(transport: ~RestTransport)
 CloudCreditClient :: get(options?: RpcSendOptions): Promise<CloudCredit>
 CloudCreditClient: class (has private members)
+CloudCreditClient: function at run time
 CloudOffering :: readonly billing?: CloudOfferingBilling
 CloudOffering :: readonly capabilities: readonly string[]
 CloudOffering :: readonly compute?: CloudOfferingCompute
@@ -659,50 +680,76 @@ CloudResourcesClient :: get(resourceId: string, options?: RpcSendOptions): Promi
 CloudResourcesClient :: getStatus(resourceId: string, options?: RpcSendOptions): Promise<CloudResourceStatus>
 CloudResourcesClient :: list(options?: RpcSendOptions): Promise<readonly CloudResource[]>
 CloudResourcesClient: class (has private members)
+CloudResourcesClient: function at run time
 DEFAULT_ACCOUNT_ENDPOINT = "https://solana-rpc.erpc.global"
 DEFAULT_ACCOUNT_ENDPOINT: const "https://solana-rpc.erpc.global"
+DEFAULT_ACCOUNT_ENDPOINT: string at run time
 DEFAULT_ARBITRUM_ENDPOINT = "https://arbitrum.erpc.global"
 DEFAULT_ARBITRUM_ENDPOINT: const string
+DEFAULT_ARBITRUM_ENDPOINT: string at run time
 DEFAULT_ARC_ENDPOINT = "https://arc.erpc.global"
 DEFAULT_ARC_ENDPOINT: const string
+DEFAULT_ARC_ENDPOINT: string at run time
 DEFAULT_AVALANCHE_ENDPOINT = "https://ava-rpc.erpc.global"
 DEFAULT_AVALANCHE_ENDPOINT: const "https://ava-rpc.erpc.global"
+DEFAULT_AVALANCHE_ENDPOINT: string at run time
 DEFAULT_BASE_ENDPOINT = "https://base.erpc.global"
 DEFAULT_BASE_ENDPOINT: const string
+DEFAULT_BASE_ENDPOINT: string at run time
 DEFAULT_BSC_ENDPOINT = "https://bsc.erpc.global"
 DEFAULT_BSC_ENDPOINT: const string
+DEFAULT_BSC_ENDPOINT: string at run time
 DEFAULT_ENDPOINT = "https://edge.erpc.global"
 DEFAULT_ENDPOINT: const "https://edge.erpc.global"
+DEFAULT_ENDPOINT: string at run time
 DEFAULT_HYPERLIQUID_ENDPOINT = "https://hyperliquid.erpc.global"
 DEFAULT_HYPERLIQUID_ENDPOINT: const string
+DEFAULT_HYPERLIQUID_ENDPOINT: string at run time
 DEFAULT_KAIA_ENDPOINT = "https://kaia.erpc.global"
 DEFAULT_KAIA_ENDPOINT: const string
+DEFAULT_KAIA_ENDPOINT: string at run time
 DEFAULT_MONAD_ENDPOINT = "https://monad.erpc.global"
 DEFAULT_MONAD_ENDPOINT: const string
+DEFAULT_MONAD_ENDPOINT: string at run time
 DEFAULT_NEAR_ENDPOINT = "https://near.erpc.global"
 DEFAULT_NEAR_ENDPOINT: const string
+DEFAULT_NEAR_ENDPOINT: string at run time
 DEFAULT_OPTIMISM_ENDPOINT = "https://optimism.erpc.global"
 DEFAULT_OPTIMISM_ENDPOINT: const string
+DEFAULT_OPTIMISM_ENDPOINT: string at run time
 DEFAULT_POLYGON_ENDPOINT = "https://polygon.erpc.global"
 DEFAULT_POLYGON_ENDPOINT: const string
+DEFAULT_POLYGON_ENDPOINT: string at run time
 DEFAULT_ROBINHOOD_ENDPOINT = "https://robinhood.erpc.global"
 DEFAULT_ROBINHOOD_ENDPOINT: const string
+DEFAULT_ROBINHOOD_ENDPOINT: string at run time
 DEFAULT_SONEIUM_ENDPOINT = "https://soneium.erpc.global"
 DEFAULT_SONEIUM_ENDPOINT: const string
+DEFAULT_SONEIUM_ENDPOINT: string at run time
 DEFAULT_SUI_ENDPOINT = "https://sui.erpc.global"
 DEFAULT_SUI_ENDPOINT: const string
+DEFAULT_SUI_ENDPOINT: string at run time
 DEFAULT_TIMEOUT_MS = 30000
 DEFAULT_TIMEOUT_MS: const 30000
+DEFAULT_TIMEOUT_MS: number at run time
 DEFAULT_TRON_ENDPOINT = "https://tron.erpc.global"
 DEFAULT_TRON_ENDPOINT: const string
+DEFAULT_TRON_ENDPOINT: string at run time
 DEFAULT_USER_ENDPOINT = "https://user-api.erpc.global"
 DEFAULT_USER_ENDPOINT: const "https://user-api.erpc.global"
+DEFAULT_USER_ENDPOINT: string at run time
 DEX_ALIASES: const (catalog data)
+DEX_ALIASES: object at run time
 DEX_CATALOG_AS_OF_DATE: const (catalog data)
+DEX_CATALOG_AS_OF_DATE: string at run time
 DEX_CATALOG_CONTENT_DIGEST: const (catalog data)
+DEX_CATALOG_CONTENT_DIGEST: string at run time
 DEX_CATALOG_VERSION: const (catalog data)
+DEX_CATALOG_VERSION: string at run time
 DEX_CHAIN_IDS: const (catalog data)
+DEX_CHAIN_IDS: object at run time
 DEX_DEPLOYMENTS: const (catalog data)
+DEX_DEPLOYMENTS: object at run time
 DexAlias :: readonly dexDeploymentId: null | string
 DexAlias :: readonly name: string
 DexAlias :: readonly namespace: string
@@ -721,6 +768,7 @@ DexDeployment: interface
 DexNamespace: type = 'avalancheC' | 'ethereum' | 'solana'
 DexStatus: type = 'active' | 'legacy' | 'retired' | 'winding-down'
 ETHEREUM_EXTRA_RPC_METHODS: const readonly [ … ]
+ETHEREUM_EXTRA_RPC_METHODS: object at run time
 ETHEREUM_EXTRA_RPC_METHODS[0] = "debug_getBadBlocks"
 ETHEREUM_EXTRA_RPC_METHODS[0]: "debug_getBadBlocks"
 ETHEREUM_EXTRA_RPC_METHODS[10] = "trace_call"
@@ -758,6 +806,7 @@ ETHEREUM_EXTRA_RPC_METHODS[8]: "debug_traceTransaction"
 ETHEREUM_EXTRA_RPC_METHODS[9] = "trace_block"
 ETHEREUM_EXTRA_RPC_METHODS[9]: "trace_block"
 ETHEREUM_RPC_METHODS: const readonly [ … ]
+ETHEREUM_RPC_METHODS: object at run time
 ETHEREUM_RPC_METHODS[0] = "eth_accounts"
 ETHEREUM_RPC_METHODS[0]: "eth_accounts"
 ETHEREUM_RPC_METHODS[10] = "eth_feeHistory"
@@ -865,6 +914,7 @@ ETHEREUM_RPC_METHODS[8]: "eth_createAccessList"
 ETHEREUM_RPC_METHODS[9] = "eth_estimateGas"
 ETHEREUM_RPC_METHODS[9]: "eth_estimateGas"
 ETHEREUM_SUBSCRIPTION_METHODS: const readonly [ … ]
+ETHEREUM_SUBSCRIPTION_METHODS: object at run time
 ETHEREUM_SUBSCRIPTION_METHODS[0] = "eth_subscribe"
 ETHEREUM_SUBSCRIPTION_METHODS[0]: "eth_subscribe"
 ETHEREUM_SUBSCRIPTION_METHODS[1] = "eth_unsubscribe"
@@ -882,6 +932,7 @@ EpochSummary :: readonly vote_txs: string
 EpochSummary: interface
 ErpcAbortedError :: constructor()
 ErpcAbortedError: class extends ErpcError
+ErpcAbortedError: function at run time
 ErpcArbitrumClient :: readonly rpc: ArbitrumRpcClient
 ErpcArbitrumClient: interface
 ErpcArcClient :: readonly rpc: ArcRpcClient
@@ -903,6 +954,7 @@ ErpcBaseNamespace :: readonly subscriptions: EthereumSubscriptions
 ErpcBaseNamespace: interface extends ErpcBaseClient
 ErpcBatchPolicyError :: constructor(message: string)
 ErpcBatchPolicyError: class extends ErpcError
+ErpcBatchPolicyError: function at run time
 ErpcBitcoinClient :: readonly rpc: BitcoinRpcClient
 ErpcBitcoinClient: interface
 ErpcBscClient :: readonly rpc: BscRpcClient
@@ -987,9 +1039,11 @@ ErpcCloudClientConfig: interface
 ErpcCloudRequestOptions: type = RpcSendOptions
 ErpcConfigError :: constructor(message: string)
 ErpcConfigError: class extends ErpcError
+ErpcConfigError: function at run time
 ErpcError :: constructor(code: ErpcErrorCode, message: string, options?: ErrorOptions)
 ErpcError :: readonly code: ErpcErrorCode
 ErpcError: class extends Error
+ErpcError: function at run time
 ErpcErrorCode: type = 'ERPC_ABORTED' | 'ERPC_BATCH_POLICY' | 'ERPC_CONFIG' | 'ERPC_HTTP' | 'ERPC_INVALID_RESPONSE' | 'ERPC_NOT_CONFIGURED' | 'ERPC_RPC' | 'ERPC_TIMEOUT' | 'ERPC_TRANSPORT'
 ErpcEthereumClient :: readonly rpc: ~ExtendedEthereumRpc<typeof ETHEREUM_EXTRA_RPC_METHODS>
 ErpcEthereumClient :: readonly subscriptions: EthereumSubscriptions
@@ -1007,6 +1061,7 @@ ErpcHttpError :: readonly reason?: string
 ErpcHttpError :: readonly retryAfterMs?: number
 ErpcHttpError :: readonly status: number
 ErpcHttpError: class extends ErpcError
+ErpcHttpError: function at run time
 ErpcHttpErrorDetail :: readonly reason?: string
 ErpcHttpErrorDetail :: readonly retryAfterMs?: number
 ErpcHttpErrorDetail: interface
@@ -1014,10 +1069,12 @@ ErpcHyperliquidClient :: readonly rpc: HyperliquidRpcClient
 ErpcHyperliquidClient: interface
 ErpcInvalidResponseError :: constructor(message?: string)
 ErpcInvalidResponseError: class extends ErpcError
+ErpcInvalidResponseError: function at run time
 ErpcJsonRpcError :: constructor(error: JsonRpcErrorObject)
 ErpcJsonRpcError :: readonly data?: unknown
 ErpcJsonRpcError :: readonly rpcCode: number
 ErpcJsonRpcError: class extends ErpcError
+ErpcJsonRpcError: function at run time
 ErpcKaiaClient :: readonly rpc: KaiaRpcClient
 ErpcKaiaClient: interface
 ErpcMonadClient :: readonly rpc: MonadRpcClient
@@ -1027,6 +1084,7 @@ ErpcNearClient: interface
 ErpcNotConfiguredError :: constructor(namespace: string)
 ErpcNotConfiguredError :: readonly namespace: string
 ErpcNotConfiguredError: class extends ErpcError
+ErpcNotConfiguredError: function at run time
 ErpcOptimismClient :: readonly rpc: OptimismRpcClient
 ErpcOptimismClient: interface
 ErpcPlan: type = 'business' | 'developer' | 'free' | 'pro'
@@ -1051,9 +1109,11 @@ ErpcSuiClient: interface
 ErpcTimeoutError :: constructor(timeoutMs: number)
 ErpcTimeoutError :: readonly timeoutMs: number
 ErpcTimeoutError: class extends ErpcError
+ErpcTimeoutError: function at run time
 ErpcTransportError :: constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason; })
 ErpcTransportError :: readonly reason?: ErpcTransportReason
 ErpcTransportError: class extends ErpcError
+ErpcTransportError: function at run time
 ErpcTransportReason: type = 'closed' | 'dns' | 'refused' | 'tls' | 'unreachable'
 ErpcTronClient :: readonly rpc: TronRpcClient
 ErpcTronClient: interface
@@ -1137,6 +1197,7 @@ EthereumSubscriptions :: onNotification(listener: RpcNotificationListener): () =
 EthereumSubscriptions :: readonly rpc: RpcNamespace<EthereumSubscriptionSchema>
 EthereumSubscriptions :: subscribe<TResult = unknown>(subscription: string, listener: SubscriptionListener<TResult>, ...options: readonly unknown[]): Promise<RpcSubscription<string>>
 EthereumSubscriptions: class (has private members)
+EthereumSubscriptions: function at run time
 EthereumSyncStatus: type = JsonShape<{ readonly currentBlock: Hex; readonly highestBlock: Hex; readonly startingBlock: Hex; }>
 EthereumTrace: type = JsonShape<{ readonly action: JsonObject; readonly blockHash?: Hex | null; readonly blockNumber?: null | number; readonly error?: null | string; readonly result?: JsonValue; readonly subtraces: number; readonly traceAddress: readonly number[]; readonly transactionHash?: Hex | null; readonly transactionPosition?: null | number; readonly type: string; }>
 EthereumTransaction: type = JsonShape<{ readonly accessList?: EthereumAccessList; readonly blobVersionedHashes?: readonly Hex[]; readonly blockHash: Hex | null; readonly blockNumber: Hex | null; readonly chainId?: Hex | null; readonly from: EthereumAddress; readonly gas: Hex; readonly gasPrice?: Hex; readonly hash: Hex; readonly input: Hex; readonly maxFeePerBlobGas?: Hex; readonly maxFeePerGas?: Hex; readonly maxPriorityFeePerGas?: Hex; readonly nonce: Hex; readonly r?: Hex; readonly s?: Hex; readonly to: EthereumAddress | null; readonly transactionIndex: Hex | null; readonly type?: Hex; readonly v?: Hex; readonly value: Hex; readonly yParity?: Hex; }>
@@ -1195,6 +1256,7 @@ ExactIntegers: type<TResult> = unknown extends TResult ? TResult : JsonValue ext
 ExactJsonValue: type = JsonPrimitive | bigint | readonly ExactJsonValue[] | { readonly [key: string]: ExactJsonValue; }
 ExactResult: type<TRequest> = TRequest extends { send(): Promise<infer TResult>; } ? ExactIntegers<TResult> : never
 HYPERLIQUID_RPC_METHODS: const readonly string[]
+HYPERLIQUID_RPC_METHODS: object at run time
 HYPERLIQUID_RPC_METHODS[0] = "debug_traceBlockByHash"
 HYPERLIQUID_RPC_METHODS[10] = "eth_getBalance"
 HYPERLIQUID_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1275,6 +1337,7 @@ JsonRpcTransport: interface
 JsonShape: type<TFields> = JsonObject & TFields
 JsonValue: type = JsonPrimitive | readonly JsonValue[] | { readonly [key: string]: JsonValue; }
 KAIA_RPC_METHODS: const readonly string[]
+KAIA_RPC_METHODS: object at run time
 KAIA_RPC_METHODS[0] = "debug_traceBlockByHash"
 KAIA_RPC_METHODS[10] = "eth_getBalance"
 KAIA_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1372,6 +1435,7 @@ ListTokenDeploymentsOptions :: readonly chainId?: TokenChainId
 ListTokenDeploymentsOptions :: readonly stableCurrency?: StableCurrency
 ListTokenDeploymentsOptions: interface
 MONAD_RPC_METHODS: const readonly string[]
+MONAD_RPC_METHODS: object at run time
 MONAD_RPC_METHODS[0] = "debug_traceBlockByHash"
 MONAD_RPC_METHODS[10] = "eth_getBalance"
 MONAD_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1421,6 +1485,7 @@ MayanSwiftV2BridgeClient :: getStatus(request: MayanSwiftV2StatusRequest, option
 MayanSwiftV2BridgeClient :: prepareSourceSwap(context: MayanSwiftV2LocalContext, options?: BridgeRequestOptions): Promise<MayanSwiftV2SourceSwapPlan>
 MayanSwiftV2BridgeClient :: quoteExactInput(request: MayanSwiftV2QuoteRequest, options?: BridgeRequestOptions): Promise<readonly MayanSwiftV2Quote[]>
 MayanSwiftV2BridgeClient: class implements MayanSwiftV2BridgeClient (has private members)
+MayanSwiftV2BridgeClient: function at run time
 MayanSwiftV2BridgeClient: interface
 MayanSwiftV2BridgeConfig :: readonly allowUnauthenticatedBuild?: boolean
 MayanSwiftV2BridgeConfig :: readonly builderApiKey?: string
@@ -1636,7 +1701,9 @@ MonthlyApiKeyUsageEntry: interface
 MonthlyApiKeyUsageParams :: readonly yearMonth?: string
 MonthlyApiKeyUsageParams: interface
 NATIVE_WRAP_DEFINITIONS: const (catalog data)
+NATIVE_WRAP_DEFINITIONS: object at run time
 NEAR_RPC_METHODS: const readonly string[]
+NEAR_RPC_METHODS: object at run time
 NEAR_RPC_METHODS[0] = "EXPERIMENTAL_changes"
 NEAR_RPC_METHODS[10] = "broadcast_tx_commit"
 NEAR_RPC_METHODS[11] = "chunk"
@@ -1701,6 +1768,7 @@ NearJsonNumber :: constructor(value: string)
 NearJsonNumber :: readonly value: string
 NearJsonNumber :: toString(): string
 NearJsonNumber: class
+NearJsonNumber: function at run time
 NearJsonValue: type = readonly NearJsonValue[] | { readonly [key: string]: NearJsonValue; } | ~NearJsonPrimitive
 NearNodeVersion :: readonly additional: Readonly<Record<string, NearJsonValue>>
 NearNodeVersion :: readonly build: string
@@ -1769,6 +1837,7 @@ NumericFilter :: readonly lt?: number
 NumericFilter :: readonly lte?: number
 NumericFilter: interface
 OPTIMISM_RPC_METHODS: const readonly string[]
+OPTIMISM_RPC_METHODS: object at run time
 OPTIMISM_RPC_METHODS[0] = "debug_traceBlockByHash"
 OPTIMISM_RPC_METHODS[10] = "eth_getBalance"
 OPTIMISM_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1810,6 +1879,7 @@ OptimismRpcEndpointConfig :: readonly headers?: Readonly<Record<string, string>>
 OptimismRpcEndpointConfig :: readonly httpUrl: string
 OptimismRpcEndpointConfig: interface
 POLYGON_RPC_METHODS: const readonly string[]
+POLYGON_RPC_METHODS: object at run time
 POLYGON_RPC_METHODS[0] = "debug_traceBlockByHash"
 POLYGON_RPC_METHODS[10] = "eth_getBalance"
 POLYGON_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1846,17 +1916,21 @@ POLYGON_RPC_METHODS[7] = "eth_estimateGas"
 POLYGON_RPC_METHODS[8] = "eth_feeHistory"
 POLYGON_RPC_METHODS[9] = "eth_gasPrice"
 POOL_DEFINITIONS: const (catalog data)
+POOL_DEFINITIONS: object at run time
 PendingRpcBatchRequest :: constructor(send: (options?: RpcTransportOptions) => Promise<TResult>)
 PendingRpcBatchRequest :: send(options?: RpcSendOptions): Promise<TResult>
 PendingRpcBatchRequest :: sendExact<TRequest extends PendingRpcBatchRequest<readonly unknown[]>>(this: TRequest, options?: RpcSendOptions): Promise<ExactResult<TRequest>>
 PendingRpcBatchRequest: class<TResult extends readonly unknown[]> (has private members)
+PendingRpcBatchRequest: function at run time
 PendingRpcRequest :: constructor(send: (options?: RpcTransportOptions) => Promise<TResult>)
 PendingRpcRequest :: send(options?: RpcSendOptions): Promise<TResult>
 PendingRpcRequest :: sendExact<TRequest extends PendingRpcRequest<unknown>>(this: TRequest, options?: RpcSendOptions): Promise<ExactResult<TRequest>>
 PendingRpcRequest: class<TResult> (has private members)
+PendingRpcRequest: function at run time
 PendingSuiGrpcWebRequest :: constructor(transport: ~SuiGrpcWebTransport, method: string, body: Uint8Array, decode: (payload: Uint8Array) => TResult)
 PendingSuiGrpcWebRequest :: send(options?: RpcSendOptions): Promise<TResult>
 PendingSuiGrpcWebRequest: class<TResult> (has private members)
+PendingSuiGrpcWebRequest: function at run time
 PingMeasurement :: readonly [key: string]: unknown
 PingMeasurement :: readonly city: null | string
 PingMeasurement :: readonly country: null | string
@@ -1907,6 +1981,7 @@ ProgramStatsOptions :: readonly since?: AnalyticsTimeBound
 ProgramStatsOptions :: readonly until?: AnalyticsTimeBound
 ProgramStatsOptions: interface
 ROBINHOOD_RPC_METHODS: const readonly string[]
+ROBINHOOD_RPC_METHODS: object at run time
 ROBINHOOD_RPC_METHODS[0] = "debug_traceBlockByHash"
 ROBINHOOD_RPC_METHODS[10] = "eth_getBalance"
 ROBINHOOD_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -1986,9 +2061,11 @@ RpcSubscription :: readonly closed: Promise<void>
 RpcSubscription :: readonly id: TId
 RpcSubscription :: unsubscribe(): Promise<boolean>
 RpcSubscription: class<TId extends SubscriptionId = SubscriptionId> (has private members)
+RpcSubscription: function at run time
 RpcTransportOptions :: readonly exactIntegers?: boolean
 RpcTransportOptions: interface extends RpcSendOptions
 SOLANA_ANALYTICS_METHODS: const readonly [ … ]
+SOLANA_ANALYTICS_METHODS: object at run time
 SOLANA_ANALYTICS_METHODS[0] = "jetEpochSummary"
 SOLANA_ANALYTICS_METHODS[0]: "jetEpochSummary"
 SOLANA_ANALYTICS_METHODS[1] = "jetProgramStats"
@@ -2000,6 +2077,7 @@ SOLANA_ANALYTICS_METHODS[3]: "jetTopPrograms"
 SOLANA_ANALYTICS_METHODS[4] = "jetTpsTimeseries"
 SOLANA_ANALYTICS_METHODS[4]: "jetTpsTimeseries"
 SOLANA_DAS_METHODS: const readonly [ … ]
+SOLANA_DAS_METHODS: object at run time
 SOLANA_DAS_METHODS[0] = "getAsset"
 SOLANA_DAS_METHODS[0]: "getAsset"
 SOLANA_DAS_METHODS[10] = "getTokenAccounts"
@@ -2029,6 +2107,7 @@ SOLANA_DAS_METHODS[8]: "getNftEditions"
 SOLANA_DAS_METHODS[9] = "getSignaturesForAsset"
 SOLANA_DAS_METHODS[9]: "getSignaturesForAsset"
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS: const readonly [ … ]
+SOLANA_ENHANCED_SUBSCRIPTION_METHODS: object at run time
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS[0] = "accountSubscribe"
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS[0]: "accountSubscribe"
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS[1] = "accountUnsubscribe"
@@ -2038,16 +2117,19 @@ SOLANA_ENHANCED_SUBSCRIPTION_METHODS[2]: "transactionSubscribe"
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS[3] = "transactionUnsubscribe"
 SOLANA_ENHANCED_SUBSCRIPTION_METHODS[3]: "transactionUnsubscribe"
 SOLANA_HISTORY_METHODS: const readonly [ … ]
+SOLANA_HISTORY_METHODS: object at run time
 SOLANA_HISTORY_METHODS[0] = "getTransactionsForAddress"
 SOLANA_HISTORY_METHODS[0]: "getTransactionsForAddress"
 SOLANA_HISTORY_METHODS[1] = "getTransfersByAddress"
 SOLANA_HISTORY_METHODS[1]: "getTransfersByAddress"
 SOLANA_LEADER_METHODS: const readonly [ … ]
+SOLANA_LEADER_METHODS: object at run time
 SOLANA_LEADER_METHODS[0] = "getLeaderSlots"
 SOLANA_LEADER_METHODS[0]: "getLeaderSlots"
 SOLANA_LEADER_METHODS[1] = "getValidatorsInformation"
 SOLANA_LEADER_METHODS[1]: "getValidatorsInformation"
 SOLANA_RPC_METHODS: const readonly [ … ]
+SOLANA_RPC_METHODS: object at run time
 SOLANA_RPC_METHODS[0] = "getAccountInfo"
 SOLANA_RPC_METHODS[0]: "getAccountInfo"
 SOLANA_RPC_METHODS[10] = "getEpochInfo"
@@ -2159,6 +2241,7 @@ SOLANA_RPC_METHODS[8]: "getBlocksWithLimit"
 SOLANA_RPC_METHODS[9] = "getClusterNodes"
 SOLANA_RPC_METHODS[9]: "getClusterNodes"
 SONEIUM_RPC_METHODS: const readonly string[]
+SONEIUM_RPC_METHODS: object at run time
 SONEIUM_RPC_METHODS[0] = "debug_traceBlockByHash"
 SONEIUM_RPC_METHODS[10] = "eth_getBalance"
 SONEIUM_RPC_METHODS[11] = "eth_getBlockByHash"
@@ -2194,7 +2277,9 @@ SONEIUM_RPC_METHODS[8] = "eth_feeHistory"
 SONEIUM_RPC_METHODS[9] = "eth_gasPrice"
 SUI_GRPC_WEB_CONTENT_TYPE = "application/grpc-web+proto"
 SUI_GRPC_WEB_CONTENT_TYPE: const "application/grpc-web+proto"
+SUI_GRPC_WEB_CONTENT_TYPE: string at run time
 SUI_GRPC_WEB_METHODS: const readonly [ … ]
+SUI_GRPC_WEB_METHODS: object at run time
 SUI_GRPC_WEB_METHODS[0] = "/sui.rpc.v2.LedgerService/GetServiceInfo"
 SUI_GRPC_WEB_METHODS[0]: string
 SUI_GRPC_WEB_METHODS[10] = "/sui.rpc.v2.NameService/LookupName"
@@ -2220,9 +2305,12 @@ SUI_GRPC_WEB_METHODS[8] = "/sui.rpc.v2.MovePackageService/GetPackage"
 SUI_GRPC_WEB_METHODS[9] = "/sui.rpc.v2.MovePackageService/ListPackageVersions"
 SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE = "2026-09-16"
 SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE: const "2026-09-16"
+SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE: string at run time
 SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST = "84424dc48687e2cb1dd0c9a2446f820efd2c311e71ce5acacfeb6e882811875f"
 SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST: const "84424dc48687e2cb1dd0c9a2446f820efd2c311e71ce5acacfeb6e882811875f"
+SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST: string at run time
 SWAP_EXECUTION_CAPABILITIES_JSON: const (JSON document)
+SWAP_EXECUTION_CAPABILITIES_JSON: string at run time
 SWAP_EXECUTION_ERROR_MESSAGES.SWAP_EXECUTION_INVALID_ARGUMENT = "Swap execution request is invalid"
 SWAP_EXECUTION_ERROR_MESSAGES.SWAP_INSUFFICIENT_ALLOWANCE = "Swap allowance is insufficient"
 SWAP_EXECUTION_ERROR_MESSAGES.SWAP_INVALID_SIMULATION = "Swap simulation result is invalid"
@@ -2230,10 +2318,13 @@ SWAP_EXECUTION_ERROR_MESSAGES.SWAP_PROGRAM_MISMATCH = "Swap program does not mat
 SWAP_EXECUTION_ERROR_MESSAGES.SWAP_SIMULATION_REVERTED = "Swap simulation reverted"
 SWAP_EXECUTION_ERROR_MESSAGES.SWAP_UNSUPPORTED_EXECUTION = "Swap execution is unsupported for the selected records"
 SWAP_EXECUTION_ERROR_MESSAGES: const Readonly<Record<SwapExecutionErrorCode, string>>
+SWAP_EXECUTION_ERROR_MESSAGES: object at run time
 SWAP_EXECUTION_FUNCTION_SELECTOR = "0x38ed1739"
 SWAP_EXECUTION_FUNCTION_SELECTOR: const "0x38ed1739"
+SWAP_EXECUTION_FUNCTION_SELECTOR: string at run time
 SWAP_EXECUTION_FUNCTION_SIGNATURE = "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)"
 SWAP_EXECUTION_FUNCTION_SIGNATURE: const "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)"
+SWAP_EXECUTION_FUNCTION_SIGNATURE: string at run time
 SWAP_QUOTE_ERROR_MESSAGES.SWAP_ARITHMETIC = "Swap arithmetic overflowed or produced an invalid result"
 SWAP_QUOTE_ERROR_MESSAGES.SWAP_CHAIN_MISMATCH = "Swap chain does not match the selected records"
 SWAP_QUOTE_ERROR_MESSAGES.SWAP_INSUFFICIENT_LIQUIDITY = "Swap pool liquidity is insufficient"
@@ -2250,6 +2341,7 @@ SWAP_QUOTE_ERROR_MESSAGES.SWAP_UNSUPPORTED_CHAIN = "Swap chain is unsupported"
 SWAP_QUOTE_ERROR_MESSAGES.SWAP_UNSUPPORTED_TOKEN = "Swap token is unsupported for the selected pool"
 SWAP_QUOTE_ERROR_MESSAGES.SWAP_UNSUPPORTED_TOKEN_STANDARD = "Swap token standard is unsupported"
 SWAP_QUOTE_ERROR_MESSAGES: const Readonly<Record<SwapQuoteErrorCode, string>>
+SWAP_QUOTE_ERROR_MESSAGES: object at run time
 SimulateExactInputSwapResult: type = ExactInputSwapSimulation
 SlotStatsOptions: type = { readonly fromSlot: number; readonly toSlot: number; } | { readonly slot: number; }
 SlotStatsRow :: readonly [key: string]: unknown
@@ -2430,6 +2522,7 @@ SolanaSubscriptions :: rawSubscribe<TResult = unknown>(subscribeMethod: string, 
 SolanaSubscriptions :: readonly rpc: RpcNamespace<SolanaEnhancedSubscriptionSchema>
 SolanaSubscriptions :: transactionSubscribe<TResult = unknown>(filter: Readonly<Record<string, unknown>>, listener: SubscriptionListener<TResult>, options?: Readonly<Record<string, unknown>>): Promise<RpcSubscription<number>>
 SolanaSubscriptions: class (has private members)
+SolanaSubscriptions: function at run time
 SolanaSupply: type = JsonShape<{ readonly circulating: number; readonly nonCirculating: number; readonly nonCirculatingAccounts: readonly string[]; readonly total: number; }>
 SolanaTokenAmount: type = JsonShape<{ readonly amount: string; readonly decimals: number; readonly uiAmount: null | number; readonly uiAmountString: string; }>
 SolanaTokenBalance: type = JsonShape<{ readonly accountIndex: number; readonly mint: string; readonly owner?: string; readonly programId?: string; readonly uiTokenAmount: SolanaTokenAmount; }>
@@ -3358,6 +3451,7 @@ SwapClient: interface
 SwapExecutionError :: constructor(code: SwapExecutionErrorCode)
 SwapExecutionError :: readonly code: SwapExecutionErrorCode
 SwapExecutionError: class extends Error
+SwapExecutionError: function at run time
 SwapExecutionErrorCode: type = 'SWAP_EXECUTION_INVALID_ARGUMENT' | 'SWAP_INSUFFICIENT_ALLOWANCE' | 'SWAP_INVALID_SIMULATION' | 'SWAP_PROGRAM_MISMATCH' | 'SWAP_SIMULATION_REVERTED' | 'SWAP_UNSUPPORTED_EXECUTION'
 SwapFreshness :: readonly maxBlockAgeSeconds?: number
 SwapFreshness :: readonly maxBlockLag?: number
@@ -3367,20 +3461,33 @@ SwapPreparation: type = ExactInputSwapPreparation
 SwapQuoteError :: constructor(code: SwapQuoteErrorCode)
 SwapQuoteError :: readonly code: SwapQuoteErrorCode
 SwapQuoteError: class extends Error
+SwapQuoteError: function at run time
 SwapQuoteErrorCode: type = 'SWAP_ARITHMETIC' | 'SWAP_CHAIN_MISMATCH' | 'SWAP_INSUFFICIENT_LIQUIDITY' | 'SWAP_INVALID_ARGUMENT' | 'SWAP_INVALID_POOL_STATE' | 'SWAP_POOL_TOKEN_MISMATCH' | 'SWAP_PROGRAM_MISMATCH' | 'SWAP_STATE_STALE' | 'SWAP_TOKEN_NOT_ACTIVE' | 'SWAP_UNKNOWN_POOL' | 'SWAP_UNKNOWN_TOKEN' | 'SWAP_UNSUPPORTED_ADAPTER' | 'SWAP_UNSUPPORTED_CHAIN' | 'SWAP_UNSUPPORTED_TOKEN' | 'SWAP_UNSUPPORTED_TOKEN_STANDARD'
 SwapSimulation: type = ExactInputSwapSimulation
 TOKEN_ALIASES: const (catalog data)
+TOKEN_ALIASES: object at run time
 TOKEN_ASSETS: const (catalog data)
+TOKEN_ASSETS: object at run time
 TOKEN_CATALOG_AS_OF_DATE: const (catalog data)
+TOKEN_CATALOG_AS_OF_DATE: string at run time
 TOKEN_CATALOG_CONTENT_DIGEST: const (catalog data)
+TOKEN_CATALOG_CONTENT_DIGEST: string at run time
 TOKEN_CATALOG_VERSION: const (catalog data)
+TOKEN_CATALOG_VERSION: string at run time
 TOKEN_CHAIN_IDS: const (catalog data)
+TOKEN_CHAIN_IDS: object at run time
 TOKEN_DEPLOYMENTS: const (catalog data)
+TOKEN_DEPLOYMENTS: object at run time
 TOKEN_RANKINGS: const (catalog data)
+TOKEN_RANKINGS: object at run time
 TOKEN_RANKINGS_BY_CHAIN: const (catalog data)
+TOKEN_RANKINGS_BY_CHAIN: object at run time
 TOKEN_RANKINGS_CONTENT_DIGEST: const (catalog data)
+TOKEN_RANKINGS_CONTENT_DIGEST: string at run time
 TOKEN_RANKINGS_METADATA: const (catalog data)
+TOKEN_RANKINGS_METADATA: object at run time
 TRON_RPC_METHODS: const readonly string[]
+TRON_RPC_METHODS: object at run time
 TRON_RPC_METHODS[0] = "eth_blockNumber"
 TRON_RPC_METHODS[10] = "eth_getBlockTransactionCountByNumber"
 TRON_RPC_METHODS[11] = "eth_getCode"
@@ -3495,6 +3602,7 @@ TronJsonNumber :: constructor(value: string)
 TronJsonNumber :: readonly value: string
 TronJsonNumber :: toString(): string
 TronJsonNumber: class
+TronJsonNumber: function at run time
 TronJsonValue: type = TronJsonNumber | boolean | null | readonly TronJsonValue[] | string | { readonly [key: string]: TronJsonValue; }
 TronReadRpcClient: type = Pick<TronRpcClient, 'endpoint' | 'eth_call' | 'eth_chainId' | 'eth_getBalance'>
 TronRequestBody: type = Readonly<Record<string, unknown>>
@@ -3530,6 +3638,7 @@ TypedErpcSolanaClient: type = Omit<ErpcSolanaClient, 'rpc'> & { readonly rpc: ~T
 UsageClient :: constructor(transport: ~RestTransport)
 UsageClient :: getMonthlyApiKeyUsage(params?: MonthlyApiKeyUsageParams, options?: RpcSendOptions): Promise<MonthlyApiKeyUsage>
 UsageClient: class (has private members)
+UsageClient: function at run time
 ValidatorInformation :: readonly gossipNodeId: null | number
 ValidatorInformation :: readonly slotCount: number
 ValidatorInformation: interface extends Omit<LeaderSlot, 'epoch' | 'slot'>
@@ -3617,6 +3726,7 @@ createErpcAvalancheClient().xChain.request: function
 createErpcAvalancheClient().xChain: answers any method name
 createErpcAvalancheClient().xChain: object
 createErpcAvalancheClient: const (config: ErpcAvalancheClientConfig) => TypedErpcAvalancheClient
+createErpcAvalancheClient: function at run time
 createErpcClient().account.getTokenBalance: function
 createErpcClient().account: object
 createErpcClient().arbitrum.rpc.batch: function
@@ -4379,6 +4489,7 @@ createErpcClient().tron: object
 createErpcClient().usage.getMonthlyApiKeyUsage: function
 createErpcClient().usage: object
 createErpcClient: const (config: ErpcClientConfig) => ErpcClient
+createErpcClient: function at run time
 createErpcCloudClient().catalog.list: function
 createErpcCloudClient().catalog: object
 createErpcCloudClient().credit.get: function
@@ -4390,6 +4501,7 @@ createErpcCloudClient().resources: object
 createErpcCloudClient().usage.getMonthlyApiKeyUsage: function
 createErpcCloudClient().usage: object
 createErpcCloudClient: const (config: ErpcCloudClientConfig) => ErpcCloudClient
+createErpcCloudClient: function at run time
 createErpcEthereumClient().rpc.batch: function
 createErpcEthereumClient().rpc.endpoint: string
 createErpcEthereumClient().rpc.raw: function
@@ -4407,6 +4519,7 @@ createErpcEthereumClient().subscriptions.rpc: object
 createErpcEthereumClient().subscriptions.subscribe: function
 createErpcEthereumClient().subscriptions: object
 createErpcEthereumClient: const (config: ErpcEthereumClientConfig) => TypedErpcEthereumClient
+createErpcEthereumClient: function at run time
 createErpcSolanaClient().analytics.batch: function
 createErpcSolanaClient().analytics.endpoint: string
 createErpcSolanaClient().analytics.raw: function
@@ -4450,6 +4563,7 @@ createErpcSolanaClient().subscriptions.rpc: object
 createErpcSolanaClient().subscriptions.transactionSubscribe: function
 createErpcSolanaClient().subscriptions: object
 createErpcSolanaClient: const (config: ErpcSolanaClientConfig) => TypedErpcSolanaClient
+createErpcSolanaClient: function at run time
 createMayanSwiftV2BridgeClient().buildLocalUnsigned: function
 createMayanSwiftV2BridgeClient().buildUnsigned: function
 createMayanSwiftV2BridgeClient().close: function
@@ -4457,26 +4571,66 @@ createMayanSwiftV2BridgeClient().getStatus: function
 createMayanSwiftV2BridgeClient().prepareSourceSwap: function
 createMayanSwiftV2BridgeClient().quoteExactInput: function
 createMayanSwiftV2BridgeClient: const (config?: MayanSwiftV2BridgeConfig) => MayanSwiftV2BridgeClient
+createMayanSwiftV2BridgeClient: function at run time
 createTypedErpcClient(): has the members of createErpcClient()
 createTypedErpcClient: const (config: ErpcClientConfig) => TypedErpcClient
+createTypedErpcClient: function at run time
 dexes: const (catalog data)
+dexes: object at run time
 engines: node >=20
+findPoolDefinitionByAddress: function at run time
 findPoolDefinitionByAddress: function findPoolDefinitionByAddress(chainId: DexChainId, address: string): PoolDefinition | undefined
+findPoolDefinitionsByPair: function at run time
 findPoolDefinitionsByPair: function findPoolDefinitionsByPair(chainId: DexChainId, tokenADeploymentId: string, tokenBDeploymentId: string): readonly PoolDefinition[]
+findTokenDeploymentByAddress: function at run time
 findTokenDeploymentByAddress: function findTokenDeploymentByAddress(chainId: TokenChainId, address: string): TokenDeployment | undefined
+findTokenDeploymentsBySymbol: function at run time
 findTokenDeploymentsBySymbol: function findTokenDeploymentsBySymbol(chainId: TokenChainId, symbol: string): readonly TokenDeployment[]
+getDexDeployment: function at run time
 getDexDeployment: function getDexDeployment(dexDeploymentId: string): DexDeployment | undefined
+getNativeTokenDeployment: function at run time
 getNativeTokenDeployment: function getNativeTokenDeployment(chainId: TokenChainId): TokenDeployment | undefined
+getNativeWrapDefinition: function at run time
 getNativeWrapDefinition: function getNativeWrapDefinition(nativeTokenDeploymentId: string): NativeWrapDefinition | undefined
+getPoolDefinition: function at run time
 getPoolDefinition: function getPoolDefinition(poolDefinitionId: string): PoolDefinition | undefined
+getTokenAsset: function at run time
 getTokenAsset: function getTokenAsset(assetId: string): TokenAsset | undefined
+getTokenDeployment: function at run time
 getTokenDeployment: function getTokenDeployment(deploymentId: string): TokenDeployment | undefined
 import '@elsoul/erpc-sdk': types, import, require
+listPoolDefinitions: function at run time
 listPoolDefinitions: function listPoolDefinitions(options?: ListPoolDefinitionsOptions): readonly PoolDefinition[]
+listTokenDeployments: function at run time
 listTokenDeployments: function listTokenDeployments(options?: ListTokenDeploymentsOptions): readonly TokenDeployment[]
+listTokenRankings: function at run time
 listTokenRankings: function listTokenRankings(chainId: string): readonly TokenRanking[]
+new BridgeError(…).name = "BridgeError"
+new ErpcAbortedError(…).code = "ERPC_ABORTED"
+new ErpcAbortedError(…).name = "ErpcAbortedError"
+new ErpcBatchPolicyError(…).code = "ERPC_BATCH_POLICY"
+new ErpcBatchPolicyError(…).name = "ErpcBatchPolicyError"
+new ErpcConfigError(…).code = "ERPC_CONFIG"
+new ErpcConfigError(…).name = "ErpcConfigError"
+new ErpcError(…).name = "ErpcError"
+new ErpcHttpError(…).code = "ERPC_HTTP"
+new ErpcHttpError(…).name = "ErpcHttpError"
+new ErpcInvalidResponseError(…).code = "ERPC_INVALID_RESPONSE"
+new ErpcInvalidResponseError(…).name = "ErpcInvalidResponseError"
+new ErpcJsonRpcError(…).code = "ERPC_RPC"
+new ErpcJsonRpcError(…).name = "ErpcJsonRpcError"
+new ErpcNotConfiguredError(…).code = "ERPC_NOT_CONFIGURED"
+new ErpcNotConfiguredError(…).name = "ErpcNotConfiguredError"
+new ErpcTimeoutError(…).code = "ERPC_TIMEOUT"
+new ErpcTimeoutError(…).name = "ErpcTimeoutError"
+new ErpcTransportError(…).code = "ERPC_TRANSPORT"
+new ErpcTransportError(…).name = "ErpcTransportError"
+new SwapExecutionError(…).name = "SwapExecutionError"
+new SwapQuoteError(…).name = "SwapQuoteError"
 pools: const (catalog data)
+pools: object at run time
 tokens: const (catalog data)
+tokens: object at run time
 ~ARBITRUM_DOCUMENTED_METHODS: const readonly [ … ]
 ~ARBITRUM_DOCUMENTED_METHODS[0]: "debug_traceBlockByHash"
 ~ARBITRUM_DOCUMENTED_METHODS[10]: "eth_getBalance"

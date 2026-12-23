@@ -47,14 +47,27 @@ pnpm lines:check
 Two checks protect the programs that use the SDK while its sources change.
 
 `scripts/public-api/surface/` records what a program can name in each package: names,
-types, signatures, error codes, and default values. `pnpm api:check <package>` compares a
-package with its record, where `<package>` is `typescript`, `typescript-swqos`, `rust`,
-`python`, `go`, `ruby`, or `all`. Build the TypeScript packages first. The check stays
-silent when code only moves between files, and when the token and DEX catalogs get new
-data. If you change the public API on purpose, record it with
-`pnpm api:check <package> --write`, commit the record together with the change, and
-describe the change in `CHANGELOG.md`. A line that disappears from a record breaks the
-programs that use it.
+types, signatures, error codes, and the default values that a signature or a constant
+shows. `pnpm api:check <package>` compares a package with its record, where `<package>` is
+`typescript`, `typescript-swqos`, `rust`, `python`, `go`, `ruby`, or `all`. Build the
+TypeScript packages first. The check stays silent when code only moves between files, and
+when the token and DEX catalogs get new data. If you change the public API on purpose,
+record it with `pnpm api:check <package> --write`, commit the record together with the
+change, and describe the change in `CHANGELOG.md`. A line that disappears from a record
+breaks the programs that use it.
+
+A name after `~` is private, and a public signature mentions it: the record changes when
+you rename it, and no program breaks.
+
+A default value that is set inside a function is not in the record. Tests hold these
+values: the `defaults` test files of the packages, and for quotes the `default-` cases in
+`registry/fixtures/swap-quote-cases.json`, which all five languages replay. A new default
+of this kind needs a test there.
+
+Old imports keep working when you split a file. In Python, import a moved name as itself
+(`from ._http import MAX_BYTES as MAX_BYTES`), because a type checker hides a name that is
+only imported. In Ruby, put the parts of `errors.rb` into `errors/`: a program can require
+every file that lies directly in `lib/` or `lib/erpc_sdk/`.
 
 A source file has at most 400 lines, and `pnpm lines:check` compares your branch with
 `origin/main`. Files that were longer when this rule came may stay, and may not grow:

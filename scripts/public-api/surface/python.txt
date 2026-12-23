@@ -99,6 +99,9 @@ erpc_sdk.ArcRpcClient.trace_transaction: def(hash: str) -> PendingRpcRequest[erp
 erpc_sdk.ArcRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
 erpc_sdk.ArcRpcClient.web3_sha3: def(data: str) -> PendingRpcRequest[str]
 erpc_sdk.ArcRpcClient: class (slots)
+erpc_sdk.AssetBatchRequest: not in __all__
+erpc_sdk.AssetListRequest: not in __all__
+erpc_sdk.AssetRequest: not in __all__
 erpc_sdk.AvalancheClient(rpc: AvalancheRpcNamespace, avax: RpcNamespace, x_chain: RpcNamespace, p_chain: RpcNamespace, proposer_vm: RpcNamespace, info: RpcNamespace, index: AvalancheIndexClient, subscriptions: EthereumSubscriptions)
 erpc_sdk.AvalancheClient.__eq__: defined by the package
 erpc_sdk.AvalancheClient.__repr__: defined by the package
@@ -363,9 +366,15 @@ erpc_sdk.BscRpcClient: class (slots)
 erpc_sdk.CloudCatalogClient(transport: erpc_sdk.transport.RestTransport)
 erpc_sdk.CloudCatalogClient.list: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[erpc_sdk.types.CloudOffering]
 erpc_sdk.CloudCatalogClient: class
+erpc_sdk.CloudCredit: not in __all__
 erpc_sdk.CloudCreditClient(transport: erpc_sdk.transport.RestTransport)
 erpc_sdk.CloudCreditClient.get: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> erpc_sdk.types.CloudCredit
 erpc_sdk.CloudCreditClient: class
+erpc_sdk.CloudOffering: not in __all__
+erpc_sdk.CloudResource: not in __all__
+erpc_sdk.CloudResourceKind: not in __all__
+erpc_sdk.CloudResourceMode: not in __all__
+erpc_sdk.CloudResourceStatus: not in __all__
 erpc_sdk.CloudResourcesClient(transport: erpc_sdk.transport.RestTransport)
 erpc_sdk.CloudResourcesClient.get: async def(resource_id: str, options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> erpc_sdk.types.CloudResource
 erpc_sdk.CloudResourcesClient.get_status: async def(resource_id: str, options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> erpc_sdk.types.CloudResourceStatus
@@ -384,6 +393,7 @@ erpc_sdk.DEFAULT_MONAD_ENDPOINT: str = 'https://monad.erpc.global'
 erpc_sdk.DEFAULT_NEAR_ENDPOINT: str = 'https://near.erpc.global'
 erpc_sdk.DEFAULT_OPTIMISM_ENDPOINT: str = 'https://optimism.erpc.global'
 erpc_sdk.DEFAULT_POLYGON_ENDPOINT: str = 'https://polygon.erpc.global'
+erpc_sdk.DEFAULT_REQUEST_OPTIONS: not in __all__
 erpc_sdk.DEFAULT_ROBINHOOD_ENDPOINT: str = 'https://robinhood.erpc.global'
 erpc_sdk.DEFAULT_SONEIUM_ENDPOINT: str = 'https://soneium.erpc.global'
 erpc_sdk.DEFAULT_SUI_ENDPOINT: str = 'https://sui.erpc.global'
@@ -426,11 +436,13 @@ erpc_sdk.ETHEREUM_EXTRA_RPC_METHODS: tuple[str, ...] = ('debug_getBadBlocks', 'd
 erpc_sdk.ETHEREUM_RPC_METHODS: tuple[str, ...] = ('eth_accounts', 'eth_baseFee', 'eth_blobBaseFee', 'eth_blockNumber', 'eth_call', 'eth_callMany', 'eth_capabilities', 'eth_chainId', 'eth_createAccessList', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getAccount', 'eth_getBalance', 'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getBlockReceipts', 'eth_getBlockTransactionCountByHash', 'eth_getBlockTransactionCountByNumber', 'eth_getCode', 'eth_getFilterChanges', 'eth_getFilterLogs', 'eth_getLogs', 'eth_getProof', 'eth_getRawTransactionByHash', 'eth_getStorageAt', 'eth_getTransactionByBlockHashAndIndex', 'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByHash', 'eth_getTransactionBySenderAndNonce', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getUncleCountByBlockHash', 'eth_getUncleCountByBlockNumber', 'eth_maxPriorityFeePerGas', 'eth_newBlockFilter', 'eth_newFilter', 'eth_newPendingTransactionFilter', 'eth_sendRawTransaction', 'eth_signTransaction', 'eth_simulateV1', 'eth_submitWork', 'eth_syncing', 'eth_uninstallFilter', 'net_listening', 'net_peerCount', 'net_version', 'txpool_content', 'txpool_contentFrom', 'txpool_inspect', 'txpool_status', 'web3_clientVersion', 'web3_sha3')
 erpc_sdk.ETHEREUM_SUBSCRIPTION_METHODS: tuple[str, ...] = ('eth_subscribe', 'eth_unsubscribe')
 erpc_sdk.ErpcAbortedError()
+erpc_sdk.ErpcAbortedError(...).code = ErpcErrorCode.ABORTED
 erpc_sdk.ErpcAbortedError.code: ErpcErrorCode
 erpc_sdk.ErpcAbortedError: exception
 erpc_sdk.ErpcAbortedError: subclass of BaseException
 erpc_sdk.ErpcAbortedError: subclass of ErpcError
 erpc_sdk.ErpcAbortedError: subclass of Exception
+erpc_sdk.ErpcBatchPolicyError(...).code = ErpcErrorCode.BATCH_POLICY
 erpc_sdk.ErpcBatchPolicyError(message: str)
 erpc_sdk.ErpcBatchPolicyError.code: ErpcErrorCode
 erpc_sdk.ErpcBatchPolicyError: exception
@@ -524,6 +536,7 @@ erpc_sdk.ErpcCloudClientConfig.endpoint: str
 erpc_sdk.ErpcCloudClientConfig.headers: Mapping[str, str]
 erpc_sdk.ErpcCloudClientConfig.timeout: float
 erpc_sdk.ErpcCloudClientConfig: dataclass (frozen, slots)
+erpc_sdk.ErpcConfigError(...).code = ErpcErrorCode.CONFIG
 erpc_sdk.ErpcConfigError(message: str)
 erpc_sdk.ErpcConfigError.code: ErpcErrorCode
 erpc_sdk.ErpcConfigError: exception
@@ -549,6 +562,7 @@ erpc_sdk.ErpcErrorCode: subclass of enum.Enum
 erpc_sdk.ErpcErrorCode: subclass of enum.ReprEnum
 erpc_sdk.ErpcErrorCode: subclass of enum.StrEnum
 erpc_sdk.ErpcErrorCode: subclass of str
+erpc_sdk.ErpcHttpError(...).code = ErpcErrorCode.HTTP
 erpc_sdk.ErpcHttpError(status: int, *, reason: str | None = None, retry_after: float | None = None)
 erpc_sdk.ErpcHttpError.code: ErpcErrorCode
 erpc_sdk.ErpcHttpError.reason: str | None
@@ -558,12 +572,14 @@ erpc_sdk.ErpcHttpError: exception
 erpc_sdk.ErpcHttpError: subclass of BaseException
 erpc_sdk.ErpcHttpError: subclass of ErpcError
 erpc_sdk.ErpcHttpError: subclass of Exception
+erpc_sdk.ErpcInvalidResponseError(...).code = ErpcErrorCode.INVALID_RESPONSE
 erpc_sdk.ErpcInvalidResponseError(message: str = 'ERPC returned an invalid response')
 erpc_sdk.ErpcInvalidResponseError.code: ErpcErrorCode
 erpc_sdk.ErpcInvalidResponseError: exception
 erpc_sdk.ErpcInvalidResponseError: subclass of BaseException
 erpc_sdk.ErpcInvalidResponseError: subclass of ErpcError
 erpc_sdk.ErpcInvalidResponseError: subclass of Exception
+erpc_sdk.ErpcJsonRpcError(...).code = ErpcErrorCode.RPC
 erpc_sdk.ErpcJsonRpcError(rpc_code: int, message: str, data: object | None = None)
 erpc_sdk.ErpcJsonRpcError.code: ErpcErrorCode
 erpc_sdk.ErpcJsonRpcError.data: object | None
@@ -572,6 +588,7 @@ erpc_sdk.ErpcJsonRpcError: exception
 erpc_sdk.ErpcJsonRpcError: subclass of BaseException
 erpc_sdk.ErpcJsonRpcError: subclass of ErpcError
 erpc_sdk.ErpcJsonRpcError: subclass of Exception
+erpc_sdk.ErpcNotConfiguredError(...).code = ErpcErrorCode.NOT_CONFIGURED
 erpc_sdk.ErpcNotConfiguredError(namespace: str)
 erpc_sdk.ErpcNotConfiguredError.code: ErpcErrorCode
 erpc_sdk.ErpcNotConfiguredError.namespace: str
@@ -579,6 +596,7 @@ erpc_sdk.ErpcNotConfiguredError: exception
 erpc_sdk.ErpcNotConfiguredError: subclass of BaseException
 erpc_sdk.ErpcNotConfiguredError: subclass of ErpcError
 erpc_sdk.ErpcNotConfiguredError: subclass of Exception
+erpc_sdk.ErpcTimeoutError(...).code = ErpcErrorCode.TIMEOUT
 erpc_sdk.ErpcTimeoutError(timeout: float)
 erpc_sdk.ErpcTimeoutError.code: ErpcErrorCode
 erpc_sdk.ErpcTimeoutError.timeout: float
@@ -586,6 +604,7 @@ erpc_sdk.ErpcTimeoutError: exception
 erpc_sdk.ErpcTimeoutError: subclass of BaseException
 erpc_sdk.ErpcTimeoutError: subclass of ErpcError
 erpc_sdk.ErpcTimeoutError: subclass of Exception
+erpc_sdk.ErpcTransportError(...).code = ErpcErrorCode.TRANSPORT
 erpc_sdk.ErpcTransportError(message: str = 'Unable to reach ERPC', *, reason: str | None = None)
 erpc_sdk.ErpcTransportError.code: ErpcErrorCode
 erpc_sdk.ErpcTransportError.reason: str | None
@@ -747,6 +766,10 @@ erpc_sdk.HyperliquidRpcClient.trace_transaction: def(hash: str) -> PendingRpcReq
 erpc_sdk.HyperliquidRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
 erpc_sdk.HyperliquidRpcClient.web3_sha3: def(data: str) -> PendingRpcRequest[str]
 erpc_sdk.HyperliquidRpcClient: class (slots)
+erpc_sdk.JsonPrimitive: not in __all__
+erpc_sdk.JsonRpcId: not in __all__
+erpc_sdk.JsonRpcParams: not in __all__
+erpc_sdk.JsonValue: not in __all__
 erpc_sdk.KAIA_RPC_METHODS: tuple[str, ...] = ('debug_traceBlockByHash', 'debug_traceBlockByNumber', 'debug_traceCall', 'debug_traceTransaction', 'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance', 'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getBlockReceipts', 'eth_getBlockTransactionCountByHash', 'eth_getBlockTransactionCountByNumber', 'eth_getCode', 'eth_getLogs', 'eth_getProof', 'eth_getStorageAt', 'eth_getTransactionByBlockHashAndIndex', 'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByHash', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'eth_sendRawTransaction', 'eth_syncing', 'kaia_blockNumber', 'kaia_call', 'kaia_chainId', 'kaia_estimateGas', 'kaia_feeHistory', 'kaia_gasPrice', 'kaia_getBalance', 'kaia_getBlockByHash', 'kaia_getBlockByNumber', 'kaia_getBlockTransactionCountByHash', 'kaia_getBlockTransactionCountByNumber', 'kaia_getCode', 'kaia_getProof', 'kaia_getStorageAt', 'kaia_getTransactionByBlockHashAndIndex', 'kaia_getTransactionByBlockNumberAndIndex', 'kaia_getTransactionByHash', 'kaia_getTransactionCount', 'kaia_getTransactionReceipt', 'kaia_maxPriorityFeePerGas', 'kaia_sendRawTransaction', 'kaia_syncing', 'net_listening', 'net_peerCount', 'net_version', 'txpool_content', 'txpool_inspect', 'txpool_status')
 erpc_sdk.KaiaClient(rpc: KaiaRpcClient)
 erpc_sdk.KaiaClient.__eq__: defined by the package
@@ -1062,6 +1085,10 @@ erpc_sdk.MonadRpcClient.raw: def(method: str, params: erpc_sdk.types.JsonRpcPara
 erpc_sdk.MonadRpcClient.request: def(method: str, params: erpc_sdk.types.JsonRpcParams | None = None, *, decoder: Callable[[erpc_sdk.types.JsonValue], T] | None = None) -> PendingRpcRequest[T]
 erpc_sdk.MonadRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
 erpc_sdk.MonadRpcClient: class (slots)
+erpc_sdk.MonthlyApiKeyChainUsage: not in __all__
+erpc_sdk.MonthlyApiKeyMethodUsage: not in __all__
+erpc_sdk.MonthlyApiKeyUsage: not in __all__
+erpc_sdk.MonthlyApiKeyUsageEntry: not in __all__
 erpc_sdk.NATIVE_WRAP_DEFINITIONS: tuple[NativeWrapDefinition, ...]
 erpc_sdk.NEAR_RPC_METHODS: tuple[str, ...] = ('EXPERIMENTAL_changes', 'EXPERIMENTAL_changes_in_block', 'EXPERIMENTAL_genesis_config', 'EXPERIMENTAL_protocol_config', 'EXPERIMENTAL_receipt', 'EXPERIMENTAL_receipt_to_tx', 'EXPERIMENTAL_tx_status', 'EXPERIMENTAL_validators_ordered', 'block', 'broadcast_tx_async', 'broadcast_tx_commit', 'chunk', 'gas_price', 'network_info', 'query', 'send_tx', 'status', 'tx', 'validators')
 erpc_sdk.NativeWrapDefinition(native_wrap_definition_id: str, chain_id: str, native_token_deployment_id: str, wrapped_token_deployment_id: str, status: str)
@@ -1390,10 +1417,12 @@ erpc_sdk.PrepareExactInputSwapRequest['recipient']: str (required)
 erpc_sdk.PrepareExactInputSwapRequest['sender']: str (required)
 erpc_sdk.PrepareExactInputSwapRequest['slippageBps']: int (required)
 erpc_sdk.PrepareExactInputSwapResult -> erpc_sdk.ExactInputSwapPreparation
+erpc_sdk.PriorityFeeEstimate: not in __all__
 erpc_sdk.QuoteFee: typed dictionary
 erpc_sdk.QuoteFee['denominator']: str (required)
 erpc_sdk.QuoteFee['numerator']: str (required)
 erpc_sdk.ROBINHOOD_RPC_METHODS: tuple[str, ...] = ('debug_traceBlockByHash', 'debug_traceBlockByNumber', 'debug_traceCall', 'debug_traceTransaction', 'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance', 'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getBlockReceipts', 'eth_getBlockTransactionCountByHash', 'eth_getBlockTransactionCountByNumber', 'eth_getCode', 'eth_getLogs', 'eth_getProof', 'eth_getStorageAt', 'eth_getTransactionByBlockHashAndIndex', 'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByHash', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'eth_sendRawTransaction', 'eth_syncing', 'net_version', 'web3_clientVersion', 'web3_sha3')
+erpc_sdk.RequestOptions: not in __all__
 erpc_sdk.RobinhoodClient(rpc: RobinhoodRpcClient)
 erpc_sdk.RobinhoodClient.__eq__: defined by the package
 erpc_sdk.RobinhoodClient.__repr__: defined by the package
@@ -1436,6 +1465,7 @@ erpc_sdk.RobinhoodRpcClient.request: def(method: str, params: erpc_sdk.types.Jso
 erpc_sdk.RobinhoodRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
 erpc_sdk.RobinhoodRpcClient.web3_sha3: def(data: str) -> PendingRpcRequest[str]
 erpc_sdk.RobinhoodRpcClient: class (slots)
+erpc_sdk.RpcBatchCall: not in __all__
 erpc_sdk.RpcEndpointConfig(http_url: str, websocket_url: str | None = None, headers: Mapping[str, str] = dict())
 erpc_sdk.RpcEndpointConfig.__eq__: defined by the package
 erpc_sdk.RpcEndpointConfig.__repr__: defined by the package
@@ -1507,6 +1537,8 @@ erpc_sdk.SolanaClient.leaders: RpcNamespace
 erpc_sdk.SolanaClient.rpc: RpcNamespace
 erpc_sdk.SolanaClient.subscriptions: SolanaSubscriptions
 erpc_sdk.SolanaClient: dataclass (frozen, slots)
+erpc_sdk.SolanaContext: not in __all__
+erpc_sdk.SolanaContextResult: not in __all__
 erpc_sdk.SolanaSubscriptions(transport: WebSocketJsonRpcTransport)
 erpc_sdk.SolanaSubscriptions.account_subscribe: async def(address: str, options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions.close: async def() -> None
@@ -1728,6 +1760,7 @@ erpc_sdk.TokenAsset.stable_currency: TokenStableCurrency
 erpc_sdk.TokenAsset.underlying_asset_id: str | None
 erpc_sdk.TokenAsset: named tuple
 erpc_sdk.TokenAsset: subclass of tuple
+erpc_sdk.TokenBalance: not in __all__
 erpc_sdk.TokenChainId: type alias = str
 erpc_sdk.TokenChainIds()
 erpc_sdk.TokenChainIds.AVALANCHE_C_MAINNET: Final[TokenChainId] = 'eip155:43114'

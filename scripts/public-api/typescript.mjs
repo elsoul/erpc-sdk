@@ -51,7 +51,9 @@ const exportNames = (statement) =>
   ])
 for (const statement of source.statements) {
   if (ts.isExportDeclaration(statement)) {
-    for (const [local, name] of exportNames(statement)) exported.set(local, name)
+    for (const [local, name] of exportNames(statement)) {
+      exported.set(local, [...(exported.get(local) ?? []), name])
+    }
   } else if (ts.isModuleDeclaration(statement)) {
     namespaces.set(statement.name.text, statement.body.statements.flatMap(exportNames))
   } else if (ts.isVariableStatement(statement)) {
@@ -81,10 +83,15 @@ const define = (local, path) => {
   if (known !== undefined && known !== path) lines.add(`${path}: same as ${known}`)
   else paths.set(local, path)
 }
-for (const [local, name] of exported) {
-  if (!namespaces.has(local)) define(local, name)
+/** The names that a declaration is exported with, the one it was declared with first. */
+const publicNames = (local) => {
+  const own = local.replace(/\$\d+$/, '')
+  return exported.get(local).sort((a, b) => (b === own) - (a === own) || (a < b ? -1 : 1))
 }
-for (const [local, name] of exported) {
+for (const local of exported.keys()) {
+  if (!namespaces.has(local)) for (const name of publicNames(local)) define(local, name)
+}
+for (const [local, [name]] of exported) {
   if (!namespaces.has(local)) continue
   lines.add(`${name}: namespace`)
   for (const [member, memberName] of namespaces.get(local)) {
@@ -252,6 +259,14 @@ lines.add(`engines: node ${manifest.engines.node}`)
 const module = await import(pathToFileURL(join(root, packageDirectory, 'dist/index.js')))
 const isFlat = (value) => ['string', 'number', 'boolean'].includes(typeof value)
 for (const [name, value] of Object.entries(module)) {
+  // An export can keep its type and lose its value: `export { type Client }`.
+  lines.add(`${name}: ${typeof value} at run time`)
+  if (value?.prototype instanceof Error) {
+    // What the class sets itself, such as its code. Every constructor takes an empty object.
+    for (const [key, item] of Object.entries(new value({}))) {
+      if (typeof item === 'string') lines.add(`new ${name}(…).${key} = ${JSON.stringify(item)}`)
+    }
+  }
   if (CATALOG_DATA.test(name) || name.endsWith('_JSON')) continue
   if (isFlat(value)) {
     lines.add(`${name} = ${JSON.stringify(value)}`)

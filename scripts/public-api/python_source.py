@@ -64,6 +64,9 @@ class Source:
         self.package = name if spec.submodule_search_locations else name.rpartition(".")[0]
         self.catalog = CATALOG_FILE.match(text) is not None
         self.imports: dict[str, tuple[str, str | None]] = {}
+        # `from x import y as y` and `from x import *`: a type checker lets a user import
+        # these names from this file, and hides what the file imports in another way.
+        self.reexports: set[str] = set()
         self.nodes: dict[str, ast.stmt] = {}
         self.classes: dict[str, ast.ClassDef] = {}
         self.functions: dict[str, list[Any]] = {}
@@ -75,7 +78,11 @@ class Source:
                 module = "." * node.level + (node.module or "")
                 module = importlib.util.resolve_name(module, self.package)
                 for item in node.names:
-                    self._bind(item.asname or item.name, (module, item.name))
+                    everything = item.name == "*" and inside(module)
+                    for name in load(module).public if everything else [item.name]:
+                        self._bind(item.asname or name, (module, name))
+                        if everything or item.asname == name:
+                            self.reexports.add(name)
             elif isinstance(node, ast.Import) and not scope:
                 for item in node.names:
                     root = item.name if item.asname else item.name.partition(".")[0]
@@ -96,6 +103,17 @@ class Source:
             for block in ("body", "orelse", "handlers", "finalbody"):
                 if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
                     self._read(getattr(node, block, []), scope)
+
+    @property
+    def public(self) -> list[str]:
+        """The names that belong to this file: its `__all__`, or what it defines and re-exports."""
+        listed = getattr(importlib.import_module(self.name), "__all__", None)
+        return list(listed) if listed else self.unlisted
+
+    @property
+    def unlisted(self) -> list[str]:
+        names = [*self.nodes, *(name for name in self.imports if name in self.reexports)]
+        return [name for name in names if not name.startswith("_")]
 
     def _bind(self, name: str, value: Any) -> None:
         self.imports.pop(name, None)

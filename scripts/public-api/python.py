@@ -17,11 +17,12 @@ import pkgutil
 import re
 import sys
 import typing
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+from python_live import client_lines, error_lines
 from python_source import (
     FUNCTIONS,
     PACKAGE,
@@ -231,6 +232,8 @@ def class_lines(path: str, cls: type) -> Iterator[str]:
             seen.add(name)
             hidden = name in fields and not fields[name].compare
             yield f"{path}.{name}: {text}{' (not compared)' if hidden else ''}"
+    if issubclass(cls, BaseException):
+        yield from error_lines(path, cls)
 
 
 @cache
@@ -280,65 +283,10 @@ def item_lines(path: str, definition: Definition) -> Iterator[str]:
         yield from value_lines(path, definition)
 
 
-def answered(value: Any) -> set[str]:
-    """The names an object answers through ``__getattr__``, found by asking for each candidate."""
-    if not hasattr(type(value), "__getattr__"):
-        return set()
-    seen: set[int] = set()
-
-    def strings(item: Any) -> Iterator[str]:
-        if isinstance(item, str):
-            yield item
-        elif id(item) not in seen:
-            seen.add(id(item))
-            children: list[Any] = []
-            if isinstance(item, Mapping):
-                children = [*item, *item.values()]
-            elif isinstance(item, (list, tuple, set, frozenset)):
-                children = [*item]
-            elif inside(type(item).__module__):
-                children = [getattr(item, name) for name in getattr(item, "__dict__", {})]
-            for child in children:
-                yield from strings(child)
-
-    return {name for name in strings(value) if name.isidentifier() and hasattr(value, name)}
-
-
-def instance_lines(path: str, value: Any) -> Iterator[str]:
-    for name in sorted(answered(value) | set(dir(value))):
-        if name.startswith("_"):
-            continue
-        child = getattr(value, name)
-        if callable(child):
-            yield f"{path}.{name}: method"
-            continue
-        text = f" = {show(child)}" if isinstance(child, SCALARS) else ""
-        yield f"{path}.{name}: {type_name(type(child))}{text}"
-        if inside(type(child).__module__) and not isinstance(child, enum.Enum):
-            yield from instance_lines(f"{path}.{name}", child)
-
-
-def client_lines(package: Any) -> Iterator[str]:
-    settings = {
-        "create_erpc_client": ("ErpcClientConfig", {"api_key": "dummy-key"}),
-        "create_erpc_cloud_client": ("ErpcCloudClientConfig", {"access_token": "dummy-token"}),
-        "create_mayan_swift_v2_bridge_client": ("MayanSwiftV2BridgeConfig", {}),
-    }
-    for factory, (config, options) in settings.items():
-        # A factory that is gone is already missing from the names.
-        if hasattr(package, factory) and hasattr(package, config):
-            client = getattr(package, factory)(getattr(package, config)(**options))
-            yield from instance_lines(f"{PACKAGE}.{factory}()", client)
-
-
-def unlisted_lines(module: str, listed: Collection[str]) -> Iterator[str]:
+def unlisted_lines(module: str) -> Iterator[str]:
     """A name that ``__all__`` leaves out can still be imported, so its loss breaks someone."""
-    source = load(module)
-    names = {*source.nodes, *source.imports} - {"*", *listed} if listed else ()
-    for name in names:
-        target = None if name.startswith("_") else find(module, name)
-        inner = isinstance(target, Definition) and f"{target.module}.".startswith(f"{module}.")
-        if inner or target and name in source.nodes:
+    for name in {*load(module).unlisted} - {*load(module).public}:
+        if find(module, name):
             yield f"{module}.{name}: not in __all__"
 
 
@@ -349,9 +297,8 @@ def surface() -> set[str]:
     lines = {f"{name}: module" for name in modules}
     paths: dict[str, Definition] = {}
     for module in modules:
-        listed = getattr(importlib.import_module(module), "__all__", None)
-        lines.update(unlisted_lines(module, listed or ()))
-        for name in listed or [n for n in load(module).nodes if not n.startswith("_")]:
+        lines.update(unlisted_lines(module))
+        for name in load(module).public:
             target = find(module, name)
             if isinstance(target, Definition):
                 paths[f"{module}.{name}"] = target
