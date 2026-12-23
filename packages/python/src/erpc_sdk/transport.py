@@ -17,6 +17,8 @@ from ._http_request import (
     _send_once,
 )
 from .config import endpoint_with_path, hosted_redactions
+from .errors import ErpcAbortedError as ErpcAbortedError
+from .errors import ErpcConfigError as ErpcConfigError
 from .errors import (
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
@@ -24,6 +26,8 @@ from .errors import (
     redact_text,
     redact_value,
 )
+from .errors import ErpcTimeoutError as ErpcTimeoutError
+from .errors import ErpcTransportError as ErpcTransportError
 from .types import (
     DEFAULT_REQUEST_OPTIONS,
     JsonRpcId,

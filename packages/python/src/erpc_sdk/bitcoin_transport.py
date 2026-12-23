@@ -26,7 +26,13 @@ from .bitcoin_codec import (
     unwrap_bitcoin_response,
 )
 from .config import RpcEndpointConfig, hosted_redactions
+from .errors import ErpcAbortedError as ErpcAbortedError
 from .errors import ErpcConfigError
+from .errors import ErpcHttpError as ErpcHttpError
+from .errors import ErpcInvalidResponseError as ErpcInvalidResponseError
+from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
+from .errors import ErpcTimeoutError as ErpcTimeoutError
+from .errors import ErpcTransportError as ErpcTransportError
 from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcParams, RequestOptions, RpcBatchCall
 
 T = TypeVar("T")

@@ -14,8 +14,15 @@ from ._websocket_transport import (
     WebSocketJsonRpcTransport,
     _notify,
 )
+from .errors import ErpcAbortedError as ErpcAbortedError
 from .errors import ErpcInvalidResponseError, ErpcTransportError
+from .errors import ErpcJsonRpcError as ErpcJsonRpcError
+from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
+from .errors import ErpcTimeoutError as ErpcTimeoutError
+from .types import DEFAULT_REQUEST_OPTIONS as DEFAULT_REQUEST_OPTIONS
+from .types import JsonRpcId as JsonRpcId
 from .types import JsonRpcParams, JsonValue
+from .types import RequestOptions as RequestOptions
 
 SubscriptionId = int | str
 SubscriptionListener = Callable[[JsonValue], object]

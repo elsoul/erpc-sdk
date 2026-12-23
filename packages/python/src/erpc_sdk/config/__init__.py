@@ -1,5 +1,6 @@
 """Configuration and URL handling."""
 
+from ..errors import ErpcConfigError as ErpcConfigError
 from ._client import ErpcClientConfig, ErpcCloudClientConfig
 from ._defaults import (
     DEFAULT_ACCOUNT_ENDPOINT,

@@ -1999,6 +1999,12 @@ erpc_sdk.bitcoin_transport.BitcoinTransportFacts.method_names: tuple[str, ...]
 erpc_sdk.bitcoin_transport.BitcoinTransportFacts.public_methods: tuple[tuple[str, str], ...]
 erpc_sdk.bitcoin_transport.BitcoinTransportFacts.wire_method: def(public_name: str) -> str
 erpc_sdk.bitcoin_transport.BitcoinTransportFacts: dataclass (frozen, slots)
+erpc_sdk.bitcoin_transport.ErpcAbortedError: not in __all__
+erpc_sdk.bitcoin_transport.ErpcHttpError: not in __all__
+erpc_sdk.bitcoin_transport.ErpcInvalidResponseError: not in __all__
+erpc_sdk.bitcoin_transport.ErpcNotConfiguredError: not in __all__
+erpc_sdk.bitcoin_transport.ErpcTimeoutError: not in __all__
+erpc_sdk.bitcoin_transport.ErpcTransportError: not in __all__
 erpc_sdk.bitcoin_transport.T: not in __all__
 erpc_sdk.bitcoin_transport.bitcoin_transport_facts: def(contract: Mapping[str, object]) -> erpc_sdk.bitcoin_transport.BitcoinTransportFacts
 erpc_sdk.bitcoin_transport: module
@@ -2007,6 +2013,7 @@ erpc_sdk.bridge.BASE58_INDEX: not in __all__
 erpc_sdk.bridge.BASE_DEPENDENCIES: not in __all__
 erpc_sdk.bridge.BRIDGE_CAPABILITIES_AS_OF_DATE -> erpc_sdk.BRIDGE_CAPABILITIES_AS_OF_DATE
 erpc_sdk.bridge.BRIDGE_CAPABILITIES_CONTENT_DIGEST -> erpc_sdk.BRIDGE_CAPABILITIES_CONTENT_DIGEST
+erpc_sdk.bridge.BRIDGE_CAPABILITIES_JSON: not in __all__
 erpc_sdk.bridge.BRIDGE_ERROR_MESSAGES -> erpc_sdk.BRIDGE_ERROR_MESSAGES
 erpc_sdk.bridge.BridgeClient -> erpc_sdk.MayanSwiftV2BridgeClient
 erpc_sdk.bridge.BridgeError -> erpc_sdk.BridgeError
@@ -2014,6 +2021,7 @@ erpc_sdk.bridge.BridgeErrorCode -> erpc_sdk.BridgeErrorCode
 erpc_sdk.bridge.BridgeRequestOptions -> erpc_sdk.BridgeRequestOptions
 erpc_sdk.bridge.DEFAULT_BUILDER_ENDPOINT: not in __all__
 erpc_sdk.bridge.DEFAULT_EXPLORER_ENDPOINT: not in __all__
+erpc_sdk.bridge.DEFAULT_REQUEST_OPTIONS: not in __all__
 erpc_sdk.bridge.DEFAULT_TIMEOUT: not in __all__
 erpc_sdk.bridge.DIRECT_USDC_DEPENDENCIES: not in __all__
 erpc_sdk.bridge.ETHEREUM_CHAIN_ID: not in __all__
@@ -2052,6 +2060,7 @@ erpc_sdk.bridge.MayanSwiftV2Status -> erpc_sdk.MayanSwiftV2Status
 erpc_sdk.bridge.MayanSwiftV2StatusRequest -> erpc_sdk.MayanSwiftV2StatusRequest
 erpc_sdk.bridge.MayanSwiftV2StatusResult -> erpc_sdk.MayanSwiftV2Status
 erpc_sdk.bridge.MayanSwiftV2UnsignedTransaction -> erpc_sdk.MayanSwiftV2UnsignedTransaction
+erpc_sdk.bridge.RequestOptions: not in __all__
 erpc_sdk.bridge.SOLANA_CHAIN_ID: not in __all__
 erpc_sdk.bridge.SOLANA_EURC_ADDRESS: not in __all__
 erpc_sdk.bridge.SOLANA_EURC_DEPLOYMENT_ID: not in __all__
@@ -2062,7 +2071,11 @@ erpc_sdk.bridge.SOLANA_USDC_ADDRESS: not in __all__
 erpc_sdk.bridge.SOLANA_USDC_DEPLOYMENT_ID: not in __all__
 erpc_sdk.bridge.UINT64_MAX: not in __all__
 erpc_sdk.bridge.create_mayan_swift_v2_bridge_client -> erpc_sdk.create_mayan_swift_v2_bridge_client
+erpc_sdk.bridge.get_token_deployment: not in __all__
 erpc_sdk.bridge: module
+erpc_sdk.bridge_local.BridgeError: not in __all__
+erpc_sdk.bridge_local.BridgeErrorCode: not in __all__
+erpc_sdk.bridge_local.DEFAULT_REQUEST_OPTIONS: not in __all__
 erpc_sdk.bridge_local.ETHEREUM_FORWARDER_PROVIDER: not in __all__
 erpc_sdk.bridge_local.EVM_ADDRESS_RE: not in __all__
 erpc_sdk.bridge_local.EVM_SIGNATURE_RE: not in __all__
@@ -2102,9 +2115,13 @@ erpc_sdk.bridge_local.MayanSwiftV2LocalSourceSwapInstructionAccount -> erpc_sdk.
 erpc_sdk.bridge_local.MayanSwiftV2LocalSourceSwapNone -> erpc_sdk.MayanSwiftV2LocalSourceSwapNone
 erpc_sdk.bridge_local.MayanSwiftV2LocalSourceSwapPlan -> erpc_sdk.MayanSwiftV2LocalSourceSwapPlan
 erpc_sdk.bridge_local.MayanSwiftV2LocalSourceSwapSolanaJupiter -> erpc_sdk.MayanSwiftV2LocalSourceSwapSolanaJupiter
+erpc_sdk.bridge_local.MayanSwiftV2Quote: not in __all__
 erpc_sdk.bridge_local.MayanSwiftV2SourceSwapPlan -> erpc_sdk.MayanSwiftV2SourceSwapPlan
+erpc_sdk.bridge_local.MayanSwiftV2UnsignedTransaction: not in __all__
 erpc_sdk.bridge_local.NONCE_RE: not in __all__
 erpc_sdk.bridge_local.PLAIN_DECIMAL_RE: not in __all__
+erpc_sdk.bridge_local.RequestOptions: not in __all__
+erpc_sdk.bridge_local.RpcEndpointConfig: not in __all__
 erpc_sdk.bridge_local.SOLANA_ADDRESS_LOOKUP_TABLE_OWNER: not in __all__
 erpc_sdk.bridge_local.SOLANA_ANCHOR_EVENT_AUTHORITY: not in __all__
 erpc_sdk.bridge_local.SOLANA_ASSOCIATED_TOKEN_PROGRAM: not in __all__
@@ -2143,6 +2160,7 @@ erpc_sdk.bridge_local.SOLANA_WHIRLPOOL_TICK_ARRAY_2: not in __all__
 erpc_sdk.bridge_local.UINT64_MAX: not in __all__
 erpc_sdk.bridge_local.UINT64_RE: not in __all__
 erpc_sdk.bridge_local.build_local_unsigned: async def(request: object, runtime: erpc_sdk.bridge_local.LocalRuntime, options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> MayanSwiftV2LocalBuild
+erpc_sdk.bridge_local.get_token_deployment: not in __all__
 erpc_sdk.bridge_local.prepare_source_swap: async def(context: object, runtime: erpc_sdk.bridge_local.LocalRuntime, options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> MayanSwiftV2SourceSwapPlan
 erpc_sdk.bridge_local: module
 erpc_sdk.bsc.BSC_RPC_METHODS -> erpc_sdk.BSC_RPC_METHODS
@@ -2150,12 +2168,54 @@ erpc_sdk.bsc.BscClient -> erpc_sdk.BscClient
 erpc_sdk.bsc.BscRpcClient -> erpc_sdk.BscRpcClient
 erpc_sdk.bsc.create_bsc_client: def(transport: ~_EvmHttpTransport) -> BscClient
 erpc_sdk.bsc: module
+erpc_sdk.client.AVALANCHE_AVAX_METHODS: not in __all__
+erpc_sdk.client.AVALANCHE_INDEX_METHODS: not in __all__
+erpc_sdk.client.AVALANCHE_INFO_METHODS: not in __all__
+erpc_sdk.client.AVALANCHE_PROPOSER_VM_METHODS: not in __all__
+erpc_sdk.client.AVALANCHE_P_CHAIN_METHODS: not in __all__
+erpc_sdk.client.AVALANCHE_X_CHAIN_METHODS: not in __all__
+erpc_sdk.client.AccountClient: not in __all__
+erpc_sdk.client.ArbitrumClient: not in __all__
+erpc_sdk.client.ArcClient: not in __all__
 erpc_sdk.client.AvalancheClient -> erpc_sdk.AvalancheClient
 erpc_sdk.client.AvalancheIndexClient -> erpc_sdk.AvalancheIndexClient
+erpc_sdk.client.AvalancheRpcNamespace: not in __all__
+erpc_sdk.client.BaseClient: not in __all__
+erpc_sdk.client.BitcoinClient: not in __all__
+erpc_sdk.client.BscClient: not in __all__
+erpc_sdk.client.CloudCatalogClient: not in __all__
+erpc_sdk.client.CloudCreditClient: not in __all__
+erpc_sdk.client.CloudResourcesClient: not in __all__
 erpc_sdk.client.ErpcClient -> erpc_sdk.ErpcClient
+erpc_sdk.client.ErpcClientConfig: not in __all__
 erpc_sdk.client.ErpcCloudClient -> erpc_sdk.ErpcCloudClient
+erpc_sdk.client.ErpcCloudClientConfig: not in __all__
 erpc_sdk.client.EthereumClient -> erpc_sdk.EthereumClient
+erpc_sdk.client.EthereumRpcNamespace: not in __all__
+erpc_sdk.client.EthereumSubscriptions: not in __all__
+erpc_sdk.client.HttpJsonRpcTransport: not in __all__
+erpc_sdk.client.HyperliquidClient: not in __all__
+erpc_sdk.client.KaiaClient: not in __all__
+erpc_sdk.client.MonadClient: not in __all__
+erpc_sdk.client.NearClient: not in __all__
+erpc_sdk.client.OptimismClient: not in __all__
+erpc_sdk.client.PolygonClient: not in __all__
+erpc_sdk.client.RobinhoodClient: not in __all__
+erpc_sdk.client.RpcEndpointConfig: not in __all__
+erpc_sdk.client.RpcNamespace: not in __all__
+erpc_sdk.client.SOLANA_ANALYTICS_METHODS: not in __all__
+erpc_sdk.client.SOLANA_DAS_METHODS: not in __all__
+erpc_sdk.client.SOLANA_HISTORY_METHODS: not in __all__
+erpc_sdk.client.SOLANA_LEADER_METHODS: not in __all__
+erpc_sdk.client.SOLANA_RPC_METHODS: not in __all__
 erpc_sdk.client.SolanaClient -> erpc_sdk.SolanaClient
+erpc_sdk.client.SolanaSubscriptions: not in __all__
+erpc_sdk.client.SoneiumClient: not in __all__
+erpc_sdk.client.SuiClient: not in __all__
+erpc_sdk.client.SwapClient: not in __all__
+erpc_sdk.client.TronClient: not in __all__
+erpc_sdk.client.UsageClient: not in __all__
+erpc_sdk.client.WebSocketJsonRpcTransport: not in __all__
 erpc_sdk.client.create_erpc_client -> erpc_sdk.create_erpc_client
 erpc_sdk.client.create_erpc_cloud_client -> erpc_sdk.create_erpc_cloud_client
 erpc_sdk.client: module
@@ -2180,6 +2240,7 @@ erpc_sdk.config.DEFAULT_TRON_ENDPOINT -> erpc_sdk.DEFAULT_TRON_ENDPOINT
 erpc_sdk.config.DEFAULT_USER_ENDPOINT -> erpc_sdk.DEFAULT_USER_ENDPOINT
 erpc_sdk.config.ErpcClientConfig -> erpc_sdk.ErpcClientConfig
 erpc_sdk.config.ErpcCloudClientConfig -> erpc_sdk.ErpcCloudClientConfig
+erpc_sdk.config.ErpcConfigError: not in __all__
 erpc_sdk.config.RpcEndpointConfig -> erpc_sdk.RpcEndpointConfig
 erpc_sdk.config.SuiGrpcWebEndpointConfig -> erpc_sdk.SuiGrpcWebEndpointConfig
 erpc_sdk.config.direct_endpoint_redactions: def(endpoint: RpcEndpointConfig) -> tuple[str, ...]
@@ -3531,6 +3592,7 @@ erpc_sdk.monad.MonadClient -> erpc_sdk.MonadClient
 erpc_sdk.monad.MonadRpcClient -> erpc_sdk.MonadRpcClient
 erpc_sdk.monad.create_monad_client: def(transport: ~_EvmHttpTransport) -> MonadClient
 erpc_sdk.monad: module
+erpc_sdk.near.ErpcInvalidResponseError: not in __all__
 erpc_sdk.near.NEAR_RPC_METHODS -> erpc_sdk.NEAR_RPC_METHODS
 erpc_sdk.near.NearAccessKeyReference -> erpc_sdk.NearAccessKeyReference
 erpc_sdk.near.NearAccountView -> erpc_sdk.NearAccountView
@@ -3572,6 +3634,8 @@ erpc_sdk.near_references.NearWaitUntil -> erpc_sdk.NearWaitUntil
 erpc_sdk.near_references.U64_MAX: int = 18446744073709551615
 erpc_sdk.near_references.reference_params: def(expected: type[NearBlockReference | NearChunkReference | NearEpochReference | NearTransactionReference | NearAccessKeyReference], value: object) -> dict[str, str | int]
 erpc_sdk.near_references: module
+erpc_sdk.near_transport.ErpcConfigError: not in __all__
+erpc_sdk.near_transport.ErpcNotConfiguredError: not in __all__
 erpc_sdk.near_transport.NearHttpTransport(*, api_key: str | None = None, endpoint: str | None = None, direct_endpoint: RpcEndpointConfig | str | None = None, headers: Mapping[str, str] | None = None, timeout: float = 30.0, http_client: httpx.AsyncClient | None = None, namespace: str = 'near.rpc', max_batch_size: int = 100)
 erpc_sdk.near_transport.NearHttpTransport.batch: async def(calls: Sequence[erpc_sdk.types.RpcBatchCall], options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[object]
 erpc_sdk.near_transport.NearHttpTransport.close: async def() -> None
@@ -3632,10 +3696,17 @@ erpc_sdk.soneium.SoneiumClient -> erpc_sdk.SoneiumClient
 erpc_sdk.soneium.SoneiumRpcClient -> erpc_sdk.SoneiumRpcClient
 erpc_sdk.soneium.create_soneium_client: def(transport: ~_EvmHttpTransport) -> SoneiumClient
 erpc_sdk.soneium: module
+erpc_sdk.subscriptions.DEFAULT_REQUEST_OPTIONS: not in __all__
 erpc_sdk.subscriptions.EndListener: type alias = Callable[[bool], object]
+erpc_sdk.subscriptions.ErpcAbortedError: not in __all__
+erpc_sdk.subscriptions.ErpcJsonRpcError: not in __all__
+erpc_sdk.subscriptions.ErpcNotConfiguredError: not in __all__
+erpc_sdk.subscriptions.ErpcTimeoutError: not in __all__
 erpc_sdk.subscriptions.EthereumSubscriptions -> erpc_sdk.EthereumSubscriptions
+erpc_sdk.subscriptions.JsonRpcId: not in __all__
 erpc_sdk.subscriptions.Notification: type alias = dict[str, erpc_sdk.types.JsonValue]
 erpc_sdk.subscriptions.NotificationListener: type alias = Callable[[erpc_sdk.subscriptions.Notification], object]
+erpc_sdk.subscriptions.RequestOptions: not in __all__
 erpc_sdk.subscriptions.RpcSubscription -> erpc_sdk.RpcSubscription
 erpc_sdk.subscriptions.SolanaSubscriptions -> erpc_sdk.SolanaSubscriptions
 erpc_sdk.subscriptions.SubscriptionId: type alias = int | str
@@ -4501,6 +4572,12 @@ erpc_sdk.sui_rpc_v2.ZkLoginPublicIdentifier: typed dictionary
 erpc_sdk.sui_rpc_v2.ZkLoginPublicIdentifier['address_seed']: str (optional)
 erpc_sdk.sui_rpc_v2.ZkLoginPublicIdentifier['iss']: str (optional)
 erpc_sdk.sui_rpc_v2: module
+erpc_sdk.swap.DEFAULT_REQUEST_OPTIONS: not in __all__
+erpc_sdk.swap.DEX_CATALOG_CONTENT_DIGEST: not in __all__
+erpc_sdk.swap.DEX_CHAIN_IDS: not in __all__
+erpc_sdk.swap.DexDeployment: not in __all__
+erpc_sdk.swap.ErpcAbortedError: not in __all__
+erpc_sdk.swap.ErpcJsonRpcError: not in __all__
 erpc_sdk.swap.EvmBlockSnapshot -> erpc_sdk.EvmBlockSnapshot
 erpc_sdk.swap.ExactInputQuoteRequest -> erpc_sdk.ExactInputQuoteRequest
 erpc_sdk.swap.ExactInputQuoteResult -> erpc_sdk.ExactInputQuoteResult
@@ -4510,11 +4587,20 @@ erpc_sdk.swap.ExactInputSwapPreparation -> erpc_sdk.ExactInputSwapPreparation
 erpc_sdk.swap.ExactInputSwapRequest -> erpc_sdk.PrepareExactInputSwapRequest
 erpc_sdk.swap.ExactInputSwapSimulation -> erpc_sdk.ExactInputSwapSimulation
 erpc_sdk.swap.ExactInputSwapTransaction -> erpc_sdk.ExactInputSwapTransaction
+erpc_sdk.swap.HttpJsonRpcTransport: not in __all__
+erpc_sdk.swap.JsonRpcParams: not in __all__
+erpc_sdk.swap.NATIVE_WRAP_DEFINITIONS: not in __all__
+erpc_sdk.swap.PoolDefinition: not in __all__
 erpc_sdk.swap.PrepareExactInputSwapRequest -> erpc_sdk.PrepareExactInputSwapRequest
 erpc_sdk.swap.PrepareExactInputSwapResult -> erpc_sdk.ExactInputSwapPreparation
 erpc_sdk.swap.QuoteFee -> erpc_sdk.QuoteFee
+erpc_sdk.swap.RequestOptions: not in __all__
 erpc_sdk.swap.SUPPORTED_QUOTE_ADAPTER: Final[str] = 'evm-constant-product-v2'
+erpc_sdk.swap.SWAP_EXECUTION_CAPABILITIES_CONTENT_DIGEST: not in __all__
+erpc_sdk.swap.SWAP_EXECUTION_CAPABILITIES_JSON: not in __all__
 erpc_sdk.swap.SWAP_EXECUTION_ERROR_MESSAGES -> erpc_sdk.SWAP_EXECUTION_ERROR_MESSAGES
+erpc_sdk.swap.SWAP_EXECUTION_FUNCTION_SELECTOR: not in __all__
+erpc_sdk.swap.SWAP_EXECUTION_FUNCTION_SIGNATURE: not in __all__
 erpc_sdk.swap.SWAP_QUOTE_ERROR_MESSAGES -> erpc_sdk.SWAP_QUOTE_ERROR_MESSAGES
 erpc_sdk.swap.SimulateExactInputSwapResult -> erpc_sdk.ExactInputSwapSimulation
 erpc_sdk.swap.SwapClient -> erpc_sdk.SwapClient
@@ -4525,6 +4611,11 @@ erpc_sdk.swap.SwapPreparation -> erpc_sdk.ExactInputSwapPreparation
 erpc_sdk.swap.SwapQuoteError -> erpc_sdk.SwapQuoteError
 erpc_sdk.swap.SwapQuoteErrorCode -> erpc_sdk.SwapQuoteErrorCode
 erpc_sdk.swap.SwapSimulation -> erpc_sdk.ExactInputSwapSimulation
+erpc_sdk.swap.TOKEN_CATALOG_CONTENT_DIGEST: not in __all__
+erpc_sdk.swap.TokenDeployment: not in __all__
+erpc_sdk.swap.get_dex_deployment: not in __all__
+erpc_sdk.swap.get_pool_definition: not in __all__
+erpc_sdk.swap.get_token_deployment: not in __all__
 erpc_sdk.swap: module
 erpc_sdk.swqos.ALPN: str = 'solana-tpu'
 erpc_sdk.swqos.BlockhashExpired()
@@ -4862,6 +4953,10 @@ erpc_sdk.token_rankings.TokenRankingStatus -> erpc_sdk.TokenRankingStatus
 erpc_sdk.token_rankings.list_token_rankings -> erpc_sdk.list_token_rankings
 erpc_sdk.token_rankings: module
 erpc_sdk.tokens: ~_Tokens
+erpc_sdk.transport.ErpcAbortedError -> erpc_sdk.ErpcAbortedError
+erpc_sdk.transport.ErpcConfigError -> erpc_sdk.ErpcConfigError
+erpc_sdk.transport.ErpcTimeoutError -> erpc_sdk.ErpcTimeoutError
+erpc_sdk.transport.ErpcTransportError -> erpc_sdk.ErpcTransportError
 erpc_sdk.transport.HttpJsonRpcTransport -> erpc_sdk.HttpJsonRpcTransport
 erpc_sdk.transport.QueryValue: type alias = bool | float | int | Sequence[str] | str | None
 erpc_sdk.transport.RestTransport(*, credential: str, endpoint: str, headers: Mapping[str, str], timeout: float, client: httpx.AsyncClient)
