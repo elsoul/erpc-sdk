@@ -1,10 +1,11 @@
 package swqos
 
+// Sending a transaction, and the receipt for it.
+
 import (
 	"context"
 	"errors"
 	"net"
-	"slices"
 	"time"
 )
 
@@ -110,97 +111,6 @@ func (c *Client) firstOpen() (Region, *liveConn) {
 		}
 	}
 	return "", nil
-}
-
-// reopenClosed re-opens the closed connections in send order, within the
-// connection budget, until one opens. A region whose re-open failed within
-// reopenFailureMemory is skipped and its error kept; a refusal by the
-// connection budget is not kept, and a re-open that ended with the caller's
-// context is kept as ConnectReopenCancelled. When none opens, the first
-// region's error is returned.
-func (c *Client) reopenClosed(ctx context.Context) (Region, *liveConn, error) {
-	c.mu.Lock()
-	closed, slots := c.closed, slices.Clone(c.slots)
-	c.mu.Unlock()
-	if closed {
-		return "", nil, errClientClosed
-	}
-	var firstError error
-	for _, slot := range slots {
-		if remembered := c.recentReopenFailure(slot); remembered != nil {
-			if firstError == nil {
-				firstError = remembered
-			}
-			continue
-		}
-		live, err := c.reopenSlot(ctx, slot)
-		if err != nil {
-			if isContextOrClosed(ctx, err) {
-				return "", nil, err
-			}
-			if firstError == nil {
-				firstError = err
-			}
-			continue
-		}
-		c.mu.Lock()
-		if c.closed {
-			c.mu.Unlock()
-			live.close("closed by client")
-			return "", nil, errClientClosed
-		}
-		replaced := slot.live
-		slot.live = live
-		c.mu.Unlock()
-		if replaced != nil {
-			replaced.close("replaced")
-		}
-		return slot.target.region, live, nil
-	}
-	if firstError == nil {
-		firstError = &ConnectError{Kind: ConnectBudgetExhausted}
-	}
-	return "", nil, firstError
-}
-
-// reopenSlot opens one connection for slot and keeps how it went: a failure
-// is remembered for reopenFailureMemory, except a refusal by the connection
-// budget. When the attempt ends with the caller's context, the connection
-// budget it spent is not spent on the region again within the same span, so
-// ConnectReopenCancelled is what the region remembers.
-func (c *Client) reopenSlot(ctx context.Context, slot *slot) (*liveConn, error) {
-	live, err := c.connectOne(ctx, slot.target)
-	var connectError *ConnectError
-	switch {
-	case err == nil:
-		c.rememberReopenFailure(slot, nil)
-	case isContextOrClosed(ctx, err):
-		c.rememberReopenFailure(slot, &ConnectError{Kind: ConnectReopenCancelled, Region: slot.target.region})
-	case errors.As(err, &connectError) && connectError.Kind != ConnectBudgetExhausted:
-		c.rememberReopenFailure(slot, connectError)
-	}
-	return live, err
-}
-
-func (c *Client) rememberReopenFailure(slot *slot, failure *ConnectError) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if failure == nil {
-		slot.reopenFailure = nil
-		return
-	}
-	slot.reopenFailure = &reopenFailure{at: time.Now(), err: failure}
-}
-
-// recentReopenFailure is the error of the last re-open of slot, when it
-// failed within reopenFailureMemory.
-func (c *Client) recentReopenFailure(slot *slot) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if failure := slot.reopenFailure; failure != nil && time.Since(failure.at) < reopenFailureMemory {
-		return failure.err
-	}
-	return nil
 }
 
 // Receipt is what Send handed to QUIC.
