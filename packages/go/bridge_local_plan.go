@@ -4,13 +4,13 @@ package erpc
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"math"
 	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
-	"time"
 )
 
 func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirection, root *bridgeJSONNode, stateAddress, stateTokenAccount, swapper, minimumIntermediate string) (MayanSwiftV2LocalSourceSwapPlan, error) {
@@ -21,71 +21,57 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 		if !localExactObjectKeys(root, "swapRouterAddress", "swapRouterCalldata") {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
-		routerValue, err := localString(root, "swapRouterAddress", false)
+		routerValue, err := bridgeProviderString(root, "swapRouterAddress", false)
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, err
 		}
-		router, err := localNormalizeEVMAddress(routerValue)
+		router, err := normalizeEVMAddress(routerValue, BridgeLocalPlanInvalid)
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, err
 		}
 		if quote.SourceSwap.RouterAddress == nil || *quote.SourceSwap.RouterAddress != router || quote.SourceSwap.RouterKind == nil || *quote.SourceSwap.RouterKind != "provider-selected-evm" {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
-		calldataValue, err := localString(root, "swapRouterCalldata", false)
+		calldataValue, err := bridgeProviderString(root, "swapRouterCalldata", false)
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, err
 		}
-		calldata, err := localCanonicalHexBytes(calldataValue, false)
+		calldata, err := localCanonicalHexBytes(calldataValue)
 		if err != nil || len(calldata) > localMaxRouterCalldataBytes || !strings.HasPrefix(strings.ToLower(calldataValue), localEVMSourceSwapSelector) {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
-		return MayanSwiftV2LocalSourceSwapPlan{Kind: "evm-router", RouterAddress: router, Calldata: "0x" + localBytesToHex(calldata), RawResponseSHA256: "", RawProviderSourceSwapJSON: ""}, nil
+		return MayanSwiftV2LocalSourceSwapPlan{Kind: "evm-router", RouterAddress: router, Calldata: "0x" + hex.EncodeToString(calldata), RawResponseSHA256: "", RawProviderSourceSwapJSON: ""}, nil
 	}
-	if value, present := localObjectValue(root, "tokenLedgerInstruction"); present && value != nil {
+	if value, present := bridgeObjectValue(root, "tokenLedgerInstruction"); present && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	computeNode, err := localRequiredNode(root, "computeBudgetInstructions")
-	if err != nil || computeNode.arrayItems == nil {
-		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
+	compute, err := localInstructionsFromNode(root, "computeBudgetInstructions")
+	if err != nil {
+		return MayanSwiftV2LocalSourceSwapPlan{}, err
 	}
-	setupNode, err := localRequiredNode(root, "setupInstructions")
-	if err != nil || setupNode.arrayItems == nil {
-		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
+	setup, err := localInstructionsFromNode(root, "setupInstructions")
+	if err != nil {
+		return MayanSwiftV2LocalSourceSwapPlan{}, err
 	}
-	swapNode, err := localRequiredNode(root, "swapInstruction")
+	swapNode, err := bridgeRequiredNode(root, "swapInstruction")
 	if err != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	if value, present := localObjectValue(root, "cleanupInstruction"); present && value != nil {
+	if value, present := bridgeObjectValue(root, "cleanupInstruction"); present && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	otherNode, err := localRequiredNode(root, "otherInstructions")
+	otherNode, err := bridgeRequiredNode(root, "otherInstructions")
 	if err != nil || otherNode.arrayItems == nil || len(otherNode.arrayItems) != 0 {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	if value, present := localObjectValue(root, "simulationError"); present && value != nil {
+	if value, present := bridgeObjectValue(root, "simulationError"); present && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	if value, present := localObjectValue(root, "separateSwapTx"); present && value != false {
+	if value, present := bridgeObjectValue(root, "separateSwapTx"); present && value != false {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	if value, present := localObjectValue(root, "jito"); present && value != false && value != nil {
+	if value, present := bridgeObjectValue(root, "jito"); present && value != false && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
-	}
-	compute := make([]MayanSwiftV2LocalSourceSwapInstruction, len(computeNode.arrayItems))
-	for index, node := range computeNode.arrayItems {
-		compute[index], err = localInstructionFromNode(node)
-		if err != nil {
-			return MayanSwiftV2LocalSourceSwapPlan{}, err
-		}
-	}
-	setup := make([]MayanSwiftV2LocalSourceSwapInstruction, len(setupNode.arrayItems))
-	for index, node := range setupNode.arrayItems {
-		setup[index], err = localInstructionFromNode(node)
-		if err != nil {
-			return MayanSwiftV2LocalSourceSwapPlan{}, err
-		}
 	}
 	swap, err := localInstructionFromNode(swapNode)
 	if err != nil {
@@ -100,28 +86,23 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 	if err := localValidateJupiterInstruction(swap, facts, quote, stateTokenAccount, swapper, minimumIntermediate, root); err != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, err
 	}
-	altNode, err := localRequiredNode(root, "addressLookupTableAddresses")
+	altNode, err := bridgeRequiredNode(root, "addressLookupTableAddresses")
 	if err != nil || altNode.arrayItems == nil || len(altNode.arrayItems) > localMaxLookupTables {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
 	alts := make([]string, len(altNode.arrayItems))
 	for index, item := range altNode.arrayItems {
-		value, itemErr := item.value.(string)
-		if !itemErr {
+		alts[index] = localScalarString(item)
+		if !isCanonicalSolanaAddress(alts[index]) {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
-		canonical, _, addressErr := localCanonicalSolanaAddress(value)
-		if addressErr != nil {
-			return MayanSwiftV2LocalSourceSwapPlan{}, addressErr
-		}
-		alts[index] = canonical
 	}
-	if value, present := localObjectValue(root, "prioritizationFeeLamports"); present {
+	if value, present := bridgeObjectValue(root, "prioritizationFeeLamports"); present {
 		if err := localSafeRawInteger(value, 0, math.MaxInt64); err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
 	}
-	if value, present := localObjectValue(root, "computeUnitLimit"); present {
+	if value, present := bridgeObjectValue(root, "computeUnitLimit"); present {
 		if err := localSafeRawInteger(value, 0, 1_400_000); err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
@@ -133,47 +114,18 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 	return MayanSwiftV2LocalSourceSwapPlan{Kind: "solana-jupiter-v6", Instructions: instructions, AddressLookupTableAddresses: alts, RawResponseSHA256: "", RawProviderSourceSwapJSON: ""}, nil
 }
 
-func localQuoteDeadlineValid(clock func() int64, deadline uint64, margin uint64) error {
-	if clock == nil {
-		clock = func() int64 { return time.Now().Unix() }
-	}
-	now := clock()
-	if now < 0 || margin > ^uint64(0)-uint64(now) || deadline < uint64(now)+margin {
-		return bridgeError(BridgeQuoteExpired)
-	}
-	return nil
-}
-
 func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, contextValue MayanSwiftV2LocalContext) (MayanSwiftV2SourceSwapPlan, error) {
 	if runtime == nil || runtime.client == nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 	}
 	quote, facts, parsed, err := localValidateRouteQuote(contextValue.Quote, runtime.client.config.get().quoteValidity, runtime.clock)
 	if err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, err
 	}
-	normalizedContext, err := localNormalizeContextAddresses(contextValue, facts)
+	contextValue.Quote = quote
+	order, err := localReadOrder(contextValue, facts, parsed, runtime.client.config.get().quoteValidity, runtime.clock, BridgeLocalPlanInvalid)
 	if err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-	}
-	deadline, err := strconv.ParseUint(quote.Deadline, 10, 64)
-	if err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-	}
-	if err := localValidateDestinationMinimumCompatibility(quote.MinimumAmountOut); err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-	}
-	if err := localQuoteDeadlineValid(runtime.clock, deadline, runtime.client.config.get().quoteValidity); err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, err
-	}
-	rawQuoteSHA256 := localSHA256Hex([]byte(quote.RawSignedQuoteJSON))
-	orderHash, err := localOrderHash(quote, facts, normalizedContext.SwapperAddress, normalizedContext.DestinationAddress, normalizedContext.OrderNonce, parsed.cancelFee, parsed.refundFee, parsed.mode)
-	if err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-	}
-	binding, err := localQuoteBindingHash(facts, quote, rawQuoteSHA256, normalizedContext.OrderNonce, normalizedContext.SwapperAddress, normalizedContext.DestinationAddress)
-	if err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
 	}
 	sourceSwap := MayanSwiftV2LocalSourceSwapPlan{Kind: "none"}
 	if facts.asset != "usdc" {
@@ -183,9 +135,10 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 		}
 		endpoint, err := localEndpointURL(sourceSwapEndpoint)
 		if err != nil {
-			return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+			return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 		}
 		var sourceURL *url.URL
+		state, stateToken := "", ""
 		if facts.sourceChainID == bridgeEthereumChainID {
 			sourceURL = localSourceSwapURL(endpoint, "evm", [][2]string{
 				{"forwarderAddress", localEthereumForwarderProvider},
@@ -197,24 +150,18 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 				{"sdkVersion", localMayanOracleSDKVersion},
 			})
 		} else {
-			minimumLexeme := ""
-			middleNode, middleErr := localRequiredNode(parsed.raw, "minMiddleAmount")
-			if middleErr != nil {
-				return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+			minimumValue, middleErr := bridgeProviderNumber(parsed.raw, "minMiddleAmount")
+			if middleErr != nil || minimumValue <= 0 {
+				return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 			}
-			minimumLexeme = middleNode.rawNumber
-			minimumValue, parseErr := strconv.ParseFloat(minimumLexeme, 64)
-			if parseErr != nil || math.IsNaN(minimumValue) || math.IsInf(minimumValue, 0) || minimumValue <= 0 {
-				return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-			}
-			state, _, stateErr := localFindProgramAddress([][]byte{[]byte("STATE_SOURCE"), mustLocalHexBytes(orderHash), localWriteUint16LE(2)}, bridgeSolanaSwiftProgram)
-			if stateErr != nil {
-				return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+			state, stateToken, err = localStateAccounts(order.orderHash, facts)
+			if err != nil {
+				return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 			}
 			sourceURL = localSourceSwapURL(endpoint, "solana", [][2]string{
 				{"minMiddleAmount", strconv.FormatFloat(minimumValue, 'g', -1, 64)},
 				{"middleToken", facts.sourceUSDCAddress},
-				{"userWallet", normalizedContext.SwapperAddress},
+				{"userWallet", order.context.SwapperAddress},
 				{"slippageBps", strconv.FormatUint(quote.SlippageBps, 10)},
 				{"fromToken", facts.sourceTokenAddress},
 				{"amountIn64", quote.AmountIn},
@@ -229,35 +176,25 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 		if fetchErr != nil {
 			return MayanSwiftV2SourceSwapPlan{}, fetchErr
 		}
-		state, stateToken, stateErr := "", "", error(nil)
-		if facts.sourceChainID == bridgeSolanaChainID {
-			state, _, stateErr = localFindProgramAddress([][]byte{[]byte("STATE_SOURCE"), mustLocalHexBytes(orderHash), localWriteUint16LE(2)}, bridgeSolanaSwiftProgram)
-			if stateErr == nil {
-				stateToken, stateErr = localAssociatedTokenAddress(state, facts.sourceUSDCAddress, true)
-			}
-		}
-		if stateErr != nil {
-			return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
-		}
-		validatedSwap, validateErr := localValidateSourceSwapEnvelope(quote, facts, root, state, stateToken, normalizedContext.SwapperAddress, parsed.minimumIntermediateAmount)
+		validatedSwap, validateErr := localValidateSourceSwapEnvelope(quote, facts, root, state, stateToken, order.context.SwapperAddress, parsed.minimumIntermediateAmount)
 		if validateErr != nil {
-			return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+			return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 		}
 		validatedSwap.RawResponseSHA256 = localSHA256Hex([]byte(body))
 		validatedSwap.RawProviderSourceSwapJSON = body
 		sourceSwap = validatedSwap
 	}
-	planHashValue, err := localPlanHash(binding, sourceSwap)
+	planHashValue, err := localPlanHash(order.quoteBindingHash, sourceSwap)
 	if err != nil {
-		return MayanSwiftV2SourceSwapPlan{}, localError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 	}
 	return MayanSwiftV2SourceSwapPlan{
 		PlanKind: "mayan-swift-v2-local-source-swap", ProviderID: "mayan-swift-v2", CapabilityID: facts.capabilityID,
 		SourceChainID: facts.sourceChainID, DestinationChainID: facts.destinationChainID,
 		SourceTokenDeploymentID: facts.sourceTokenDeployment, DestinationTokenDeploymentID: facts.destinationTokenDeployment,
-		QuoteID: quote.QuoteID, RawQuoteSHA256: rawQuoteSHA256, OrderNonce: normalizedContext.OrderNonce,
-		SwapperAddress: normalizedContext.SwapperAddress, DestinationAddress: normalizedContext.DestinationAddress,
-		OrderHash: orderHash, QuoteBindingHash: binding, MinimumIntermediateAmount: parsed.minimumIntermediateAmount,
+		QuoteID: quote.QuoteID, RawQuoteSHA256: order.rawQuoteSHA256, OrderNonce: order.context.OrderNonce,
+		SwapperAddress: order.context.SwapperAddress, DestinationAddress: order.context.DestinationAddress,
+		OrderHash: order.orderHash, QuoteBindingHash: order.quoteBindingHash, MinimumIntermediateAmount: parsed.minimumIntermediateAmount,
 		SourceSwap: sourceSwap, PlanHash: planHashValue,
 	}, nil
 }
@@ -283,12 +220,12 @@ func localCloneSourceSwapPlanDTO(plan MayanSwiftV2SourceSwapPlan) MayanSwiftV2So
 	return plan
 }
 
-func localValidatePlan(request MayanSwiftV2LocalBuildRequest, facts bridgeDirection, parsed localParsedQuote, plan MayanSwiftV2SourceSwapPlan, rawQuoteSHA256, orderHash, binding, swapper, destination string) (MayanSwiftV2SourceSwapPlan, error) {
+func localValidatePlan(order localOrder, facts bridgeDirection, parsed localParsedQuote, plan MayanSwiftV2SourceSwapPlan) (MayanSwiftV2SourceSwapPlan, error) {
 	if plan.PlanKind != "mayan-swift-v2-local-source-swap" || plan.ProviderID != "mayan-swift-v2" ||
 		plan.CapabilityID != facts.capabilityID || plan.SourceChainID != facts.sourceChainID || plan.DestinationChainID != facts.destinationChainID ||
 		plan.SourceTokenDeploymentID != facts.sourceTokenDeployment || plan.DestinationTokenDeploymentID != facts.destinationTokenDeployment ||
-		plan.QuoteID != request.Quote.QuoteID || plan.RawQuoteSHA256 != rawQuoteSHA256 || plan.OrderNonce != request.OrderNonce ||
-		plan.SwapperAddress != swapper || plan.DestinationAddress != destination || plan.OrderHash != orderHash || plan.QuoteBindingHash != binding ||
+		plan.QuoteID != order.context.Quote.QuoteID || plan.RawQuoteSHA256 != order.rawQuoteSHA256 || plan.OrderNonce != order.context.OrderNonce ||
+		plan.SwapperAddress != order.context.SwapperAddress || plan.DestinationAddress != order.context.DestinationAddress || plan.OrderHash != order.orderHash || plan.QuoteBindingHash != order.quoteBindingHash ||
 		plan.MinimumIntermediateAmount != parsed.minimumIntermediateAmount {
 		return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 	}
@@ -300,10 +237,7 @@ func localValidatePlan(request MayanSwiftV2LocalBuildRequest, facts bridgeDirect
 		state, stateToken := "", ""
 		var err error
 		if facts.sourceChainID == bridgeSolanaChainID {
-			state, _, err = localFindProgramAddress([][]byte{[]byte("STATE_SOURCE"), mustLocalHexBytes(orderHash), localWriteUint16LE(2)}, bridgeSolanaSwiftProgram)
-			if err == nil {
-				stateToken, err = localAssociatedTokenAddress(state, facts.sourceUSDCAddress, true)
-			}
+			state, stateToken, err = localStateAccounts(order.orderHash, facts)
 		}
 		if err != nil || plan.SourceSwap.Kind == "none" {
 			return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
@@ -312,7 +246,7 @@ func localValidatePlan(request MayanSwiftV2LocalBuildRequest, facts bridgeDirect
 		if parseErr != nil || sourceRoot == nil || sourceRoot.objectEntries == nil || sourceRoot.start != 0 || sourceRoot.end != len(plan.SourceSwap.RawProviderSourceSwapJSON) {
 			return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 		}
-		expected, validateErr := localValidateSourceSwapEnvelope(request.Quote, facts, sourceRoot, state, stateToken, swapper, parsed.minimumIntermediateAmount)
+		expected, validateErr := localValidateSourceSwapEnvelope(order.context.Quote, facts, sourceRoot, state, stateToken, order.context.SwapperAddress, parsed.minimumIntermediateAmount)
 		if validateErr != nil {
 			return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 		}
@@ -325,7 +259,7 @@ func localValidatePlan(request MayanSwiftV2LocalBuildRequest, facts bridgeDirect
 			return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 		}
 	}
-	computedPlanHash, err := localPlanHash(binding, plan.SourceSwap)
+	computedPlanHash, err := localPlanHash(order.quoteBindingHash, plan.SourceSwap)
 	if err != nil || plan.PlanHash != computedPlanHash {
 		return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 	}

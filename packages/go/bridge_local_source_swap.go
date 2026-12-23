@@ -36,21 +36,31 @@ func localEndpointURL(value string) (*url.URL, error) {
 	return parsed, nil
 }
 
-func localQueryEscape(value string) string {
-	return url.QueryEscape(value)
+func localSourceSwapURL(base *url.URL, chain string, params [][2]string) *url.URL {
+	endpoint := endpointPath(base, "get-swap/"+chain)
+	for _, pair := range params {
+		endpoint.RawQuery = addQueryKey(endpoint.RawQuery, pair[0], pair[1])
+	}
+	return endpoint
 }
 
-func localSourceSwapURL(base *url.URL, chain string, params [][2]string) *url.URL {
-	copyURL := *base
-	prefix := strings.TrimRight(copyURL.Path, "/")
-	copyURL.Path = prefix + "/get-swap/" + chain
-	copyURL.RawPath = ""
-	parts := make([]string, len(params))
-	for index, pair := range params {
-		parts[index] = localQueryEscape(pair[0]) + "=" + localQueryEscape(pair[1])
+// localSend sends one request of a local build. A call that gets no answer
+// returns code, unless its context has ended.
+func localSend(ctx context.Context, client *http.Client, request *http.Request, code BridgeErrorCode) (*http.Response, error) {
+	response, err := client.Do(request)
+	if err == nil {
+		return response, nil
 	}
-	copyURL.RawQuery = strings.Join(parts, "&")
-	return &copyURL
+	var bridgeErr *BridgeError
+	if errors.As(err, &bridgeErr) && bridgeErr != nil {
+		return nil, bridgeErr
+	}
+	for _, called := range []context.Context{ctx, request.Context()} {
+		if stopped := bridgeStopReason(called); stopped != nil {
+			return nil, stopped
+		}
+	}
+	return nil, bridgeError(code)
 }
 
 func localHTTPResponseBody(ctx context.Context, response *http.Response, readFailure BridgeErrorCode, maxBytes int) (string, error) {
@@ -60,13 +70,10 @@ func localHTTPResponseBody(ctx context.Context, response *http.Response, readFai
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, int64(maxBytes)+1))
 	if err != nil {
-		if ctx != nil && ctx.Err() != nil {
-			if ctx.Err() == context.DeadlineExceeded {
-				return "", bridgeError(BridgeTimeout)
-			}
-			return "", bridgeError(BridgeAborted)
+		if stopped := bridgeStopReason(ctx); stopped != nil {
+			return "", stopped
 		}
-		return "", localError(readFailure)
+		return "", bridgeError(readFailure)
 	}
 	if len(data) > maxBytes {
 		return "", errors.New("body")
@@ -74,39 +81,41 @@ func localHTTPResponseBody(ctx context.Context, response *http.Response, readFai
 	return string(data), nil
 }
 
+// localReadObject reads the JSON object of an answer. It returns readFailure
+// for an answer that did not arrive, and invalid for one that is something
+// else.
+func localReadObject(ctx context.Context, response *http.Response, readFailure, invalid BridgeErrorCode) (string, *bridgeJSONNode, error) {
+	body, err := localHTTPResponseBody(ctx, response, readFailure, localMaxLocalResponseBytes)
+	if bridgeCode(err) != "" {
+		return "", nil, err
+	}
+	if err != nil {
+		return "", nil, bridgeError(invalid)
+	}
+	root, err := parseBridgeJSON(body)
+	if err != nil || root.objectEntries == nil {
+		return "", nil, bridgeError(invalid)
+	}
+	return body, root, nil
+}
+
 func localFetchSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, endpoint *url.URL) (string, *bridgeJSONNode, error) {
 	if runtime == nil || runtime.client == nil || runtime.client.config.get().httpClient == nil {
-		return "", nil, localError(BridgeProviderTransport)
+		return "", nil, bridgeError(BridgeProviderTransport)
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.get().timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, endpoint.String(), nil)
+	request, err := newRequest(requestContext, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return "", nil, localError(BridgeProviderTransport)
+		return "", nil, bridgeError(BridgeProviderTransport)
 	}
 	request.Header.Set("Accept", "application/json")
-	response, err := runtime.client.config.get().httpClient.Do(request)
+	response, err := localSend(ctx, runtime.client.config.get().httpClient, request, BridgeProviderTransport)
 	if err != nil {
-		var bridgeErr *BridgeError
-		if errors.As(err, &bridgeErr) && bridgeErr != nil {
-			return "", nil, bridgeErr
-		}
-		if ctx.Err() != nil {
-			if ctx.Err() == context.DeadlineExceeded {
-				return "", nil, bridgeError(BridgeTimeout)
-			}
-			return "", nil, bridgeError(BridgeAborted)
-		}
-		if requestContext.Err() == context.DeadlineExceeded {
-			return "", nil, bridgeError(BridgeTimeout)
-		}
-		if requestContext.Err() == context.Canceled {
-			return "", nil, bridgeError(BridgeAborted)
-		}
-		return "", nil, localError(BridgeProviderTransport)
+		return "", nil, err
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if response.Body != nil {
@@ -114,16 +123,5 @@ func localFetchSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime
 		}
 		return "", nil, bridgeHTTPError(BridgeProviderHTTP, response.StatusCode)
 	}
-	body, err := localHTTPResponseBody(requestContext, response, BridgeProviderTransport, localMaxLocalResponseBytes)
-	if err != nil {
-		if bridgeCode(err) != "" {
-			return "", nil, err
-		}
-		return "", nil, localError(BridgeProviderInvalidResponse)
-	}
-	root, err := parseBridgeJSON(body)
-	if err != nil || root == nil || root.objectEntries == nil {
-		return "", nil, localError(BridgeProviderInvalidResponse)
-	}
-	return body, root, nil
+	return localReadObject(requestContext, response, BridgeProviderTransport, BridgeProviderInvalidResponse)
 }

@@ -93,16 +93,6 @@ func validatePort(value string) error {
 	return nil
 }
 
-func bridgeEndpointPath(base *url.URL, suffix string) *url.URL {
-	copy := *base
-	prefix := strings.TrimRight(copy.Path, "/")
-	copy.Path = prefix + "/" + strings.TrimLeft(suffix, "/")
-	copy.RawPath = ""
-	copy.RawQuery = ""
-	copy.Fragment = ""
-	return &copy
-}
-
 func normalizeBridgeConfig(config MayanSwiftV2BridgeConfig) (normalizedBridgeConfig, error) {
 	builder, err := normalizeProviderEndpoint(config.BuilderEndpoint, bridgeDefaultBuilderEndpoint)
 	if err != nil {
@@ -148,26 +138,24 @@ func normalizeBridgeConfig(config MayanSwiftV2BridgeConfig) (normalizedBridgeCon
 	if baseClient == nil {
 		baseClient = http.DefaultClient
 	}
-	clientCopy := *baseClient
-	clientCopy.Jar = nil
-	clientCopy.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	httpClient := noRedirectHTTPClient(baseClient)
 	// net/http's default transport adds Accept-Encoding: gzip.  Clone a
 	// standard transport so that the provider trace contains only the contract
 	// headers and the caller's transport remains untouched.
-	transportValue := clientCopy.Transport
+	transportValue := httpClient.Transport
 	if transportValue == nil {
 		transportValue = http.DefaultTransport
 	}
 	if transport, ok := transportValue.(*http.Transport); ok && transport != nil {
 		transportCopy := transport.Clone()
 		transportCopy.DisableCompression = true
-		clientCopy.Transport = transportCopy
+		httpClient.Transport = transportCopy
 	}
 	localBuild, err := normalizeMayanSwiftV2LocalBuildConfig(config.LocalBuild)
 	if err != nil {
 		return normalizedBridgeConfig{}, err
 	}
-	return normalizedBridgeConfig{builderEndpoint: builder, explorerEndpoint: explorer, builderAPIKey: key, allowBuild: config.AllowUnauthenticatedBuild, quoteValidity: minimum, timeout: timeout, httpClient: &clientCopy, localBuild: localBuild}, nil
+	return normalizedBridgeConfig{builderEndpoint: builder, explorerEndpoint: explorer, builderAPIKey: key, allowBuild: config.AllowUnauthenticatedBuild, quoteValidity: minimum, timeout: timeout, httpClient: httpClient, localBuild: localBuild}, nil
 }
 
 type bridgeOperation uint8
@@ -183,6 +171,19 @@ type bridgeProviderResponse struct {
 	root *bridgeJSONNode
 }
 
+// bridgeStopReason is the error of a call whose context has ended, and nil
+// before that.
+func bridgeStopReason(ctx context.Context) error {
+	switch ctx.Err() {
+	case nil:
+		return nil
+	case context.DeadlineExceeded:
+		return bridgeError(BridgeTimeout)
+	default:
+		return bridgeError(BridgeAborted)
+	}
+}
+
 func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *url.URL, method, body string, includeKey bool, operation bridgeOperation) (bridgeProviderResponse, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -192,6 +193,13 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 	}
 	requestContext, cancel := context.WithTimeout(ctx, c.config.get().timeout)
 	defer cancel()
+	// Whatever ends the caller's context, its deadline too, aborts the call.
+	stopped := func() error {
+		if ctx.Err() != nil {
+			return bridgeError(BridgeAborted)
+		}
+		return bridgeStopReason(requestContext)
+	}
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
@@ -207,27 +215,15 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 	if includeKey && c.config.get().builderAPIKey != "" {
 		request.Header.Set("X-API-Key", c.config.get().builderAPIKey)
 	}
-	response, err := c.config.get().httpClient.Do(request)
-	if err != nil {
-		if ctx.Err() != nil {
-			return bridgeProviderResponse{}, bridgeError(BridgeAborted)
-		}
-		if requestContext.Err() == context.DeadlineExceeded {
-			return bridgeProviderResponse{}, bridgeError(BridgeTimeout)
-		}
-		if requestContext.Err() == context.Canceled {
-			return bridgeProviderResponse{}, bridgeError(BridgeAborted)
-		}
-		return bridgeProviderResponse{}, bridgeError(BridgeProviderTransport)
-	}
-	if response.Body != nil {
+	response, sendErr := c.config.get().httpClient.Do(request)
+	if sendErr == nil && response.Body != nil {
 		defer response.Body.Close()
 	}
-	if ctx.Err() != nil {
-		return bridgeProviderResponse{}, bridgeError(BridgeAborted)
+	if err := stopped(); err != nil {
+		return bridgeProviderResponse{}, err
 	}
-	if requestContext.Err() == context.DeadlineExceeded {
-		return bridgeProviderResponse{}, bridgeError(BridgeTimeout)
+	if sendErr != nil {
+		return bridgeProviderResponse{}, bridgeError(BridgeProviderTransport)
 	}
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
 		return bridgeProviderResponse{}, bridgeError(BridgeProviderTransport)
@@ -245,20 +241,11 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 		return bridgeProviderResponse{}, bridgeHTTPError(BridgeProviderHTTP, response.StatusCode)
 	}
 	data, readErr := io.ReadAll(io.LimitReader(response.Body, bridgeMaxResponseBytes+1))
+	if err := stopped(); err != nil {
+		return bridgeProviderResponse{}, err
+	}
 	if readErr != nil {
-		if ctx.Err() != nil {
-			return bridgeProviderResponse{}, bridgeError(BridgeAborted)
-		}
-		if requestContext.Err() == context.DeadlineExceeded {
-			return bridgeProviderResponse{}, bridgeError(BridgeTimeout)
-		}
 		return bridgeProviderResponse{}, bridgeError(BridgeProviderTransport)
-	}
-	if ctx.Err() != nil {
-		return bridgeProviderResponse{}, bridgeError(BridgeAborted)
-	}
-	if requestContext.Err() == context.DeadlineExceeded {
-		return bridgeProviderResponse{}, bridgeError(BridgeTimeout)
 	}
 	if len(data) > bridgeMaxResponseBytes {
 		return bridgeProviderResponse{}, bridgeError(BridgeProviderInvalidResponse)

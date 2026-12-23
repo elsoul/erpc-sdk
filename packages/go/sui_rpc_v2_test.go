@@ -350,6 +350,14 @@ func TestSuiStatusIsTheServersError(t *testing.T) {
 	}
 }
 
+func TestASuiTrailerHasNamesInLowerCaseAndValuesWithoutControlCharacters(t *testing.T) {
+	for line, valid := range map[string]bool{"x-extra: 1": true, "X-Extra: 1": false, "x-extra: \x7f": false} {
+		if _, err := suiReadTrailer([]byte("grpc-status: 0\r\n" + line + "\r\n")); (err == nil) != valid {
+			t.Errorf("%q: %v", line, err)
+		}
+	}
+}
+
 func TestSuiServerErrorOver8KiBInTheHTTPHeadersIsRefused(t *testing.T) {
 	client, _ := suiAnswer(t, http.StatusOK, map[string]string{"Grpc-Status": "5", "Grpc-Message": strings.Repeat("a", 8193)}, nil)
 	if _, err := client.GetTransaction(t.Context(), &suirpcv2.GetTransactionRequest{}); !isSuiError(err, ErrorInvalidResponse) {

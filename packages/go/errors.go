@@ -65,14 +65,6 @@ func notConfiguredError(namespace string) error {
 	}
 }
 
-func redactCredential(value, credential string) string {
-	return redactString(value, credentialVariants(credential))
-}
-
-func redactJSON(raw json.RawMessage, credential string) json.RawMessage {
-	return redactJSONWithVariants(raw, credentialVariants(credential))
-}
-
 func redactJSONWithVariants(raw json.RawMessage, variants []string) json.RawMessage {
 	if len(raw) == 0 {
 		return nil
@@ -87,10 +79,6 @@ func redactJSONWithVariants(raw json.RawMessage, variants []string) json.RawMess
 		return json.RawMessage(`"[REDACTED]"`)
 	}
 	return encoded
-}
-
-func redactJSONValue(value any, credential string) any {
-	return redactJSONValueWithVariants(value, credentialVariants(credential), 0)
 }
 
 func redactJSONValueWithVariants(value any, variants []string, depth int) any {

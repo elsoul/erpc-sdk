@@ -32,8 +32,8 @@ type localAddressTableLookup struct {
 }
 
 func localLookupTableContains(table localSolanaLookupTable, address string) (int, bool) {
-	_, target, err := localCanonicalSolanaAddress(address)
-	if err != nil {
+	target, ok := bridgeBase58Decode(address, 32)
+	if !ok {
 		return 0, false
 	}
 	for index, candidate := range table.Addresses {
@@ -188,25 +188,24 @@ func localCompileSolanaV0(payer, recentBlockhash string, instructions []MayanSwi
 			}
 			accountIndexes[accountIndex] = keyIndex
 		}
-		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes, true)
+		data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes)
 		if err != nil {
 			return "", errors.New("instruction data")
 		}
 		compiled[index] = localCompiledInstruction{ProgramIDIndex: programIndex, AccountIndexes: accountIndexes, Data: data}
 	}
-	recentHash, _, err := localCanonicalSolanaAddress(recentBlockhash)
-	if err != nil {
-		return "", err
+	blockhashBytes, ok := bridgeBase58Decode(recentBlockhash, 32)
+	if !ok {
+		return "", errors.New("blockhash")
 	}
 	staticBytes := make([]byte, 0)
 	for _, key := range staticKeys {
-		_, bytesValue, err := localCanonicalSolanaAddress(key)
-		if err != nil {
-			return "", err
+		bytesValue, ok := bridgeBase58Decode(key, 32)
+		if !ok {
+			return "", errors.New("key")
 		}
 		staticBytes = append(staticBytes, bytesValue...)
 	}
-	blockhashBytes := mustBase58Bytes(recentHash)
 	compiledInstructionBytes, err := localEncodeCompiledInstructions(compiled)
 	if err != nil {
 		return "", err

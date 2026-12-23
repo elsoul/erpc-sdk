@@ -4,9 +4,7 @@ package erpc
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,32 +22,20 @@ func buildRequestBody(quote MayanSwiftV2Quote, sourceChain string, swapper, dest
 	return "{\"quote\":" + quote.RawSignedQuoteJSON + ",\"params\":" + params + "}"
 }
 
+// isNumericZero reports whether a provider sent zero, as a number, as "0", or
+// in hexadecimal.
 func isNumericZero(value any) bool {
-	switch typed := value.(type) {
-	case json.Number:
-		parsed, err := strconv.ParseFloat(typed.String(), 64)
-		return err == nil && math.IsInf(parsed, 0) == false && math.IsNaN(parsed) == false && parsed == 0
-	case string:
-		if typed == "0" {
-			return true
-		}
-		if len(typed) > 2 && typed[0] == '0' && (typed[1] == 'x' || typed[1] == 'X') {
-			for _, value := range typed[2:] {
-				if value != '0' {
-					return false
-				}
-			}
-			return true
-		}
+	if text, ok := value.(string); ok && len(text) > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
+		return strings.Trim(text[2:], "0") == ""
 	}
-	return false
+	return bridgeIsZeroNumber(value)
 }
 
 func normalizeBridgeChainAddress(value, chain string, code BridgeErrorCode) (string, error) {
 	if chain == bridgeEthereumChainID {
 		return normalizeEVMAddress(value, code)
 	}
-	if _, ok := bridgeBase58Decode(value, 32); !ok {
+	if !isCanonicalSolanaAddress(value) {
 		return "", bridgeError(code)
 	}
 	return value, nil
@@ -69,22 +55,21 @@ func rejectAddressFromOtherChain(value, expectedChain string) error {
 	return nil
 }
 
-func validateRawQuoteForBuild(quote MayanSwiftV2Quote, request MayanSwiftV2QuoteRequest, facts bridgeDirection, config normalizedBridgeConfig, clock func() int64) (MayanSwiftV2Quote, error) {
+func validateRawQuoteForBuild(quote MayanSwiftV2Quote, facts bridgeDirection, quoteValidity uint64, clock func() int64) error {
 	root, err := parseBridgeJSON(quote.RawSignedQuoteJSON)
-	if err != nil || root.objectEntries == nil || root.start != 0 || root.end != len(quote.RawSignedQuoteJSON) {
-		return MayanSwiftV2Quote{}, bridgeError(BridgeQuoteMismatch)
+	if err != nil || root.start != 0 || root.end != len(quote.RawSignedQuoteJSON) {
+		return bridgeError(BridgeQuoteMismatch)
 	}
-	validated, err := validateProviderQuote(root, quote.RawSignedQuoteJSON, request, facts, config, clock)
-	if err != nil {
-		if bridgeCode(err) == BridgeQuoteExpired {
-			return MayanSwiftV2Quote{}, err
-		}
-		return MayanSwiftV2Quote{}, bridgeError(BridgeQuoteMismatch)
+	return checkSignedQuote(root, quote, facts, quoteValidity, clock, BridgeQuoteMismatch)
+}
+
+// bridgeAllowance is what the owner has to approve before an Ethereum
+// transaction can take the source token. Solana needs none.
+func bridgeAllowance(facts bridgeDirection, owner, amount string) *MayanSwiftV2Allowance {
+	if facts.sourceChainID != bridgeEthereumChainID {
+		return nil
 	}
-	if !bridgeQuoteEqual(validated.quote, quote) {
-		return MayanSwiftV2Quote{}, bridgeError(BridgeQuoteMismatch)
-	}
-	return cloneBridgeQuote(quote), nil
+	return &MayanSwiftV2Allowance{TokenDeploymentID: facts.sourceTokenDeployment, TokenAddress: facts.sourceTokenAddress, Owner: owner, Spender: bridgeEthereumForwarder, RequiredAmount: amount}
 }
 
 func validateEVMBuildResult(wrapper *bridgeJSONNode, swapper string, facts bridgeDirection) (MayanSwiftV2UnsignedTransaction, error) {
@@ -133,7 +118,7 @@ func validateEVMBuildResult(wrapper *bridgeJSONNode, swapper string, facts bridg
 		return MayanSwiftV2UnsignedTransaction{}, bridgeError(BridgeBuildInvalid)
 	}
 	for i := 2; i < len(data); i++ {
-		if !bridgeIsHexDigit(data[i]) {
+		if !isHexDigit(data[i]) {
 			return MayanSwiftV2UnsignedTransaction{}, bridgeError(BridgeBuildInvalid)
 		}
 	}
@@ -193,14 +178,10 @@ func validateBuildResponse(response bridgeProviderResponse, quote MayanSwiftV2Qu
 	if err != nil {
 		return MayanSwiftV2Build{}, bridgeError(BridgeBuildInvalid)
 	}
-	var allowance *MayanSwiftV2Allowance
-	if facts.sourceChainID == bridgeEthereumChainID {
-		allowance = &MayanSwiftV2Allowance{TokenDeploymentID: facts.sourceTokenDeployment, TokenAddress: facts.sourceTokenAddress, Owner: swapper, Spender: bridgeEthereumForwarder, RequiredAmount: quote.AmountIn}
-	}
 	return MayanSwiftV2Build{
 		BuildKind: "mayan-swift-v2-unsigned", ProviderID: "mayan-swift-v2", Quote: cloneBridgeQuote(quote),
 		SourceChainID: quote.SourceChainID, DestinationChainID: quote.DestinationChainID, Transaction: transaction,
-		Allowance:            allowance,
+		Allowance:            bridgeAllowance(facts, swapper, quote.AmountIn),
 		Validation:           MayanSwiftV2BuildValidation{Level: "structural", QuoteSignatureLocallyVerified: false, TransactionSemanticsLocallyVerified: false, SettlementLocallyVerified: false},
 		RawProviderBuildJSON: response.text,
 	}, nil
@@ -208,11 +189,10 @@ func validateBuildResponse(response bridgeProviderResponse, quote MayanSwiftV2Qu
 
 func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request MayanSwiftV2BuildRequest) (MayanSwiftV2Build, error) {
 	quote := cloneBridgeQuote(request.Quote)
-	normalizedQuote, facts, err := validateNormalizedBridgeQuote(quote, BridgeQuoteMismatch)
+	quote, facts, err := validateNormalizedBridgeQuote(quote, BridgeQuoteMismatch)
 	if err != nil {
 		return MayanSwiftV2Build{}, err
 	}
-	requestForQuote := MayanSwiftV2QuoteRequest{SourceChainID: normalizedQuote.SourceChainID, DestinationChainID: normalizedQuote.DestinationChainID, SourceTokenDeploymentID: normalizedQuote.SourceTokenDeploymentID, DestinationTokenDeploymentID: normalizedQuote.DestinationTokenDeploymentID, AmountIn: normalizedQuote.AmountIn, SlippageBps: normalizedQuote.SlippageBps}
 	if err := validateBridgeCapability(facts); err != nil {
 		return MayanSwiftV2Build{}, bridgeError(BridgeQuoteMismatch)
 	}
@@ -238,21 +218,16 @@ func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request Ma
 	if c.config.get().builderAPIKey == "" && !c.config.get().allowBuild {
 		return MayanSwiftV2Build{}, bridgeError(BridgeProviderAuthRequired)
 	}
-	validatedQuote, err := validateRawQuoteForBuild(normalizedQuote, requestForQuote, facts, c.config.get(), c.clock)
+	if err := validateRawQuoteForBuild(quote, facts, c.config.get().quoteValidity, c.clock); err != nil {
+		return MayanSwiftV2Build{}, err
+	}
+	body := buildRequestBody(quote, facts.sourceChainID, swapper, destination, refund)
+	response, err := c.providerJSON(ctx, endpointPath(c.config.get().builderEndpoint, "/build"), http.MethodPost, body, true, bridgeBuildOperation)
 	if err != nil {
 		return MayanSwiftV2Build{}, err
 	}
-	body := buildRequestBody(validatedQuote, facts.sourceChainID, swapper, destination, refund)
-	response, err := c.providerJSON(ctx, bridgeEndpointPath(c.config.get().builderEndpoint, "/build"), http.MethodPost, body, true, bridgeBuildOperation)
-	if err != nil {
+	if err := bridgeQuoteDeadline(quote.Deadline, c.config.get().quoteValidity, c.clock); err != nil {
 		return MayanSwiftV2Build{}, err
 	}
-	deadline, parseErr := strconv.ParseUint(validatedQuote.Deadline, 10, 64)
-	if parseErr != nil {
-		return MayanSwiftV2Build{}, bridgeError(BridgeQuoteExpired)
-	}
-	if err := bridgeQuoteDeadline(deadline, c.config.get().quoteValidity, c.clock); err != nil {
-		return MayanSwiftV2Build{}, err
-	}
-	return validateBuildResponse(response, validatedQuote, facts, swapper)
+	return validateBuildResponse(response, quote, facts, swapper)
 }

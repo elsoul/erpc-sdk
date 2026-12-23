@@ -14,47 +14,31 @@ import (
 // final RPC call returned valid ABI amounts; it does not sign or send a
 // transaction and does not imply wallet balance beyond the allowance check.
 func (s *SwapClient) SimulateExactInputSwap(ctx context.Context, request PrepareExactInputSwapRequest) (ExactInputSwapSimulation, error) {
-	execution, err := normalizeExecutionRequest(request, s.currentClockSeconds)
+	prepared, err := s.prepareExecutionContext(ctx, request)
 	if err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
-	capability, err := executionCapabilityFor(execution)
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
-	transport, err := s.executionTransportFor(execution.normalized)
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
-	prepared, err := s.prepareExecutionContext(ctx, execution, capability, transport)
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
+	execution, transport, block := prepared.normalized, prepared.transport, prepared.quote.block
 
-	selector := map[string]any{"blockHash": prepared.state.initial.hash, "requireCanonical": true}
-	allowanceData := erc20AllowanceSelector
 	ownerWord, ok := encodeSwapAddressArgument(execution.sender)
 	if !ok {
 		return ExactInputSwapSimulation{}, executionDomainError(SwapExecutionInvalidArgument)
 	}
-	spenderWord, ok := encodeSwapAddressArgument(capability.RouterAddress)
+	spenderWord, ok := encodeSwapAddressArgument(prepared.capability.RouterAddress)
 	if !ok {
 		return ExactInputSwapSimulation{}, executionDomainError(SwapExecutionInvalidSimulation)
 	}
-	allowanceData += ownerWord + spenderWord
-	allowanceRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{
-		map[string]string{"to": prepared.preparation.allowanceTokenAddress(), "data": allowanceData},
-		selector,
-	})
+	allowanceRaw, err := s.callContract(ctx, transport, prepared.preparation.Allowance.TokenAddress, erc20AllowanceSelector+ownerWord+spenderWord, block.selector())
 	if err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
-	currentAllowance, err := parseExecutionUintWord(allowanceRaw, SwapExecutionInsufficientAllowance)
+	insufficient := executionDomainError(SwapExecutionInsufficientAllowance)
+	allowance, err := parseSwapWords(allowanceRaw, insufficient, uint256Max)
 	if err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
-	if currentAllowance.Cmp(execution.normalized.amountIn) < 0 {
-		return ExactInputSwapSimulation{}, executionDomainError(SwapExecutionInsufficientAllowance)
+	if allowance[0].Cmp(execution.normalized.amountIn) < 0 {
+		return ExactInputSwapSimulation{}, insufficient
 	}
 
 	simulationRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{
@@ -64,7 +48,7 @@ func (s *SwapClient) SimulateExactInputSwap(ctx context.Context, request Prepare
 			"data":  prepared.preparation.Transaction.Data,
 			"value": "0x0",
 		},
-		selector,
+		block.selector(),
 	})
 	if err != nil {
 		if isRecognizedExecutionRevert(err) {
@@ -73,23 +57,11 @@ func (s *SwapClient) SimulateExactInputSwap(ctx context.Context, request Prepare
 		return ExactInputSwapSimulation{}, err
 	}
 
-	latestRaw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{"latest", false})
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
-	latest, err := parseSwapHeader(latestRaw)
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
-	if err := s.assertFreshness(evmSwapState{initial: prepared.state.initial, latestAfterReads: latest}, execution.normalized.freshness); err != nil {
+	if err := s.assertStillFresh(ctx, transport, block, execution.normalized.freshness); err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
 
-	amounts, err := parseExecutionUintArrayOfTwo(simulationRaw)
-	if err != nil {
-		return ExactInputSwapSimulation{}, err
-	}
-	quoteAmountOut, err := parseSwapDecimalQuantity(&prepared.quote.AmountOut, SwapQuoteArithmetic)
+	amounts, err := parseSwapAmounts(simulationRaw)
 	if err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
@@ -97,27 +69,20 @@ func (s *SwapClient) SimulateExactInputSwap(ctx context.Context, request Prepare
 	if err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
-	if amounts[0].Cmp(execution.normalized.amountIn) != 0 || amounts[1].Cmp(quoteAmountOut) != 0 || amounts[1].Cmp(minimumAmountOut) < 0 {
+	if amounts[0].Cmp(execution.normalized.amountIn) != 0 || amounts[1].Cmp(prepared.quote.amountOut) != 0 || amounts[1].Cmp(minimumAmountOut) < 0 {
 		return ExactInputSwapSimulation{}, executionDomainError(SwapExecutionInvalidSimulation)
 	}
-	if err := assertExecutionDeadline(execution, prepared.state.initial.timestamp, big.NewInt(s.currentClockSeconds())); err != nil {
+	if err := assertExecutionDeadline(execution, block.timestamp, big.NewInt(s.currentClockSeconds())); err != nil {
 		return ExactInputSwapSimulation{}, err
 	}
 	return ExactInputSwapSimulation{
 		SimulationKind:   "evm-call",
 		Preparation:      prepared.preparation,
-		Snapshot:         prepared.quote.Snapshot,
-		CurrentAllowance: currentAllowance.String(),
+		Snapshot:         prepared.quote.result.Snapshot,
+		CurrentAllowance: allowance[0].String(),
 		Amounts:          []string{amounts[0].String(), amounts[1].String()},
 		AmountOut:        amounts[1].String(),
 	}, nil
-}
-
-// allowanceTokenAddress returns the input token address already captured in a
-// preparation. Keeping this small helper beside the execution code avoids
-// reconstructing a caller request after the first RPC.
-func (p ExactInputSwapPreparation) allowanceTokenAddress() string {
-	return p.Allowance.TokenAddress
 }
 
 func isRecognizedExecutionRevert(err error) bool {

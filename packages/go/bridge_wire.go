@@ -8,8 +8,9 @@ import (
 	"strings"
 )
 
+const bridgeBase58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
 func bridgeBase58Encode(bytes []byte) string {
-	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 	zeroes := 0
 	for zeroes < len(bytes) && bytes[zeroes] == 0 {
 		zeroes++
@@ -33,19 +34,18 @@ func bridgeBase58Encode(bytes []byte) string {
 	var result strings.Builder
 	result.WriteString(strings.Repeat("1", zeroes))
 	for i := len(digits) - 1; i >= 0; i-- {
-		result.WriteByte(alphabet[digits[i]])
+		result.WriteByte(bridgeBase58Alphabet[digits[i]])
 	}
 	return result.String()
 }
 
 func bridgeBase58Decode(value string, expectedBytes int) ([]byte, bool) {
-	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 	if value == "" || len(value) > expectedBytes*2 {
 		return nil, false
 	}
 	digits := []byte{0}
 	for _, character := range value {
-		position := strings.IndexRune(alphabet, character)
+		position := strings.IndexRune(bridgeBase58Alphabet, character)
 		if position < 0 {
 			return nil, false
 		}

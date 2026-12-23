@@ -203,12 +203,19 @@ type swapExecutionCapability struct {
 	Status                         string `json:"status"`
 }
 
+// swapQuoteAt is a quote with the block it was read at, and its output amount
+// as a number.
+type swapQuoteAt struct {
+	block     swapHeader
+	amountOut *big.Int
+	result    ExactInputQuoteResult
+}
+
 type preparedExecutionContext struct {
 	normalized  normalizedExecutionRequest
 	capability  swapExecutionCapability
 	transport   *httpRPCTransport
-	state       evmSwapState
-	quote       ExactInputQuoteResult
+	quote       swapQuoteAt
 	preparation ExactInputSwapPreparation
 }
 

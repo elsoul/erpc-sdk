@@ -16,15 +16,11 @@ func (s *SwapClient) readEVMState(ctx context.Context, transport *httpRPCTranspo
 	if err := assertSwapChainID(chainRaw, normalized.chainID); err != nil {
 		return evmSwapState{}, err
 	}
-	initialRaw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{"latest", false})
+	initial, err := s.blockHeader(ctx, transport, "latest")
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	initial, err := parseSwapHeader(initialRaw)
-	if err != nil {
-		return evmSwapState{}, err
-	}
-	selector := map[string]any{"blockHash": initial.hash, "requireCanonical": true}
+	selector := initial.selector()
 	factoryCodeRaw, err := s.rpcRaw(ctx, transport, "eth_getCode", []any{normalized.dex.ProgramAddress, selector})
 	if err != nil {
 		return evmSwapState{}, err
@@ -50,39 +46,31 @@ func (s *SwapClient) readEVMState(ctx context.Context, transport *httpRPCTranspo
 		return evmSwapState{}, swapDomainError(SwapQuoteInvalidPoolState)
 	}
 	pairData = factoryGetPairSelector + pairData + second
-	factoryPairRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": normalized.dex.ProgramAddress, "data": pairData}, selector})
+	factoryPairRaw, err := s.callContract(ctx, transport, normalized.dex.ProgramAddress, pairData, selector)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	pairFactoryRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": normalized.pool.Address, "data": pairFactorySelector}, selector})
+	pairFactoryRaw, err := s.callContract(ctx, transport, normalized.pool.Address, pairFactorySelector, selector)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	pairToken0Raw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": normalized.pool.Address, "data": pairToken0Selector}, selector})
+	pairToken0Raw, err := s.callContract(ctx, transport, normalized.pool.Address, pairToken0Selector, selector)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	pairToken1Raw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": normalized.pool.Address, "data": pairToken1Selector}, selector})
+	pairToken1Raw, err := s.callContract(ctx, transport, normalized.pool.Address, pairToken1Selector, selector)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	reservesRaw, err := s.rpcRaw(ctx, transport, "eth_call", []any{map[string]string{"to": normalized.pool.Address, "data": pairGetReservesSelector}, selector})
+	reservesRaw, err := s.callContract(ctx, transport, normalized.pool.Address, pairGetReservesSelector, selector)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	latestRaw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{"latest", false})
+	latest, err := s.blockHeader(ctx, transport, "latest")
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	latest, err := parseSwapHeader(latestRaw)
-	if err != nil {
-		return evmSwapState{}, err
-	}
-	rereadRaw, err := s.rpcRaw(ctx, transport, "eth_getBlockByNumber", []any{"0x" + initial.number.Text(16), false})
-	if err != nil {
-		return evmSwapState{}, err
-	}
-	reread, err := parseSwapHeader(rereadRaw)
+	reread, err := s.blockHeader(ctx, transport, "0x"+initial.number.Text(16))
 	if err != nil {
 		return evmSwapState{}, err
 	}
@@ -95,39 +83,40 @@ func (s *SwapClient) readEVMState(ctx context.Context, transport *httpRPCTranspo
 	if err := s.assertFreshness(state, normalized.freshness); err != nil {
 		return evmSwapState{}, err
 	}
-	factoryCode, err := parseSwapHexBytes(factoryCodeRaw, 0, SwapQuoteInvalidPoolState)
+	invalid := swapDomainError(SwapQuoteInvalidPoolState)
+	factoryCode, err := parseSwapHexBytes(factoryCodeRaw, 0, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
 	if len(factoryCode) <= 2 {
 		return evmSwapState{}, swapDomainError(SwapQuoteProgramMismatch)
 	}
-	poolCode, err := parseSwapHexBytes(poolCodeRaw, 0, SwapQuoteInvalidPoolState)
+	poolCode, err := parseSwapHexBytes(poolCodeRaw, 0, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
 	if len(poolCode) <= 2 {
-		return evmSwapState{}, swapDomainError(SwapQuoteInvalidPoolState)
+		return evmSwapState{}, invalid
 	}
-	factoryPair, err := parseSwapAddressWord(factoryPairRaw)
+	factoryPair, err := parseSwapAddressWord(factoryPairRaw, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
 	if factoryPair != normalized.pool.Address {
 		return evmSwapState{}, swapDomainError(SwapQuoteProgramMismatch)
 	}
-	pairFactory, err := parseSwapAddressWord(pairFactoryRaw)
+	pairFactory, err := parseSwapAddressWord(pairFactoryRaw, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
 	if pairFactory != normalized.dex.ProgramAddress {
 		return evmSwapState{}, swapDomainError(SwapQuoteProgramMismatch)
 	}
-	pairToken0, err := parseSwapAddressWord(pairToken0Raw)
+	pairToken0, err := parseSwapAddressWord(pairToken0Raw, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
-	pairToken1, err := parseSwapAddressWord(pairToken1Raw)
+	pairToken1, err := parseSwapAddressWord(pairToken1Raw, invalid)
 	if err != nil {
 		return evmSwapState{}, err
 	}
@@ -147,6 +136,16 @@ func (s *SwapClient) currentClockSeconds() int64 {
 		return s.clock()
 	}
 	return time.Now().Unix()
+}
+
+// assertStillFresh reads the latest block, and refuses a quote whose block has
+// become too old.
+func (s *SwapClient) assertStillFresh(ctx context.Context, transport *httpRPCTransport, quoted swapHeader, freshness normalizedFreshness) error {
+	latest, err := s.blockHeader(ctx, transport, "latest")
+	if err != nil {
+		return err
+	}
+	return s.assertFreshness(evmSwapState{initial: quoted, latestAfterReads: latest}, freshness)
 }
 
 func (s *SwapClient) assertFreshness(state evmSwapState, freshness normalizedFreshness) error {

@@ -16,31 +16,28 @@ func (s *SwapClient) QuoteExactInput(ctx context.Context, request ExactInputQuot
 	if err != nil {
 		return ExactInputQuoteResult{}, err
 	}
-	if normalized.pool.Adapter.Kind != supportedQuoteAdapter || normalized.dex.AdapterKind != supportedQuoteAdapter {
+	transport, ok := s.transportFor(normalized.chainID)
+	if !ok {
 		return ExactInputQuoteResult{}, swapDomainError(SwapQuoteUnsupportedAdapter)
 	}
-	var transport *httpRPCTransport
-	ids := DexChainIDs()
-	switch normalized.chainID {
-	case ids["ethereum"]:
-		transport = s.ethereum
-	case ids["avalancheC"]:
-		transport = s.avalanche
-	default:
-		return ExactInputQuoteResult{}, swapDomainError(SwapQuoteUnsupportedAdapter)
-	}
+	quote, err := s.readQuote(ctx, transport, normalized)
+	return quote.result, err
+}
+
+// readQuote reads the pool at the latest block and quotes the request there.
+func (s *SwapClient) readQuote(ctx context.Context, transport *httpRPCTransport, normalized normalizedSwapRequest) (swapQuoteAt, error) {
 	state, err := s.readEVMState(ctx, transport, normalized)
 	if err != nil {
-		return ExactInputQuoteResult{}, err
+		return swapQuoteAt{}, err
 	}
 	if err := s.assertFreshness(state, normalized.freshness); err != nil {
-		return ExactInputQuoteResult{}, err
+		return swapQuoteAt{}, err
 	}
 	amountOut, feeNumerator, feeDenominator, err := calculateSwapQuote(normalized, state)
 	if err != nil {
-		return ExactInputQuoteResult{}, err
+		return swapQuoteAt{}, err
 	}
-	return ExactInputQuoteResult{
+	return swapQuoteAt{block: state.initial, amountOut: amountOut, result: ExactInputQuoteResult{
 		QuoteKind:               "exact-input",
 		ChainID:                 normalized.chainID,
 		PoolDefinitionID:        normalized.poolDefinitionID,
@@ -62,7 +59,7 @@ func (s *SwapClient) QuoteExactInput(ctx context.Context, request ExactInputQuot
 		},
 		TokenCatalogDigest: TOKEN_CATALOG_CONTENT_DIGEST,
 		DexCatalogDigest:   DexCatalogContentDigest,
-	}, nil
+	}}, nil
 }
 
 func calculateSwapQuote(normalized normalizedSwapRequest, state evmSwapState) (*big.Int, *big.Int, *big.Int, error) {

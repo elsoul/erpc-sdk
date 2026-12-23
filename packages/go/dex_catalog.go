@@ -1,6 +1,9 @@
 package erpc
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // DexNamespace identifies the source namespace used by a generated alias.
 // The value is also the namespace key in DexChainIDs.
@@ -84,28 +87,13 @@ func FindPoolDefinitionsByPair(chainID, tokenAID, tokenBID string) []PoolDefinit
 	if !isKnownDexChain(chainID) || tokenAID == "" || tokenBID == "" || tokenAID == tokenBID {
 		return []PoolDefinition{}
 	}
-	left, right := tokenAID, tokenBID
-	if right < left {
-		left, right = right, left
-	}
 	result := make([]PoolDefinition, 0)
 	for _, pool := range PoolDefinitions() {
-		if pool.ChainID != chainID {
-			continue
-		}
-		poolLeft, poolRight := pool.Token0DeploymentID, pool.Token1DeploymentID
-		if poolRight < poolLeft {
-			poolLeft, poolRight = poolRight, poolLeft
-		}
-		if poolLeft == left && poolRight == right {
+		if pool.ChainID == chainID && sameUnorderedPair(tokenAID, tokenBID, pool.Token0DeploymentID, pool.Token1DeploymentID) {
 			result = append(result, copyPoolDefinition(pool))
 		}
 	}
-	for index := 1; index < len(result); index++ {
-		for cursor := index; cursor > 0 && result[cursor].PoolDefinitionID < result[cursor-1].PoolDefinitionID; cursor-- {
-			result[cursor], result[cursor-1] = result[cursor-1], result[cursor]
-		}
-	}
+	sortPoolDefinitions(result)
 	return result
 }
 
@@ -136,12 +124,14 @@ func ListPoolDefinitions(filter PoolDefinitionFilter) []PoolDefinition {
 		}
 		result = append(result, copyPoolDefinition(pool))
 	}
-	for index := 1; index < len(result); index++ {
-		for cursor := index; cursor > 0 && result[cursor].PoolDefinitionID < result[cursor-1].PoolDefinitionID; cursor-- {
-			result[cursor], result[cursor-1] = result[cursor-1], result[cursor]
-		}
-	}
+	sortPoolDefinitions(result)
 	return result
+}
+
+func sortPoolDefinitions(pools []PoolDefinition) {
+	slices.SortStableFunc(pools, func(left, right PoolDefinition) int {
+		return strings.Compare(left.PoolDefinitionID, right.PoolDefinitionID)
+	})
 }
 
 // GetNativeWrapDefinition returns the chain-bound native-to-wrapped mapping
@@ -189,18 +179,7 @@ func isEVMChain(chainID string) bool {
 }
 
 func normalizeDexEVMAddress(address string) (string, bool) {
-	if len(address) != 42 || address[0] != '0' || address[1] != 'x' {
-		return "", false
-	}
-	for index := 2; index < len(address); index++ {
-		character := address[index]
-		if !((character >= '0' && character <= '9') ||
-			(character >= 'a' && character <= 'f') ||
-			(character >= 'A' && character <= 'F')) {
-			return "", false
-		}
-	}
-	if strings.Trim(address[2:], "0") == "" {
+	if !isValidEVMAddress(address) || isZeroEVMAddress(address) {
 		return "", false
 	}
 	return strings.ToLower(address), true

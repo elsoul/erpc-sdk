@@ -114,9 +114,13 @@ func generatedC1PublicDefault(clientContractID string) (string, error) {
 	return "", sdkError(ErrorConfig, "generated RPC contract facts are unavailable")
 }
 
-func (facts c1MethodFacts) method(name string) (string, bool) {
-	method, ok := facts.methods[name]
-	return method, ok
+// wire returns the name that a node knows a method by.
+func (facts c1MethodFacts) wire(chain, publicName string) (string, error) {
+	method := facts.methods[publicName]
+	if method == "" {
+		return "", sdkError(ErrorConfig, chain+" method is absent from the accepted contract")
+	}
+	return method, nil
 }
 
 func (facts c1MethodFacts) containsWire(method string) bool {

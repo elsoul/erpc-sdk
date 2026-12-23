@@ -34,20 +34,6 @@ type c1HTTPTransport struct {
 	nextID               atomic.Uint64
 }
 
-type c1WireRequest struct {
-	JSONRPC string `json:"jsonrpc"`
-	ID      uint64 `json:"id"`
-	Method  string `json:"method"`
-	Params  []any  `json:"params"`
-}
-
-type c1NamedWireRequest struct {
-	JSONRPC string         `json:"jsonrpc"`
-	ID      uint64         `json:"id"`
-	Method  string         `json:"method"`
-	Params  map[string]any `json:"params"`
-}
-
 func newC1BitcoinTransport(
 	config resolvedConfig,
 	hostedEndpoint *url.URL,
@@ -79,9 +65,7 @@ func newC1Transport(
 		timeout: config.timeout,
 		facts:   facts,
 		bitcoin: bitcoin,
-		nextID:  atomic.Uint64{},
 	}
-	transport.nextID.Store(0)
 	if bitcoin {
 		transport.maxBodyBytes = bitcoinMaxBodyBytes
 	} else {
@@ -100,7 +84,7 @@ func newC1Transport(
 			directEndpoint.webSocketURL,
 			directEndpoint.headers,
 		))
-		transport.client = c1NoRedirectHTTPClient(config.httpClient)
+		transport.client = noRedirectHTTPClient(config.httpClient)
 		return transport
 	}
 
@@ -125,7 +109,7 @@ func newC1Transport(
 	transport.publicEndpoint = c1OriginRoot(endpoint)
 	transport.headers = hide(headers)
 	transport.redactionVariants = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
-	transport.client = c1NoRedirectHTTPClient(config.httpClient)
+	transport.client = noRedirectHTTPClient(config.httpClient)
 	return transport
 }
 
@@ -147,14 +131,23 @@ func (transport *c1HTTPTransport) nextRequestID() uint64 {
 }
 
 func (transport *c1HTTPTransport) requestBitcoin(ctx context.Context, method string, params []any) (any, error) {
+	return transport.requestNamedRead(ctx, "Bitcoin", method, positional(params), decodeBitcoinJSON)
+}
+
+// requestJSON sends a list or an object as the params.
+func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string, params any) (any, error) {
+	return transport.requestNamedRead(ctx, "JSON-RPC", method, params, decodeC1JSON)
+}
+
+func (transport *c1HTTPTransport) requestNamedRead(ctx context.Context, kind, method string, params any, decode func([]byte) (any, error)) (any, error) {
 	if err := transport.ensureConfigured(); err != nil {
 		return nil, err
 	}
 	if !transport.facts.containsWire(method) {
-		return nil, sdkError(ErrorConfig, "Bitcoin method is not in the accepted named-read contract")
+		return nil, sdkError(ErrorConfig, kind+" method is not in the accepted named-read contract")
 	}
 	requestID := transport.nextRequestID()
-	payload, err := json.Marshal(c1WireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: normalizeParams(params)})
+	payload, err := json.Marshal(wireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: params})
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "RPC parameters could not be serialized")
 	}
@@ -162,64 +155,11 @@ func (transport *c1HTTPTransport) requestBitcoin(ctx context.Context, method str
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := decodeBitcoinJSON(body)
+	decoded, err := decode(body)
 	if err != nil {
 		return nil, err
 	}
 	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
-}
-
-func (transport *c1HTTPTransport) requestJSON(ctx context.Context, method string, params []any) (any, error) {
-	if err := transport.ensureConfigured(); err != nil {
-		return nil, err
-	}
-	if !transport.facts.containsWire(method) {
-		return nil, sdkError(ErrorConfig, "JSON-RPC method is not in the accepted named-read contract")
-	}
-	requestID := transport.nextRequestID()
-	payload, err := json.Marshal(c1WireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: normalizeParams(params)})
-	if err != nil {
-		return nil, sdkError(ErrorConfig, "RPC parameters could not be serialized")
-	}
-	body, err := transport.post(ctx, payload)
-	if err != nil {
-		return nil, err
-	}
-	decoded, err := decodeC1JSON(body)
-	if err != nil {
-		return nil, err
-	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
-}
-
-func (transport *c1HTTPTransport) requestNamedJSON(ctx context.Context, method string, params map[string]any) (any, error) {
-	if err := transport.ensureConfigured(); err != nil {
-		return nil, err
-	}
-	if !transport.facts.containsWire(method) {
-		return nil, sdkError(ErrorConfig, "JSON-RPC method is not in the accepted named-read contract")
-	}
-	requestID := transport.nextRequestID()
-	payload, err := json.Marshal(c1NamedWireRequest{JSONRPC: "2.0", ID: requestID, Method: method, Params: params})
-	if err != nil {
-		return nil, sdkError(ErrorConfig, "RPC parameters could not be serialized")
-	}
-	body, err := transport.post(ctx, payload)
-	if err != nil {
-		return nil, err
-	}
-	decoded, err := decodeC1JSON(body)
-	if err != nil {
-		return nil, err
-	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
-}
-
-func normalizeParams(params []any) []any {
-	if params == nil {
-		return []any{}
-	}
-	return params
 }
 
 func (transport *c1HTTPTransport) post(ctx context.Context, payload []byte) ([]byte, error) {
@@ -236,10 +176,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create RPC request")
 	}
-	request.Header = transport.headers.get().Clone()
-	if request.Header == nil {
-		request.Header = make(http.Header)
-	}
+	request.Header = cloneHeaders(transport.headers.get())
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	response, err := transport.client.Do(request)
@@ -259,12 +196,15 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		return nil, bitcoinInvalidResponse()
 	}
 	defer response.Body.Close()
-	body, err := c1ReadResponseBody(requestContext, response.Body, transport.maxBodyBytes)
+	body, err := readBody(requestContext, response.Body, transport.maxBodyBytes)
+	if err == nil && !utf8.Valid(body) {
+		err = errInvalidUTF8
+	}
 	if err != nil {
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		if err == errC1BodyLimit || err == errC1InvalidUTF8 {
+		if err == errBodyLimit || err == errInvalidUTF8 {
 			return nil, bitcoinInvalidResponse()
 		}
 		return nil, transportError(err, "unable to read ERPC response")
@@ -272,52 +212,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 	return body, nil
 }
 
-var (
-	errC1BodyLimit   = errors.New("c1 response body limit")
-	errC1InvalidUTF8 = errors.New("c1 response body is not valid UTF-8")
-)
-
-type c1ReadResult struct {
-	count int
-	err   error
-}
-
-func c1ReadResponseBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte, error) {
-	const chunkSize = 32 * 1024
-	buffer := bytes.NewBuffer(nil)
-	chunk := make([]byte, chunkSize)
-	var total int64
-	for {
-		resultChannel := make(chan c1ReadResult, 1)
-		go func() {
-			count, err := body.Read(chunk)
-			resultChannel <- c1ReadResult{count: count, err: err}
-		}()
-		select {
-		case <-ctx.Done():
-			_ = body.Close()
-			return nil, ctx.Err()
-		case result := <-resultChannel:
-			if result.count > 0 {
-				if result.count > len(chunk) || total > maximum-int64(result.count) {
-					_ = body.Close()
-					return nil, errC1BodyLimit
-				}
-				total += int64(result.count)
-				_, _ = buffer.Write(chunk[:result.count])
-			}
-			if result.err != nil {
-				if result.err == io.EOF {
-					if !utf8.Valid(buffer.Bytes()) {
-						return nil, errC1InvalidUTF8
-					}
-					return buffer.Bytes(), nil
-				}
-				return nil, result.err
-			}
-		}
-	}
-}
+var errInvalidUTF8 = errors.New("response body is not valid UTF-8")
 
 func decodeC1JSON(value []byte) (any, error) {
 	if !utf8.Valid(value) {

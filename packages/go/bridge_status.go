@@ -10,22 +10,6 @@ import (
 
 func isEVMHash(value string) bool { return isHexSized(value, 64) }
 
-func bridgeEscapePathSegment(value string) string {
-	var result strings.Builder
-	const hex = "0123456789ABCDEF"
-	for i := 0; i < len(value); i++ {
-		character := value[i]
-		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.ContainsRune("-._~", rune(character)) {
-			result.WriteByte(character)
-		} else {
-			result.WriteByte('%')
-			result.WriteByte(hex[character>>4])
-			result.WriteByte(hex[character&0x0f])
-		}
-	}
-	return result.String()
-}
-
 func normalizeStatusRequest(request MayanSwiftV2StatusRequest) (MayanSwiftV2StatusRequest, error) {
 	if request.SourceChainID == bridgeEthereumChainID {
 		if !isEVMHash(request.SourceTransactionHash) {
@@ -53,7 +37,7 @@ func (c *MayanSwiftV2BridgeClient) GetStatus(ctx context.Context, request MayanS
 	if err != nil {
 		return MayanSwiftV2Status{}, err
 	}
-	endpoint := bridgeEndpointPath(c.config.get().explorerEndpoint, "/swap/trx/"+bridgeEscapePathSegment(normalized.SourceTransactionHash))
+	endpoint := endpointPath(c.config.get().explorerEndpoint, "/swap/trx/"+normalized.SourceTransactionHash)
 	response, err := c.providerJSON(ctx, endpoint, http.MethodGet, "", false, bridgeStatusOperation)
 	if err != nil {
 		return MayanSwiftV2Status{}, err

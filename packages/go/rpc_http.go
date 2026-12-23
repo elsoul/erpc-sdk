@@ -50,23 +50,19 @@ type rpcErrorObject struct {
 }
 
 func newHTTPRPCTransport(config resolvedConfig, endpoint *url.URL) *httpRPCTransport {
-	t := &httpRPCTransport{
+	return &httpRPCTransport{
 		apiKey: hide(config.apiKey), endpoint: hide(cloneURL(endpoint)), publicEndpoint: hide(publicEndpointURL(endpoint)),
 		headers: hide(config.headers.Clone()), timeout: config.timeout, client: config.httpClient,
 		redactionVariants: hide(hostedRedactionVariants(config.apiKey, config.headers, endpoint)), maxBatch: 256,
 	}
-	t.nextID.Store(0)
-	return t
 }
 
 func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpointConfig) *httpRPCTransport {
-	t := &httpRPCTransport{
+	return &httpRPCTransport{
 		endpoint: hide(cloneURL(endpoint.httpURL)), publicEndpoint: hide(publicEndpointURL(endpoint.httpURL)),
 		headers: hide(endpoint.headers.Clone()), timeout: config.timeout, client: noRedirectHTTPClient(config.httpClient),
 		direct: true, redactionVariants: hide(append([]string(nil), endpoint.redactionVariants...)), maxBatch: 256,
 	}
-	t.nextID.Store(0)
-	return t
 }
 
 // hostedRedactionVariants lists the spellings of the API key, of the caller's
@@ -87,12 +83,10 @@ func hostedRedactionVariants(apiKey string, headers http.Header, endpoint *url.U
 
 func newUnavailableHTTPRPCTransport(config resolvedConfig, namespace string) *httpRPCTransport {
 	endpoint := unavailableEndpoint(namespace)
-	t := &httpRPCTransport{
+	return &httpRPCTransport{
 		endpoint: hide(endpoint), publicEndpoint: hide(endpoint.String()), timeout: config.timeout,
 		client: config.httpClient, unavailableNamespace: namespace, maxBatch: 256,
 	}
-	t.nextID.Store(0)
-	return t
 }
 
 func (t *httpRPCTransport) id() uint64 { return t.nextID.Add(1) }

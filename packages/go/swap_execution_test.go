@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,34 @@ func TestSwapExecutionFixtures(t *testing.T) {
 				t.Fatalf("RPC request count = %d, want %d", len(requests), len(fixtureCase.RPCTrace))
 			}
 		})
+	}
+}
+
+func TestASwapThatEndsWithItsBlockIsRefusedBeforeTheRouterIsAsked(t *testing.T) {
+	fixtureCase := loadGoSwapExecutionFixture(t, false).Cases[0]
+	const blockTime = 1_789_498_679
+	for deadline, want := range map[int64]struct {
+		requests int
+		code     any
+	}{
+		blockTime:     {11, string(SwapExecutionInvalidArgument)},
+		blockTime + 1: {len(fixtureCase.RPCTrace), nil},
+	} {
+		var requests []goCapturedRPCRequest
+		server := newGoSwapExecutionFixtureRPCServer(t, fixtureCase, &requests)
+		defer server.Close()
+		client, err := NewClient(Config{APIKey: "swap-execution-deadline", Endpoint: server.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		client.Swap.clock = func() int64 { return blockTime - 1 }
+		request := goExecutionRequestFromFixture(t, fixtureCase.Request)
+		request.Deadline = strconv.FormatInt(deadline, 10)
+		value, err := client.Swap.PrepareExactInputSwap(context.Background(), request)
+		if code := goSwapExecutionOutcome(value, err)["code"]; code != want.code || len(requests) != want.requests {
+			t.Errorf("a deadline %d s after the block: code %v after %d requests, want %+v", deadline-blockTime, code, len(requests), want)
+		}
 	}
 }
 

@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -18,8 +15,6 @@ import (
 )
 
 const SuiGRPCWebContentType = "application/grpc-web+proto"
-
-var errSuiBodyLimit = errors.New("sui response body limit")
 
 type SuiGRPCWebEndpointConfig struct {
 	BaseURL string
@@ -44,12 +39,7 @@ func (config SuiGRPCWebEndpointConfig) display() string {
 	if endpoint, err := url.Parse(config.BaseURL); err == nil {
 		origin = c1OriginRoot(endpoint)
 	}
-	headerNames := make([]string, 0, len(config.Headers))
-	for name := range config.Headers {
-		headerNames = append(headerNames, name)
-	}
-	sort.Strings(headerNames)
-	return fmt.Sprintf("SuiGRPCWebEndpointConfig{BaseURL:%q, HeaderNames:%q}", origin, headerNames)
+	return fmt.Sprintf("SuiGRPCWebEndpointConfig{BaseURL:%q, HeaderNames:%q}", origin, headerNames(config.Headers))
 }
 
 type resolvedSuiGRPCWebEndpoint struct {
@@ -77,7 +67,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.publicEndpoint = c1OriginRoot(direct.baseURL)
 		transport.headers = hide(direct.headers.Clone())
 		transport.redactions = hide(directRedactionVariants(direct.baseURL, nil, direct.headers))
-		transport.client = c1NoRedirectHTTPClient(config.httpClient)
+		transport.client = noRedirectHTTPClient(config.httpClient)
 	} else if strings.TrimSpace(config.apiKey) != "" && hostedEndpoint != nil {
 		apiKey := strings.TrimSpace(config.apiKey)
 		headers := config.headers.Clone()
@@ -87,7 +77,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.publicEndpoint = c1OriginRoot(hostedEndpoint)
 		transport.headers = hide(headers)
 		transport.redactions = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
-		transport.client = c1NoRedirectHTTPClient(config.httpClient)
+		transport.client = noRedirectHTTPClient(config.httpClient)
 	} else {
 		transport.unavailableNamespace = "sui.grpc"
 		transport.client = config.httpClient
@@ -96,7 +86,6 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 	if err == nil {
 		transport.facts = facts
 	}
-	transport.nextID.Store(0)
 	return transport
 }
 
@@ -153,10 +142,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create Sui request")
 	}
-	request.Header = transport.headers.get().Clone()
-	if request.Header == nil {
-		request.Header = make(http.Header)
-	}
+	request.Header = cloneHeaders(transport.headers.get())
 	deleteHeaderFold(request.Header, "Content-Type")
 	deleteHeaderFold(request.Header, "Accept")
 	deleteHeaderFold(request.Header, "X-Grpc-Web")
@@ -181,12 +167,12 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if len(contentTypes) != 1 || contentTypes[0] != SuiGRPCWebContentType {
 		return nil, bitcoinInvalidResponse()
 	}
-	body, err := suiReadBody(requestContext, response.Body, suiMaxResponseBytes)
+	body, err := readBody(requestContext, response.Body, suiMaxResponseBytes)
 	if err != nil {
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		if err == errSuiBodyLimit {
+		if err == errBodyLimit {
 			return nil, bitcoinInvalidResponse()
 		}
 		return nil, transportError(err, "unable to read Sui response")
@@ -222,42 +208,6 @@ func (transport *suiGRPCWebTransport) statusError(status suiStatus) error {
 		message = decoded
 	}
 	return &Error{Kind: ErrorRPC, Code: int(code), Message: redactString(message, transport.redactions.get())}
-}
-
-type suiReadResult struct {
-	count int
-	err   error
-}
-
-func suiReadBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte, error) {
-	const chunkSize = 32 * 1024
-	var output bytes.Buffer
-	var total int64
-	chunk := make([]byte, chunkSize)
-	for {
-		resultChannel := make(chan suiReadResult, 1)
-		go func() { count, err := body.Read(chunk); resultChannel <- suiReadResult{count: count, err: err} }()
-		select {
-		case <-ctx.Done():
-			_ = body.Close()
-			return nil, ctx.Err()
-		case result := <-resultChannel:
-			if result.count > 0 {
-				if result.count > len(chunk) || total > maximum-int64(result.count) {
-					_ = body.Close()
-					return nil, errSuiBodyLimit
-				}
-				total += int64(result.count)
-				_, _ = output.Write(chunk[:result.count])
-			}
-			if result.err != nil {
-				if result.err == io.EOF {
-					return output.Bytes(), nil
-				}
-				return nil, result.err
-			}
-		}
-	}
 }
 
 // suiDecodeFrames returns the response message, which is nil when the server
@@ -304,7 +254,7 @@ func suiReadTrailer(data []byte) (suiStatus, error) {
 	statusCount := 0
 	for _, line := range strings.Split(text, "\r\n") {
 		name, value, found := strings.Cut(line, ":")
-		if !found || !suiValidTrailerName(name) || !suiValidTrailerValue(value) {
+		if !found || !c1ValidHeaderToken(name) || name != strings.ToLower(name) || hasControlCharacter(value) {
 			return suiStatus{}, bitcoinInvalidResponse()
 		}
 		value = strings.Trim(value, " \t")
@@ -320,30 +270,4 @@ func suiReadTrailer(data []byte) (suiStatus, error) {
 		return suiStatus{}, bitcoinInvalidResponse()
 	}
 	return status, nil
-}
-
-func suiValidTrailerName(value string) bool {
-	if value == "" {
-		return false
-	}
-	for _, char := range value {
-		if char >= 'a' && char <= 'z' || char >= '0' && char <= '9' {
-			continue
-		}
-		switch char {
-		case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-func suiValidTrailerValue(value string) bool {
-	for _, char := range value {
-		if char != '\t' && (char < 0x20 || char == 0x7f) {
-			return false
-		}
-	}
-	return true
 }

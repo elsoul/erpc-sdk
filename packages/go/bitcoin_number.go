@@ -17,7 +17,8 @@ type bitcoinJSONNumberTuple struct {
 	Exponent10  string
 }
 
-var bitcoinUnsignedIntegerToken = func(value string) bool {
+// isDecimalInteger accepts 0, and digits that do not start with 0.
+func isDecimalInteger(value string) bool {
 	if value == "0" {
 		return true
 	}
@@ -33,16 +34,10 @@ var bitcoinUnsignedIntegerToken = func(value string) bool {
 }
 
 func bitcoinSignedIntegerToken(value string) bool {
-	if value == "" {
-		return false
+	if value != "" && (value[0] == '-' || value[0] == '+') {
+		value = value[1:]
 	}
-	if value[0] == '-' {
-		return bitcoinUnsignedIntegerToken(value[1:])
-	}
-	if value[0] == '+' {
-		return bitcoinUnsignedIntegerToken(value[1:])
-	}
-	return bitcoinUnsignedIntegerToken(value)
+	return isDecimalInteger(value)
 }
 
 // canonicalizeBitcoinNumber validates a JSON number without converting it to
