@@ -542,7 +542,7 @@ remains release-invalid; do not run Cargo packaging or aggregate release
 checks to force it through. The historical fifteen-asset foundation layout
 stays fixed. A future plan explicitly enumerates its own closed inventory and
 adds the Rust `.crate` as a sixteenth role only when the plan carries a fresh
-Rust publication proof. Weekly release scheduling remains future work.
+Rust publication proof.
 ## Historical Rust 0.10.0 receipt
 
 Rust `0.10.0` is an immutable published receipt used by the foundation
@@ -555,9 +555,10 @@ The foundation's read-only Rust check continues to require the original
 its exact source, archive bytes, provenance marker, BTC source/tests, README,
 and MIT `LICENSE`; it must never be used as a 0.11.0 publication proof.
 
-This manual path is the current release process. A weekly release schedule is
-future work and is not enabled. Do not run the legacy `corepack pnpm release:check`
-or tag-driven aggregate publication while the package versions are split.
+This manual path is the current release process. The weekly release preparation
+workflow, `release-preparation.yml`, is disabled on GitHub. Do not run the legacy
+`corepack pnpm release:check` or tag-driven aggregate publication while the package
+versions are split.
 
 ## One-cohort recovery of the 0.11.0 publication
 

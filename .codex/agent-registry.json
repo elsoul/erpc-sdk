@@ -336,6 +336,7 @@
         "exactPaths": [
           "scripts/release.mjs",
           "scripts/verify-release.mjs",
+          "scripts/rust-archive-profiles.mjs",
           "scripts/release-version.mjs",
           "scripts/verify-release.test.mjs",
           "scripts/oss-public-hosts.txt",
@@ -434,7 +435,7 @@
   "guidance": [
     "Five languages consume common data.",
     "Swap quotes/routes/build use configured RPC and local logic; no hosted Jupiter/0x dependencies.",
-    "Weekly release is future work; current scripts remain human-approved.",
+    "The weekly release preparation workflow is disabled; a person approves every publication.",
     "Bridging is separate research requiring exact chains, native versus wrapped addresses, proof/attestation, and relayer dependencies.",
     "No role grants push, tag, publish, live-funds, or secret authority; current or future explicit user authorization remains authoritative.",
     "An L1 approval in the Task Brief is required before L3 work; metadata is structural preflight, not proof of authorization.",
