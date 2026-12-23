@@ -3,7 +3,6 @@
   "version": "0.18.0",
   "description": "Type-safe multi-network TypeScript SDK for ERPC",
   "dependencies": {
-    "@noble/curves": "1.9.7",
     "@noble/hashes": "1.8.0",
     "lossless-json": "4.3.4"
   },
@@ -65,6 +64,7 @@
     "pack:check": "node scripts/verify-package.mjs && corepack pnpm pack --dry-run"
   },
   "devDependencies": {
+    "@noble/curves": "1.9.7",
     "@types/node": "^26.6.11",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

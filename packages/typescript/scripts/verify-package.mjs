@@ -23,7 +23,6 @@ if (packageJson.name !== '@elsoul/erpc-sdk' || packageJson.private === true) {
   throw new Error('Publishable package identity check failed')
 }
 const approvedDependencies = {
-  '@noble/curves': '1.9.7',
   '@noble/hashes': '1.8.0',
   'lossless-json': '4.3.4',
 }

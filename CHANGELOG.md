@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- TypeScript: the package no longer depends on `@noble/curves`. With its dependencies it
+  takes 5.9 MB on disk, not 8.1 MB. If your own code imports `@noble/curves`, add it to
+  your `package.json`.
+
 ## 0.18.0 — 2026-12-23
 
 - The five packages move from 0.17.0 to 0.18.0, and so does the Node.js addon

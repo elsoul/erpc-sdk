@@ -17,9 +17,6 @@ importers:
 
   packages/typescript:
     dependencies:
-      '@noble/curves':
-        specifier: 1.9.7
-        version: 1.9.7
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
@@ -27,6 +24,9 @@ importers:
         specifier: 4.3.4
         version: 4.3.4
     devDependencies:
+      '@noble/curves':
+        specifier: 1.9.7
+        version: 1.9.7
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
