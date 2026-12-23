@@ -148,9 +148,9 @@ func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
 	}
 }
 
-// brokenHTTP2 closes its first connection without handling the request, or resets every
-// request. It answers the others with the status 404.
-func brokenHTTP2(t *testing.T, reset bool) (*httptest.Server, *atomic.Int32) {
+// brokenHTTP2 resets every request, or closes its first connection without handling the
+// request and answers the others with the status 404. With leave it accepts one connection.
+func brokenHTTP2(t *testing.T, reset, leave bool) (*httptest.Server, *atomic.Int32) {
 	const headers, endStream = 1, 1
 	requests := new(atomic.Int32)
 	server := httptest.NewUnstartedServer(nil)
@@ -167,6 +167,9 @@ func brokenHTTP2(t *testing.T, reset bool) (*httptest.Server, *atomic.Int32) {
 				_, _ = io.CopyN(io.Discard, connection, int64(frame[0])<<16|int64(frame[1])<<8|int64(frame[2]))
 				if frame[3] > headers || frame[4]&endStream == 0 {
 					continue
+				}
+				if leave {
+					_ = server.Listener.Close()
 				}
 				if stream := frame[5:]; requests.Add(1) == 1 && !reset { // GOAWAY: no stream was handled
 					_, _ = connection.Write([]byte{0, 0, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
@@ -187,13 +190,18 @@ func TestARequestThatHTTP2DidNotHandleIsRepeatedAFewTimes(t *testing.T) {
 	names := callsOf(t, httptest.NewUnstartedServer(nil), 0)
 	delete(names, "rest") // a GET, which has no body
 	for name := range names {
-		server, requests := brokenHTTP2(t, false)
+		server, requests := brokenHTTP2(t, false, false)
 		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Status != http.StatusNotFound || requests.Load() != 2 {
 			t.Errorf("%s: closed: sent %d times: error = %#v", name, requests.Load(), failure)
 		}
-		server, requests = brokenHTTP2(t, true)
+		server, requests = brokenHTTP2(t, true, false)
 		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Reason != "closed" || requests.Load() != 4 {
 			t.Errorf("%s: reset: sent %d times: error = %#v", name, requests.Load(), failure)
+		}
+		// The repeat is refused, but the endpoint received the first request.
+		server, requests = brokenHTTP2(t, true, true)
+		if failure := failureOf(t, callsOf(t, server, 5*time.Second)[name]()); failure.Reason != "closed" || requests.Load() != 1 {
+			t.Errorf("%s: reset, then refused: sent %d times: error = %#v", name, requests.Load(), failure)
 		}
 	}
 }

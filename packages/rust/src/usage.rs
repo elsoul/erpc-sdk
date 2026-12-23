@@ -96,6 +96,9 @@ impl UsageClient {
     }
 
     /// Gets monthly API key usage.
+    ///
+    /// ERPC refuses an RPC key here with HTTP 401: use `ErpcCloudClient` with an account
+    /// key, which starts with `erpcat_`.
     pub async fn get_monthly_api_key_usage(
         &self,
         params: MonthlyApiKeyUsageParams,

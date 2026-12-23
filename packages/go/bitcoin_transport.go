@@ -468,7 +468,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		return nil, transportError(err, "unable to reach ERPC")
+		return nil, sendError(request, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if response.Body != nil {

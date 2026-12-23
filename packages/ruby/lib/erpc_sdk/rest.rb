@@ -64,6 +64,8 @@ module ERPC
       @transport = transport
     end
 
+    # ERPC refuses an RPC key here with HTTP 401: use a CloudClient with an account
+    # key, which starts with `erpcat_`.
     def get_monthly_api_key_usage(year_month = nil)
       if !year_month.nil? && !YEAR_MONTH.match?(year_month)
         raise ConfigError, "year_month must use YYYY-MM format"

@@ -25,6 +25,11 @@ or later is supported.
 
 ## Quick start
 
+`ERPC_API_KEY` is an RPC key. Create it in the dashboard under
+[Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key from
+Settings > API keys starts with `erpcat_`. It is for ERPC AI and account data, and the
+RPC endpoints refuse it with HTTP 401.
+
 ```ts
 import { createErpcClient } from '@elsoul/erpc-sdk'
 
@@ -529,7 +534,7 @@ continue to use configured RPC and local logic.
 | `erpc.tron.wallet`, `erpc.tron.walletSolidity` | TRON HTTP API |
 | `erpc.sui.grpc` | Sui gRPC-Web |
 | `erpc.account` | ERPC token balance |
-| `erpc.usage` | Masked monthly API-key usage |
+| `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
 `avalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently from the shared `endpoint` option. C-Chain calls
@@ -571,28 +576,22 @@ A subscription ends with its connection, and the client does not subscribe again
 itself. `heads.closed` is a promise that resolves when the subscription ends: after
 `unsubscribe`, after `close`, or when the connection is lost.
 
-Monthly API-key usage is available from the same client:
+## Account data
 
-```ts
-const usage = await erpc.usage.getMonthlyApiKeyUsage({
-  yearMonth: '2026-08',
-})
-```
-
-For scoped ERPC Cloud OAuth access tokens, create a client that cannot receive
-or retain refresh credentials:
+ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on a
+client that has one. Use a key from [Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys),
+which starts with `erpcat_`, in a Cloud client. It cannot receive or retain refresh
+credentials:
 
 ```ts
 import { createErpcCloudClient } from '@elsoul/erpc-sdk'
 
-const cloud = createErpcCloudClient({ accessToken })
-const catalog = await cloud.catalog.list()
-const credit = await cloud.credit.get()
-const resources = await cloud.resources.list()
-const first = resources[0]
-const status = first ? await cloud.resources.getStatus(first.id) : undefined
-const monthlyUsage = await cloud.usage.getMonthlyApiKeyUsage()
+const cloud = createErpcCloudClient({ accessToken: process.env.ERPC_ACCOUNT_KEY! })
+const usage = await cloud.usage.getMonthlyApiKeyUsage({ yearMonth: '2026-08' })
 ```
+
+The server does not have the routes of `cloud.catalog`, `cloud.credit`, and
+`cloud.resources` yet, so those calls fail.
 
 Catalog, credit, and resource results are projected onto documented public
 fields. Interactive login and operating-system keychain storage belong to

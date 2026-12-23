@@ -27,6 +27,8 @@
   again a few times at most, and the call then fails with a transport error whose reason
   is `closed`. Until now it was sent again without a limit until the time ended, and the
   call failed with `context.DeadlineExceeded`.
+- Go: after `net/http` sent a `POST` again, a failed connection has the reason `closed`,
+  not `dns` or `refused`, because the endpoint may have received the first request.
 - Go: on Solana, the EVM chains, and the account APIs, a call whose time ends while its
   answer arrives fails with `context.DeadlineExceeded`, and one that is canceled then
   with `context.Canceled`, as on the other chains. Until now it failed with
@@ -40,6 +42,9 @@
   only reads with `GET`.
 - Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
   that does not set it still works, and its errors have no `retry_after`.
+- Docs: the guides say which key goes where. The client takes an RPC key, and an account
+  key, which starts with `erpcat_`, reads the monthly usage with the Cloud client. Until
+  now they showed `erpc.usage` with an RPC key, which ERPC refuses with HTTP 401.
 
 ## 0.16.1 — 2026-12-23
 

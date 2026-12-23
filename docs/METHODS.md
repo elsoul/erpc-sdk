@@ -733,7 +733,9 @@ getMonthlyApiKeyUsage
 ```
 
 `getMonthlyApiKeyUsage` is exposed as `erpc.usage.getMonthlyApiKeyUsage` and
-returns masked API-key identifiers.
+`cloud.usage.getMonthlyApiKeyUsage`, and returns masked API-key identifiers. ERPC does not
+accept an RPC key for it. Use the Cloud client with an account key, which starts with
+`erpcat_`.
 
 ## Planned after server availability
 
@@ -761,5 +763,5 @@ cloud.resources.getStatus
 cloud.usage.getMonthlyApiKeyUsage
 ```
 
-These entries become production-available with the coordinated Cloud OAuth and
-user API rollout.
+`cloud.usage` works today. The other entries become production-available with the
+coordinated Cloud OAuth and user API rollout.

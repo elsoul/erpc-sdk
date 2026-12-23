@@ -20,6 +20,11 @@ versions.
 
 ## Quick start
 
+`ERPC_API_KEY` is an RPC key. Create it in the dashboard under
+[Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key from
+Settings > API keys starts with `erpcat_`. It is for ERPC AI and account data, and the
+RPC endpoints refuse it with HTTP 401.
+
 ```ruby
 require "erpc_sdk"
 
@@ -464,7 +469,7 @@ unknown, and no authenticated build or funds evidence was collected.
 | `erpc.avalanche.info` | Network upgrade information |
 | `erpc.avalanche.index` | C/P/X block and X transaction indexes |
 | `erpc.account` | Token balance |
-| `erpc.usage` | Masked monthly API-key usage |
+| `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
@@ -513,14 +518,21 @@ After `unsubscribe` or `close`, `each` returns and `next` raises `StopIteration`
 
 ## Cloud reads
 
+ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on
+a client that has one. Use a key from
+[Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
+`erpcat_`, in a Cloud client:
+
 ```ruby
 cloud = ERPC::CloudClient.new(
-  ERPC::CloudClientConfig.new(access_token: access_token)
+  ERPC::CloudClientConfig.new(access_token: ENV.fetch("ERPC_ACCOUNT_KEY"))
 )
 
-offerings = cloud.catalog.list
-resources = cloud.resources.list
+usage = cloud.usage.get_monthly_api_key_usage
 ```
+
+The server does not have the routes of `catalog`, `credit`, and `resources` yet, so those
+calls fail.
 
 Cloud configuration accepts HTTPS endpoints and localhost HTTP endpoints for
 testing. It retains only the access token supplied by the caller and does not
