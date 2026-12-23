@@ -253,6 +253,7 @@ class NearHttpTransport:
             encode_exact_json(body),
             self._timeout,
             options,
+            self._redactions,
         )
         return parse_exact_json(text, _NearIntegerToken)
 

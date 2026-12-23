@@ -2,6 +2,7 @@
 
 require_relative "erpc_sdk/version"
 require_relative "erpc_sdk/errors"
+require_relative "erpc_sdk/failure"
 generated_contract = File.expand_path("erpc_sdk/generated/rpc_network_contract.rb", __dir__)
 require_relative "erpc_sdk/generated/rpc_network_contract" if File.file?(generated_contract)
 require_relative "erpc_sdk/config"

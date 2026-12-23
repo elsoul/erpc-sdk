@@ -5,7 +5,11 @@ use serde::de::DeserializeOwned;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use crate::{ErpcError, Result, error::timeout, rpc::decode_json};
+use crate::{
+    ErpcError, Result,
+    error::{timeout, transport},
+    rpc::decode_json,
+};
 
 pub(crate) type Query = Vec<(String, String)>;
 
@@ -72,7 +76,7 @@ impl RestTransport {
             let body = response
                 .text()
                 .await
-                .map_err(|_| ErpcError::Transport("Unable to read ERPC response".to_owned()))?;
+                .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&body)
         };
         self.run(operation, cancellation).await
@@ -91,7 +95,7 @@ impl RestTransport {
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
-            .map_err(|_| ErpcError::Transport("Unable to reach ERPC".to_owned()))?;
+            .map_err(|error| transport(&error, "Unable to reach ERPC"))?;
         if !response.status().is_success() {
             return Err(ErpcError::Http {
                 status: response.status().as_u16(),

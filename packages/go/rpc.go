@@ -354,11 +354,11 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 		if requestContext.Err() != nil {
 			return requestContext.Err()
 		}
-		return unsentRequestError(request)
+		return unsentRequestError(request, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return &Error{Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode}
+		return httpError(requestContext, response, t.redactionVariants.get())
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<20))
 	if err := decoder.Decode(destination); err != nil {
@@ -368,7 +368,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 }
 
 // unsentRequestError tells a header that net/http refuses from a failed connection.
-func unsentRequestError(request *http.Request) error {
+func unsentRequestError(request *http.Request, err error) error {
 	for name, values := range request.Header {
 		for _, value := range values {
 			if !c1ValidHeaderToken(name) || strings.ContainsFunc(value, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
@@ -376,7 +376,7 @@ func unsentRequestError(request *http.Request) error {
 			}
 		}
 	}
-	return sdkError(ErrorTransport, "unable to reach ERPC")
+	return transportError(err, "unable to reach ERPC")
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {

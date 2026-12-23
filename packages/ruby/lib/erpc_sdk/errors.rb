@@ -17,7 +17,17 @@ module ERPC
   end
   class BatchPolicyError < Error; end
   class InvalidResponseError < Error; end
-  class TransportError < Error; end
+  # No answer arrived. `reason` is "dns", "refused", "unreachable", "closed",
+  # "tls", or nil when it is not known. After "dns" and "refused" the request was
+  # not sent. After "closed" the endpoint may have received it.
+  class TransportError < Error
+    attr_reader :reason
+
+    def initialize(message = nil, reason: nil)
+      @reason = reason
+      super(message)
+    end
+  end
 
   class TimeoutError < TransportError
     attr_reader :timeout
@@ -28,12 +38,17 @@ module ERPC
     end
   end
 
+  # The endpoint answered with a status that is not a success. `reason` is what
+  # the endpoint said, with credentials redacted. `retry_after` is how many
+  # seconds it asks to wait before another request.
   class HttpError < Error
-    attr_reader :status
+    attr_reader :status, :reason, :retry_after
 
-    def initialize(status)
+    def initialize(status, reason: nil, retry_after: nil)
       @status = status
-      super("ERPC returned HTTP status #{status}")
+      @reason = reason
+      @retry_after = retry_after
+      super(["ERPC returned HTTP status #{status}", reason].compact.join(": "))
     end
   end
 

@@ -4,10 +4,10 @@ import {
   ErpcInvalidResponseError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  ErpcTransportError,
-  httpError,
+  hostedRedactionVariants,
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
+import { httpError, transportError } from './failure'
 
 export type QueryValue =
   | boolean
@@ -75,8 +75,7 @@ const normalizeError = (
     error instanceof ErpcAbortedError ||
     error instanceof ErpcHttpError ||
     error instanceof ErpcInvalidResponseError ||
-    error instanceof ErpcTimeoutError ||
-    error instanceof ErpcTransportError
+    error instanceof ErpcTimeoutError
   ) {
     return error
   }
@@ -84,7 +83,7 @@ const normalizeError = (
     return new ErpcTimeoutError(controlled.timeoutMs)
   }
   if (external?.aborted) return new ErpcAbortedError()
-  return new ErpcTransportError('Unable to reach ERPC')
+  return transportError(error)
 }
 
 const applyQuery = (url: URL, query?: Query): void => {
@@ -143,7 +142,12 @@ export class RestTransport {
     const controlled = controlledSignal(this.#timeoutMs, options.signal)
     try {
       const response = await this.#get(path, query, controlled.signal)
-      if (!response.ok) throw httpError(response)
+      if (!response.ok) {
+        throw await httpError(response, {
+          credential: this.#apiKey,
+          variants: hostedRedactionVariants(this.#endpoint, this.#headers),
+        })
+      }
       const text = await response.text()
       try {
         return JSON.parse(text) as TResult

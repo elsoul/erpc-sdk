@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ErrorKind identifies an SDK failure without exposing request credentials.
@@ -32,6 +33,14 @@ type Error struct {
 	// Namespace identifies the unavailable SDK namespace for ErrorNotConfigured.
 	// It is empty for all other error kinds.
 	Namespace string
+	// Reason explains an ErrorHTTP or an ErrorTransport, and is empty if it is
+	// not known. For ErrorHTTP it is what the endpoint said, with credentials
+	// redacted. For ErrorTransport it is "dns", "refused", "unreachable",
+	// "closed", or "tls". After "dns" and "refused" the request was not sent.
+	// After "closed" the endpoint may have received it.
+	Reason string
+	// RetryAfter is how long the endpoint asks to wait before another request.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {

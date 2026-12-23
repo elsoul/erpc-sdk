@@ -129,11 +129,15 @@ module ERPC
       raise NotConfiguredError, @namespace unless @available
       target = join(path)
       result = nil
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @timeout
       Timeout.timeout(@timeout) do
         yielded = false
         @adapter.request_stream(method: :post, url: target, headers: request_headers, body: payload, timeout: @timeout) do |status, chunks, response_headers|
           yielded = true
-          raise HttpError, status unless status.to_i == 200
+          unless status.to_i == 200
+            time_left = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            raise Failure.http(status, chunks, response_headers, @redactions, time_left: time_left)
+          end
           content_types = Array(response_headers && (response_headers["content-type"] || response_headers["Content-Type"])).flatten
           raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil unless content_types.length == 1 && content_types.first.to_s == SUI_GRPC_WEB_CONTENT_TYPE
           result = decoder.call(SuiProto.decode_response(chunks, response_headers, &method(:raise_status)))
@@ -145,8 +149,8 @@ module ERPC
       raise TimeoutError, @timeout, cause: nil
     rescue InvalidResponseError, JsonRpcError, HttpError, NotConfiguredError, ConfigError, TimeoutError, TransportError
       raise
-    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout => error
+      raise Failure.transport(error), cause: nil
     end
 
     private

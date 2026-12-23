@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Mapping
 from typing import Any, cast
@@ -9,6 +10,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 
 import httpx
 
+from ._failure import http_error, transport_error
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_proto import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
@@ -94,9 +96,7 @@ def _frame_length(body: bytes, offset: int) -> int:
 
 def _valid_header_name(value: str) -> bool:
     return bool(value) and all(
-        ("0" <= character <= "9")
-        or ("a" <= character <= "z")
-        or character in "!#$%&'*+-.^_`|~"
+        ("0" <= character <= "9") or ("a" <= character <= "z") or character in "!#$%&'*+-.^_`|~"
         for character in value
     )
 
@@ -164,7 +164,7 @@ async def _read_body(response: httpx.Response) -> bytes:
     chunks: list[bytes] = []
     total = 0
     too_large = False
-    transport = False
+    failure: ErpcTransportError | None = None
     try:
         async for chunk in response.aiter_bytes():
             if total + len(chunk) > SUI_RESPONSE_LIMIT:
@@ -172,10 +172,10 @@ async def _read_body(response: httpx.Response) -> bytes:
                 break
             total += len(chunk)
             chunks.append(chunk)
-    except httpx.HTTPError:
-        transport = True
-    if transport:
-        raise ErpcTransportError("Unable to read Sui gRPC-Web response")
+    except httpx.HTTPError as error:
+        failure = transport_error(error, "Unable to read Sui gRPC-Web response")
+    if failure is not None:
+        raise failure
     if too_large:
         raise ErpcInvalidResponseError("Sui response is too large")
     return b"".join(chunks)
@@ -251,8 +251,9 @@ class SuiGrpcWebTransport:
             raise ErpcNotConfiguredError(self._namespace)
         if len(body) > 1_048_576:
             raise ErpcConfigError("Sui request exceeds 1 MiB")
+        deadline = asyncio.get_running_loop().time() + self._timeout
         answer, headers = await _run_with_deadline(
-            self._send_and_read(method, body), self._timeout, options
+            self._send_and_read(method, body, deadline), self._timeout, options
         )
         # A server that fails before the first frame may send the status as HTTP headers.
         if not answer and "grpc-status" in headers:
@@ -276,7 +277,9 @@ class SuiGrpcWebTransport:
         )
 
     @private_logs
-    async def _send_and_read(self, method: str, body: bytes) -> tuple[bytes, httpx.Headers]:
+    async def _send_and_read(
+        self, method: str, body: bytes, deadline: float
+    ) -> tuple[bytes, httpx.Headers]:
         response: httpx.Response | None = None
         response_bytes: bytes | None = None
         failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError | None = None
@@ -294,7 +297,7 @@ class SuiGrpcWebTransport:
                 stream=True,
             )
             if response.status_code != 200:
-                raise ErpcHttpError(response.status_code)
+                raise await http_error(response, self._redactions, deadline)
             if response.headers.get("content-type") != SUI_GRPC_WEB_CONTENT_TYPE:
                 raise ErpcInvalidResponseError("Sui response content type is invalid")
             response_bytes = await _read_body(response)
@@ -304,8 +307,8 @@ class SuiGrpcWebTransport:
             failure = error
         except ErpcTransportError as error:
             failure = error
-        except HTTP_LIBRARY_ERRORS:
-            failure = ErpcTransportError("Unable to reach Sui gRPC-Web endpoint")
+        except HTTP_LIBRARY_ERRORS as error:
+            failure = transport_error(error, "Unable to reach Sui gRPC-Web endpoint")
         finally:
             await _close_response(response)
         if failure is not None:

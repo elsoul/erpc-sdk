@@ -13,7 +13,7 @@ use url::Url;
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
     config::{hosted_redaction_secrets, redaction_secrets_for_endpoint},
-    error::{invalid_response, rpc_error_with_secrets, timeout},
+    error::{invalid_response, rpc_error_with_secrets, timeout, transport},
     rpc::RequestOptions,
 };
 
@@ -141,7 +141,7 @@ impl SuiGrpcWebTransport {
                 .body(request_body)
                 .send()
                 .await
-                .map_err(|_| ErpcError::Transport(TRANSPORT_SEND_ERROR.to_owned()))?;
+                .map_err(|error| transport(&error, TRANSPORT_SEND_ERROR))?;
             if response.status().as_u16() != 200 {
                 return Err(ErpcError::Http {
                     status: response.status().as_u16(),
@@ -265,7 +265,7 @@ async fn read_bounded_body(response: Response) -> Result<Vec<u8>> {
     let mut stream = response.bytes_stream();
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| ErpcError::Transport(TRANSPORT_READ_ERROR.to_owned()))?;
+        let chunk = chunk.map_err(|error| transport(&error, TRANSPORT_READ_ERROR))?;
         let next_len = body
             .len()
             .checked_add(chunk.len())

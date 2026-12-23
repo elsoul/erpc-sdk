@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 
 from ._exact_json import encode_exact_json
+from ._failure import http_error, transport_error
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .bitcoin_codec import (
@@ -220,7 +221,7 @@ async def _read_stream_text(
     chunks: list[bytes] = []
     byte_count = 0
     invalid = False
-    transport = False
+    failure: ErpcTransportError | None = None
     try:
         async for chunk in response.aiter_bytes():
             next_count = byte_count + len(chunk)
@@ -233,10 +234,10 @@ async def _read_stream_text(
         invalid = True
     except UnicodeDecodeError:
         invalid = True
-    except httpx.HTTPError:
-        transport = True
-    if transport:
-        raise ErpcTransportError()
+    except httpx.HTTPError as error:
+        failure = transport_error(error)
+    if failure is not None:
+        raise failure
     if invalid:
         raise ErpcInvalidResponseError()
     body = b"".join(chunks)
@@ -259,7 +260,12 @@ async def _close_response(response: httpx.Response | None) -> None:
 
 @private_logs
 async def _send_and_read(
-    http_client: httpx.AsyncClient, url: str, headers: httpx.Headers, body: bytes
+    http_client: httpx.AsyncClient,
+    url: str,
+    headers: httpx.Headers,
+    body: bytes,
+    redactions: Iterable[str],
+    deadline: float,
 ) -> str:
     response: httpx.Response | None = None
     response_text: str | None = None
@@ -268,14 +274,14 @@ async def _send_and_read(
         request = httpx.Request("POST", url, headers=headers, content=body)
         response = await http_client.send(request, auth=None, follow_redirects=False, stream=True)
         if not response.is_success:
-            raise ErpcHttpError(response.status_code)
+            raise await http_error(response, redactions, deadline)
         response_text = await _read_stream_text(
             response, max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
         )
     except (ErpcHttpError, ErpcInvalidResponseError, ErpcTransportError) as error:
         failure = error
-    except HTTP_LIBRARY_ERRORS:
-        failure = ErpcTransportError()
+    except HTTP_LIBRARY_ERRORS as error:
+        failure = transport_error(error)
     finally:
         await _close_response(response)
     if failure is not None:
@@ -292,10 +298,12 @@ async def _post_once(
     body: bytes,
     timeout: float,
     options: RequestOptions,
+    redactions: Iterable[str],
 ) -> str:
     """Send one JSON body once, without following a redirect, and return the answer's text."""
+    deadline = asyncio.get_running_loop().time() + timeout
     text = await _run_with_deadline(
-        _send_and_read(http_client, url, headers, body), timeout, options
+        _send_and_read(http_client, url, headers, body, redactions, deadline), timeout, options
     )
     return cast(str, text)
 
@@ -436,6 +444,7 @@ class BitcoinHttpTransport:
             encode_exact_json(body),
             self._timeout,
             options,
+            self._redactions,
         )
         return parse_bitcoin_response(text)
 

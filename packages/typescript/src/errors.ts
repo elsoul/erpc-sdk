@@ -258,28 +258,47 @@ export class ErpcNotConfiguredError extends ErpcError {
   }
 }
 
+/**
+ * Why no answer arrived. After `dns` and `refused` the request was not sent.
+ * After `closed` the endpoint may have received it.
+ */
+export type ErpcTransportReason = 'closed' | 'dns' | 'refused' | 'tls' | 'unreachable'
+
 export class ErpcTransportError extends ErpcError {
-  constructor(message: string, options?: ErrorOptions) {
+  /** Set when the runtime says why. Browsers do not. */
+  readonly reason?: ErpcTransportReason
+
+  constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason }) {
     super('ERPC_TRANSPORT', message, options)
     this.name = 'ErpcTransportError'
+    if (options?.reason !== undefined) this.reason = options.reason
   }
+}
+
+export interface ErpcHttpErrorDetail {
+  readonly reason?: string
+  readonly retryAfterMs?: number
 }
 
 export class ErpcHttpError extends ErpcError {
   readonly status: number
+  /** What the endpoint said, with credentials redacted. */
+  readonly reason?: string
+  /** How long the endpoint asks to wait before another request. */
+  readonly retryAfterMs?: number
 
-  constructor(status: number, message = `ERPC request failed with HTTP ${status}`) {
+  constructor(
+    status: number,
+    message = `ERPC request failed with HTTP ${status}`,
+    { reason, retryAfterMs }: ErpcHttpErrorDetail = {},
+  ) {
     super('ERPC_HTTP', message)
     this.name = 'ErpcHttpError'
     this.status = status
+    if (reason !== undefined) this.reason = reason
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs
   }
 }
-
-/** Browsers hide the status of a redirect that is not followed: it reads as 0. */
-export const httpError = ({ status }: Response): ErpcHttpError =>
-  status === 0
-    ? new ErpcHttpError(status, 'ERPC answered with a redirect, which is not followed')
-    : new ErpcHttpError(status)
 
 export class ErpcTimeoutError extends ErpcError {
   readonly timeoutMs: number

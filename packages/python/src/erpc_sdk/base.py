@@ -143,7 +143,13 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
         except (TypeError, ValueError):
             raise ErpcInvalidResponseError() from None
         text = await _post_once(
-            self._client, endpoint, self._request_headers, raw_body, self._timeout, options
+            self._client,
+            endpoint,
+            self._request_headers,
+            raw_body,
+            self._timeout,
+            options,
+            self._redactions,
         )
         parse_error: ErpcInvalidResponseError | None = None
         try:

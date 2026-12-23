@@ -8,6 +8,7 @@ same libraries logs as before.
 from __future__ import annotations
 
 import logging
+import ssl
 from collections.abc import Callable, Coroutine
 from contextvars import ContextVar
 from functools import wraps
@@ -32,7 +33,8 @@ _HTTP_LOGGERS = (
 
 # What the HTTP library raises for a request it cannot build or send. The text or
 # the attributes may hold a header or the URL, so an SDK error replaces it.
-HTTP_LIBRARY_ERRORS = (httpx.HTTPError, httpx.InvalidURL, ValueError)
+# An older httpcore lets the error of a failed TLS handshake through.
+HTTP_LIBRARY_ERRORS = (httpx.HTTPError, httpx.InvalidURL, ValueError, ssl.SSLError)
 
 _sending: ContextVar[bool] = ContextVar("erpc_sdk_sending", default=False)
 

@@ -5,11 +5,9 @@ import {
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  ErpcTransportError,
   directRedactionVariants,
   hostedRedactionVariants,
   redactJsonRpcError,
-  httpError,
 } from '../errors'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
 import { SUI_RPC_V2_METHODS } from '../generated/sui_rpc_v2'
@@ -18,6 +16,7 @@ import {
   SUI_TRAILER_LIMIT,
 } from './sui-proto'
 import type { RpcSendOptions } from '../rpc/types'
+import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
 
 export const SUI_GRPC_WEB_CONTENT_TYPE = 'application/grpc-web+proto'
@@ -268,8 +267,7 @@ export class SuiGrpcWebTransport {
         redirect: 'manual',
       })
       if (response.status !== 200) {
-        try { await response.body?.cancel() } catch { /* preserve HTTP category */ }
-        throw httpError(response)
+        throw await httpError(response, { credential: this.#apiKey, variants: this.#redactionVariants })
       }
       const contentType = response.headers.get('content-type')
       if (contentType !== SUI_GRPC_WEB_CONTENT_TYPE) {
@@ -294,7 +292,7 @@ export class SuiGrpcWebTransport {
       ) throw error
       if (controlled.timedOut()) throw new ErpcTimeoutError(this.#timeoutMs)
       if (options.signal?.aborted) throw new ErpcAbortedError()
-      throw new ErpcTransportError('Unable to reach Sui gRPC-Web endpoint')
+      throw transportError(error, 'Unable to reach Sui gRPC-Web endpoint')
     } finally { controlled.cleanup() }
   }
 

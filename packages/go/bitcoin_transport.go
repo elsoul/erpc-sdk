@@ -468,13 +468,13 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		return nil, sdkError(ErrorTransport, "unable to reach ERPC")
+		return nil, transportError(err, "unable to reach ERPC")
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if response.Body != nil {
-			_ = response.Body.Close()
+			defer response.Body.Close()
 		}
-		return nil, &Error{Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode}
+		return nil, httpError(requestContext, response, transport.redactionVariants.get())
 	}
 	if response.Body == nil {
 		return nil, bitcoinInvalidResponse()
@@ -488,7 +488,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		if err == errC1BodyLimit || err == errC1InvalidUTF8 {
 			return nil, bitcoinInvalidResponse()
 		}
-		return nil, sdkError(ErrorTransport, "unable to read ERPC response")
+		return nil, transportError(err, "unable to read ERPC response")
 	}
 	return body, nil
 }

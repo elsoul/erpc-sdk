@@ -507,7 +507,7 @@ async fn unavailable_namespace_and_lifecycle_errors_use_existing_categories() {
     Mock::given(method("POST"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_delay(Duration::from_millis(250))
+                .set_delay(Duration::from_secs(5))
                 .set_body_json(json!({"jsonrpc":"2.0","id":1,"result":status_fixture()})),
         )
         .expect(1)
@@ -516,7 +516,7 @@ async fn unavailable_namespace_and_lifecycle_errors_use_existing_categories() {
     let timeout_client = ErpcClient::new(
         ErpcClientConfig::for_rpc()
             .with_near_rpc(timeout_server.uri())
-            .with_timeout(Duration::from_millis(40)),
+            .with_timeout(Duration::from_millis(500)),
     )
     .unwrap();
     assert!(matches!(

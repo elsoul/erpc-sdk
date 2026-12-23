@@ -19,10 +19,7 @@ import (
 
 const SuiGRPCWebContentType = "application/grpc-web+proto"
 
-var (
-	errSuiBodyLimit = errors.New("sui response body limit")
-	errSuiBodyRead  = errors.New("sui response body read")
-)
+var errSuiBodyLimit = errors.New("sui response body limit")
 
 type SuiGRPCWebEndpointConfig struct {
 	BaseURL string
@@ -171,14 +168,14 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		return nil, sdkError(ErrorTransport, "unable to reach ERPC")
+		return nil, transportError(err, "unable to reach ERPC")
 	}
 	if response.Body == nil {
 		return nil, bitcoinInvalidResponse()
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, &Error{Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode}
+		return nil, httpError(requestContext, response, transport.redactions.get())
 	}
 	contentTypes := response.Header.Values("Content-Type")
 	if len(contentTypes) != 1 || contentTypes[0] != SuiGRPCWebContentType {
@@ -189,10 +186,10 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		if err == errSuiBodyRead {
-			return nil, sdkError(ErrorTransport, "unable to read Sui response")
+		if err == errSuiBodyLimit {
+			return nil, bitcoinInvalidResponse()
 		}
-		return nil, bitcoinInvalidResponse()
+		return nil, transportError(err, "unable to read Sui response")
 	}
 	// A server that fails before the first frame may send the status as HTTP headers.
 	if code := response.Header.Values("Grpc-Status"); len(body) == 0 && len(code) > 0 {
@@ -257,7 +254,7 @@ func suiReadBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte
 				if result.err == io.EOF {
 					return output.Bytes(), nil
 				}
-				return nil, errSuiBodyRead
+				return nil, result.err
 			}
 		}
 	}

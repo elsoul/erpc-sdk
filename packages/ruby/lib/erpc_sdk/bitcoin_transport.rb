@@ -214,7 +214,9 @@ module ERPC
           timeout: remaining(deadline)
         ) do |status, chunks, response_headers|
           consumed = true
-          raise HttpError, status unless status.to_i.between?(200, 299)
+          unless status.to_i.between?(200, 299)
+            raise Failure.http(status, chunks, response_headers, @redactions, time_left: remaining(deadline))
+          end
 
           encoded = non_identity_content_encoding?(response_headers)
           text, close_resource = read_chunks(
@@ -226,7 +228,9 @@ module ERPC
 
         unless consumed
           status, chunks, close_resource = unpack_stream_response(result)
-          raise HttpError, status unless status.to_i.between?(200, 299)
+          unless status.to_i.between?(200, 299)
+            raise Failure.http(status, chunks, nil, @redactions, time_left: remaining(deadline))
+          end
 
           text = read_chunks(chunks, deadline).first
         end
@@ -238,8 +242,8 @@ module ERPC
       raise
     rescue ConfigError, TimeoutError, TransportError
       raise
-    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
-      raise TransportError, "Unable to reach ERPC", cause: nil
+    rescue *HTTP_LIBRARY_ERRORS, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout => error
+      raise Failure.transport(error), cause: nil
     ensure
       close_stream(close_resource)
     end
@@ -264,9 +268,9 @@ module ERPC
           buffer << bytes
           total += bytes.bytesize
         end
-        if expected_bytes && total != expected_bytes
-          raise TransportError, "Unable to reach ERPC", cause: nil
-        end
+        # Net::HTTP does not report a connection that is cut inside such an answer.
+        raise Failure.transport(EOFError.new), cause: nil if expected_bytes && total != expected_bytes
+
         buffer.force_encoding(Encoding::UTF_8)
         unless buffer.valid_encoding?
           raise InvalidResponseError.new("ERPC returned an invalid Bitcoin response"), cause: nil

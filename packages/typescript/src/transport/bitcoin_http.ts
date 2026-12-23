@@ -6,8 +6,6 @@ import {
   ErpcInvalidResponseError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  ErpcTransportError,
-  httpError,
 } from '../errors'
 import { BITCOIN_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import { RPC_NETWORK_CONTRACT } from '../generated/rpc_network_contract'
@@ -23,6 +21,7 @@ import {
 import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
 import { endpointWithPath } from '../config'
 import { sendBatch } from './batch'
+import { httpError, transportError } from './failure'
 import { wrapFetch } from './fetch'
 import { requestJson } from './request_json'
 
@@ -303,12 +302,10 @@ export class BitcoinHttpTransport {
         redirect: 'manual',
       })
       if (!response.ok) {
-        try {
-          await response.body?.cancel()
-        } catch {
-          // Preserve the stable HTTP error category.
-        }
-        throw httpError(response)
+        throw await httpError(response, {
+          credential: this.#direct ? undefined : this.#apiKey,
+          variants: this.#redactionVariants,
+        })
       }
       const text = await readResponseBody(response, controlled.signal)
       return decodeBitcoinJson(text)
@@ -321,7 +318,7 @@ export class BitcoinHttpTransport {
       }
       if (controlled.timedOut()) throw new ErpcTimeoutError(this.#timeoutMs)
       if (options.signal?.aborted) throw new ErpcAbortedError()
-      throw new ErpcTransportError('Unable to reach ERPC')
+      throw transportError(error)
     } finally {
       controlled.cleanup()
     }

@@ -23,7 +23,7 @@ use url::Url;
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
     config::{endpoint_with_path, hosted_redaction_secrets, origin, redaction_secrets_for_headers},
-    error::{invalid_response, rpc_error_with_secrets, timeout},
+    error::{invalid_response, rpc_error_with_secrets, timeout, transport},
     generated::documented_rpc_methods::BITCOIN_BATCH_LIMIT,
 };
 
@@ -440,7 +440,7 @@ impl HttpJsonRpcTransport {
                 .json(body)
                 .send()
                 .await
-                .map_err(|_| ErpcError::Transport("Unable to reach ERPC".to_owned()))?;
+                .map_err(|error| transport(&error, "Unable to reach ERPC"))?;
             if !response.status().is_success() {
                 return Err(ErpcError::Http {
                     status: response.status().as_u16(),
@@ -449,7 +449,7 @@ impl HttpJsonRpcTransport {
             let text = response
                 .text()
                 .await
-                .map_err(|_| ErpcError::Transport("Unable to read ERPC response".to_owned()))?;
+                .map_err(|error| transport(&error, "Unable to read ERPC response"))?;
             decode_json(&text)
         };
         let timed = tokio::time::timeout(self.timeout, operation);
