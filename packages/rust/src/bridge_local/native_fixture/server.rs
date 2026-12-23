@@ -7,6 +7,9 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers::m
 
 use super::mutation::{mutate_rpc_body, mutate_source_body, mutation};
 
+/// The delay of an answer that no client waits for.
+const NO_ANSWER: Duration = Duration::from_secs(5);
+
 #[derive(Clone, Debug)]
 struct RpcResponse {
     status: u16,
@@ -76,7 +79,7 @@ pub(super) async fn start_source_server(
             .and_then(Value::as_str),
         Some("source-swap-timeout" | "source-swap-abort")
     ) {
-        response = response.set_delay(Duration::from_millis(250));
+        response = response.set_delay(NO_ANSWER);
     }
     Mock::given(method("GET"))
         .respond_with(response)
@@ -117,7 +120,7 @@ pub(super) async fn start_rpc_server(fixture: &Value, case: &Value) -> Option<Mo
         .respond_with(RpcResponder {
             responses,
             delay: (event == Some("rpc-timeout") || event == Some("rpc-abort"))
-                .then_some(Duration::from_millis(250)),
+                .then_some(NO_ANSWER),
         })
         .mount(&server)
         .await;

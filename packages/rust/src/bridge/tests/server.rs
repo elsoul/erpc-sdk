@@ -11,6 +11,9 @@ use tokio::{
 
 use crate::bridge::http::MAX_RESPONSE_BYTES;
 
+/// How long the server waits for a client that should give up.
+const NO_ANSWER: Duration = Duration::from_secs(5);
+
 async fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Map<String, Value>)> {
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 8192];
@@ -119,7 +122,9 @@ pub(super) async fn start_provider_server(
             }).collect::<Map<_, _>>(),
         })];
         if case_id == "quote-timeout" || case_id == "quote-aborted" {
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            // The client gives up and closes the connection. One that does not
+            // is cut off here, and gets another error than the case expects.
+            let _ = tokio::time::timeout(NO_ANSWER, stream.read(&mut [0])).await;
             return captured;
         }
         let response_body = if body.as_deref() == Some("__SYNTHETIC_BODY_EXCEEDS_1MIB__") {

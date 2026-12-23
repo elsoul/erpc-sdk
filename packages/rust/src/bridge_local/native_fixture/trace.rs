@@ -8,7 +8,7 @@ use url::Url;
 use wiremock::{MockServer, Request};
 
 pub(super) async fn wait_for_requests(server: &MockServer, expected: usize) -> Vec<Request> {
-    for _ in 0..100 {
+    for _ in 0..1_000 {
         if let Some(requests) = server.received_requests().await {
             if requests.len() >= expected {
                 return requests;

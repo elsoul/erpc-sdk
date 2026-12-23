@@ -11,7 +11,6 @@ use std::{collections::HashMap, time::Duration};
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use wiremock::MockServer;
 
@@ -226,7 +225,8 @@ async fn run_case(
         bridge_config = bridge_config.with_builder_api_key(key);
     }
     if event == Some("source-swap-timeout") || event == Some("rpc-timeout") {
-        bridge_config = bridge_config.with_timeout(Duration::from_millis(5));
+        // The request has to arrive in this time, on a busy machine too.
+        bridge_config = bridge_config.with_timeout(Duration::from_millis(300));
     }
     let client = MayanSwiftV2BridgeClient::new(bridge_config)
         .expect("local fixture client")
@@ -241,7 +241,7 @@ async fn run_case(
                     .prepare_source_swap_with(context, Some(&task_cancellation))
                     .await
             });
-            sleep(Duration::from_millis(20)).await;
+            wait_for_requests(&source_server.as_ref().expect("source server").0, 1).await;
             cancellation.cancel();
             outcome(task.await.expect("aborted local preparation"))
         } else {
@@ -265,7 +265,7 @@ async fn run_case(
                     .build_local_unsigned_with(request, Some(&task_cancellation))
                     .await
             });
-            sleep(Duration::from_millis(20)).await;
+            wait_for_requests(rpc_server.as_ref().expect("RPC server"), 1).await;
             cancellation.cancel();
             outcome(task.await.expect("aborted local build"))
         } else {

@@ -16,6 +16,10 @@ use crate::bridge::{
     },
 };
 
+/// How long a client waits for an answer that never comes. Its request has to
+/// arrive in this time, on a busy machine too.
+const GIVE_UP: Duration = Duration::from_millis(300);
+
 fn apply_quote_mutation(
     mut quote: MayanSwiftV2Quote,
     mutation: Option<&Value>,
@@ -93,7 +97,7 @@ fn bridge_config(
         config = config.with_minimum_quote_validity_seconds(seconds);
     }
     if case["caseId"] == "quote-timeout" {
-        config = config.with_timeout(Duration::from_millis(20));
+        config = config.with_timeout(GIVE_UP);
     }
     config
 }
@@ -179,7 +183,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
                         .quote_exact_input_with(request, Some(&task_cancellation))
                         .await
                 });
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                tokio::time::sleep(GIVE_UP).await;
                 cancellation.cancel();
                 task.await.expect("aborted quote task")
             } else {
