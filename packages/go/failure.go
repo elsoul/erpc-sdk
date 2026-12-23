@@ -97,8 +97,10 @@ func transportError(err error, message string) error {
 		return known("tls", "the TLS connection failed")
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE),
-		// net/http does not export this one.
-		strings.HasSuffix(err.Error(), "server closed idle connection"):
+		// net/http does not export these. The last two are HTTP/2: a reset of one
+		// request, and the end of the connection.
+		strings.HasSuffix(err.Error(), "server closed idle connection"),
+		strings.Contains(err.Error(), "stream error: "), strings.Contains(err.Error(), " GOAWAY"):
 		return known("closed", "the connection was closed before the answer was complete")
 	}
 	return sdkError(ErrorTransport, message)

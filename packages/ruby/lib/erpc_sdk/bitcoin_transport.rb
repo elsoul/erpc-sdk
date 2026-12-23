@@ -268,7 +268,7 @@ module ERPC
           buffer << bytes
           total += bytes.bytesize
         end
-        # Net::HTTP does not report a connection that is cut inside such an answer.
+        # An HTTP adapter of the caller may not report a connection that is cut.
         raise Failure.transport(EOFError.new), cause: nil if expected_bytes && total != expected_bytes
 
         buffer.force_encoding(Encoding::UTF_8)

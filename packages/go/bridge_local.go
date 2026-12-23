@@ -1916,7 +1916,7 @@ func localSourceSwapURL(base *url.URL, chain string, params [][2]string) *url.UR
 	return &copyURL
 }
 
-func localHTTPResponseBody(ctx context.Context, response *http.Response, timeout time.Duration, maxBytes int) (string, error) {
+func localHTTPResponseBody(ctx context.Context, response *http.Response, readFailure BridgeErrorCode, maxBytes int) (string, error) {
 	if response == nil || response.Body == nil {
 		return "", errors.New("response")
 	}
@@ -1929,8 +1929,7 @@ func localHTTPResponseBody(ctx context.Context, response *http.Response, timeout
 			}
 			return "", bridgeError(BridgeAborted)
 		}
-		_ = timeout
-		return "", errors.New("body")
+		return "", localError(readFailure)
 	}
 	if len(data) > maxBytes {
 		return "", errors.New("body")
@@ -1978,7 +1977,7 @@ func localFetchSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRuntime
 		}
 		return "", nil, bridgeHTTPError(BridgeProviderHTTP, response.StatusCode)
 	}
-	body, err := localHTTPResponseBody(requestContext, response, runtime.client.config.get().timeout, localMaxLocalResponseBytes)
+	body, err := localHTTPResponseBody(requestContext, response, BridgeProviderTransport, localMaxLocalResponseBytes)
 	if err != nil {
 		if bridgeCode(err) != "" {
 			return "", nil, err
@@ -2140,7 +2139,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 	requestContext, cancel := context.WithTimeout(ctx, runtime.client.config.get().timeout)
 	defer cancel()
 	body := localRPCRequestBody(method, params)
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
+	request, err := newRequest(requestContext, http.MethodPost, config.Endpoint.String(), strings.NewReader(body))
 	if err != nil {
 		return nil, localError(BridgeSourceRPCInvalidResponse)
 	}
@@ -2177,7 +2176,7 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 		}
 		return nil, localError(BridgeSourceRPCTransport)
 	}
-	responseBody, err := localHTTPResponseBody(requestContext, response, runtime.client.config.get().timeout, localMaxLocalResponseBytes)
+	responseBody, err := localHTTPResponseBody(requestContext, response, BridgeSourceRPCTransport, localMaxLocalResponseBytes)
 	if err != nil {
 		if bridgeCode(err) != "" {
 			return nil, err

@@ -1649,7 +1649,7 @@ func (c *MayanSwiftV2BridgeClient) providerJSON(ctx context.Context, endpoint *u
 	if body != "" {
 		reader = strings.NewReader(body)
 	}
-	request, err := http.NewRequestWithContext(requestContext, method, endpoint.String(), reader)
+	request, err := newRequest(requestContext, method, endpoint.String(), reader)
 	if err != nil {
 		return bridgeProviderResponse{}, bridgeError(BridgeProviderTransport)
 	}

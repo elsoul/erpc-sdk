@@ -307,39 +307,21 @@ module ERPC
       uri = URI.parse(url)
       request = request_class(method).new(uri.request_uri, headers)
       request.body = body unless body.nil?
-      response = nil
       response_body = String.new(encoding: Encoding::BINARY)
-      start(uri, timeout) do |http|
-        http.request(request) do |candidate|
-          response = candidate
-          candidate.read_body do |chunk|
-            response_body << chunk.b
-            raise MayanBridgeBodyTooLarge if response_body.bytesize > @max_response_bytes
-          end
-        end
+      response = Exchange.run(uri, request, timeout) do |chunk|
+        response_body << chunk.b
+        raise MayanBridgeBodyTooLarge if response_body.bytesize > @max_response_bytes
       end
       HttpResponse.new(status: response.code.to_i, body: response_body)
     rescue MayanBridgeBodyTooLarge
       raise
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
-    rescue IOError, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError, URI::InvalidURIError
+    rescue *HTTP_LIBRARY_ERRORS, URI::InvalidURIError
       raise TransportError, "Unable to reach bridge provider", cause: nil
     end
 
     private
-
-    def start(uri, timeout, &block)
-      Net::HTTP.start(
-        uri.host,
-        uri.port,
-        use_ssl: uri.scheme == "https",
-        open_timeout: timeout,
-        read_timeout: timeout,
-        write_timeout: timeout,
-        &block
-      )
-    end
 
     def request_class(method)
       { get: Net::HTTP::Get, post: Net::HTTP::Post }.fetch(method.to_sym)

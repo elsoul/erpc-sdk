@@ -166,6 +166,25 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return t
 }
 
+// newRequest limits how often net/http repeats a request with a body. It has to repeat
+// one that an HTTP/2 endpoint did not handle because it closes the connection, but after
+// a reset with PROTOCOL_ERROR it repeats without a limit. It can ask for the body twice
+// for one repeat, so this allows three repeats or more, and never more than six.
+func newRequest(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
+	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err != nil || request.GetBody == nil {
+		return request, err
+	}
+	again, asked := request.GetBody, 0
+	request.GetBody = func() (io.ReadCloser, error) {
+		if asked++; asked > 6 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return again()
+	}
+	return request, nil
+}
+
 // withoutRedirects copies a client so that a redirect answer is returned as it
 // is. The supplied client is not changed.
 func withoutRedirects(client *http.Client) *http.Client {
@@ -340,7 +359,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	}
 	requestContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
+	request, err := newRequest(requestContext, http.MethodPost, u.String(), bytes.NewReader(payload))
 	if err != nil {
 		return sdkError(ErrorConfig, "unable to create RPC request")
 	}
@@ -360,11 +379,37 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return httpError(requestContext, response, t.redactionVariants.get())
 	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<20))
-	if err := decoder.Decode(destination); err != nil {
-		return sdkError(ErrorInvalidResponse, "ERPC returned malformed JSON")
+	return decodeResponse(requestContext, response.Body, destination)
+}
+
+// decodeResponse tells an answer that did not arrive in full from one that is
+// not JSON.
+func decodeResponse(ctx context.Context, body io.Reader, destination any) error {
+	reader := &errorReader{reader: io.LimitReader(body, 16<<20)}
+	switch err := json.NewDecoder(reader).Decode(destination); {
+	case err == nil:
+		return nil
+	case reader.err == nil:
+		return malformedJSON()
+	case ctx.Err() != nil:
+		return ctx.Err()
+	default:
+		return transportError(reader.err, "unable to read ERPC response")
 	}
-	return nil
+}
+
+// errorReader keeps the error of a read, which encoding/json does not always return.
+type errorReader struct {
+	reader io.Reader
+	err    error
+}
+
+func (r *errorReader) Read(buffer []byte) (int, error) {
+	count, err := r.reader.Read(buffer)
+	if err != nil && err != io.EOF {
+		r.err = err
+	}
+	return count, err
 }
 
 // unsentRequestError tells a header that net/http refuses from a failed connection.
