@@ -23,7 +23,10 @@ use crate::{
         BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient,
         normalize_evm_address,
     },
-    shared::encoding::{decode_base64, encode_base58},
+    shared::{
+        encoding::{decode_base64, encode_base58},
+        http::http_client,
+    },
 };
 
 #[derive(Clone, Debug)]
@@ -44,6 +47,7 @@ fn safe_json_u64(value: Option<&Value>) -> BridgeResult<u64> {
 }
 
 async fn fetch_solana_multiple_accounts(
+    http: &reqwest::Client,
     endpoint: &RpcEndpointConfig,
     addresses: &[String],
     min_context_slot: u64,
@@ -56,6 +60,7 @@ async fn fetch_solana_multiple_accounts(
         "[{address_json},{{\"encoding\":\"base64\",\"commitment\":\"confirmed\",\"minContextSlot\":{min_context_slot}}}]"
     );
     fetch_rpc_result(
+        http,
         endpoint,
         "getMultipleAccounts",
         &params,
@@ -80,8 +85,12 @@ pub(super) async fn fetch_source_rpc(
     cancellation: Option<&CancellationToken>,
 ) -> BridgeResult<SourceRpcResult> {
     let endpoint = source_rpc_endpoint_config(client, facts)?;
+    // The calls of one build share a connection. The next build opens its own,
+    // so that it does not write to one that the node has closed.
+    let http = http_client().map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
     if facts.source_chain_id == ETHEREUM_CHAIN_ID {
         let chain_id = fetch_rpc_result(
+            &http,
             &endpoint,
             "eth_chainId",
             "[]",
@@ -110,6 +119,7 @@ pub(super) async fn fetch_source_rpc(
                     .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?
             );
             let bytecode = fetch_rpc_result(
+                &http,
                 &endpoint,
                 "eth_getCode",
                 &params,
@@ -143,6 +153,7 @@ pub(super) async fn fetch_source_rpc(
     }
 
     let genesis_hash = fetch_rpc_result(
+        &http,
         &endpoint,
         "getGenesisHash",
         "[]",
@@ -157,6 +168,7 @@ pub(super) async fn fetch_source_rpc(
         return Err(local_error(BridgeErrorCode::SourceRpcInvalidResponse));
     }
     let blockhash_result = fetch_rpc_result(
+        &http,
         &endpoint,
         "getLatestBlockhash",
         "[{\"commitment\":\"confirmed\"}]",
@@ -196,6 +208,7 @@ pub(super) async fn fetch_source_rpc(
         return Err(local_error(BridgeErrorCode::SourceRpcInvalidResponse));
     }
     let accounts = fetch_solana_multiple_accounts(
+        &http,
         &endpoint,
         &alt_addresses,
         blockhash_slot,

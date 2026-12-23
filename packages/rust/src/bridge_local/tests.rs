@@ -2,6 +2,7 @@
 //! addresses, and lookup tables.
 
 mod build;
+mod connection;
 
 use serde_json::Value;
 
