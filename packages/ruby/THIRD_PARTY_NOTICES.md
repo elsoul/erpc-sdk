@@ -7,7 +7,8 @@ Copyright (c) Mysten Labs, Inc.
 Copyright 2008 Google Inc. All rights reserved.
 
 This package also contains a modified, handwritten bounded Sui gRPC-Web
-schema projection in `lib/erpc_sdk/sui_proto.rb`, under Apache-2.0 and the
+schema projection in `lib/erpc_sdk/sui_proto.rb` and
+`lib/erpc_sdk/sui_proto/wire.rb`, under Apache-2.0 and the
 Google Timestamp BSD-3-Clause terms. It implements only the three read-only
 unary methods and selected message fields described by the pinned
 MystenLabs/sui-apis commit
