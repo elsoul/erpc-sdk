@@ -4,6 +4,16 @@
 # capability list and the token catalog.
 
 module ERPC
+  module BridgeCapabilities
+    def self.records
+      parsed = JSON.parse(BRIDGE_CAPABILITIES_JSON)
+      parsed.is_a?(Array) ? parsed : []
+    rescue JSON::ParserError
+      []
+    end
+  end
+  private_constant :BridgeCapabilities
+
   class MayanSwiftV2BridgeClient
     private
 
@@ -78,15 +88,8 @@ module ERPC
         token[:standard] == standard && token[:decimals] == 6
     end
 
-    def capability_records
-      parsed = JSON.parse(BRIDGE_CAPABILITIES_JSON)
-      parsed.is_a?(Array) ? parsed : []
-    rescue JSON::ParserError
-      []
-    end
-
     def validate_capability(facts)
-      capability = capability_records.find do |entry|
+      capability = BridgeCapabilities.records.find do |entry|
         entry.is_a?(Hash) && entry["bridgeCapabilityId"] == facts.bridge_capability_id &&
           entry["sourceChainId"] == facts.source_chain_id && entry["destinationChainId"] == facts.destination_chain_id &&
           entry["sourceTokenDeploymentId"] == facts.source_token_deployment_id &&
@@ -118,7 +121,7 @@ module ERPC
         "status" => "active"
       }
       fail_bridge(BridgeErrorCode::UNSUPPORTED_ROUTE) unless strict_equal?(capability, expected)
-      deep_freeze(capability)
+      Nested.deep_freeze(capability)
     end
 
     def validate_route(value)

@@ -310,14 +310,7 @@ module ERPC
     end
 
     def check_aborted(options)
-      cancelled = if options.is_a?(Hash)
-                    options[:cancelled] || options["cancelled"] || options[:aborted] || options["aborted"]
-                  elsif options.respond_to?(:cancelled?)
-                    options.cancelled?
-                  elsif options.respond_to?(:aborted?)
-                    options.aborted?
-                  end
-      fail_bridge(BridgeErrorCode::ABORTED) if cancelled
+      fail_bridge(BridgeErrorCode::ABORTED) if Cancellation.requested?(options)
     end
   end
 end

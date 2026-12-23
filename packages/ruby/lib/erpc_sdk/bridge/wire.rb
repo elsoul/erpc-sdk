@@ -8,34 +8,12 @@ module ERPC
 
     def base58_decode(value, expected_bytes, code)
       text = require_string(value, code)
-      fail_bridge(code) if text.empty? || text.length > expected_bytes * 2 || text.each_char.any? { |char| !BASE58_INDEX.key?(char) }
-      number = 0
-      text.each_char { |char| number = number * 58 + BASE58_INDEX.fetch(char) }
-      if number.zero?
-        raw = ""
-      else
-        hex = number.to_s(16)
-        hex = "0#{hex}" if hex.length.odd?
-        raw = [hex].pack("H*")
-      end
-      leading_zeroes = text[/\A1*/].to_s.length
-      result = ("\0" * leading_zeroes) + raw
-      fail_bridge(code) unless result.bytesize == expected_bytes && base58_encode(result) == text
+      fail_bridge(code) if text.empty? || text.length > expected_bytes * 2 || !Base58.text?(text)
+      result = Base58.decode(text)
+      fail_bridge(code) unless result.bytesize == expected_bytes && Base58.encode(result) == text
       result
     rescue ArgumentError
       fail_bridge(code)
-    end
-
-    def base58_encode(bytes)
-      leading_zeroes = bytes.bytes.take_while(&:zero?).length
-      number = bytes.empty? ? 0 : bytes.unpack1("H*").to_i(16)
-      return "1" * leading_zeroes if number.zero?
-      chars = []
-      while number.positive?
-        number, remainder = number.divmod(58)
-        chars << BASE58_ALPHABET[remainder]
-      end
-      ("1" * leading_zeroes) + chars.reverse.join
     end
 
     def decode_base64(value, code)

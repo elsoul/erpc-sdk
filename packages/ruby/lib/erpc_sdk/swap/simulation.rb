@@ -66,7 +66,7 @@ module ERPC
         amounts[1] >= minimum_amount_out
 
       assert_execution_deadline(execution, state.initial.timestamp, execution_current_time)
-      deep_freeze(
+      Nested.deep_freeze(
         "simulationKind" => "evm-call",
         "preparation" => preparation,
         "snapshot" => preparation.fetch("quote").fetch("snapshot"),

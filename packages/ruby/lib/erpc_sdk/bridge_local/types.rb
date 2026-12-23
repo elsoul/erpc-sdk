@@ -63,8 +63,8 @@ module ERPC
     NONCE = /\A0x[0-9a-f]{32}\z/.freeze
     PLAIN_DECIMAL = /\A(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\z/.freeze
     BASE64 = /\A(?:[A-Za-z0-9+\/]{4})*(?:[A-Za-z0-9+\/]{2}==|[A-Za-z0-9+\/]{3}=)?\z/.freeze
-    BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-    BASE58_INDEX = BASE58_ALPHABET.each_char.with_index.to_h.freeze
+    BASE58_ALPHABET = Base58::ALPHABET
+    BASE58_INDEX = Base58::INDEX
 
     LocalCapability = Struct.new(
       :row, :is_usdc,

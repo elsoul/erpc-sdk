@@ -190,7 +190,7 @@ module ERPC
           "requiredAmount" => quote.fetch("amountIn")
         }
       }
-      deep_freeze(preparation)
+      Nested.deep_freeze(preparation)
     end
 
     def assert_execution_deadline(execution, quote_timestamp, completion_clock)

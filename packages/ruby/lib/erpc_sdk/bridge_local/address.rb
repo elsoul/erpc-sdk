@@ -14,32 +14,15 @@ module ERPC
 
     def base58_decode(value)
       local_invalid! unless value.is_a?(String) && !value.empty?
-      local_invalid! unless value.each_char.all? { |char| BASE58_INDEX.key?(char) }
-      number = 0
-      value.each_char { |char| number = number * 58 + BASE58_INDEX.fetch(char) }
-      raw = if number.zero?
-              "".b
-            else
-              hex = number.to_s(16)
-              hex = "0#{hex}" if hex.length.odd?
-              [hex].pack("H*")
-            end
-      leading = value[/\A1*/].to_s.length
-      ("\0".b * leading) + raw
+      local_invalid! unless Base58.text?(value)
+      Base58.decode(value)
     rescue ArgumentError
       local_invalid!
     end
 
     def base58_encode(bytes)
       local_invalid! unless bytes.is_a?(String)
-      number = bytes.empty? ? 0 : bytes.unpack1("H*").to_i(16)
-      result = +""
-      while number.positive?
-        number, remainder = number.divmod(58)
-        result << BASE58_ALPHABET[remainder]
-      end
-      leading = bytes.bytes.take_while(&:zero?).length
-      ("1" * leading) + result.reverse
+      Base58.encode(bytes)
     end
 
     def canonical_solana_address(value)

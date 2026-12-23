@@ -13,7 +13,7 @@ module ERPC
 
     def build_local_unsigned(client, request, options = nil)
       options ||= {}
-      value = deep_dup(request)
+      value = Nested.deep_dup(request)
       begin
         value = context_mapping(value, build: true)
         quote = value.fetch("quote")
@@ -52,8 +52,8 @@ module ERPC
         allowance = route.source_chain_id == MayanSwiftV2BridgeClient::ETHEREUM_CHAIN_ID ? { "tokenDeploymentId" => route.source_token_deployment_id, "tokenAddress" => route.source_token_address, "owner" => swapper, "spender" => MayanSwiftV2BridgeClient::ETHEREUM_FORWARDER, "requiredAmount" => quote.fetch("amountIn") } : nil
         {
           "buildKind" => "mayan-swift-v2-local-unsigned", "providerId" => "mayan-swift-v2", "capabilityId" => route.capability_id,
-          "quote" => deep_dup(quote), "sourceChainId" => route.source_chain_id, "destinationChainId" => route.destination_chain_id,
-          "sourceSwapPlan" => deep_dup(plan), "transaction" => transaction, "allowance" => allowance,
+          "quote" => Nested.deep_dup(quote), "sourceChainId" => route.source_chain_id, "destinationChainId" => route.destination_chain_id,
+          "sourceSwapPlan" => Nested.deep_dup(plan), "transaction" => transaction, "allowance" => allowance,
           "construction" => { "mode" => "local", "referenceCommit" => MAYAN_REFERENCE_COMMIT, "orderNonce" => nonce, "orderHash" => order_hash, "minimumIntermediateAmount" => parsed_quote.minimum_intermediate_amount, "effectiveDependencies" => local_build_dependencies(route), "sourceRpcEvidence" => rpc.evidence },
           "validation" => { "level" => "local-structural", "quoteSignatureLocallyVerified" => false, "planBindingLocallyVerified" => true, "transactionBytesLocallyConstructed" => true, "settlementLocallyVerified" => false }
         }

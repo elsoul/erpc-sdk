@@ -267,13 +267,8 @@ module ERPC
     end
 
     def parse_execution_deadline(value)
-      return execution_domain_error(SwapExecutionErrorCode::INVALID_ARGUMENT) unless value.is_a?(String) &&
-        value.length.between?(1, UINT256_DECIMAL_MAX_LENGTH) &&
-        value.match?(/\A[0-9]+\z/) &&
-        (value.length == 1 || value[0] != "0")
-
-      parsed = Integer(value, 10)
-      return execution_domain_error(SwapExecutionErrorCode::INVALID_ARGUMENT) if parsed.zero? || parsed > UINT256_MAX
+      parsed = canonical_decimal(value)
+      return execution_domain_error(SwapExecutionErrorCode::INVALID_ARGUMENT) if parsed.nil? || parsed.zero?
 
       parsed
     rescue ArgumentError
@@ -332,13 +327,8 @@ module ERPC
     end
 
     def parse_canonical_decimal(value, positive:, code:)
-      return domain_error(code) unless value.is_a?(String) &&
-        value.length.between?(1, UINT256_DECIMAL_MAX_LENGTH) &&
-        value.match?(/\A[0-9]+\z/) &&
-        (value.length == 1 || value[0] != "0")
-
-      parsed = Integer(value, 10)
-      return domain_error(code) if parsed > UINT256_MAX || (positive && parsed.zero?)
+      parsed = canonical_decimal(value)
+      return domain_error(code) if parsed.nil? || (positive && parsed.zero?)
 
       parsed
     rescue ArgumentError

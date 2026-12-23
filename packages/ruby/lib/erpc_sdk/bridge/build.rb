@@ -8,10 +8,10 @@ module ERPC
     private
 
     def build_request_snapshot(value)
-      request = require_record(deep_dup(value), BridgeErrorCode::INVALID_ARGUMENT)
+      request = require_record(Nested.deep_dup(value), BridgeErrorCode::INVALID_ARGUMENT)
       exact_keys(request, %w[quote swapperAddress destinationAddress refundAddress].select { |key| request.key?(key) }, BridgeErrorCode::INVALID_ARGUMENT) if request.keys.any? { |key| !%w[quote swapperAddress destinationAddress refundAddress].include?(key) }
       fail_bridge(BridgeErrorCode::INVALID_ARGUMENT) unless request.key?("quote") && request.key?("swapperAddress") && request.key?("destinationAddress")
-      quote = deep_dup(request.fetch("quote"))
+      quote = Nested.deep_dup(request.fetch("quote"))
       fail_bridge(BridgeErrorCode::INVALID_ARGUMENT) unless quote.is_a?(Hash)
       request.merge("quote" => quote)
     rescue TypeError, NoMethodError
@@ -72,7 +72,7 @@ module ERPC
         fail_bridge(BridgeErrorCode::QUOTE_MISMATCH)
       end
       fail_bridge(BridgeErrorCode::QUOTE_MISMATCH) unless strict_equal?(rebuilt, quote)
-      deep_dup(quote)
+      Nested.deep_dup(quote)
     rescue BridgeError => error
       ERPC.raise_safe_bridge_error(error) if error.code == BridgeErrorCode::QUOTE_MISMATCH || error.code == BridgeErrorCode::QUOTE_EXPIRED
       fail_bridge(BridgeErrorCode::QUOTE_MISMATCH)
@@ -132,7 +132,7 @@ module ERPC
       end
       {
         "buildKind" => "mayan-swift-v2-unsigned", "providerId" => "mayan-swift-v2",
-        "quote" => deep_dup(quote), "sourceChainId" => quote.fetch("sourceChainId"),
+        "quote" => Nested.deep_dup(quote), "sourceChainId" => quote.fetch("sourceChainId"),
         "destinationChainId" => quote.fetch("destinationChainId"), "transaction" => transaction,
         "allowance" => facts.source_chain_id == ETHEREUM_CHAIN_ID ? {
           "tokenDeploymentId" => facts.source_token_deployment_id, "tokenAddress" => facts.source_token_address,

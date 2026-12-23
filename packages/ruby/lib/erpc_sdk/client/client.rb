@@ -98,42 +98,8 @@ module ERPC
         ethereum_transport: transports.ethereum,
         avalanche_transport: transports.avalanche
       )
-      @account = AccountClient.new(
-        if config.api_key.nil?
-          RestTransport.new(
-            endpoint: URLs.unavailable_endpoint("account"),
-            timeout: config.timeout,
-            adapter: adapter,
-            unavailable_namespace: "account"
-          )
-        else
-          RestTransport.new(
-            credential: config.api_key,
-            endpoint: config.account_endpoint,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter
-          )
-        end
-      )
-      @usage = UsageClient.new(
-        if config.api_key.nil?
-          RestTransport.new(
-            endpoint: URLs.unavailable_endpoint("usage"),
-            timeout: config.timeout,
-            adapter: adapter,
-            unavailable_namespace: "usage"
-          )
-        else
-          RestTransport.new(
-            credential: config.api_key,
-            endpoint: config.user_endpoint,
-            headers: config.headers,
-            timeout: config.timeout,
-            adapter: adapter
-          )
-        end
-      )
+      @account = AccountClient.new(transports.rest(config.account_endpoint, "account"))
+      @usage = UsageClient.new(transports.rest(config.user_endpoint, "usage"))
       if defined?(BITCOIN_TRANSPORT_FACTS)
         @bitcoin = BitcoinClient.new(
           BitcoinHttpTransport.new(

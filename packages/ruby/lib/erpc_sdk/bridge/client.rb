@@ -22,7 +22,7 @@ module ERPC
     end
 
     def quote_exact_input(request, options = nil, **keyword_options)
-      route = validate_route(deep_dup(request))
+      route = validate_route(Nested.deep_dup(request))
       check_aborted(options || keyword_options)
       body = quote_request_body(route)
       response_text = provider_request(
@@ -36,7 +36,7 @@ module ERPC
       root = parse_provider_response(response_text)
       selected = quotes_from_response(root, response_text, route.request, route.facts)
       check_aborted(options || keyword_options)
-      deep_freeze(selected)
+      Nested.deep_freeze(selected)
     end
 
     alias quoteExactInput quote_exact_input
@@ -77,7 +77,7 @@ module ERPC
       ensure_quote_deadline(normalize_positive_uint64(quote.fetch("deadline"), BridgeErrorCode::QUOTE_EXPIRED).last)
       result = validate_build_response(root, response_text, quote, route.facts, source_address)
       check_aborted(options || keyword_options)
-      deep_freeze(result)
+      Nested.deep_freeze(result)
     end
 
     alias buildUnsigned build_unsigned
@@ -96,7 +96,7 @@ module ERPC
       )
       result = status_from_response(parse_provider_response(response_text), response_text, normalized)
       check_aborted(options || keyword_options)
-      deep_freeze(result)
+      Nested.deep_freeze(result)
     end
 
     alias getStatus get_status
@@ -122,29 +122,6 @@ module ERPC
       else
         left == right
       end
-    end
-
-    def deep_dup(value)
-      case value
-      when Hash
-        value.each_with_object({}) { |(key, child), copy| copy[deep_dup(key)] = deep_dup(child) }
-      when Array
-        value.map { |child| deep_dup(child) }
-      when String
-        value.dup
-      else
-        value
-      end
-    end
-
-    def deep_freeze(value)
-      case value
-      when Hash
-        value.each { |key, child| deep_freeze(key); deep_freeze(child) }
-      when Array
-        value.each { |child| deep_freeze(child) }
-      end
-      value.freeze
     end
   end
 

@@ -65,7 +65,7 @@ module ERPC
 
     def prepare_source_swap(client, context, options = nil)
       options ||= {}
-      value = deep_dup(context)
+      value = Nested.deep_dup(context)
       begin
         value = context_mapping(value, build: false)
         quote = value.fetch("quote")
@@ -167,7 +167,7 @@ module ERPC
         "sourceSwap" => source_swap,
         "planHash" => plan_hash(binding, source_swap)
       }
-      deep_freeze(plan)
+      Nested.deep_freeze(plan)
     rescue BridgeError
       raise
     rescue StandardError
@@ -215,7 +215,7 @@ module ERPC
                                  source_swap
                                end
       local_invalid! unless plan["planHash"] == plan_hash(binding, normalized_source_swap)
-      deep_dup(plan)
+      Nested.deep_dup(plan)
     rescue BridgeError
       raise
     rescue StandardError

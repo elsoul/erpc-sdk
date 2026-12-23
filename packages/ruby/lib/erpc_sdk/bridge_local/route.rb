@@ -7,10 +7,7 @@ module ERPC
     module_function
 
     def capability_records
-      parsed = JSON.parse(BRIDGE_CAPABILITIES_JSON)
-      parsed.is_a?(Array) ? parsed : []
-    rescue JSON::ParserError
-      []
+      BridgeCapabilities.records
     end
 
     def route_for_quote(quote)
@@ -40,7 +37,7 @@ module ERPC
     end
 
     def local_quote_validation_copy(quote)
-      copy = deep_dup(quote)
+      copy = Nested.deep_dup(quote)
       raw = copy.fetch("rawSignedQuoteJson")
       local_invalid! unless raw.is_a?(String)
       # Local fixture snapshots retain the provider's trailing JSON whitespace.
