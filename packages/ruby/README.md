@@ -6,17 +6,13 @@ TRON, and Sui. It also has indexed data, analytics, WebSocket subscriptions,
 account usage, and scoped Cloud reads.
 
 ```bash
-# Install the 0.18.0 gem:
 gem install erpc-sdk -v 0.18.0
-# Historical public 0.9.0 remains available for compatibility checks.
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
 approved native `digest-keccak` 0.0.7 runtime dependency.
 
-This guide documents version `0.18.0`. Check the [RubyGems release
-metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
-versions.
+This guide describes version `0.18.0`.
 
 ## Quick start
 
@@ -35,11 +31,19 @@ begin
   slot = erpc.solana.rpc.get_slot.send
   chain_id = erpc.ethereum.rpc.eth_chain_id.send
   avalanche_chain_id = erpc.avalanche.rpc.eth_chain_id.send
-  puts({ slot: slot, chain_id: chain_id, avalanche_chain_id: avalanche_chain_id })
+  p [slot, chain_id, avalanche_chain_id] # [434500000, "0x1", "0xa86a"]
 ensure
   erpc&.close
 end
 ```
+
+A method call creates a request, and `send` sends it. A Solana slot is an `Integer`. A
+number from an EVM chain is a hex string: `Integer(chain_id)` reads it.
+
+Each method has a snake_case name, such as `get_slot` and `eth_chain_id`. On Solana,
+Ethereum, and Avalanche, the wire names (`getSlot`, `eth_chainId`) are methods too. On every
+chain with JSON-RPC, `rpc.request("eth_chainId")` takes a wire name and refuses one that is
+not in the list of the chain, and `rpc.raw(...)` takes any name.
 
 ## Read known Solana accounts
 
@@ -64,8 +68,9 @@ account. For program or token-account discovery, see the
 erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: ENV.fetch("ERPC_API_KEY")))
 
 block = erpc.polygon.rpc.eth_get_block_by_number("latest", false).send
-height = erpc.bitcoin.rpc.get_block_count.send
+height = erpc.bitcoin.rpc.get_block_count.send # 929000
 account = erpc.near.rpc.view_account("alice.near", ERPC::NearBlockReference.final).send
+puts account.amount # 5000000000000000000000000, a String in yoctoNEAR: 5 NEAR
 tron_block = erpc.tron.wallet.get_now_block.send
 info = erpc.sui.grpc.get_service_info.send
 ```
@@ -100,14 +105,14 @@ unchanged.
 
 ## Dedicated RPC endpoints (introduced in 0.8.0)
 
+> **Warning:** For your own node, set `<chain>_rpc`, such as `solana_rpc`. Do not put its
+> URL in `endpoint` or in a `<chain>_endpoint` setting. The SDK sends your ERPC API key to
+> the URL in those settings, on most chains as `?api-key=` in the URL. They only select
+> another ERPC host. A `<chain>_rpc` URL never receives the key.
+
 Supply a full HTTP(S) JSON-RPC URL to use a customer-owned node without an
 eRPC API key. The URL path and query are sent exactly as provided. Direct URLs
 are final HTTP request targets; the Ruby adapter does not follow redirects.
-Caller-owned direct endpoint overrides were introduced in `0.8.0` and require
-that gem version when installed from a registry. The published `0.7.0` gem does
-not include them; check the package version badge and the [latest GitHub
-release](https://github.com/elsoul/erpc-sdk/releases/latest) for live
-publication status.
 
 ```ruby
 config = ERPC::ClientConfig.new(
@@ -130,6 +135,38 @@ config = ERPC::ClientConfig.new(
   )
 )
 ```
+
+## Errors and timeouts
+
+A call fails when `timeout` seconds have passed. Without this setting it is 30.
+
+```ruby
+erpc = ERPC::Client.new(ERPC::ClientConfig.new(api_key: ENV.fetch("ERPC_API_KEY"), timeout: 10))
+begin
+  puts erpc.solana.rpc.get_slot.send
+rescue ERPC::HttpError => e
+  warn "HTTP #{e.status} #{e.reason}"
+rescue ERPC::TimeoutError => e # before TransportError, which is its parent class
+  warn "No answer in #{e.timeout} seconds"
+rescue ERPC::TransportError => e
+  warn "No connection: #{e.reason}"
+rescue ERPC::JsonRpcError => e
+  warn "#{e.code} #{e.message} #{e.data}"
+end
+```
+
+- **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
+  that the key is an RPC key and has not expired, that it allows your IP address and origin,
+  and that your account has credits and a verified payment method. The same cause can have a
+  different status, and other words in `reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ERPC::TransportError` and
+  no `reason`. After the message `ERPC rejected the WebSocket upgrade`, check the key with an
+  HTTP call, such as `get_slot`.
+- **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are
+  subclasses of `ERPC::Error`, like the errors above. Their `code` says what is wrong.
+
+[Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `reason` and
+says when a request may have arrived.
 
 ## Offline token catalog
 
@@ -190,10 +227,9 @@ being treated as zero.
 
 ## Offline DEX and pool catalog
 
-The source tree bundles the generated DEX deployment, pool, and native/wrapped
+The gem has a generated DEX deployment, pool, and native/wrapped
 token catalog. These lookups are synchronous and offline, and the returned
-records are frozen. The published `0.7.0` gem includes these DEX and swap
-exports.
+records are frozen.
 
 ```ruby
 pool = ERPC::DexCatalog.get_pool_definition("pool-0001")
@@ -235,16 +271,13 @@ quote = erpc.swap.quote_exact_input(
 puts quote.fetch("amountOut")
 ```
 
-`SwapQuoteError#code` exposes deterministic validation codes such as
-`SWAP_STATE_STALE` and `SWAP_UNSUPPORTED_ADAPTER`. Existing transport,
-timeout, and JSON-RPC errors retain their native class. Solana pool records
-are available for lookup; their CLMM adapters are not yet quote-enabled.
-Quote eligibility is a reviewed handwritten boundary for the exact WETH/USDC
-Uniswap V2 tuple on Ethereum and WAVAX/USDC LFJ legacy tuple on Avalanche,
-including chain, pool, factory, token addresses, decimals, ERC-20 standards,
-adapter, and fee fields. New catalog records do not automatically become
-quote-enabled; an otherwise valid request outside those tuples returns
-`SWAP_UNSUPPORTED_TOKEN` before RPC.
+Two pools have quotes: `ERPC::Pools::Ethereum.fetch(:UNISWAP_V2_USDC_WETH)` and
+`ERPC::Pools::AvalancheC.fetch(:LFJ_LEGACY_WAVAX_USDC)`. The other pools of the catalog are
+for lookup only. `ERPC::DexChainIDs` has the chains of the catalog. On any other chain, such
+as Base, a quote fails with `SwapQuoteError` and the code `SWAP_UNSUPPORTED_CHAIN`. To quote
+ETH, pass WETH: the token `ERPC::Tokens::Ethereum.fetch(:ETH)` fails with
+`SWAP_UNSUPPORTED_TOKEN_STANDARD`. Transport, timeout, and JSON-RPC errors keep their own
+class.
 Transaction building, signing, sending, route search, native wrapping, and
 cross-chain bridging are outside this quote API.
 
@@ -296,11 +329,6 @@ stable execution codes such as `SWAP_INSUFFICIENT_ALLOWANCE`,
 `SWAP_SIMULATION_REVERTED`, and `SWAP_INVALID_SIMULATION`; transport and
 non-revert JSON-RPC errors retain their native classes.
 
-Both exact wire names (`getSlot`, `eth_chainId`) and idiomatic snake-case
-aliases (`get_slot`, `eth_chain_id`) create inert requests. Network I/O starts
-only when `send` is called. `request` restricts calls to the namespace catalog;
-`raw` is the forward-compatible escape hatch.
-
 For Solana v1 transactions, pass numeric `maxSupportedTransactionVersion` in
 the request options for `get_transaction` and `get_block`. Responses remain
 opaque Ruby hashes: v1 values include `transaction.message.transactionConfig`,
@@ -313,10 +341,8 @@ See the [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/
 ## Optional Mayan Swift v2 bridge (introduced in 0.8.0)
 
 `MayanSwiftV2BridgeClient` is an explicit standalone adapter for the reviewed issued EURC
-routes between Ethereum mainnet and Solana mainnet. The public `0.9.0` gem contains
-the native USDC and local-builder additions alongside EURC. This `0.18.0` guide
-documents these APIs; check the [RubyGems release metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json)
-for available versions.
+routes between Ethereum mainnet and Solana mainnet. Native USDC and the local builder need
+version `0.9.0` or later.
 
 The adapter does not
 attach to `ERPC::Client`, inherit eRPC credentials or headers, or make any
@@ -375,14 +401,9 @@ quotes = bridge.quote_exact_input(
 )
 ```
 
-The public `0.9.0` gem supports the EURC bridge, native USDC, and local-builder
-support. This `0.18.0` guide documents these APIs; check the [RubyGems release
-metadata](https://rubygems.org/api/v1/versions/erpc-sdk.json) for available
-versions.
-
 ### Local unsigned Mayan construction
 
-The source checkout also exposes explicit keyless local construction for the
+The gem also has explicit keyless local construction for the
 four reviewed native EURC and USDC routes. It keeps the hosted quote unchanged,
 fetches the EURC source-swap instructions when required, reads only the
 matching caller-configured source RPC, and returns an unsigned EVM or Solana
@@ -471,6 +492,12 @@ unknown, and no authenticated build or funds evidence was collected.
 | `erpc.account` | Token balance |
 | `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
+The gem has the method names of each chain, such as `ERPC::SOLANA_RPC_METHODS` and
+`ERPC::BASE_RPC_METHODS`, so `ERPC::BASE_RPC_METHODS.include?("eth_getLogs")` says whether
+Base has a method.
+[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+has the names of the lists and links to what a call costs.
+
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
 native calls `/ava`, and subscriptions the WebSocket route `/ava-ws`.
@@ -485,7 +512,7 @@ indexed_tx = erpc.avalanche.index.x_chain_transactions
   .send
 ```
 
-## Intact batches
+## Batch requests
 
 ```ruby
 results = erpc.solana.rpc.batch([
@@ -494,10 +521,19 @@ results = erpc.solana.rpc.batch([
 ]).send
 ```
 
-The SDK sends one caller batch as one server batch, restores caller order, and
-never splits a batch. Solana, Ethereum, Avalanche, and Base accept at most 256
-calls and the other chains 100. A larger, mixed, or unsupported batch is refused
-before anything is sent.
+A call in a batch is a Hash with the wire name of the method (`getSlot`, not `get_slot`)
+and its parameters. The SDK sends the batch as one request and returns the results in the
+order of the calls.
+
+If one call fails, the whole batch fails with the error of the first call that failed.
+You do not get the other answers, and the error does not say which call it was. When you
+also need the other answers, send each call on its own.
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `erpc.solana.leaders`. It does not check the method
+names in a batch.
 
 ## Subscriptions
 
@@ -505,6 +541,15 @@ before anything is sent.
 heads = erpc.ethereum.subscriptions.subscribe("newHeads")
 header = heads.next
 heads.unsubscribe
+```
+
+Solana has `account_subscribe` and `transaction_subscribe`. For any other Solana
+subscription, call `raw_subscribe` with the names of its two methods:
+
+```ruby
+slots = erpc.solana.subscriptions.raw_subscribe("slotSubscribe", [], "slotUnsubscribe")
+p slots.next(timeout: 10) # {"slot" => 434500002, "parent" => 434500001, "root" => 434499970}
+slots.unsubscribe
 ```
 
 Subscriptions use a lazy persistent WebSocket connection. `unsubscribe` is

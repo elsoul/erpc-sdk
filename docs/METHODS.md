@@ -25,6 +25,28 @@ In Rust, a Solana or EVM method that can take arguments takes them as one JSON
 array. Pass `json!([])` to leave them all out. A method that never takes any, such as
 `eth_block_number()`, has no parameter and needs no `?`.
 
+## Find a method and its cost
+
+Each package has lists of the wire names, so a program can check whether a chain has a
+method. The TRON HTTP API has no such list:
+
+| Chain | TypeScript, Rust, Python, Ruby (in `ERPC::`) | Go |
+| --- | --- | --- |
+| Solana | `SOLANA_RPC_METHODS`, and `SOLANA_DAS_METHODS`, `SOLANA_HISTORY_METHODS`, `SOLANA_LEADER_METHODS`, `SOLANA_ANALYTICS_METHODS` | `SolanaRPCMethods`, and `SolanaDASMethods` and so on |
+| Ethereum | `ETHEREUM_RPC_METHODS` and `ETHEREUM_EXTRA_RPC_METHODS` | `EthereumRPCMethods` and `EthereumExtraRPCMethods` |
+| Avalanche C-Chain | `ETHEREUM_RPC_METHODS` and `AVALANCHE_EXTRA_RPC_METHODS` | `EthereumRPCMethods` and `AvalancheExtraRPCMethods` |
+| Avalanche X-Chain, P-Chain, and the other native APIs | `AVALANCHE_X_CHAIN_METHODS`, `AVALANCHE_P_CHAIN_METHODS`, `AVALANCHE_AVAX_METHODS`, `AVALANCHE_INDEX_METHODS`, `AVALANCHE_INFO_METHODS`, `AVALANCHE_PROPOSER_VM_METHODS` | `AvalancheXChainMethods` and so on |
+| Base, the other EVM chains, Bitcoin, NEAR, TRON | `BASE_RPC_METHODS`, `BITCOIN_RPC_METHODS`, and so on | `BaseRPCMethods`, `BitcoinRPCMethods`, and so on |
+| Sui | `SUI_GRPC_WEB_METHODS` | `SuiGRPCWebMethods` |
+
+A call uses tokens of your plan, and the number depends on the method. These pages list the
+tokens of each method: [Solana](https://erpc.global/llms.txt) (under "Solana Mainnet on
+Edge"), [Ethereum](https://erpc.global/en/doc/ethereum-rpc/general/#usage-metering),
+[Avalanche](https://erpc.global/en/doc/avalanche-rpc/general/#usage-metering), and
+[Base](https://erpc.global/en/doc/base-rpc/general/#usage-metering). For the other chains,
+the [API Usage](https://dashboard.erpc.global/en/user/api-usage) page of the dashboard shows
+what your calls used.
+
 ## Solana account reads on Agave v4.5
 
 If you already know the addresses, use `getAccountInfo` for one or
@@ -177,8 +199,8 @@ transactionUnsubscribe
 ```
 
 For another Solana subscription, call `rawSubscribe` with the names of its two
-methods, for example `rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` in
-TypeScript.
+methods. The "Subscriptions" section of each package guide has an example with
+`slotSubscribe`.
 
 ### Ethereum JSON-RPC
 

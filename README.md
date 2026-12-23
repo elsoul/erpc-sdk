@@ -51,11 +51,14 @@ const erpc = createErpcClient({ apiKey })
 try {
   const slot = await erpc.solana.rpc.getSlot().send()
   const chainId = await erpc.ethereum.rpc.eth_chainId().send()
-  console.log({ slot, chainId })
+  console.log({ slot, chainId }) // { slot: 434500000, chainId: '0x1' }
 } finally {
   erpc.close()
 }
 ```
+
+A Solana slot is a number. A number from an EVM chain is a hex string: `BigInt(chainId)`
+reads it.
 
 Calling `.send()` performs the RPC request. To use a caller-owned endpoint
 without an ERPC key, follow the [direct RPC guide](#direct-rpc-endpoints).
@@ -295,6 +298,11 @@ Bitcoin numbers, and more examples.
 
 ## Direct RPC endpoints
 
+> **Warning:** For your own node, set `<chain>Rpc`, such as `solanaRpc`. Do not put its URL
+> in `endpoint` or in a `<chain>Endpoint` setting. The SDK sends your ERPC API key to the URL
+> in those settings, on most chains as `?api-key=` in the URL. They only select another
+> ERPC host. A `<chain>Rpc` URL never receives the key.
+
 The direct RPC configuration introduced in `0.8.0` lets a caller route selected
 chain JSON-RPC traffic to a dedicated node without an eRPC API key. Every chain has
 a setting. The field names follow the style of each language.
@@ -430,15 +438,12 @@ and [the pinned transaction-builder authentication section](https://github.com/m
 | ERPC SDK local policy | Default `buildUnsigned` without `builderApiKey` fails locally; `allowUnauthenticatedBuild: true` permits a keyless HTTP attempt at the configured endpoint, including the default endpoint | Local default guard is separate from provider authorization |
 | Current hosted service check | Quotes remain keyless; provider build authorization is decided by Mayan | At `2026-09-17T11:27:34.223Z`, four EURC/USDC quotes returned HTTP 200, default builds made zero network requests, and explicit anonymous builds reached `/build` and returned HTTP 401 `UNAUTHORIZED`; no authenticated build or settlement evidence was captured |
 
-The published `0.11.0` packages retain the native EURC bridge behavior
-introduced in `0.8.1`, including the Workers fetch receiver fix, and include
-the reviewed native-USDC and local-builder additions described below.
 `builderApiKey` is a Mayan service key and is separate from wallet keys and the
 ERPC API key; it is sent only to Mayan `/build`.
 
 ## Offline token catalog
 
-The published `0.11.0` packages include a bounded, source-backed token catalog across
+The packages include a bounded, source-backed token catalog across
 Ethereum, Solana, Avalanche C-Chain, and Base Mainnet. Catalog reads are local:
 they do not create a client, need an API key, or access a network.
 
@@ -487,13 +492,9 @@ All five SDKs expose the corresponding offline list/lookup APIs and catalog
 metadata; they do not call a runtime vendor service, RPC endpoint, or current
 clock for these reads.
 
-The existing catalog and quote exports were introduced in the published `0.7.0`
-package, and the Base additions described here are included in the published
-`0.11.0` packages.
-
 ## DEX catalog and RPC-only quotes
 
-The published `0.7.0` packages include generated DEX, pool, native/wrapped, and
+The packages include generated DEX, pool, native/wrapped, and
 alias records across the five SDKs. The reviewed seed quote tuples are Ethereum
 Uniswap V2 (WETH/USDC) and Avalanche LFJ legacy (WAVAX/USDC). Solana Orca
 Whirlpools and Raydium CLMM records use classic WSOL/EURC for lookup and pair
@@ -526,7 +527,9 @@ erpc.close()
 ```
 
 `quoteExactInput` is a composite async operation and is awaited directly; it
-does not have a `.send()` step. Low-level JSON-RPC methods remain pending
+does not have a `.send()` step. Quotes work only on the two seed pools above. On a chain
+without pools, such as Base, a quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote
+ETH, pass WETH. Low-level JSON-RPC methods remain pending
 requests and still use `.send()`. The quote reads the configured EVM RPC and
 calculates locally from one block snapshot. Native-to-wrapped definitions are
 metadata only; no automatic wrapping is performed. Reviewed unsigned
@@ -541,7 +544,7 @@ execution or bridge support.
 
 ### Reviewed EVM swap preparation and simulation (introduced in 0.8.0)
 
-The `0.8.0` API adds `prepareExactInputSwap` and `simulateExactInputSwap` for
+The SDK has `prepareExactInputSwap` and `simulateExactInputSwap` for
 both directions of the reviewed Ethereum Uniswap
 V2 WETH/USDC and Avalanche LFJ WAVAX/USDC tuples. A fresh configured-RPC quote
 drives local calldata construction, and the result is an unsigned neutral EVM
@@ -593,7 +596,7 @@ recorded in the [swap execution evidence packet](registry/evidence/swap-executio
 
 ### Mayan Swift v2 bridge introduced in 0.8.0
 
-The `0.8.0` API adds a standalone `createMayanSwiftV2BridgeClient` for native
+The SDK has a standalone `createMayanSwiftV2BridgeClient` for native
 issued EURC between Ethereum and Solana. It exposes `quoteExactInput`,
 `buildUnsigned`, and `getStatus` for the two exact catalog directions. By
 default, quotes and builds use `https://tx-builder.mayan.finance` and indexed
@@ -605,13 +608,12 @@ dependency are visible in returned data. This is the explicit bridge-only
 external-provider exception; normal SDK swaps remain configured RPC and local
 calculation.
 
-The published `0.11.0` packages include reviewed native-USDC directions with
+The packages include reviewed native-USDC directions with
 deployment IDs `deployment-0008` (Ethereum) and `deployment-0010` (Solana).
 They use a direct source route with nullable router fields and no
-Jupiter/source-swap dependency. The runnable example below uses the published
-EURC API.
+Jupiter/source-swap dependency. The runnable example below uses EURC.
 
-The published `0.11.0` packages also provide additive local unsigned
+The packages also provide additive local unsigned
 construction for all four reviewed routes. `prepareSourceSwap` accepts a
 normalized quote, public source and destination addresses, and a caller-supplied
 16-byte order nonce; `buildLocalUnsigned` then requires the matching explicitly
@@ -677,7 +679,7 @@ review records remain the source of gate status.
 
 ## Offline token rankings
 
-The published `0.7.0` packages expose an offline ranking snapshot and its
+The packages have an offline ranking snapshot and its
 metadata. The ranking metric is total supply multiplied by the direct native
 pool price, in exact rational native atomic units. It is not circulating market
 capitalization. Coverage is explicit; partial coverage and unranked reasons
@@ -755,11 +757,10 @@ added without changing method signatures.
 
 ```rust
 use erpc_sdk::{ErpcClient, ErpcClientConfig};
+use serde_json::json;
 
 let erpc = ErpcClient::new(ErpcClientConfig::new(api_key))?;
-let slot = erpc.solana.rpc.get_slot(Vec::<serde_json::Value>::new())?
-    .send()
-    .await?;
+let slot = erpc.solana.rpc.get_slot(json!([]))?.send().await?;
 let chain_id = erpc.ethereum.rpc.eth_chain_id().send().await?;
 let avalanche_chain_id = erpc.avalanche.rpc.eth_chain_id().send().await?;
 ```
@@ -847,8 +848,9 @@ const block = await erpc.base.rpc.eth_getBlockByNumber('latest', false).send()
 const trace = await erpc.arbitrum.rpc
   .debug_traceTransaction(hash, { tracer: 'callTracer' })
   .send()
-const height = await erpc.bitcoin.rpc.getBlockCount().send()
+const height = await erpc.bitcoin.rpc.getBlockCount().send() // 929000n
 const account = await erpc.near.rpc.viewAccount('near', { finality: 'final' }).send()
+console.log(account.amount) // '5000000000000000000000000', in yoctoNEAR: 5 NEAR
 const tronBlock = await erpc.tron.wallet.getNowBlock().send()
 const object = await erpc.sui.grpc.getObject('0x6').send()
 ```
@@ -996,9 +998,15 @@ const [slot, blockHeight] = await erpc.solana.rpc
   .send()
 ```
 
-The SDK preserves server batch boundaries and never splits a batch. Solana,
-Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100. A
-larger, mixed, or unsupported batch is refused before anything is sent.
+The SDK sends a batch as one request and never splits it. If one call fails, the whole batch
+fails with the error of the first call that failed, and you do not get the other answers.
+When you also need them, send separate calls.
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `erpc.solana.leaders`. At run time it does not
+check the method names in a batch; the TypeScript types do.
 
 ## WebSocket subscriptions
 
@@ -1013,10 +1021,20 @@ const accounts = await erpc.solana.subscriptions.accountSubscribe(
   (account) => console.log(account),
 )
 
+const slots = await erpc.solana.subscriptions.rawSubscribe(
+  'slotSubscribe',
+  [],
+  'slotUnsubscribe',
+  (update) => console.log(update),
+)
+
 await heads.unsubscribe()
 await accounts.unsubscribe()
+await slots.unsubscribe()
 erpc.close()
 ```
+
+`rawSubscribe` starts any Solana subscription that has no method of its own.
 
 Browsers and modern Node.js releases can use their global WebSocket
 implementation. Other runtimes can pass a compatible constructor with the
@@ -1046,20 +1064,29 @@ try {
 When ERPC recognizes why a call failed on an EVM chain, NEAR or Bitcoin,
 `error.message` says so and `error.data.reason` names it, such as
 `INSUFFICIENT_FUNDS` or `BLOCK_RANGE_TOO_LARGE`. For a reverted call `rpcCode` is
-`3` and `error.data` is the revert data, if the node returned it. When the message is `ERPC upstream error`
-or `ERPC request failed`, the reason is not known.
+`3` and `error.data` is the revert data as a hex string. If the node did not return revert
+data, `error.data` is an object and its `reason` is `EXECUTION_REVERTED`. When the message is
+`ERPC upstream error` or `ERPC request failed`, the reason is not known.
 
 A response with an HTTP error status raises `ErpcHttpError` instead. From 0.17.0
-on, its `reason` is what the endpoint said, such as `Unauthorized API KEY`,
-and its `retryAfterMs` is how long the endpoint asks to wait, from the seconds of
-its `Retry-After` header. Both are absent when the endpoint did not send them, and a
-browser may hide `retryAfterMs`.
+on, its `reason` is what the endpoint said, and its `retryAfterMs` is how long the
+endpoint asks to wait, from the seconds of its `Retry-After` header. Both are absent when the
+endpoint did not send them, and a browser may hide `retryAfterMs`.
+
+HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account.
+Check that the key is an RPC key and has not expired, that it allows your IP address and
+origin, and that your account has credits and a verified payment method. The same cause can
+have a different status, and other words in `reason`, on another chain.
 
 When no answer arrives, the call fails with `ErpcTransportError`. From 0.17.0
 on, its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is
 absent when it is not known, as in a browser. After `dns` and `refused` the request
 was not sent. After `closed` the endpoint may have received it, so check whether a
-transaction landed before you send it again.
+transaction landed before you send it again. A WebSocket that cannot connect gives no
+`reason`, also when the key is wrong, so check the key with an HTTP call.
+
+`SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not subclasses of `ErpcError`.
+Only in Ruby do they share a parent class, `ERPC::Error`, with the errors above.
 
 Python and Ruby name the time to wait `retry_after`, in seconds, and Go has
 `RetryAfter` and `Reason` on `*erpc.Error`. Rust says why a connection failed in the
@@ -1100,7 +1127,8 @@ const erpc = createErpcClient({
 `apiKey` is required for default eRPC connections. The direct settings of each
 chain, such as `solanaRpc`, `baseRpc`, `bitcoinRpc`, `tronHttp`, or `suiGrpcWeb`,
 need no key. `endpoint` and the `<chain>Endpoint` settings, such as
-`avalancheEndpoint`, remain eRPC base URLs, not full dedicated-node overrides.
+`avalancheEndpoint`, select another ERPC host and [receive your API key](#direct-rpc-endpoints),
+so never put the URL of your own node there.
 Default endpoints and timeout values are exported for applications that need to
 inspect them.
 

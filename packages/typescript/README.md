@@ -7,17 +7,13 @@ data, leader and validator data, analytics, subscriptions, and account
 information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. You can also point a chain at your own node.
 
-This guide describes version `0.18.0`. Check the
-[npm registry versions](https://registry.npmjs.org/%40elsoul%2Ferpc-sdk) for
-published package availability before installing.
+This guide describes version `0.18.0`.
 
 ## Install
 
 ```bash
-# Check the npm registry for availability before installing:
 npm install @elsoul/erpc-sdk@0.18.0
 # or: pnpm add @elsoul/erpc-sdk@0.18.0
-# For source validation, use this checkout and its configured local checks.
 ```
 
 The package includes its ESM, CommonJS, and TypeScript declarations. Node.js 20
@@ -44,11 +40,15 @@ const avalancheChainId = await erpc.avalanche.rpc.eth_chainId().send()
 const baseChainId = await erpc.base.rpc.eth_chainId().send()
 
 console.log({ slot, chainId, avalancheChainId, baseChainId })
+// { slot: 434500000, chainId: '0x1', avalancheChainId: '0xa86a', baseChainId: '0x2105' }
 erpc.close()
 ```
 
 JSON-RPC method calls return pending requests. Call `.send()` to perform the
 network request.
+
+A Solana slot is a number. A number from an EVM chain is a hex string: `BigInt(chainId)`
+reads it.
 
 ## Read known Solana accounts
 
@@ -68,11 +68,10 @@ account. For program or token-account discovery, see the
 
 ## Direct RPC endpoints (introduced in 0.8.0)
 
-Caller-owned direct endpoint overrides were introduced in `0.8.0` and require
-that package when installed from a registry. The `0.7.0` package does not
-include this API; check the package version badge and the [latest GitHub
-release](https://github.com/elsoul/erpc-sdk/releases/latest) for live
-publication status.
+> **Warning:** For your own node, set `<chain>Rpc`, such as `solanaRpc`. Do not put its
+> URL in `endpoint` or in a `<chain>Endpoint` setting. The SDK sends your ERPC API key to
+> the URL in those settings, on most chains as `?api-key=` in the URL. They only select
+> another ERPC host. A `<chain>Rpc` URL never receives the key.
 
 Use a caller-owned endpoint without an eRPC API key by supplying at least one
 chain override. The HTTP URL is the complete JSON-RPC request target, so its
@@ -130,6 +129,76 @@ headers are never sent on WSS connections.
 Bitcoin uses the resolved shared ERPC endpoint plus `/bitcoin` with Bearer
 authentication and no `api-key` query. Its results keep every digit of a number
 through the `BitcoinJsonNumber` type, and `getBlockCount()` returns `bigint`.
+
+## Errors and timeouts
+
+A call fails when `timeoutMs` has passed. Without this setting it is `30_000`, which is
+30 seconds.
+
+```ts
+import {
+  createErpcClient,
+  ErpcHttpError,
+  ErpcJsonRpcError,
+  ErpcTimeoutError,
+  ErpcTransportError,
+} from '@elsoul/erpc-sdk'
+
+const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY!, timeoutMs: 10_000 })
+try {
+  console.log(await erpc.solana.rpc.getSlot().send())
+} catch (error) {
+  if (error instanceof ErpcHttpError) console.error('HTTP', error.status, error.reason)
+  else if (error instanceof ErpcTimeoutError) console.error('No answer in', error.timeoutMs, 'ms')
+  else if (error instanceof ErpcTransportError) console.error('No connection:', error.reason)
+  else if (error instanceof ErpcJsonRpcError) console.error(error.rpcCode, error.message, error.data)
+  else throw error
+} finally {
+  erpc.close()
+}
+```
+
+- **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
+  that the key is an RPC key and has not expired, that it allows your IP address and origin,
+  and that your account has credits and a verified payment method. The same cause can have a
+  different status, and other words in `reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError` and
+  no `reason`, also when the key is wrong. To check the key, make an HTTP call with it,
+  such as `getSlot`.
+- **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not
+  subclasses of `ErpcError`. Check for them too. Their `code` says what is wrong.
+
+[Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `reason` and
+says when a request may have arrived.
+
+## Batch requests
+
+```ts
+const [slot, blockHeight] = await erpc.solana.rpc.batch([
+  { method: 'getSlot', params: [] },
+  { method: 'getBlockHeight', params: [] },
+]).send()
+```
+
+A call in a batch is an object with the wire name of the method and its parameters, not a
+request such as `getSlot()`. The results are in the order of the calls.
+
+If one call fails, the whole batch fails with the error of the first call that failed.
+You do not get the other answers, and the error does not say which call it was. When you
+also need the other answers, send separate calls:
+
+```ts
+const results = await Promise.allSettled([
+  erpc.solana.rpc.getSlot().send(),
+  erpc.solana.rpc.getBlockHeight().send(),
+])
+```
+
+Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
+mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
+in a namespace without batches, such as `erpc.solana.leaders`. At run time it does not
+check the method names in a batch; the TypeScript types do.
 
 ## A program that reads one chain
 
@@ -191,8 +260,9 @@ read. When the error has a `retryAfterMs`, wait at least that long.
 const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY! })
 
 const block = await erpc.polygon.rpc.eth_getBlockByNumber('latest', false).send()
-const height = await erpc.bitcoin.rpc.getBlockCount().send()
+const height = await erpc.bitcoin.rpc.getBlockCount().send() // 929000n
 const account = await erpc.near.rpc.viewAccount('near', { finality: 'final' }).send()
+console.log(account.amount) // '5000000000000000000000000', in yoctoNEAR: 5 NEAR
 const tronBlock = await erpc.tron.wallet.getNowBlock().send()
 const info = await erpc.sui.grpc.getServiceInfo().send()
 erpc.close()
@@ -396,11 +466,11 @@ const weth = getNativeWrapDefinition(tokens.ethereum.ETH)
 const pool = pools.ethereum.UNISWAP_V2_USDC_WETH
 ```
 
-The reviewed Ethereum Uniswap V2 and Avalanche LFJ legacy constant-product
-pools support RPC-only exact-input quotes. Solana Orca and Raydium records are
-available for lookup while their CLMM quote adapters are being added. Catalog
-growth adds lookup and monitoring data; it does not implicitly add swap
-eligibility:
+Two pools have quotes: `pools.ethereum.UNISWAP_V2_USDC_WETH` and
+`pools.avalancheC.LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
+only. `DEX_CHAIN_IDS` has the chains of the catalog. On any other chain, such as Base, a
+quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
+`tokens.ethereum.ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
 ```ts
 const quote = await erpc.swap.quoteExactInput({
@@ -454,7 +524,7 @@ configured RPC transport.
 
 ## Optional Mayan Swift v2 bridge
 
-The published `0.8.1` API provides the Mayan Swift v2 client as an explicit
+The package provides the Mayan Swift v2 client as an explicit
 standalone adapter for the reviewed issued EURC routes between Ethereum and
 Solana. It is not attached to the default `ErpcClient`; construct it separately
 when the external provider and its solver, relayer, and explorer dependencies
@@ -510,17 +580,13 @@ Mayan authentication has three separate layers:
 | SDK policy | `buildUnsigned` requires `builderApiKey` by default; `allowUnauthenticatedBuild: true` only permits the caller's keyless HTTP attempt. |
 | Dated hosted observation | On 2026-09-17, four EURC/USDC quotes returned HTTP 200 without keys; default builds made no request, while explicit keyless `/build` attempts returned HTTP 401. This is bounded evidence, not a permanent provider requirement. |
 
-The public `0.9.0` package supports the reviewed issued EURC directions and
+The package supports the reviewed issued EURC directions and
 native USDC direct routes. Native USDC uses Mayan's direct SWIFT route and does
 not add Jupiter or another hosted source-swap dependency.
 
-The `0.8.1` maintenance patch updated the Workers fetch invocation boundary;
-it did not include the native USDC or local unsigned-builder paths that are
-present in the public `0.9.0` package.
-
 ### Local unsigned construction
 
-The public `0.9.0` package exposes an explicit keyless construction path for
+The package has an explicit keyless construction path for
 the reviewed EURC and native USDC directions. Pass a hosted normalized quote
 and a fresh public 16-byte `orderNonce` to `prepareSourceSwap`, then pass its
 plan to `buildLocalUnsigned`:
@@ -557,8 +623,8 @@ signs, submits, broadcasts, or claims settlement. The caller owns wallet
 custody and all signing and ERPC broadcast steps described in the
 [TypeScript signing and broadcast guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/signing-and-broadcast.md).
 
-These local methods and native USDC routes were introduced in the public `0.9.0`
-baseline. The bridge API remains
+These local methods and native USDC routes were introduced in `0.9.0`.
+The bridge API remains
 an explicit standalone EURC/native-USDC adapter with optional external provider
 dependencies and configured source-RPC requirements, while normal swaps
 continue to use configured RPC and local logic.
@@ -590,6 +656,11 @@ continue to use configured RPC and local logic.
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
+The package exports the method names of each chain, such as `SOLANA_RPC_METHODS` and
+`BASE_RPC_METHODS`, so `BASE_RPC_METHODS.includes('eth_getLogs')` says whether Base has a
+method. [Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+has the names of the lists and links to what a call costs.
+
 `avalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently from the shared `endpoint` option. C-Chain calls
 use the HTTP route `/ava/ext/bc/C/rpc`, native calls `/ava`, and subscriptions the
@@ -616,15 +687,31 @@ const xChainHeight = await erpc.avalanche.xChain.getHeight().send()
 const indexedTransaction = await erpc.avalanche.index.xChainTransactions
   .getContainerByID({ id: transactionId })
   .send()
+```
 
+## Subscriptions
+
+```ts
 const heads = await erpc.ethereum.subscriptions.subscribe(
   'newHeads',
   (header) => console.log(header),
 )
+const slots = await erpc.solana.subscriptions.rawSubscribe(
+  'slotSubscribe',
+  [],
+  'slotUnsubscribe',
+  (update) => console.log(update), // { slot: 434500002, parent: 434500001, root: 434499970 }
+)
 
+await new Promise((resolve) => setTimeout(resolve, 10_000))
 await heads.unsubscribe()
+await slots.unsubscribe()
 erpc.close()
 ```
+
+Solana has `accountSubscribe` and `transactionSubscribe`. For any other Solana
+subscription, call `rawSubscribe` with the names of its two methods, as above. This needs
+Node.js 22 or later, or a WebSocket class in the `webSocket` setting.
 
 A subscription ends with its connection, and the client does not subscribe again by
 itself. `heads.closed` is a promise that resolves when the subscription ends: after
