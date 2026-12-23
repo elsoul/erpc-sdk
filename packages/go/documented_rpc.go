@@ -139,7 +139,7 @@ func (t *documentedTransport) result(response map[string]json.RawMessage, id uin
 	if raw, exists := response["result"]; exists {
 		envelope["result"] = raw
 	}
-	result, err := unwrapC1JSONResponse(envelope, id, t.http.redactionVariants.get())
+	result, err := unwrapC1JSONResponse(envelope, id, t.http.redactionVariants)
 	if err != nil {
 		return nil, err
 	}

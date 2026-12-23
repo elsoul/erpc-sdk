@@ -30,11 +30,16 @@ const failureTestKey = "erpc-test-credential"
 func callsOf(t *testing.T, server *httptest.Server, timeout time.Duration) map[string]func() error {
 	t.Helper()
 	endpoint := server.URL
-	client, err := NewClient(Config{
+	return callsWith(t, Config{
 		HTTPClient: server.Client(),
 		APIKey:     failureTestKey, Endpoint: endpoint, NearEndpoint: endpoint, TronEndpoint: endpoint,
 		SuiEndpoint: endpoint, UserEndpoint: endpoint, Timeout: timeout,
 	})
+}
+
+func callsWith(t *testing.T, config Config) map[string]func() error {
+	t.Helper()
+	client, err := NewClient(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +70,41 @@ func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 			failure.Error() != "erpc: request failed: Unauthorized API KEY [REDACTED] (HTTP 429)" {
 			t.Errorf("%s: error = %#v", name, failure)
 		}
+	}
+}
+
+func TestARefusalOfACallersOwnNodeHidesTheCredentialsOfItsURLAndHeaders(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"message":"refused path-secret, query-secret and header-secret"}`)
+	}))
+	defer server.Close()
+	node := &RPCEndpointConfig{HTTPURL: server.URL + "/path-secret?key=query-secret", Headers: http.Header{"X-Node": {"header-secret"}}}
+	calls := callsWith(t, Config{
+		SolanaRPC: node, EthereumRPC: node, BitcoinRPC: node, NearRPC: node, TronHTTP: node,
+		SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: node.HTTPURL, Headers: node.Headers},
+	})
+	delete(calls, "rest") // it always asks ERPC
+	for name, call := range calls {
+		if failure := failureOf(t, call()); failure.Reason != "refused [REDACTED], [REDACTED] and [REDACTED]" {
+			t.Errorf("%s: error = %#v", name, failure)
+		}
+	}
+}
+
+func TestACallThatSucceedsDoesNotListTheHiddenTexts(t *testing.T) {
+	client := documentedTestClient(t, Config{APIKey: failureTestKey}, new([]string), func(documentedCall) string { return `"result":7` })
+	list := func() []string {
+		t.Error("the list was made without an error")
+		return nil
+	}
+	client.Base.RPC.transport.(*documentedTransport).http.redactionVariants = list
+	client.Bitcoin.RPC.transport.redactionVariants = list
+	if err := client.Base.RPC.Request(context.Background(), "eth_chainId", []any{}, new(any)); err != nil {
+		t.Error(err)
+	}
+	if _, err := client.Bitcoin.RPC.GetBlockCount(context.Background()); err != nil {
+		t.Error(err)
 	}
 }
 

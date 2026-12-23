@@ -93,7 +93,7 @@ func rawString(raw json.RawMessage) (string, bool) {
 // of them when expectedBytes is 0.
 func parseSwapHexBytes(raw json.RawMessage, expectedBytes int, invalid error) (string, error) {
 	value, ok := rawString(raw)
-	if !ok || !hexBytesPattern.MatchString(value) || len(value)%2 != 0 || (expectedBytes > 0 && len(value) != expectedBytes*2+2) {
+	if !ok || !isHex(value) || len(value)%2 != 0 || (expectedBytes > 0 && len(value) != expectedBytes*2+2) {
 		return "", invalid
 	}
 	return strings.ToLower(value), nil
@@ -101,7 +101,7 @@ func parseSwapHexBytes(raw json.RawMessage, expectedBytes int, invalid error) (s
 
 func parseSwapHexQuantity(raw json.RawMessage, code SwapQuoteErrorCode) (*big.Int, error) {
 	value, ok := rawString(raw)
-	if !ok || len(value) > 66 || !hexQuantityPattern.MatchString(value) {
+	if !ok || len(value) > 66 || !isHex(value) || value == "0x" || value[2] == '0' && value != "0x0" {
 		return nil, swapDomainError(code)
 	}
 	parsed, ok := new(big.Int).SetString(value[2:], 16)
@@ -112,7 +112,7 @@ func parseSwapHexQuantity(raw json.RawMessage, code SwapQuoteErrorCode) (*big.In
 }
 
 func parseSwapDecimalQuantity(value *string, code SwapQuoteErrorCode) (*big.Int, error) {
-	if value == nil || len(*value) > 78 || !nonNegativeDecimalPattern.MatchString(*value) {
+	if value == nil || len(*value) > 78 || !isDecimalInteger(*value) {
 		return nil, swapDomainError(code)
 	}
 	parsed, ok := new(big.Int).SetString(*value, 10)

@@ -77,7 +77,7 @@ func newConfiguredWebSocketTransport(
 	timeout time.Duration,
 	credential string,
 	direct bool,
-	redactionVariants []string,
+	redactionVariants hidden[[]string],
 	unavailableNamespace string,
 ) *webSocketTransport {
 	public := *connectionURL
@@ -87,20 +87,19 @@ func newConfiguredWebSocketTransport(
 	return &webSocketTransport{
 		connectionURL: hide(cloneURL(connectionURL)), publicEndpoint: hide(public.String()), credential: hide(credential),
 		timeout: timeout, direct: direct, unavailableNamespace: unavailableNamespace,
-		redactionVariants: hide(append([]string(nil), redactionVariants...)),
+		redactionVariants: redactionVariants,
 		pending:           make(map[uint64]chan wsResult), subscriptions: make(map[string]chan json.RawMessage),
 		orphans: make(map[string][]json.RawMessage),
 	}
 }
 
-// hidePath keeps the path of a caller's own WebSocket URL out of the endpoint
-// and of errors, because it may hold a key.
+// hidePath keeps the path of a caller's own WebSocket URL out of the endpoint,
+// because it may hold a key.
 func (t *webSocketTransport) hidePath(direct *resolvedRPCEndpointConfig) {
 	if direct == nil || direct.webSocketURL == nil {
 		return
 	}
 	t.publicEndpoint = hide(c1OriginRoot(direct.webSocketURL))
-	t.redactionVariants = hide(directRedactionVariants(direct.httpURL, direct.webSocketURL, direct.headers))
 }
 
 func (t *webSocketTransport) endpoint() string { return t.publicEndpoint.get() }

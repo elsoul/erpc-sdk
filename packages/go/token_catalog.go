@@ -21,14 +21,20 @@ type TokenDeploymentFilter struct {
 	StableCurrency string
 }
 
+// The lookups share one copy of each list, and return copies of its records.
+var (
+	tokenAssets      lazy[[]TokenAsset]
+	tokenDeployments lazy[[]TokenDeployment]
+)
+
 // TokenAssetByID returns the asset with the exact opaque asset ID.
 func TokenAssetByID(id string) (TokenAsset, bool) {
 	if id == "" {
 		return TokenAsset{}, false
 	}
-	for _, asset := range TokenAssets() {
+	for _, asset := range tokenAssets.get(TokenAssets) {
 		if asset.AssetID == id {
-			return asset, true
+			return copyTokenAsset(asset), true
 		}
 	}
 	return TokenAsset{}, false
@@ -40,9 +46,9 @@ func TokenDeploymentByID(id string) (TokenDeployment, bool) {
 	if id == "" {
 		return TokenDeployment{}, false
 	}
-	for _, deployment := range TokenDeployments() {
+	for _, deployment := range tokenDeployments.get(TokenDeployments) {
 		if deployment.DeploymentID == id {
-			return deployment, true
+			return copyTokenDeployment(deployment), true
 		}
 	}
 	return TokenDeployment{}, false
@@ -59,7 +65,7 @@ func ListTokenDeployments(filter TokenDeploymentFilter) []TokenDeployment {
 		return []TokenDeployment{}
 	}
 
-	deployments := TokenDeployments()
+	deployments := tokenDeployments.get(TokenDeployments)
 	result := make([]TokenDeployment, 0, len(deployments))
 	for _, deployment := range deployments {
 		if filter.ChainID != "" && string(deployment.ChainID) != filter.ChainID {
@@ -68,7 +74,7 @@ func ListTokenDeployments(filter TokenDeploymentFilter) []TokenDeployment {
 		if filter.StableCurrency != "" && tokenStableCurrency(deployment.StableCurrency) != filter.StableCurrency {
 			continue
 		}
-		result = append(result, deployment)
+		result = append(result, copyTokenDeployment(deployment))
 	}
 	return result
 }
@@ -80,11 +86,11 @@ func FindTokenDeploymentsBySymbol(chainID, symbol string) []TokenDeployment {
 		return []TokenDeployment{}
 	}
 
-	deployments := TokenDeployments()
+	deployments := tokenDeployments.get(TokenDeployments)
 	result := make([]TokenDeployment, 0)
 	for _, deployment := range deployments {
 		if string(deployment.ChainID) == chainID && deployment.Symbol == symbol {
-			result = append(result, deployment)
+			result = append(result, copyTokenDeployment(deployment))
 		}
 	}
 	if len(result) < 2 {
@@ -117,16 +123,16 @@ func FindTokenDeploymentByAddress(chainID, address string) (TokenDeployment, boo
 		return TokenDeployment{}, false
 	}
 
-	for _, deployment := range TokenDeployments() {
+	for _, deployment := range tokenDeployments.get(TokenDeployments) {
 		if string(deployment.ChainID) != chainID || deployment.Address == nil {
 			continue
 		}
 		if isEVMTokenChain(chainID) {
 			if strings.EqualFold(*deployment.Address, address) {
-				return deployment, true
+				return copyTokenDeployment(deployment), true
 			}
 		} else if *deployment.Address == address {
-			return deployment, true
+			return copyTokenDeployment(deployment), true
 		}
 	}
 	return TokenDeployment{}, false
@@ -139,13 +145,37 @@ func NativeTokenDeployment(chainID string) (TokenDeployment, bool) {
 	if !isKnownTokenChain(chainID) {
 		return TokenDeployment{}, false
 	}
-	for _, deployment := range TokenDeployments() {
+	for _, deployment := range tokenDeployments.get(TokenDeployments) {
 		if string(deployment.ChainID) == chainID &&
 			deployment.Standard == TokenStandardNative && deployment.Address == nil {
-			return deployment, true
+			return copyTokenDeployment(deployment), true
 		}
 	}
 	return TokenDeployment{}, false
+}
+
+func copyTokenAsset(value TokenAsset) TokenAsset {
+	value.StableCurrency = copyString(value.StableCurrency)
+	value.UnderlyingAssetID = copyString(value.UnderlyingAssetID)
+	value.EconomicReferenceAssetID = copyString(value.EconomicReferenceAssetID)
+	return value
+}
+
+func copyTokenDeployment(value TokenDeployment) TokenDeployment {
+	value.StableCurrency = copyString(value.StableCurrency)
+	value.UnderlyingAssetID = copyString(value.UnderlyingAssetID)
+	value.EconomicReferenceAssetID = copyString(value.EconomicReferenceAssetID)
+	value.Address = copyString(value.Address)
+	value.ReplacedByDeploymentID = copyString(value.ReplacedByDeploymentID)
+	return value
+}
+
+func copyString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	copied := *value
+	return &copied
 }
 
 func isKnownTokenChain(chainID string) bool {

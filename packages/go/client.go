@@ -41,14 +41,6 @@ func NewClient(config Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	bitcoinFacts, err := generatedC1Facts("bitcoin-read12")
-	if err != nil {
-		return nil, err
-	}
-	nearFacts, err := generatedC1Facts("near-read3")
-	if err != nil {
-		nearFacts = c1MethodFacts{}
-	}
 	solanaHTTP := rpcHTTPTransport(resolved, resolved.solanaRPC, resolved.endpoint, "solana.rpc")
 	ethereumHTTP := rpcHTTPTransport(resolved, resolved.ethereumRPC, endpointPath(resolved.endpoint, "/eth"), "ethereum.rpc")
 	avalancheHTTP := rpcHTTPTransport(resolved, resolved.avalancheCRPC, endpointPath(resolved.avalancheEndpoint, "/ava"), "avalanche.rpc")
@@ -87,14 +79,14 @@ func NewClient(config Config) (*Client, error) {
 		resolved,
 		endpointPath(resolved.endpoint, "bitcoin"),
 		resolved.bitcoinRPC,
-		bitcoinFacts,
+		bitcoinReadFacts,
 	)
 	documentedHTTP := func(endpoint *url.URL, direct *resolvedRPCEndpointConfig, namespace string) *c1HTTPTransport {
 		return newC1EVMTransport(resolved, endpoint, direct, c1MethodFacts{}, namespace)
 	}
 	baseWS := rpcWebSocketTransport(resolved, resolved.baseRPC, websocketURL(resolved.baseEndpoint, resolved.apiKey, ""), "base.subscriptions")
 	baseWS.hidePath(resolved.baseRPC)
-	nearTransport := newC1EVMTransport(resolved, resolved.nearEndpoint, resolved.nearRPC, nearFacts, "near.rpc")
+	nearTransport := newC1EVMTransport(resolved, resolved.nearEndpoint, resolved.nearRPC, nearReadFacts, "near.rpc")
 	tronHTTPEndpoint := resolved.tronEndpoint
 	if resolved.tronRPC != nil {
 		// A caller with an own node never falls back to the hosted HTTP API.
@@ -120,7 +112,7 @@ func NewClient(config Config) (*Client, error) {
 		Solana:      solana,
 		Ethereum:    newEthereumClient(ethereumHTTP, ethereumWS),
 		Avalanche:   avalanche,
-		Bitcoin:     newBitcoinClient(bitcoinTransport, c1BitcoinFacts{methods: bitcoinFacts.methods}),
+		Bitcoin:     newBitcoinClient(bitcoinTransport, c1BitcoinFacts(bitcoinReadFacts)),
 		Base:        newBaseClient(documentedHTTP(resolved.baseEndpoint, resolved.baseRPC, "base.rpc"), baseWS),
 		Arbitrum:    newArbitrumClient(documentedHTTP(resolved.arbitrumEndpoint, resolved.arbitrumRPC, "arbitrum.rpc")),
 		Polygon:     newPolygonClient(documentedHTTP(resolved.polygonEndpoint, resolved.polygonRPC, "polygon.rpc")),
@@ -132,7 +124,7 @@ func NewClient(config Config) (*Client, error) {
 		Hyperliquid: newHyperliquidClient(documentedHTTP(resolved.hyperliquidEndpoint, resolved.hyperliquidRPC, "hyperliquid.rpc")),
 		Arc:         newArcClient(documentedHTTP(resolved.arcEndpoint, resolved.arcRPC, "arc.rpc")),
 		Robinhood:   newRobinhoodClient(documentedHTTP(resolved.robinhoodEndpoint, resolved.robinhoodRPC, "robinhood.rpc")),
-		Near:        newNearClient(nearTransport, c1NearFacts{methods: nearFacts.methods}),
+		Near:        newNearClient(nearTransport, c1NearFacts(nearReadFacts)),
 		Tron: newTronClient(
 			documentedHTTP(resolved.tronEndpoint, resolved.tronRPC, "tron.rpc"),
 			documentedHTTP(tronHTTPEndpoint, resolved.tronHTTP, "tron.wallet"),

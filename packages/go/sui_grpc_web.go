@@ -45,7 +45,7 @@ func (config SuiGRPCWebEndpointConfig) display() string {
 type resolvedSuiGRPCWebEndpoint struct {
 	baseURL    *url.URL
 	headers    http.Header
-	redactions []string
+	redactions hidden[[]string]
 }
 
 type suiGRPCWebTransport struct {
@@ -61,12 +61,12 @@ type suiGRPCWebTransport struct {
 }
 
 func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, direct *resolvedSuiGRPCWebEndpoint) *suiGRPCWebTransport {
-	transport := &suiGRPCWebTransport{timeout: config.timeout}
+	transport := &suiGRPCWebTransport{timeout: config.timeout, facts: suiReadFacts}
 	if direct != nil {
 		transport.requestPrefix = hide(cloneURL(direct.baseURL))
 		transport.publicEndpoint = c1OriginRoot(direct.baseURL)
 		transport.headers = hide(direct.headers.Clone())
-		transport.redactions = hide(directRedactionVariants(direct.baseURL, nil, direct.headers))
+		transport.redactions = direct.redactions
 		transport.client = noRedirectHTTPClient(config.httpClient)
 	} else if strings.TrimSpace(config.apiKey) != "" && hostedEndpoint != nil {
 		apiKey := strings.TrimSpace(config.apiKey)
@@ -76,15 +76,11 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 		transport.requestPrefix = hide(cloneURL(hostedEndpoint))
 		transport.publicEndpoint = c1OriginRoot(hostedEndpoint)
 		transport.headers = hide(headers)
-		transport.redactions = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
+		transport.redactions = hostedRedactions(apiKey, config.headers, hostedEndpoint)
 		transport.client = noRedirectHTTPClient(config.httpClient)
 	} else {
 		transport.unavailableNamespace = "sui.grpc"
 		transport.client = config.httpClient
-	}
-	facts, err := generatedC1Facts("sui-unary3")
-	if err == nil {
-		transport.facts = facts
 	}
 	return transport
 }
@@ -167,7 +163,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if len(contentTypes) != 1 || contentTypes[0] != SuiGRPCWebContentType {
 		return nil, bitcoinInvalidResponse()
 	}
-	body, err := readBody(requestContext, response.Body, suiMaxResponseBytes)
+	body, err := readBody(requestContext, response, suiMaxResponseBytes)
 	if err != nil {
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -53,7 +54,7 @@ func newHTTPRPCTransport(config resolvedConfig, endpoint *url.URL) *httpRPCTrans
 	return &httpRPCTransport{
 		apiKey: hide(config.apiKey), endpoint: hide(cloneURL(endpoint)), publicEndpoint: hide(publicEndpointURL(endpoint)),
 		headers: hide(config.headers.Clone()), timeout: config.timeout, client: config.httpClient,
-		redactionVariants: hide(hostedRedactionVariants(config.apiKey, config.headers, endpoint)), maxBatch: 256,
+		redactionVariants: hostedRedactions(config.apiKey, config.headers, endpoint), maxBatch: 256,
 	}
 }
 
@@ -61,8 +62,14 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return &httpRPCTransport{
 		endpoint: hide(cloneURL(endpoint.httpURL)), publicEndpoint: hide(publicEndpointURL(endpoint.httpURL)),
 		headers: hide(endpoint.headers.Clone()), timeout: config.timeout, client: noRedirectHTTPClient(config.httpClient),
-		direct: true, redactionVariants: hide(append([]string(nil), endpoint.redactionVariants...)), maxBatch: 256,
+		direct: true, redactionVariants: endpoint.redactionVariants, maxBatch: 256,
 	}
+}
+
+// hostedRedactions holds the list of hostedRedactionVariants for a transport, and
+// builds it when an error first needs it.
+func hostedRedactions(apiKey string, headers http.Header, endpoint *url.URL) hidden[[]string] {
+	return sync.OnceValue(func() []string { return hostedRedactionVariants(apiKey, headers, endpoint) })
 }
 
 // hostedRedactionVariants lists the spellings of the API key, of the caller's

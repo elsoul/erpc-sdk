@@ -1,6 +1,7 @@
 package erpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,8 +9,10 @@ import (
 	"math"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -115,6 +118,14 @@ func TestHexadecimalHasItsExactSize(t *testing.T) {
 			t.Errorf("parseSwapHexBytes(%s) = %q, %v", raw, got, err)
 		}
 	}
+	for value, want := range map[string]bool{
+		"0x0": true, "0x1": true, "0xfF": true, "0x" + strings.Repeat("f", 64): true, "0x1" + strings.Repeat("0", 64): false,
+		"0x": false, "0x00": false, "0x01": false, "0xg": false, "0X1": false, "1": false, "": false,
+	} {
+		if _, err := parseSwapHexQuantity(json.RawMessage(strconv.Quote(value)), SwapQuoteStateStale); (err == nil) != want {
+			t.Errorf("parseSwapHexQuantity(%q): %v", value, err)
+		}
+	}
 	zeros := strings.Repeat("0", 24)
 	for word, want := range map[string]string{
 		zeros + address:           "0x" + address,
@@ -130,6 +141,51 @@ func TestHexadecimalHasItsExactSize(t *testing.T) {
 		word := json.RawMessage(`"0x` + strings.Repeat("0", 64-len(value)) + value + `"`)
 		if _, err := parseSwapWords(word, invalid, big.NewInt(255)); (err == nil) != want {
 			t.Errorf("a word of %s with the maximum 255: %v", value, err)
+		}
+	}
+}
+
+func TestAnOpaqueIDAndAMonthAreASCII(t *testing.T) {
+	for value, want := range map[string]bool{
+		"pool-0001": true, "A": true, "z": true, "7": true, "Za9.b_c:d-e": true,
+		"": false, "-a": false, ".a": false, "_a": false, ":a": false,
+		"a b": false, "a/b": false, "a\n": false, "a@": false, "a[": false, "a`": false, "a{": false, "\u00e9": false, "a\u0131": false, "a\xff": false,
+	} {
+		if got := isOpaqueID(value); got != want {
+			t.Errorf("isOpaqueID(%q) = %v", value, got)
+		}
+	}
+	for value, want := range map[string]bool{
+		"2026-01": true, "2026-12": true, "0000-10": true,
+		"2026-00": false, "2026-13": false, "2026-1": false, "2026-001": false, "26-01": false, "02026-01": false,
+		"2026/01": false, "2026-01-01": false, " 2026-01": false, "2026-01\n": false, "+026-01": false, "": false,
+	} {
+		if got := isYearMonth(value); got != want {
+			t.Errorf("isYearMonth(%q) = %v", value, got)
+		}
+	}
+}
+
+func TestAMonthIsCheckedInTheRequestAndInTheAnswer(t *testing.T) {
+	client, err := NewClient(Config{APIKey: "key", HTTPClient: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		month := request.URL.Query().Get("yearMonth")
+		if month == "2026-12" {
+			month = "2026-13"
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"success":true,"message":{"yearMonth":"` + month + `"}}`))}, nil
+	})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for month, want := range map[string]ErrorKind{"2026-11": "", "2026-12": ErrorInvalidResponse, "2026-13": ErrorConfig} {
+		var got ErrorKind
+		var failure *Error
+		if _, err := client.Usage.GetMonthlyAPIKeyUsage(context.Background(), month); errors.As(err, &failure) {
+			got = failure.Kind
+		}
+		if got != want {
+			t.Errorf("%s: error kind %q, want %q", month, got, want)
 		}
 	}
 }
@@ -204,23 +260,79 @@ func TestHeaderChecksAndCopies(t *testing.T) {
 }
 
 func TestReadBodyStopsAtTheLimitAndWithTheContext(t *testing.T) {
-	for size, want := range map[int]error{0: nil, 40_000: nil, 40_001: errBodyLimit} {
-		body, err := readBody(context.Background(), io.NopCloser(strings.NewReader(strings.Repeat("x", size))), 40_000)
-		if err != want || err == nil && len(body) != size {
-			t.Errorf("%d bytes with the limit 40000: read %d, %v", size, len(body), err)
+	text := strings.Repeat("0123456789abc", 3077)
+	for size, want := range map[int]error{0: nil, 511: nil, 512: nil, 513: nil, 40_000: nil, 40_001: errBodyLimit} {
+		whole := func() io.Reader { return strings.NewReader(text[:size]) }
+		for name, answer := range map[string]struct {
+			reader io.Reader
+			length int64
+		}{
+			"no length":       {whole(), -1},
+			"its length":      {whole(), int64(size)},
+			"a larger length": {whole(), math.MaxInt64},
+			"byte by byte":    {iotest.OneByteReader(whole()), 1},
+		} {
+			response := &http.Response{Body: io.NopCloser(answer.reader), ContentLength: answer.length}
+			body, err := readBody(context.Background(), response, 40_000)
+			if err != want || err == nil && string(body) != text[:size] {
+				t.Errorf("%d bytes, %s, with the limit 40000: read %d, %v", size, name, len(body), err)
+			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	if _, err := readBody(context.Background(), &http.Response{Body: io.NopCloser(miscountingReader{})}, 40_000); err != errBodyLimit {
+		t.Errorf("a reader that counts more bytes than it was asked for: %v", err)
+	}
+	expiring, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
 	defer cancel()
-	waiting := &goLocalStreamBody{ctx: context.Background(), chunks: [][]byte{[]byte("{")}, waitAfter: true, closed: make(chan struct{})}
-	if _, err := readBody(ctx, waiting, 40_000); err != context.DeadlineExceeded {
-		t.Errorf("a read that waits when the context ends: %v", err)
+	for name, ctx := range map[string]context.Context{"while a read waits": expiring, "between two reads": &endingContext{Context: context.Background()}} {
+		body := &goLocalStreamBody{ctx: context.Background(), chunks: [][]byte{[]byte("{")}, waitAfter: ctx == expiring, closed: make(chan struct{})}
+		if _, err := readBody(ctx, &http.Response{Body: body}, 40_000); err != ctx.Err() {
+			t.Errorf("a context that ends %s: %v", name, err)
+		}
+		select {
+		case <-body.closed:
+		default:
+			t.Errorf("a context that ends %s: the body is still open", name)
+		}
 	}
-	select {
-	case <-waiting.closed:
-	default:
-		t.Error("the body was not closed")
+}
+
+func TestAnAnnouncedLengthTakesAtMostOneMegabyteBeforeItArrives(t *testing.T) {
+	long := strings.Repeat("0123456789abcdef", 3<<16)
+	for _, answer := range []struct {
+		body   string
+		length int64
+		most   int
+	}{
+		{"ab", 1 << 40, 1<<20 + 1<<14},
+		{long, int64(len(long)), len(long) + 1<<14},
+		{long, 1 << 40, 4<<20 + 1<<14}, // No more than the limit.
+		{"ab", 2, 64},
+	} {
+		var output bytes.Buffer
+		response := &http.Response{Body: io.NopCloser(strings.NewReader(answer.body)), ContentLength: answer.length}
+		if err := fillBuffer(context.Background(), &output, response, 4<<20); err != nil || output.String() != answer.body || output.Cap() > answer.most {
+			t.Errorf("%d bytes announced as %d: read %d into a buffer of %d, %v", len(answer.body), answer.length, output.Len(), output.Cap(), err)
+		}
 	}
+}
+
+type miscountingReader struct{}
+
+func (miscountingReader) Read(space []byte) (int, error) { return len(space) + 1, nil }
+
+// endingContext ends after its first check, and does not wake up a waiting select.
+type endingContext struct {
+	context.Context
+	checked bool
+}
+
+func (ctx *endingContext) Err() error {
+	if ctx.checked {
+		return context.Canceled
+	}
+	ctx.checked = true
+	return nil
 }
 
 func TestNamedReadsOutsideTheContractAreNotSent(t *testing.T) {

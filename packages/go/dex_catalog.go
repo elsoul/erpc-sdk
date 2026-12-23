@@ -23,13 +23,20 @@ type PoolDefinitionFilter struct {
 	AdapterKind       string
 }
 
+// The lookups share one copy of each list, and return copies of its records.
+var (
+	dexChainIDs     lazy[map[string]string]
+	dexDeployments  lazy[[]DexDeployment]
+	poolDefinitions lazy[[]PoolDefinition]
+)
+
 // GetDexDeployment returns a fresh copy of a DEX deployment by opaque ID.
 // All lifecycle statuses remain visible in the returned record.
 func GetDexDeployment(id string) (DexDeployment, bool) {
 	if id == "" {
 		return DexDeployment{}, false
 	}
-	for _, deployment := range DexDeployments() {
+	for _, deployment := range dexDeployments.get(DexDeployments) {
 		if deployment.DexDeploymentID == id {
 			return copyDexDeployment(deployment), true
 		}
@@ -42,7 +49,7 @@ func GetPoolDefinition(id string) (PoolDefinition, bool) {
 	if id == "" {
 		return PoolDefinition{}, false
 	}
-	for _, pool := range PoolDefinitions() {
+	for _, pool := range poolDefinitions.get(PoolDefinitions) {
 		if pool.PoolDefinitionID == id {
 			return copyPoolDefinition(pool), true
 		}
@@ -65,7 +72,7 @@ func FindPoolDefinitionByAddress(chainID, address string) (PoolDefinition, bool)
 			return PoolDefinition{}, false
 		}
 	}
-	for _, pool := range PoolDefinitions() {
+	for _, pool := range poolDefinitions.get(PoolDefinitions) {
 		if pool.ChainID != chainID {
 			continue
 		}
@@ -88,7 +95,7 @@ func FindPoolDefinitionsByPair(chainID, tokenAID, tokenBID string) []PoolDefinit
 		return []PoolDefinition{}
 	}
 	result := make([]PoolDefinition, 0)
-	for _, pool := range PoolDefinitions() {
+	for _, pool := range poolDefinitions.get(PoolDefinitions) {
 		if pool.ChainID == chainID && sameUnorderedPair(tokenAID, tokenBID, pool.Token0DeploymentID, pool.Token1DeploymentID) {
 			result = append(result, copyPoolDefinition(pool))
 		}
@@ -110,7 +117,7 @@ func ListPoolDefinitions(filter PoolDefinitionFilter) []PoolDefinition {
 		return []PoolDefinition{}
 	}
 	result := make([]PoolDefinition, 0)
-	for _, pool := range PoolDefinitions() {
+	for _, pool := range poolDefinitions.get(PoolDefinitions) {
 		if filter.ChainID != "" && pool.ChainID != filter.ChainID {
 			continue
 		}
@@ -149,32 +156,24 @@ func GetNativeWrapDefinition(nativeTokenDeploymentID string) (NativeWrapDefiniti
 }
 
 func copyDexDeployment(value DexDeployment) DexDeployment {
-	value.ReplacedByDexDeploymentID = copyDexString(value.ReplacedByDexDeploymentID)
+	value.ReplacedByDexDeploymentID = copyString(value.ReplacedByDexDeploymentID)
 	return value
 }
 
 func copyPoolDefinition(value PoolDefinition) PoolDefinition {
-	value.Adapter.FeeNumerator = copyDexString(value.Adapter.FeeNumerator)
-	value.Adapter.FeeDenominator = copyDexString(value.Adapter.FeeDenominator)
-	value.ReplacedByPoolDefinitionID = copyDexString(value.ReplacedByPoolDefinitionID)
+	value.Adapter.FeeNumerator = copyString(value.Adapter.FeeNumerator)
+	value.Adapter.FeeDenominator = copyString(value.Adapter.FeeDenominator)
+	value.ReplacedByPoolDefinitionID = copyString(value.ReplacedByPoolDefinitionID)
 	return value
 }
 
-func copyDexString(value *string) *string {
-	if value == nil {
-		return nil
-	}
-	copy := *value
-	return &copy
-}
-
 func isKnownDexChain(chainID string) bool {
-	ids := DexChainIDs()
+	ids := dexChainIDs.get(DexChainIDs)
 	return chainID == ids["ethereum"] || chainID == ids["solana"] || chainID == ids["avalancheC"]
 }
 
 func isEVMChain(chainID string) bool {
-	ids := DexChainIDs()
+	ids := dexChainIDs.get(DexChainIDs)
 	return chainID == ids["ethereum"] || chainID == ids["avalancheC"]
 }
 
@@ -191,7 +190,7 @@ func isKnownTokenDeploymentID(id string) bool {
 }
 
 func isKnownAdapterKind(kind string) bool {
-	for _, pool := range PoolDefinitions() {
+	for _, pool := range poolDefinitions.get(PoolDefinitions) {
 		if pool.Adapter.Kind == kind {
 			return true
 		}

@@ -57,7 +57,7 @@ func httpError(ctx context.Context, response *http.Response, variants []string) 
 	}
 	readContext, cancel := context.WithTimeout(ctx, failureBodyWait)
 	defer cancel()
-	body, err := readBody(readContext, response.Body, failureBodyLimit)
+	body, err := readBody(readContext, response, failureBodyLimit)
 	if err != nil {
 		return result
 	}

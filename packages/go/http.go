@@ -109,45 +109,63 @@ func (r *errorReader) Read(buffer []byte) (int, error) {
 
 var errBodyLimit = errors.New("response body limit")
 
-type readResult struct {
-	count int
-	err   error
-}
-
 // readBody reads a body of at most maximum bytes. It returns when the context
 // ends, also while a read waits.
-func readBody(ctx context.Context, body io.ReadCloser, maximum int64) ([]byte, error) {
-	const chunkSize = 32 * 1024
+func readBody(ctx context.Context, response *http.Response, maximum int64) ([]byte, error) {
 	var output bytes.Buffer
-	var total int64
-	chunk := make([]byte, chunkSize)
-	for {
-		resultChannel := make(chan readResult, 1)
-		go func() {
-			count, err := body.Read(chunk)
-			resultChannel <- readResult{count: count, err: err}
-		}()
-		select {
-		case <-ctx.Done():
-			_ = body.Close()
-			return nil, ctx.Err()
-		case result := <-resultChannel:
-			if result.count > 0 {
-				if result.count > len(chunk) || total > maximum-int64(result.count) {
-					_ = body.Close()
-					return nil, errBodyLimit
-				}
-				total += int64(result.count)
-				_, _ = output.Write(chunk[:result.count])
+	done := make(chan error, 1)
+	go func() { done <- fillBuffer(ctx, &output, response, maximum) }()
+	var err error
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case err = <-done:
+	}
+	if err != nil {
+		_ = response.Body.Close() // Also ends a read that still waits.
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
+
+// fillBuffer reads into the free end of output until the body ends. It stops at
+// the limit and with the context.
+func fillBuffer(ctx context.Context, output *bytes.Buffer, response *http.Response, maximum int64) error {
+	announced := int(min(response.ContentLength, maximum))
+	for ctx.Err() == nil {
+		if output.Available() == 0 {
+			output.Grow(nextRoom(output.Len(), announced))
+		}
+		space := output.AvailableBuffer()
+		space = space[:cap(space)]
+		count, err := response.Body.Read(space)
+		if count > 0 {
+			if count > len(space) || int64(output.Len()) > maximum-int64(count) {
+				return errBodyLimit
 			}
-			if result.err != nil {
-				if result.err == io.EOF {
-					return output.Bytes(), nil
-				}
-				return nil, result.err
-			}
+			_, _ = output.Write(space[:count])
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 	}
+	return ctx.Err()
+}
+
+// nextRoom is how much a full buffer of this length grows for a body of the
+// announced length.
+func nextRoom(length, announced int) int {
+	if length == 0 {
+		announced = min(announced, 1<<20) // A server can announce more than it sends.
+	}
+	if rest := announced - length + 1; rest > 0 {
+		return rest // With room for the read that finds the end.
+	}
+	// No length, or a wrong one: a small buffer gets four times its size, and a large one twice.
+	return min(max(3*length, bytes.MinRead), 32<<10)
 }
 
 // unsentRequestError tells a header that net/http refuses from a failed connection.

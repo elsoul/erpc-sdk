@@ -143,8 +143,9 @@ func providerWireStandard(chainID string) string {
 	return "spl"
 }
 
-func isHexSized(value string, hexDigits int) bool {
-	if len(value) != 2+hexDigits || value[0] != '0' || value[1] != 'x' {
+// isHex accepts 0x and any number of hexadecimal digits.
+func isHex(value string) bool {
+	if !strings.HasPrefix(value, "0x") {
 		return false
 	}
 	for i := 2; i < len(value); i++ {
@@ -153,4 +154,8 @@ func isHexSized(value string, hexDigits int) bool {
 		}
 	}
 	return true
+}
+
+func isHexSized(value string, hexDigits int) bool {
+	return len(value) == 2+hexDigits && isHex(value)
 }

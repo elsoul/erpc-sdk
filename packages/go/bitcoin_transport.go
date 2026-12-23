@@ -79,11 +79,7 @@ func newC1Transport(
 		transport.requestEndpoint = hide(cloneURL(directEndpoint.httpURL))
 		transport.headers = hide(directEndpoint.headers.Clone())
 		transport.publicEndpoint = c1OriginRoot(directEndpoint.httpURL)
-		transport.redactionVariants = hide(directRedactionVariants(
-			directEndpoint.httpURL,
-			directEndpoint.webSocketURL,
-			directEndpoint.headers,
-		))
+		transport.redactionVariants = directEndpoint.redactionVariants
 		transport.client = noRedirectHTTPClient(config.httpClient)
 		return transport
 	}
@@ -108,7 +104,7 @@ func newC1Transport(
 	transport.requestEndpoint = hide(endpoint)
 	transport.publicEndpoint = c1OriginRoot(endpoint)
 	transport.headers = hide(headers)
-	transport.redactionVariants = hide(hostedRedactionVariants(apiKey, config.headers, hostedEndpoint))
+	transport.redactionVariants = hostedRedactions(apiKey, config.headers, hostedEndpoint)
 	transport.client = noRedirectHTTPClient(config.httpClient)
 	return transport
 }
@@ -159,7 +155,7 @@ func (transport *c1HTTPTransport) requestNamedRead(ctx context.Context, kind, me
 	if err != nil {
 		return nil, err
 	}
-	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants.get())
+	return unwrapC1JSONResponse(decoded, requestID, transport.redactionVariants)
 }
 
 func (transport *c1HTTPTransport) post(ctx context.Context, payload []byte) ([]byte, error) {
@@ -196,7 +192,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		return nil, bitcoinInvalidResponse()
 	}
 	defer response.Body.Close()
-	body, err := readBody(requestContext, response.Body, transport.maxBodyBytes)
+	body, err := readBody(requestContext, response, transport.maxBodyBytes)
 	if err == nil && !utf8.Valid(body) {
 		err = errInvalidUTF8
 	}
@@ -231,13 +227,13 @@ func decodeC1JSON(value []byte) (any, error) {
 	return result, nil
 }
 
-func unwrapC1JSONResponse(value any, expectedID uint64, variants []string) (any, error) {
+func unwrapC1JSONResponse(value any, expectedID uint64, variants hidden[[]string]) (any, error) {
 	response, ok := bitcoinObject(value)
 	if !ok || !bitcoinRPCIDMatches(response["id"], expectedID) {
 		return nil, bitcoinInvalidResponse()
 	}
 	if errorValue, exists := response["error"]; exists && errorValue != nil {
-		return nil, c1RPCError(errorValue, variants)
+		return nil, c1RPCError(errorValue, variants.get())
 	}
 	result, ok := response["result"]
 	if !ok {

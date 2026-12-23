@@ -1,26 +1,20 @@
 package erpc
 
-// Limits and patterns for swap input, and the checks that turn a caller's
-// request into a normalized one.
+// Limits for swap input, and the checks that turn a caller's request into a
+// normalized one.
 
 import (
 	"encoding/json"
 	"errors"
 	"math"
 	"math/big"
-	"regexp"
 	"strings"
 )
 
 var (
-	uint256Max                = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
-	uint112Max                = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 112), big.NewInt(1))
-	uint32Max                 = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(1))
-	uint256DecimalPattern     = regexp.MustCompile(`^[1-9][0-9]*$`)
-	nonNegativeDecimalPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
-	hexBytesPattern           = regexp.MustCompile(`^0x[0-9a-fA-F]*$`)
-	hexQuantityPattern        = regexp.MustCompile(`^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$`)
-	opaqueIDPattern           = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
+	uint256Max = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+	uint112Max = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 112), big.NewInt(1))
+	uint32Max  = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(1))
 )
 
 const (
@@ -33,6 +27,20 @@ const (
 	routerGetAmountsOutSelector = "0xd06ca61f"
 	erc20AllowanceSelector      = "0xdd62ed3e"
 )
+
+// isOpaqueID accepts ASCII letters and digits, and after the first character
+// also ".", "_", ":", and "-".
+func isOpaqueID(value string) bool {
+	for index, character := range value {
+		switch {
+		case character >= '0' && character <= '9', character >= 'A' && character <= 'Z', character >= 'a' && character <= 'z':
+		case index > 0 && strings.ContainsRune("._:-", character):
+		default:
+			return false
+		}
+	}
+	return value != ""
+}
 
 func normalizeSwapRequest(request ExactInputQuoteRequest) (normalizedSwapRequest, error) {
 	for _, value := range []string{
@@ -47,7 +55,7 @@ func normalizeSwapRequest(request ExactInputQuoteRequest) (normalizedSwapRequest
 		}
 	}
 	for _, value := range []string{request.PoolDefinitionID, request.InputTokenDeploymentID, request.OutputTokenDeploymentID} {
-		if !opaqueIDPattern.MatchString(value) {
+		if !isOpaqueID(value) {
 			return normalizedSwapRequest{}, swapDomainError(SwapQuoteInvalidArgument)
 		}
 	}
@@ -152,7 +160,7 @@ func normalizeSwapFreshness(value *SwapFreshness) (normalizedFreshness, error) {
 }
 
 func parsePositiveUint256(value string, invalid error) (*big.Int, error) {
-	if len(value) > 78 || !uint256DecimalPattern.MatchString(value) {
+	if len(value) > 78 || value == "0" || !isDecimalInteger(value) {
 		return nil, invalid
 	}
 	parsed, ok := new(big.Int).SetString(value, 10)
