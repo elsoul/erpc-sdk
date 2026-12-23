@@ -2,9 +2,74 @@
 
 ## Unreleased
 
+## 0.18.1
+
+- The five packages move from 0.18.0 to 0.18.1, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. They do the same work with less
+  time and memory. Every public name, type, and default value is as before, and so is the
+  API of the addon.
+- The long source files of the five packages are split into smaller ones, one for each
+  topic. The files to download are larger for it: 19 % for Python, 6 % for Rust, 4 % for
+  Ruby, and 2 % for Go.
 - TypeScript: the package no longer depends on `@noble/curves`. With its dependencies it
   takes 5.9 MB on disk, not 8.1 MB. If your own code imports `@noble/curves`, add it to
   your `package.json`.
+- TypeScript: a program that uses only the bridge carries less than half as much. Minified
+  with esbuild and compressed with gzip, it is 40 KB instead of 88 KB. One that uses only
+  `createErpcClient` is 48 KB instead of 50 KB.
+- TypeScript: the package loads faster. On Node.js 24, one `import` takes 35 ms instead of
+  44 ms, and a program has its first client after 67 ms instead of 83 ms.
+- TypeScript: the local build of a bridge transfer that starts on Solana also works where
+  Node's `Buffer` does not exist, such as in a browser. Until now it failed there.
+- Rust: creating a client takes less than half the time, 38 µs instead of 90 µs. A call
+  with an answer of 942 KB takes about half the time, and asks for 30 % less memory.
+- Rust: the calls that one local build of a bridge transfer makes to your node share a
+  connection. Until now each call opened its own.
+- Python: `import erpc_sdk` takes 6 ms instead of 260 ms, and a program has its first
+  client after 250 ms instead of 342 ms. A part of the package is loaded when a program
+  first uses a name of it. If `httpx` or another dependency is missing or broken, the
+  error comes then, not at the import. The first subscription and the first local build of
+  a bridge transfer load their part inside the event loop, once, in about 10 ms and 30 ms.
+- Python: `dir(erpc_sdk)` lists every name as before, and `vars(erpc_sdk)` no longer holds
+  them.
+- Python: if a program calls `logging.config.dictConfig` after the import and before its
+  first client, the logger of `httpx` stays on. At the INFO level it writes one line for
+  each request, with the origin of the endpoint and never with your API key.
+- Python: a JSON-RPC or account API call whose cancel event is already set returns when
+  the request that it canceled has ended, as the other calls do.
+- Python: a module such as `erpc_sdk.client` still offers every public name that it had in
+  0.18.0. It no longer offers names that are not the SDK's, such as `httpx` or `json`, and
+  28 helpers that no guide names. If a test of yours patches
+  `erpc_sdk.client.httpx.AsyncClient`, patch `httpx.AsyncClient`.
+- Python: a pickle that this version writes may not load in 0.18.0. One that 0.18.0 wrote
+  loads in this version.
+- Python: some errors no longer hold the error of the HTTP library in `__context__`, and
+  `accept` stands before `content-type` in a Sui request.
+- Go: a program starts with less work and is smaller. Its first client takes 0.1 ms
+  instead of 0.9 ms. A program that only creates a client is 6.2 MB instead of 7.0 MB.
+- Go: an answer needs less memory. A call with a small answer allocates 10 KB instead of
+  43 KB. An answer of 10 MB takes 11 MB instead of 21 MB if the server announces its
+  length.
+- Go: `TokenDeploymentByID` and the other lookups in the catalogs no longer build a whole
+  list for each call.
+- Ruby: the answers of Bitcoin, NEAR, and the bridge are read faster. With a character
+  outside ASCII, the time for a bridge answer grew with the square of its length: 128 KB
+  took more than two seconds, and now take less than 0.1 seconds.
+- Ruby: creating a client takes less than half the time, 1.3 ms instead of 2.9 ms.
+- Ruby 3.4 or newer: the bridge is loaded when a program first uses it. From the start of
+  `require "erpc_sdk"` to the first client it takes 88 ms instead of 96 ms. Ruby 3.1 to
+  3.3 load the bridge at the start, as before.
+- Ruby 3.4 or newer: if `digest-keccak` is missing or broken, the `LoadError` comes with
+  the first `prepare_source_swap` or `build_local_unsigned`, not with
+  `require "erpc_sdk"`. Write `require "erpc_sdk/bridge_local"` at the start if your
+  program first uses the bridge in a signal handler, uses `Digest::Keccak` itself, freezes
+  `ERPC`, or cannot load files later, such as after `chroot`.
+- Ruby: a NEAR answer that is nested more than about 2,000 levels deep fails with
+  `ERPC::InvalidResponseError`. Until now it failed with `SystemStackError`.
+- Docs: the guides say that the URL in `endpoint` or in a `<chain>Endpoint` setting
+  receives your ERPC API key. For your own node, set `<chain>Rpc`. They also say how to
+  tell the errors apart, that one failed call fails its whole batch, which pools have
+  quotes, and how to subscribe to the slots of Solana.
 
 ## 0.18.0 — 2026-12-23
 

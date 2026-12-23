@@ -170,9 +170,9 @@ npm install @elsoul/erpc-sdk@0.18.0
 # or: bun add @elsoul/erpc-sdk@0.18.0
 ```
 
-The TypeScript package includes ESM, CommonJS, and TypeScript declarations. The
-`0.18.0` package uses `@noble/curves`, `@noble/hashes`, and
-`lossless-json@4.3.4` for its bounded numeric JSON path.
+The TypeScript package includes ESM, CommonJS, and TypeScript declarations. It uses
+`@noble/hashes`, and `lossless-json@4.3.4` for its bounded numeric JSON path. Version
+`0.18.0` also uses `@noble/curves`.
 
 Rust:
 
