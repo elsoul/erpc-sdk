@@ -92,8 +92,11 @@ explicitly disabled. `pre-commit` scans staged changes with Gitleaks and scans
 staged file contents and the staged host policy with the hygiene gate. Language
 globs select the existing TypeScript, Python and Ruby checks and Rust/Go format
 checks; those language tools check the working tree. `pre-push` scans Git history
-and tracked working-tree files, runs the gate tests, checks the length of the source
-files, and runs all five languages' checks, tests, and public API comparison. Install the development dependencies listed above
+and tracked working-tree files, and checks the length of the source files. It runs the
+checks, tests, and public API comparison of each language whose package the branch
+changes. A change outside `packages/` that is not a document runs all five and the gate
+tests. The hook does not check `packages/typescript-swqos`. CI runs everything for each
+pull request and each push to `main`. Install the development dependencies listed above
 before pushing. Fix false positives in the relevant rule with a regression test
 and explain the change in the same commit; never use `--no-verify`.
 

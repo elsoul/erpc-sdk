@@ -11,7 +11,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/scripts/tests" "$tmp/bin"
 cp "$root/lefthook.yml" "$tmp/repo/"
-cp "$root/scripts/check-oss-hygiene.sh" "$root/scripts/oss-public-hosts.txt" "$tmp/repo/scripts/"
+cp "$root/scripts/check-oss-hygiene.sh" "$root/scripts/oss-public-hosts.txt" "$root/scripts/push-touches.mjs" "$tmp/repo/scripts/"
 export HOOK_CALLS="$tmp/calls" PATH="$tmp/bin:$root/node_modules/.bin:$PATH"
 cat > "$tmp/repo/scripts/run-gitleaks.sh" <<'BIN'
 #!/bin/sh
@@ -68,4 +68,31 @@ done
 if FIXTURE_GITLEAKS_STATUS=1 "$lefthook" run pre-push > "$tmp/blocked.log" 2>&1; then
   echo 'FAIL pre-push ignored history scan failure'; exit 1
 fi
-printf '5 hook integration checks passed\n'
+# A push runs the checks that its changes can affect. A deleted file counts too.
+expect_push() { # <what changed> <checks that must run>
+  : > "$HOOK_CALLS"
+  "$lefthook" run pre-push > "$tmp/push.log" 2>&1 || { cat "$tmp/push.log"; exit 1; }
+  ran="$(sed -nE 's/^corepack pnpm (([a-z]+):)?test$/\2/p; s/^selftest oss-hooks$/gates/p' "$HOOK_CALLS" | sed 's/^$/typescript/' | sort | tr '\n' ' ')"
+  [ "$ran" = "$2" ] || { echo "FAIL pre-push after a change of $1 ran: $ran"; exit 1; }
+  grep -F -- '--log-opts=--all' "$HOOK_CALLS" >/dev/null || { echo "FAIL no history scan after a change of $1"; exit 1; }
+}
+git commit -qm 'the staged sample' > "$tmp/commit.log" 2>&1
+git update-ref refs/remotes/origin/main HEAD
+for file in $(git ls-files packages); do
+  package="$(cut -d/ -f2 <<<"$file")"
+  git rm -q "$file"
+  printf '# Guide to %s\n' "$package" > README.md
+  git add README.md
+  git commit -qm "delete a file of $package" > "$tmp/commit.log" 2>&1
+  expect_push "the package $package and a document" "$package "
+  git update-ref refs/remotes/origin/main HEAD
+done
+mkdir -p registry
+printf '{}\n' > registry/values.json
+git add registry
+git commit -qm 'change a shared file' > "$tmp/commit.log" 2>&1
+expect_push 'a shared file' 'gates go python ruby rust typescript '
+git update-ref refs/remotes/origin/main HEAD
+printf 'broken(\n' > scripts/push-touches.mjs
+expect_push 'nothing, with a script that fails,' 'gates go python ruby rust typescript '
+printf '12 hook integration checks passed\n'

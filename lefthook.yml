@@ -34,16 +34,28 @@ pre-push:
     oss-hygiene-all:
       run: bash scripts/check-oss-hygiene.sh
     gate-self-tests:
+      skip:
+        - run: node scripts/push-touches.mjs
       run: bash scripts/tests/check-oss-hygiene.test.sh && bash scripts/tests/run-gitleaks.test.sh && bash scripts/tests/oss-hooks.test.sh && node --test scripts/tests/oss-controls.test.mjs
     file-lines:
       run: node scripts/check-file-lines.mjs
     typescript:
+      skip:
+        - run: node scripts/push-touches.mjs typescript
       run: corepack pnpm check && corepack pnpm test && corepack pnpm build && corepack pnpm api:check typescript
     rust:
+      skip:
+        - run: node scripts/push-touches.mjs rust
       run: corepack pnpm rust:check && corepack pnpm rust:test && corepack pnpm api:check rust
     python:
+      skip:
+        - run: node scripts/push-touches.mjs python
       run: corepack pnpm python:check && corepack pnpm python:test && corepack pnpm api:check python
     go:
+      skip:
+        - run: node scripts/push-touches.mjs go
       run: corepack pnpm go:check && corepack pnpm go:test && corepack pnpm api:check go
     ruby:
+      skip:
+        - run: node scripts/push-touches.mjs ruby
       run: corepack pnpm ruby:check && corepack pnpm ruby:test && corepack pnpm api:check ruby
