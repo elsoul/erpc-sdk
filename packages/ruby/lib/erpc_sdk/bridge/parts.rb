@@ -3,7 +3,7 @@
 # The standalone Mayan Swift v2 adapter: hosted quotes, unsigned builds and
 # status. Each file here holds one part of ERPC::MayanSwiftV2BridgeClient.
 #
-# entry.rb says what loads it.
+# entry.rb says what loads it. The files are not to be loaded one by one.
 
 require "base64"
 require "json"

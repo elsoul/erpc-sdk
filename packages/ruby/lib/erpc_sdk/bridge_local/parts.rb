@@ -4,7 +4,7 @@
 # hosted quote, build and status in bridge/, and never calls the hosted /build
 # endpoint. Each file here holds one part of ERPC::MayanSwiftV2BridgeLocal.
 #
-# bridge/entry.rb says what loads it.
+# bridge/entry.rb says what loads it. The files are not to be loaded one by one.
 
 require "base64"
 require "digest"

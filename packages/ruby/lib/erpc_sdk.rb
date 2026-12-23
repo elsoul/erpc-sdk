@@ -34,4 +34,6 @@ require_relative "erpc_sdk/swap"
 require_relative "erpc_sdk/client"
 require_relative "erpc_sdk/token_catalog"
 require_relative "erpc_sdk/token_rankings"
-require_relative "erpc_sdk/bridge/entry"
+# Ruby 3.4 or newer loads the bridge when a program first uses it. In Ruby 3.1 an
+# interrupted first use can leave it incomplete, so older versions load it here.
+require_relative RUBY_VERSION < "3.4" ? "erpc_sdk/bridge_local" : "erpc_sdk/bridge/entry"
