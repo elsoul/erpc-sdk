@@ -1,6 +1,6 @@
 [package]
 name = "erpc-sdk-swqos-node"
-version = "0.16.1"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Node-API addon of the SWQoS Premium npm package"

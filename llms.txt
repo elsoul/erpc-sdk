@@ -80,6 +80,18 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 - **Go:** `*erpc.Error` with the kind `erpc.ErrorRPC` has `Code`, `Message`, and `Data`. The reason is the field `reason` of the JSON object in `Data`.
 - **Ruby:** `ERPC::JsonRpcError` has `code`, `message`, and `data`. The reason is `error.data['reason'] if error.data.is_a?(Hash)`.
 
+## Refused requests and failed connections
+
+An HTTP refusal has a status, and from 0.17.0 on what the endpoint said and how long to wait. A request without an answer has, from 0.17.0 on, one of the reasons `dns`, `refused`, `unreachable`, `closed`, and `tls`. After `dns` and `refused` the request was not sent. After any other reason, or none, the endpoint may have received it.
+
+The reason and the time to wait can be missing, so check them before you use them, and choose a wait of your own. In Go they are then empty and zero. A timeout has its own error, without a reason.
+
+- **TypeScript:** `ErpcHttpError` has `status`, `reason`, and `retryAfterMs`. `ErpcTransportError` has `reason`.
+- **Rust:** `ErpcError::Http { status }` has only the status. The message of `ErpcError::Transport` says the reason in words.
+- **Python:** `ErpcHttpError` has `status`, `reason`, and `retry_after` in seconds. `ErpcTransportError` has `reason`.
+- **Go:** `*erpc.Error` with the kind `erpc.ErrorHTTP` has `Status`, `Reason`, and `RetryAfter`. With the kind `erpc.ErrorTransport` it has `Reason`.
+- **Ruby:** `ERPC::HttpError` has `status`, `reason`, and `retry_after` in seconds. `ERPC::TransportError` has `reason`.
+
 ## Methods
 
 - [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits and exceptions

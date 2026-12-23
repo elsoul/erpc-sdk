@@ -6,15 +6,15 @@ Sui. It also has indexed assets, history, leader and analytics RPC, WebSocket
 subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-# Install version 0.16.1 when it is listed among the available package versions:
-python -m pip install erpc-sdk==0.16.1
+# Install version 0.17.0 when it is listed among the available package versions:
+python -m pip install erpc-sdk==0.17.0
 # For a local source checkout instead:
 # python -m pip install -e .
 ```
 
 Python 3.11 or newer is required.
 
-This guide documents `erpc-sdk` version `0.16.1`. Check the
+This guide documents `erpc-sdk` version `0.17.0`. Check the
 [PyPI release metadata](https://pypi.org/pypi/erpc-sdk/json) for currently
 available versions before choosing a package install. Historical package
 guidance since `0.9.0` remains historical documentation.

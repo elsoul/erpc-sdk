@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.17.0
+
+- The five packages move from 0.16.1 to 0.17.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The addon's API is the same.
 - TypeScript, Python, Go, and Ruby: the error of an HTTP refusal says why. Its
   `reason` is what the endpoint said, such as `Unauthorized API KEY`, with
   credentials redacted, and the message ends with it. `retryAfterMs` in TypeScript,
@@ -11,6 +15,8 @@
   `reason`: `dns`, `refused`, `unreachable`, `closed`, or `tls`. After `dns` and
   `refused` the request was not sent. After `closed` the endpoint may have received
   it. The message says the same in words, in Rust too.
+- TypeScript: two new exported types, `ErpcTransportReason` and `ErpcHttpErrorDetail`,
+  describe these values.
 - Python: a TLS failure under an older httpcore fails with `ErpcTransportError`. Until
   now its `ssl.SSLError` reached the caller.
 - Go and Ruby: an answer that is cut fails with a transport error whose reason is
@@ -29,9 +35,6 @@
   `ERPC returned malformed JSON`.
 - Go: a local bridge quote whose answer is cut fails with a transport code of
   `BridgeError`. Until now it failed with an invalid-response code.
-- Docs: the guides say which key goes where. The client takes an RPC key, and an account
-  key, which starts with `erpcat_`, reads the monthly usage with the Cloud client. Until
-  now they showed `erpc.usage` with an RPC key, which ERPC refuses with HTTP 401.
 - Ruby: WebSocket subscriptions work on Ruby 3.1.2, the version of Debian 12. Until now
   they failed there with `NoMethodError`.
 - Ruby: a `GET` request that fails, such as a call of the account APIs, is sent once.
@@ -39,6 +42,9 @@
   only reads with `GET`.
 - Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
   that does not set it still works, and its errors have no `retry_after`.
+- Docs: the guides say which key goes where. The client takes an RPC key, and an account
+  key, which starts with `erpcat_`, reads the monthly usage with the Cloud client. Until
+  now they showed `erpc.usage` with an RPC key, which ERPC refuses with HTTP 401.
 
 ## 0.16.1 — 2026-12-23
 
