@@ -74,6 +74,15 @@ func httpError(ctx context.Context, response *http.Response, variants []string) 
 	return result
 }
 
+// sendError describes why a request got no answer. After net/http repeated it, err
+// belongs to the last attempt, but the endpoint may have received the first one.
+func sendError(request *http.Request, err error) error {
+	if repeated, _ := request.Context().Value(repeatedKey{}).(*bool); repeated != nil && *repeated {
+		err = io.ErrUnexpectedEOF
+	}
+	return transportError(err, "unable to reach ERPC")
+}
+
 // transportError keeps only the reason. The error of net/http names the request
 // URL, which can hold a credential.
 func transportError(err error, message string) error {

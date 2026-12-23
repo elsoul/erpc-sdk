@@ -168,7 +168,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 		if requestContext.Err() != nil {
 			return nil, requestContext.Err()
 		}
-		return nil, transportError(err, "unable to reach ERPC")
+		return nil, sendError(request, err)
 	}
 	if response.Body == nil {
 		return nil, bitcoinInvalidResponse()

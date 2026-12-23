@@ -86,6 +86,11 @@ class UsageClient:
         year_month: str | None = None,
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> MonthlyApiKeyUsage:
+        """Get the monthly usage of each key.
+
+        ERPC refuses an RPC key here with HTTP 401: use ``ErpcCloudClient`` with an
+        account key, which starts with ``erpcat_``.
+        """
         if year_month is not None and not _YEAR_MONTH.fullmatch(year_month):
             raise ErpcConfigError("year_month must use YYYY-MM format")
         value = await self._transport.get(

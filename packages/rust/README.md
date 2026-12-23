@@ -67,6 +67,11 @@ unrelated crates, or edit SDK dependencies.
 
 ## Quick start
 
+`ERPC_API_KEY` is an RPC key. Create it in the dashboard under
+[Settings > RPC keys](https://dashboard.erpc.global/en/user/settings/rpc-keys). A key from
+Settings > API keys starts with `erpcat_`. It is for ERPC AI and account data, and the
+RPC endpoints refuse it with HTTP 401.
+
 The example uses `serde_json` and `tokio` besides `erpc-sdk`:
 
 ```bash
@@ -502,7 +507,7 @@ For Solana transaction-version options and response handling, see the
 | `erpc.tron.wallet()`, `erpc.tron.wallet_solidity()` | TRON HTTP API |
 | `erpc.sui.grpc` | Sui mainnet binary gRPC-Web |
 | `erpc.account` | Token balance |
-| `erpc.usage` | Masked monthly API-key usage |
+| `erpc.usage` | Masked monthly API-key usage; needs an account key |
 
 JSON-RPC namespaces expose `request`, `raw`, and `batch` for typed results and
 forward-compatible methods. Sui and the TRON HTTP API have typed calls only.
@@ -860,16 +865,23 @@ Solana provides `account_subscribe`, `transaction_subscribe`, and
 
 ## Cloud reads
 
+ERPC does not accept an RPC key for account data, so `erpc.usage` fails with HTTP 401 on
+a client that has one. Use a key from
+[Settings > API keys](https://dashboard.erpc.global/en/user/settings/api-keys), which starts with
+`erpcat_`, or a scoped access token, in a Cloud client:
+
 ```rust,no_run
 # use erpc_sdk::{ErpcCloudClient, ErpcCloudClientConfig};
 # async fn example(access_token: String) -> erpc_sdk::Result<()> {
 let cloud = ErpcCloudClient::new(ErpcCloudClientConfig::new(access_token))?;
-let offerings = cloud.catalog.list().await?;
-let resources = cloud.resources.list().await?;
-println!("{} offerings, {} resources", offerings.len(), resources.len());
+let usage = cloud.usage.get_monthly_api_key_usage(Default::default()).await?;
+println!("{} credits", usage.total_credits);
 # Ok(())
 # }
 ```
+
+The server does not have the routes of `catalog`, `credit`, and `resources` yet, so those
+calls fail.
 
 Cloud configuration accepts HTTPS endpoints and local HTTP endpoints for
 testing. It retains only the access token supplied by the caller and does not

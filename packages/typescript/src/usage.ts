@@ -158,6 +158,10 @@ export class UsageClient {
     this.#transport = transport
   }
 
+  /**
+   * Gets the monthly usage of each key. ERPC refuses an RPC key here with HTTP 401: use
+   * `createErpcCloudClient` with an account key, which starts with `erpcat_`.
+   */
   async getMonthlyApiKeyUsage(
     params: MonthlyApiKeyUsageParams = {},
     options?: RpcSendOptions,

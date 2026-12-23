@@ -166,17 +166,22 @@ func newDirectHTTPRPCTransport(config resolvedConfig, endpoint *resolvedRPCEndpo
 	return t
 }
 
+// repeatedKey marks the value that says whether net/http repeated a request.
+type repeatedKey struct{}
+
 // newRequest limits how often net/http repeats a request with a body. It has to repeat
 // one that an HTTP/2 endpoint did not handle because it closes the connection, but after
 // a reset with PROTOCOL_ERROR it repeats without a limit. It can ask for the body twice
 // for one repeat, so this allows three repeats or more, and never more than six.
 func newRequest(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
-	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	repeated := new(bool)
+	request, err := http.NewRequestWithContext(context.WithValue(ctx, repeatedKey{}, repeated), method, endpoint, body)
 	if err != nil || request.GetBody == nil {
 		return request, err
 	}
 	again, asked := request.GetBody, 0
 	request.GetBody = func() (io.ReadCloser, error) {
+		*repeated = true
 		if asked++; asked > 6 {
 			return nil, io.ErrUnexpectedEOF
 		}
@@ -421,7 +426,7 @@ func unsentRequestError(request *http.Request, err error) error {
 			}
 		}
 	}
-	return transportError(err, "unable to reach ERPC")
+	return sendError(request, err)
 }
 
 func (t *httpRPCTransport) rpcError(value *rpcErrorObject) error {

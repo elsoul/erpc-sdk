@@ -48,6 +48,8 @@ type UsageClient struct{ transport *restTransport }
 
 var yearMonthPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 
+// GetMonthlyAPIKeyUsage gets the monthly usage of each key. ERPC refuses an RPC key here
+// with HTTP 401: use a CloudClient with an account key, which starts with "erpcat_".
 func (c *UsageClient) GetMonthlyAPIKeyUsage(ctx context.Context, yearMonth string) (MonthlyAPIKeyUsage, error) {
 	query := url.Values{}
 	if yearMonth != "" {
