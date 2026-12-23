@@ -2,6 +2,8 @@
 
 # Errors of the bridge adapter, and how they are raised.
 
+require_relative "../errors"
+
 module ERPC
   # Stable machine-readable errors for the optional, standalone Mayan adapter.
   module BridgeErrorCode
@@ -117,13 +119,5 @@ module ERPC
       nil
     end
     raise BridgeError.new(code, status), cause: nil
-  end
-
-  class MayanSwiftV2BridgeClient
-    private
-
-    def fail_bridge(code, status = nil)
-      raise BridgeError.new(code, status), cause: nil
-    end
   end
 end

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "erpc_sdk/internal/base58" # only the bridge loads it
 
 # The private helpers that several parts of the library share, at the edges of what they accept.
 class SharedHelpersTest < Minitest::Test
