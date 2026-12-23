@@ -166,6 +166,7 @@ func TestEachServiceIsAskedAtItsDocumentedAddressAndForTheTimeLimit(t *testing.T
 	readFixture(t, "default-values.json", &defaults)
 	defaults.Addresses["bridgeSourceSwapWithLocalBuild"] = defaults.Addresses["bridgeSourceSwap"]
 	defaults.Addresses["bridgeOwnNode"] = "https://node.example.test"
+	defaults.Addresses["tronWallet"] = "https://tron.erpc.global/wallet/getnowblock"
 
 	var asked string
 	var limit time.Duration

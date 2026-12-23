@@ -10,7 +10,9 @@ class DefaultsTest < Minitest::Test
 
   def test_each_service_is_asked_at_its_documented_address_and_for_the_time_limit
     adapter = recording_adapter
-    addresses = DEFAULTS.fetch("addresses").merge("bridgeOwnNode" => "https://node.example.test")
+    addresses = DEFAULTS.fetch("addresses").merge(
+      "bridgeOwnNode" => "https://node.example.test", "tronWallet" => "https://tron.erpc.global/wallet/getnowblock"
+    )
     { DEFAULTS.fetch("timeoutSeconds") => {}, 7 => { timeout: 7 } }.each do |limit, setting|
       calls = service_calls(adapter, **setting)
       asked = addresses.to_h do |name, _address|
