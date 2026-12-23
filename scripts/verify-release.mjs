@@ -13,7 +13,7 @@ import { rubyLockVersion } from '../registry/ruby-lockfile.mjs'
 export const REPOSITORY_ROOT = resolve(new URL('../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
 export const RUST_VERSION = '0.10.0'
-export const CURRENT_RUST_VERSION = '0.17.0'
+export const CURRENT_RUST_VERSION = '0.18.0'
 const RUST_011_VERSION = '0.11.0'
 // Every Rust version with a frozen archive profile (see RUST_ARCHIVE_PROFILES)
 // must be inspected from the raw .crate bytes.
@@ -364,6 +364,7 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
   '0.16.0': RUST_0150_ARCHIVE_PROFILE,
   '0.16.1': RUST_0150_ARCHIVE_PROFILE,
   '0.17.0': RUST_0150_ARCHIVE_PROFILE,
+  '0.18.0': RUST_0150_ARCHIVE_PROFILE,
 })
 const rustArchiveProfile = version => {
   const profile = Object.hasOwn(RUST_ARCHIVE_PROFILES, version) ? RUST_ARCHIVE_PROFILES[version] : undefined

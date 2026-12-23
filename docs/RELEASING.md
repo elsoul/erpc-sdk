@@ -1,5 +1,15 @@
 # Releasing the ERPC SDK
 
+## 0.18.0 release
+
+0.18.0 changes the TypeScript package: a bundler leaves out what a program does not use,
+three functions create the client of one chain, and two calls of the Avalanche index take
+the parameter that AvalancheGo reads. The changelog names each change. TypeScript, Rust,
+Python, Ruby and the Node.js addon are at version 0.18.0; Go takes `v0.18.0` from the
+release tag. Use the order and the notes of "0.16.1 release" below, and the rules for the
+next version at the end of "0.15.0 release", with 0.18.0 as the version. As "0.16.0
+release" says, do not ask `proxy.golang.org` for the version before the publish run ends.
+
 ## 0.17.0 release
 
 0.17.0 was published on 2026-12-23 from commit `4b71f81`:

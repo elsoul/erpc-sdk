@@ -17,7 +17,7 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
 - On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches. The extended Solana methods, such as those under `das`, also allow one request per 10 seconds. WebSocket on Base needs a paid plan.
 - In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana, EVM, or TRON JSON-RPC result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
-- In TypeScript, a program that reads only Solana, Ethereum, or Avalanche and must stay small can use `createErpcSolanaClient`, `createErpcEthereumClient`, or `createErpcAvalancheClient`, in versions after 0.17.0. Each takes the settings of `createErpcClient` for that chain and returns the chain, so the call is `solana.rpc.getSlot().send()`. A bundler then leaves out the other chains.
+- In TypeScript, a program that reads only Solana, Ethereum, or Avalanche and must stay small can use `createErpcSolanaClient`, `createErpcEthereumClient`, or `createErpcAvalancheClient`, from 0.18.0 on. Each takes the settings of `createErpcClient` for that chain and returns the chain, so the call is `solana.rpc.getSlot().send()`. A bundler then leaves out the other chains.
 - Call only methods in the method list. `raw` sends a method that has no typed call.
 
 ## Install and first call
