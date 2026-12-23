@@ -88,6 +88,33 @@ async def test_the_text_of_a_refusal_that_never_ends_is_not_awaited() -> None:
     assert str(error) == "ERPC request failed with HTTP 503"
 
 
+@pytest.mark.parametrize("name", ["bitcoin", "sui"])
+async def test_a_refusal_keeps_its_status_when_the_time_ends_with_its_text(name: str) -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(503, stream=_Endless()))
+    async with httpx.AsyncClient(transport=transport) as http:
+        client = ErpcClient(ErpcClientConfig(KEY, timeout=0.2), http_client=http)
+        with pytest.raises(ErpcHttpError, match="HTTP 503"):
+            await CALLS[name](client)
+
+
+def test_the_reason_is_never_that_of_an_error_the_caller_is_handling() -> None:
+    def cut(_: httpx.Request) -> httpx.Response:
+        raise httpx.ReadError("cut")
+
+    async def call(name: str) -> str | None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(cut)) as http:
+            client = ErpcClient(ErpcClientConfig(KEY), http_client=http)
+            with pytest.raises(ErpcTransportError) as caught:
+                await CALLS[name](client)
+        return caught.value.reason
+
+    try:
+        raise ConnectionRefusedError
+    except ConnectionRefusedError:
+        reasons = {name: asyncio.run(call(name)) for name in CALLS}
+    assert reasons == dict.fromkeys(CALLS)
+
+
 async def test_a_failed_connection_is_named_without_the_text_of_its_cause() -> None:
     def lookup(_: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError(KEY) from socket.gaierror(-2, KEY)

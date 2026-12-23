@@ -215,7 +215,7 @@ module ERPC
         ) do |status, chunks, response_headers|
           consumed = true
           unless status.to_i.between?(200, 299)
-            raise Failure.http(status, chunks, response_headers, @redactions)
+            raise Failure.http(status, chunks, response_headers, @redactions, time_left: remaining(deadline))
           end
 
           encoded = non_identity_content_encoding?(response_headers)
@@ -228,7 +228,9 @@ module ERPC
 
         unless consumed
           status, chunks, close_resource = unpack_stream_response(result)
-          raise Failure.http(status, chunks, nil, @redactions) unless status.to_i.between?(200, 299)
+          unless status.to_i.between?(200, 299)
+            raise Failure.http(status, chunks, nil, @redactions, time_left: remaining(deadline))
+          end
 
           text = read_chunks(chunks, deadline).first
         end

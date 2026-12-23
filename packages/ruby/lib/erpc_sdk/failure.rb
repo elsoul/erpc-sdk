@@ -22,8 +22,11 @@ module ERPC
     end
 
     # Describes an answer whose status is not a success. `body` is a text or its chunks.
-    def http(status, body, headers, redactions)
-      reason = Redaction.text(reason_in(read(body)), redactions)
+    # The status is known, so the text that explains it is read only for a moment.
+    # The moment ends before the request times out, so that the status is kept.
+    def http(status, body, headers, redactions, time_left: Float::INFINITY)
+      text = read(body, [BODY_WAIT, time_left / 2.0].min)
+      reason = Redaction.text(reason_in(text), redactions)
       reason = reason.sub(/\A\u26A0\uFE0F?/, "").gsub(/(?:[[:space:]]|[[:cntrl:]])+/, " ").strip[0, REASON_LIMIT]
       _, retry_after = headers.to_h.find { |name, _| name.to_s.casecmp?("retry-after") }
       retry_after = Array(retry_after).first.to_s
@@ -42,18 +45,17 @@ module ERPC
         when SocketError then ["dns", "the host name was not found"]
         when Errno::ECONNREFUSED then ["refused", "the connection was refused"]
         when Errno::ENETUNREACH, Errno::EHOSTUNREACH then ["unreachable", "the network is unreachable"]
-        when *CLOSED, CLOSED_IN_TLS then ["closed", "the connection was closed before the answer"]
+        when *CLOSED, CLOSED_IN_TLS then ["closed", "the connection was closed before the answer was complete"]
         when OpenSSL::SSL::SSLError then ["tls", "the TLS connection failed"]
         end
       TransportError.new([message, text].compact.join(": "), reason: reason)
     end
 
-    # The status is known, so the text that explains it is read only for a moment.
-    def read(body)
+    def read(body, wait)
       return body if body.is_a?(String)
 
       text = +"".b
-      Timeout.timeout(BODY_WAIT) do
+      Timeout.timeout([wait, 0.001].max) do
         body.each do |chunk|
           text << chunk.to_s.b
           return "" if text.bytesize > BODY_LIMIT

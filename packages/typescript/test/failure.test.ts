@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { createErpcClient } from '../src'
 
 const KEY = 'erpc-test-credential'
+const HEADER = 'header-credential'
 
 type Client = ReturnType<typeof createErpcClient>
 type Answer = (url: string) => Response
@@ -23,6 +24,7 @@ const transports: ReadonlyArray<readonly [string, (client: Client) => Promise<un
 const failure = async (call: (client: Client) => Promise<unknown>, answer: Answer) => {
   const client = createErpcClient({
     apiKey: KEY,
+    headers: { 'x-team': HEADER },
     fetch: (async (url: URL | string) => answer(String(url))) as typeof globalThis.fetch,
   })
   return call(client).then(() => undefined, (error: unknown) => error)
@@ -31,15 +33,15 @@ const failure = async (call: (client: Client) => Promise<unknown>, answer: Answe
 describe('what an error says about a failed request', () => {
   it.each(transports)('%s gives the reason of an HTTP refusal and the time to wait', async (_, call) => {
     const error = await failure(call, () => new Response(
-      JSON.stringify({ message: `\u26A0\uFE0F Unauthorized API KEY ${KEY}` }),
+      JSON.stringify({ message: `\u26A0\uFE0F Unauthorized API KEY ${KEY} ${HEADER}` }),
       { status: 429, headers: { 'retry-after': '3' } },
     ))
     expect(error).toMatchObject({
       name: 'ErpcHttpError',
       status: 429,
-      reason: 'Unauthorized API KEY [REDACTED]',
+      reason: 'Unauthorized API KEY [REDACTED] [REDACTED]',
       retryAfterMs: 3_000,
-      message: 'ERPC request failed with HTTP 429: Unauthorized API KEY [REDACTED]',
+      message: 'ERPC request failed with HTTP 429: Unauthorized API KEY [REDACTED] [REDACTED]',
     })
   })
 
@@ -60,6 +62,25 @@ describe('what an error says about a failed request', () => {
   it('does not wait for the text of a refusal that never ends', async () => {
     const error = await failure(transports[2]![1], () => new Response(new ReadableStream(), { status: 503 }))
     expect(error).toMatchObject({ status: 503, message: 'ERPC request failed with HTTP 503' })
+  })
+
+  it('reads the answer of a fetch that is not a web Response', async () => {
+    const answer = { ok: false, status: 502, body: {}, text: async () => '{"error":"Bad gateway"}' }
+    const error = await failure(transports[0]![1], () => answer as unknown as Response)
+    expect(error).toMatchObject({ status: 502, reason: 'Bad gateway' })
+  })
+
+  it.each([
+    ['dns', 'EAI_AGAIN'],
+    ['unreachable', 'EHOSTUNREACH'],
+    ['closed', 'UND_ERR_SOCKET'],
+    ['tls', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
+    ['tls', 'DEPTH_ZERO_SELF_SIGNED_CERT'],
+    ['tls', 'EPROTO'],
+    [undefined, 'EMFILE'],
+  ])('gives the reason %s for %s', async (reason, code) => {
+    const error = await failure(transports[0]![1], () => { throw Object.assign(new Error(code), { code }) })
+    expect((error as { reason?: string }).reason).toBe(reason)
   })
 
   it('names why a connection failed, without the text of the cause', async () => {

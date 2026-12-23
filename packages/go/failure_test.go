@@ -138,6 +138,7 @@ func TestAFailedConnectionIsNamedWithoutTheTextOfItsCause(t *testing.T) {
 	}
 	for want, cause := range map[string]error{
 		"dns": &net.DNSError{Err: "no such host", Name: secret},
+		"tls": &net.OpError{Op: "remote error", Err: errors.New("tls: handshake failure")},
 		// What net/http returns when the server closed the connection it kept open.
 		"closed": errors.New("http: server closed idle connection"),
 	} {

@@ -81,7 +81,7 @@ func transportError(err error) error {
 	var dns *net.DNSError
 	var certificate *tls.CertificateVerificationError
 	var record tls.RecordHeaderError
-	var alert tls.AlertError
+	var operation *net.OpError
 	known := func(reason, text string) error {
 		return &Error{Kind: ErrorTransport, Message: message + ": " + text, Reason: reason}
 	}
@@ -92,14 +92,15 @@ func transportError(err error) error {
 		return known("refused", "the connection was refused")
 	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
 		return known("unreachable", "the network is unreachable")
-	case errors.As(err, &certificate), errors.As(err, &record), errors.As(err, &alert),
-		errors.Is(err, http.ErrSchemeMismatch):
+	case errors.As(err, &certificate), errors.As(err, &record), errors.Is(err, http.ErrSchemeMismatch),
+		// crypto/tls reports an alert this way.
+		errors.As(err, &operation) && (operation.Op == "remote error" || operation.Op == "local error"):
 		return known("tls", "the TLS connection failed")
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE),
 		// net/http does not export this one.
 		strings.HasSuffix(err.Error(), "server closed idle connection"):
-		return known("closed", "the connection was closed before the answer")
+		return known("closed", "the connection was closed before the answer was complete")
 	}
 	return sdkError(ErrorTransport, message)
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Mapping
 from typing import Any, cast
@@ -95,9 +96,7 @@ def _frame_length(body: bytes, offset: int) -> int:
 
 def _valid_header_name(value: str) -> bool:
     return bool(value) and all(
-        ("0" <= character <= "9")
-        or ("a" <= character <= "z")
-        or character in "!#$%&'*+-.^_`|~"
+        ("0" <= character <= "9") or ("a" <= character <= "z") or character in "!#$%&'*+-.^_`|~"
         for character in value
     )
 
@@ -252,8 +251,9 @@ class SuiGrpcWebTransport:
             raise ErpcNotConfiguredError(self._namespace)
         if len(body) > 1_048_576:
             raise ErpcConfigError("Sui request exceeds 1 MiB")
+        deadline = asyncio.get_running_loop().time() + self._timeout
         answer, headers = await _run_with_deadline(
-            self._send_and_read(method, body), self._timeout, options
+            self._send_and_read(method, body, deadline), self._timeout, options
         )
         # A server that fails before the first frame may send the status as HTTP headers.
         if not answer and "grpc-status" in headers:
@@ -277,7 +277,9 @@ class SuiGrpcWebTransport:
         )
 
     @private_logs
-    async def _send_and_read(self, method: str, body: bytes) -> tuple[bytes, httpx.Headers]:
+    async def _send_and_read(
+        self, method: str, body: bytes, deadline: float
+    ) -> tuple[bytes, httpx.Headers]:
         response: httpx.Response | None = None
         response_bytes: bytes | None = None
         failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError | None = None
@@ -295,7 +297,7 @@ class SuiGrpcWebTransport:
                 stream=True,
             )
             if response.status_code != 200:
-                raise await http_error(response, self._redactions)
+                raise await http_error(response, self._redactions, deadline)
             if response.headers.get("content-type") != SUI_GRPC_WEB_CONTENT_TYPE:
                 raise ErpcInvalidResponseError("Sui response content type is invalid")
             response_bytes = await _read_body(response)

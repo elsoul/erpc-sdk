@@ -120,7 +120,7 @@ pub(crate) fn transport(error: &reqwest::Error, message: &str) -> ErpcError {
 fn transport_reason(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
     use std::io::ErrorKind;
 
-    const CLOSED: &str = "the connection was closed before the answer";
+    const CLOSED: &str = "the connection was closed before the answer was complete";
     std::iter::successors(Some(error), |error| error.source()).find_map(|error| {
         // The HTTP library has no public type for these two.
         match error.to_string().as_str() {

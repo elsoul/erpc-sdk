@@ -12,8 +12,9 @@ const REASON_LIMIT = 300
 
 /** The status is known, so the text that explains it is read only for a moment. */
 const readBody = async (response: Response): Promise<string> => {
-  if (!response.body) return response.text()
-  const reader = response.body.getReader()
+  // A `fetch` of the caller may return a body that is not a web stream.
+  const reader = response.body?.getReader?.()
+  if (!reader) return response.text()
   const stop = () => { reader.cancel().catch(() => undefined) }
   const timer = setTimeout(stop, BODY_WAIT_MS)
   try {
@@ -60,7 +61,7 @@ export const httpError = async (response: Response, secrets: SentSecrets): Promi
   // Browsers hide the status of a redirect that is not followed: it reads as 0.
   if (status === 0) return new ErpcHttpError(status, 'ERPC answered with a redirect, which is not followed')
   const reason = await readReason(response, secrets)
-  const retryAfter = headers.get('retry-after') ?? ''
+  const retryAfter = headers?.get('retry-after') ?? ''
   return new ErpcHttpError(
     status,
     reason === undefined ? undefined : `ERPC request failed with HTTP ${status}: ${reason}`,
@@ -75,8 +76,8 @@ const REASONS: ReadonlyArray<readonly [ErpcTransportReason, RegExp, string]> = [
   ['dns', /^(ENOTFOUND|EAI_AGAIN)$/u, 'the host name was not found'],
   ['refused', /^(ECONNREFUSED|ConnectionRefused)$/u, 'the connection was refused'],
   ['unreachable', /^(ENETUNREACH|EHOSTUNREACH)$/u, 'the network is unreachable'],
-  ['closed', /^(ECONNRESET|ConnectionClosed|EPIPE|UND_ERR_SOCKET)$/u, 'the connection was closed before the answer'],
-  ['tls', /CERT|^ERR_(SSL|TLS)_/u, 'the TLS connection failed'],
+  ['closed', /^(ECONNRESET|ConnectionClosed|EPIPE|UND_ERR_SOCKET)$/u, 'the connection was closed before the answer was complete'],
+  ['tls', /CERT|LEAF_SIGNATURE|^(ERR_(SSL|TLS)_.*|EPROTO|HOSTNAME_MISMATCH)$/u, 'the TLS connection failed'],
 ]
 
 const errorCodes = (error: unknown, depth = 0): readonly string[] => {

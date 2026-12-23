@@ -11,8 +11,8 @@
   `reason`: `dns`, `refused`, `unreachable`, `closed`, or `tls`. After `dns` and
   `refused` the request was not sent. After `closed` the endpoint may have received
   it. The message says the same in words, in Rust too.
-- TypeScript, Python, Go, and Ruby: a refusal whose text does not end fails after at
-  most one second on Bitcoin and Sui, and in TypeScript and Go on every chain.
+- Python: a TLS failure under an older httpcore fails with `ErpcTransportError`. Until
+  now its `ssl.SSLError` reached the caller.
 - Ruby: `ERPC::HttpResponse` has an optional `headers`. An HTTP adapter of your own
   that does not set it still works, and its errors have no `retry_after`.
 

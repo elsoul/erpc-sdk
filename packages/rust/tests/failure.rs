@@ -33,7 +33,7 @@ async fn a_failed_connection_is_named_without_the_request_url() {
     });
     assert_eq!(
         message(&url).await,
-        "Unable to reach ERPC: the connection was closed before the answer"
+        "Unable to reach ERPC: the connection was closed before the answer was complete"
     );
     assert_eq!(
         message(&format!("https://{address}/path-secret")).await,

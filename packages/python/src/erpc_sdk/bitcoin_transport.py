@@ -265,6 +265,7 @@ async def _send_and_read(
     headers: httpx.Headers,
     body: bytes,
     redactions: Iterable[str],
+    deadline: float,
 ) -> str:
     response: httpx.Response | None = None
     response_text: str | None = None
@@ -273,7 +274,7 @@ async def _send_and_read(
         request = httpx.Request("POST", url, headers=headers, content=body)
         response = await http_client.send(request, auth=None, follow_redirects=False, stream=True)
         if not response.is_success:
-            raise await http_error(response, redactions)
+            raise await http_error(response, redactions, deadline)
         response_text = await _read_stream_text(
             response, max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
         )
@@ -300,8 +301,9 @@ async def _post_once(
     redactions: Iterable[str],
 ) -> str:
     """Send one JSON body once, without following a redirect, and return the answer's text."""
+    deadline = asyncio.get_running_loop().time() + timeout
     text = await _run_with_deadline(
-        _send_and_read(http_client, url, headers, body, redactions), timeout, options
+        _send_and_read(http_client, url, headers, body, redactions, deadline), timeout, options
     )
     return cast(str, text)
 

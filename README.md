@@ -1056,8 +1056,9 @@ or `ERPC request failed`, the reason is not known.
 
 A response with an HTTP error status raises `ErpcHttpError` instead. In versions
 after 0.16.1 its `reason` is what the endpoint said, such as `Unauthorized API KEY`,
-and its `retryAfterMs` is how long the endpoint asks to wait. Both are absent when
-the endpoint did not say, and a browser may hide `retryAfterMs`.
+and its `retryAfterMs` is how long the endpoint asks to wait, from the seconds of
+its `Retry-After` header. Both are absent when the endpoint did not send them, and a
+browser may hide `retryAfterMs`.
 
 When no answer arrives, the call fails with `ErpcTransportError`. In versions after
 0.16.1 its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is

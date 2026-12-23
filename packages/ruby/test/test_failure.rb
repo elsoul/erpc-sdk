@@ -35,8 +35,8 @@ class FailureTest < Minitest::Test
     rest: ->(client) { client.usage.get_monthly_api_key_usage }
   }.freeze
 
-  def failure(call, adapter, type = ERPC::HttpError)
-    client = ERPC::Client.new(ERPC::ClientConfig.new(api_key: KEY), http_adapter: adapter)
+  def failure(call, adapter, type = ERPC::HttpError, timeout: 30)
+    client = ERPC::Client.new(ERPC::ClientConfig.new(api_key: KEY, timeout: timeout), http_adapter: adapter)
     error = assert_raises(type) { call.call(client) }
     assert_nil error.cause
     error
@@ -76,6 +76,8 @@ class FailureTest < Minitest::Test
       block.call(503, Enumerator.new { |_| sleep }, nil)
     end
     assert_equal "ERPC returned HTTP status 503", failure(CALLS.fetch(:bitcoin), adapter).message
+    # The status is kept when the time of the request ends with the text.
+    [:bitcoin, :sui].each { |name| failure(CALLS.fetch(name), adapter, timeout: 0.2) }
   end
 
   def test_a_failed_connection_is_named_without_the_text_of_its_cause

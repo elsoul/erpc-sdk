@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
+import math
 import re
 import socket
 import ssl
@@ -20,10 +21,14 @@ BODY_WAIT_SECONDS = 1.0
 REASON_LIMIT = 300
 
 
-async def _read_body(response: httpx.Response) -> bytes:
-    """The status is known, so the text that explains it is read only for a moment."""
+async def _read_body(response: httpx.Response, deadline: float) -> bytes:
+    """The status is known, so the text that explains it is read only for a moment.
+
+    The moment ends before the request times out, so that the status is kept.
+    """
     body = b""
-    async with asyncio.timeout(BODY_WAIT_SECONDS):
+    left = deadline - asyncio.get_running_loop().time()
+    async with asyncio.timeout(min(BODY_WAIT_SECONDS, left / 2)):
         async for chunk in response.aiter_bytes():
             body += chunk
             if len(body) > BODY_LIMIT:
@@ -43,11 +48,13 @@ def _reason_in(body: bytes) -> str | None:
     )
 
 
-async def http_error(response: httpx.Response, redactions: Iterable[str]) -> ErpcHttpError:
+async def http_error(
+    response: httpx.Response, redactions: Iterable[str], deadline: float = math.inf
+) -> ErpcHttpError:
     """Describe an answer whose status is not a success."""
     reason = ""
     try:
-        reason = redact_text(_reason_in(await _read_body(response)) or "", redactions)
+        reason = redact_text(_reason_in(await _read_body(response, deadline)) or "", redactions)
     except (*HTTP_LIBRARY_ERRORS, httpx.StreamError, TimeoutError, RecursionError):
         pass
     reason = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", re.sub("^\u26a0\ufe0f?", "", reason)).strip()
@@ -63,7 +70,10 @@ def _causes(error: BaseException | None, depth: int = 0) -> Iterator[BaseExcepti
     if error is None or depth > 8:
         return
     yield error
-    yield from _causes(error.__cause__ or error.__context__, depth + 1)
+    # A context that is not suppressed can be the error that the caller is
+    # handling, which says nothing about this request.
+    context = error.__context__ if error.__suppress_context__ else None
+    yield from _causes(error.__cause__ or context, depth + 1)
     if isinstance(error, BaseExceptionGroup):
         for item in error.exceptions:
             yield from _causes(item, depth + 1)
@@ -78,9 +88,11 @@ def _transport_reason(error: BaseException) -> tuple[str, str] | None:
         return "refused", "the connection was refused"
     if isinstance(error, OSError) and error.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH):
         return "unreachable", "the network is unreachable"
-    disconnected = isinstance(error, httpx.RemoteProtocolError) and "disconnected" in str(error)
-    if disconnected or isinstance(error, ConnectionError | ssl.SSLEOFError):
-        return "closed", "the connection was closed before the answer"
+    closed = isinstance(error, httpx.RemoteProtocolError) and re.search(
+        "disconnected|closed connection", str(error)
+    )
+    if closed or isinstance(error, ConnectionError | ssl.SSLEOFError):
+        return "closed", "the connection was closed before the answer was complete"
     return None
 
 
