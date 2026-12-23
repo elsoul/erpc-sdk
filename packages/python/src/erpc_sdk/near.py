@@ -22,6 +22,7 @@ from ._near_values import (
 from ._service_rpc import documented_wire_operations, require_method
 from .errors import ErpcConfigError
 from .errors import ErpcInvalidResponseError as ErpcInvalidResponseError
+from .near_references import U64_MAX as U64_MAX
 from .near_references import (
     NearAccessKeyReference,
     NearBlockId,

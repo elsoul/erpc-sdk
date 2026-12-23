@@ -9,9 +9,17 @@ endpoint.
 from __future__ import annotations
 
 # The package before its parts. In the other order, two threads that load them block each other.
+from ..bridge import DEFAULT_BUILDER_ENDPOINT as DEFAULT_BUILDER_ENDPOINT
+from ..bridge import DEFAULT_EXPLORER_ENDPOINT as DEFAULT_EXPLORER_ENDPOINT
+from ..bridge import ETHEREUM_CHAIN_ID as ETHEREUM_CHAIN_ID
+from ..bridge import ETHEREUM_FORWARDER as ETHEREUM_FORWARDER
 from ..bridge import MAX_JSON_DEPTH as MAX_JSON_DEPTH
 from ..bridge import MAX_RESPONSE_BYTES as MAX_RESPONSE_BYTES
 from ..bridge import MAX_SAFE_INTEGER as MAX_SAFE_INTEGER
+from ..bridge import MAYAN_USDC_MINT as MAYAN_USDC_MINT
+from ..bridge import SOLANA_CHAIN_ID as SOLANA_CHAIN_ID
+from ..bridge import SOLANA_JUPITER_V6 as SOLANA_JUPITER_V6
+from ..bridge import SOLANA_SWIFT_PROGRAM as SOLANA_SWIFT_PROGRAM
 from ..bridge import UINT64_MAX as UINT64_MAX
 from ..bridge import BridgeError as BridgeError
 from ..bridge import BridgeErrorCode as BridgeErrorCode

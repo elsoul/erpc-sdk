@@ -12,6 +12,7 @@ from ._exact_json import parse_exact_json
 from ._http_post import _JsonRpcServiceTransport, _validate_http_url, _with_api_key
 from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
 from .config import RpcEndpointConfig, hosted_redactions
+from .config import direct_endpoint_redactions as direct_endpoint_redactions
 from .errors import ErpcConfigError as ErpcConfigError
 from .errors import ErpcInvalidResponseError, ErpcJsonRpcError, redact_text, redact_value
 from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
