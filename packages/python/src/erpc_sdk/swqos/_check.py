@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .._swqos_data import MAX_STREAM_BYTES
-from ..bridge import _base58_encode
+from ..bridge._wire import _base58_encode
 from ._errors import CheckErrorKind, SwqosCheckError
 
 _SIGNATURE_BYTES = 64

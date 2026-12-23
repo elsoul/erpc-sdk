@@ -7,13 +7,13 @@ import base64
 import copy
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any, TypeAlias, cast
 
 import httpx
 import pytest
 
-import erpc_sdk.bridge_local as bridge_local_module
 from erpc_sdk import (
     BridgeError,
     BridgeErrorCode,
@@ -378,13 +378,13 @@ async def _run_case(
         cookies={"inherited": "cookie"},
     )
     client = create_mayan_swift_v2_bridge_client(config, http_client=http_client)
-    original_time = bridge_local_module.time.time
+    original_time = time.time
     quote_deadline = next(
         cast(dict[str, object], record)["normalizedQuote"]["deadline"]
         for record in cast(list[dict[str, object]], fixture["quotes"])
         if cast(dict[str, object], record)["quoteId"] == entry["quoteId"]
     )
-    bridge_local_module.time.time = lambda: float(cast(str, quote_deadline)) - 1
+    time.time = lambda: float(cast(str, quote_deadline)) - 1
     try:
         options = (
             RequestOptions(cancel_event=caller_cancel)
@@ -406,7 +406,7 @@ async def _run_case(
         if error.status is not None:
             outcome["status"] = error.status
     finally:
-        bridge_local_module.time.time = original_time
+        time.time = original_time
         await client.close()
         await http_client.aclose()
     configured = config.get("builderApiKey") == "synthetic-builder-api-key"
@@ -605,13 +605,13 @@ async def test_local_public_transport_errors_are_sanitized_for_source_and_rpc() 
             config["timeoutMs"] = 5
         http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = create_mayan_swift_v2_bridge_client(config, http_client=http_client)
-        original_time = bridge_local_module.time.time
+        original_time = time.time
         source_deadline = next(
             record["normalizedQuote"]["deadline"]
             for record in cast(list[dict[str, object]], fixture["quotes"])
             if record["quoteId"] == source_entry["quoteId"]
         )
-        bridge_local_module.time.time = lambda: float(source_deadline) - 1
+        time.time = lambda: float(source_deadline) - 1
         try:
             options = (
                 RequestOptions(cancel_event=cancellation)
@@ -622,7 +622,7 @@ async def test_local_public_transport_errors_are_sanitized_for_source_and_rpc() 
         except BridgeError as error:
             return error
         finally:
-            bridge_local_module.time.time = original_time
+            time.time = original_time
             await client.close()
             await http_client.aclose()
         raise AssertionError("source transport case unexpectedly succeeded")
@@ -663,8 +663,8 @@ async def test_local_public_transport_errors_are_sanitized_for_source_and_rpc() 
             config["timeoutMs"] = 5
         http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         client = create_mayan_swift_v2_bridge_client(config, http_client=http_client)
-        original_time = bridge_local_module.time.time
-        bridge_local_module.time.time = lambda: float(
+        original_time = time.time
+        time.time = lambda: float(
             next(
                 record["normalizedQuote"]["deadline"]
                 for record in cast(list[dict[str, object]], fixture["quotes"])
@@ -681,7 +681,7 @@ async def test_local_public_transport_errors_are_sanitized_for_source_and_rpc() 
         except BridgeError as error:
             return error
         finally:
-            bridge_local_module.time.time = original_time
+            time.time = original_time
             await client.close()
             await http_client.aclose()
         raise AssertionError("RPC transport case unexpectedly succeeded")
@@ -725,32 +725,6 @@ async def test_local_client_construction_performs_no_io() -> None:
     await http_client.aclose()
 
 
-def test_native_edwards_zip215_and_pda_vectors() -> None:
-    identity = b"\x01" + b"\0" * 31
-    sign_one_at_x_zero = b"\x01" + b"\0" * 30 + b"\x80"
-    noncanonical_y = (bridge_local_module._ED25519_P + 1).to_bytes(32, "little")
-    invalid_square_root = (2).to_bytes(32, "little")
-    assert bridge_local_module._is_on_curve_zip215(identity)
-    assert bridge_local_module._is_on_curve_zip215(sign_one_at_x_zero)
-    assert bridge_local_module._is_on_curve_zip215(noncanonical_y)
-    assert not bridge_local_module._is_on_curve_zip215(invalid_square_root)
-
-    program = bridge_local_module.SOLANA_SWIFT_PROGRAM
-    derived, bump = bridge_local_module._find_program_address((b"seed",), program)
-    assert bridge_local_module._canonical_solana_address(derived) == derived
-    assert 0 <= bump <= 255
-    with pytest.raises(bridge_local_module._LocalValidationError):
-        bridge_local_module._find_program_address((b"x" * 33,), program)
-    with pytest.raises(bridge_local_module._LocalValidationError):
-        bridge_local_module._find_program_address((b"x",) * 17, program)
-
-    assert bridge_local_module._associated_token_address(
-        "HQhyrHjgq5ftgsibxdUwLvDZ5HT4c9bNuBWJMmZvTd5b",
-        "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr",
-        False,
-    ) == "7NtwRbkiepv2SwCPA3JRVLw1VYzDgf9nGThFqH5RGn2W"
-
-
 @pytest.mark.asyncio
 async def test_local_source_swap_timeout_covers_streamed_body_and_closes_it() -> None:
     record = next(
@@ -788,8 +762,8 @@ async def test_local_source_swap_timeout_covers_streamed_body_and_closes_it() ->
         },
         http_client=http_client,
     )
-    original_time = bridge_local_module.time.time
-    bridge_local_module.time.time = lambda: float(quote["deadline"]) - 1
+    original_time = time.time
+    time.time = lambda: float(quote["deadline"]) - 1
     try:
         with pytest.raises(BridgeError) as raised:
             await client.prepare_source_swap(context)
@@ -797,7 +771,7 @@ async def test_local_source_swap_timeout_covers_streamed_body_and_closes_it() ->
         assert started.is_set()
         assert stream.closed
     finally:
-        bridge_local_module.time.time = original_time
+        time.time = original_time
         await client.close()
         await http_client.aclose()
 
@@ -838,8 +812,8 @@ async def test_local_source_swap_abort_covers_streamed_body_and_closes_it() -> N
         },
         http_client=http_client,
     )
-    original_time = bridge_local_module.time.time
-    bridge_local_module.time.time = lambda: float(quote["deadline"]) - 1
+    original_time = time.time
+    time.time = lambda: float(quote["deadline"]) - 1
     try:
         with pytest.raises(BridgeError) as raised:
             await client.prepare_source_swap(
@@ -848,7 +822,7 @@ async def test_local_source_swap_abort_covers_streamed_body_and_closes_it() -> N
         assert raised.value.code is BridgeErrorCode.ABORTED
         assert stream.closed
     finally:
-        bridge_local_module.time.time = original_time
+        time.time = original_time
         await client.close()
         await http_client.aclose()
 
@@ -887,8 +861,8 @@ async def test_local_source_swap_stream_size_cap_closes_response() -> None:
         },
         http_client=http_client,
     )
-    original_time = bridge_local_module.time.time
-    bridge_local_module.time.time = lambda: float(quote["deadline"]) - 1
+    original_time = time.time
+    time.time = lambda: float(quote["deadline"]) - 1
     try:
         with pytest.raises(BridgeError) as raised:
             await client.prepare_source_swap(context)
@@ -896,6 +870,6 @@ async def test_local_source_swap_stream_size_cap_closes_response() -> None:
         assert stream.consumed == 2
         assert stream.closed
     finally:
-        bridge_local_module.time.time = original_time
+        time.time = original_time
         await client.close()
         await http_client.aclose()

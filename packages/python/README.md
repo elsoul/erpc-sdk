@@ -409,10 +409,9 @@ requirement. No authenticated build or settlement evidence was captured.
 The package includes native USDC Ethereum mainnet and Solana
 mainnet directions. They use direct Swift bridging with `sourceSwap.required`
 set to `False`, null router fields, and no Jupiter or 0x source-swap
-dependency. Its wheel contains `bridge_local.py` and the local-construction
-types and methods described below, including `prepare_source_swap` and
-`build_local_unsigned`. The bridge adapter remains separate from the RPC-only
-swap helpers.
+dependency. Its wheel contains the local-construction types and methods
+described below, including `prepare_source_swap` and `build_local_unsigned`.
+The bridge adapter remains separate from the RPC-only swap helpers.
 
 ### Local unsigned construction
 

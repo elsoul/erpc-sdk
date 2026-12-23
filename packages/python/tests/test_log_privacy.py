@@ -24,7 +24,9 @@ from erpc_sdk import (
     RpcEndpointConfig,
     SuiGrpcWebEndpointConfig,
 )
-from erpc_sdk.bridge_local import LocalRuntime, _fetch_source_swap, _rpc_call
+from erpc_sdk.bridge_local import LocalRuntime
+from erpc_sdk.bridge_local._evidence_rpc import _rpc_call
+from erpc_sdk.bridge_local._source_swap import _fetch_source_swap
 from erpc_sdk.types import DEFAULT_REQUEST_OPTIONS
 
 

@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .._swqos_data import ALPN, ENTRY_MAX_IDLE_TIMEOUT_MS, SERVER_NAME, SwqosRegion
-from ..bridge import _base58_encode
+from ..bridge._wire import _base58_encode
 from ._cert import certificate_public_key, client_certificate_der
 from ._errors import (
     ConfigErrorKind,
