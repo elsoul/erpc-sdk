@@ -25,7 +25,7 @@ use crate::{
     },
     shared::{
         encoding::{decode_base64, encode_base58},
-        http::http_client,
+        http::http_client_without_reuse,
     },
 };
 
@@ -85,9 +85,10 @@ pub(super) async fn fetch_source_rpc(
     cancellation: Option<&CancellationToken>,
 ) -> BridgeResult<SourceRpcResult> {
     let endpoint = source_rpc_endpoint_config(client, facts)?;
-    // The calls of one build share a connection. The next build opens its own,
-    // so that it does not write to one that the node has closed.
-    let http = http_client().map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
+    // A node may close a connection after an answer without saying so, and a call that is
+    // already on its way then fails.
+    let http = http_client_without_reuse()
+        .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
     if facts.source_chain_id == ETHEREUM_CHAIN_ID {
         let chain_id = fetch_rpc_result(
             &http,
