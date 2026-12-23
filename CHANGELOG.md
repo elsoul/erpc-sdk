@@ -5,9 +5,9 @@
 ## 0.18.1
 
 - The five packages move from 0.18.0 to 0.18.1, and so does the Node.js addon
-  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. They do the same work with less
-  time and memory. Every public name, type, and default value is as before, and so is the
-  API of the addon.
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The five packages do the same
+  work with less time and memory. Every public name, type, and default value is as before,
+  and so is the API of the addon.
 - The long source files of the five packages are split into smaller ones, one for each
   topic. The files to download are larger for it: 19 % for Python, 6 % for Rust, 4 % for
   Ruby, and 2 % for Go. The one for TypeScript is 3 % smaller.
@@ -21,11 +21,9 @@
   44 ms, and a program has its first client after 67 ms instead of 83 ms.
 - TypeScript: the local build of a bridge transfer that starts on Solana also works where
   Node's `Buffer` does not exist, such as in a browser. Until now it failed there.
-- Rust: creating a client takes less than half the time, 38 µs instead of 90 µs. A call
-  with an answer of 942 KB takes about half the time and about 30 % less memory.
-- Rust: the calls that one local build of a bridge transfer makes to your node share a
-  connection. Until now each call opened its own. If the node closes it between two calls
-  without `connection: close`, the build can fail. The next build opens a new one.
+- Rust: creating a client takes less than half the time, 38 µs instead of 90 µs. A
+  JSON-RPC call with an answer of 942 KB takes about half the time and about 30 % less
+  memory.
 - Python: `import erpc_sdk` takes 6 ms instead of 260 ms, and a program has its first
   client after 250 ms instead of 342 ms. A part of the package is loaded when a program
   first uses a name of it. If `httpx` or another dependency is missing or broken, the
@@ -44,7 +42,7 @@
 - Python: a module such as `erpc_sdk.client` still offers every public name that it had in
   0.18.0. It no longer offers names that are not the SDK's, such as `httpx` or `json`, and
   28 helpers that no guide names.
-- Python: a test that patches a name in `erpc_sdk.client` has to change. A patch of
+- Python: a test that patches a name in `erpc_sdk.client` may have to change. A patch of
   `erpc_sdk.client.httpx.AsyncClient` fails. One of `erpc_sdk.client.HttpJsonRpcTransport`
   no longer has an effect, so the test can send real requests. Patch `httpx.AsyncClient`,
   which works with both versions.
