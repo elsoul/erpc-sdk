@@ -2,7 +2,7 @@
 
 use super::{
     address::{
-        associated_token_address, find_program_address, local_native_address_bytes, local_uint64,
+        associated_token_address, local_native_address_bytes, local_uint64, swift_state_accounts,
     },
     encoding::{hex_to_bytes, local_error, write_u16_le, write_u64_le},
     order::swift_random,
@@ -14,19 +14,28 @@ use super::{
         SOLANA_SYSTEM_PROGRAM, SOLANA_SYSVAR_RENT, SOLANA_TOKEN_PROGRAM,
     },
 };
-use crate::bridge::{
-    BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Quote, encode_base64,
+use crate::{
+    bridge::{BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Quote},
+    shared::encoding::encode_base64,
 };
+
+fn account(
+    pubkey: &str,
+    is_signer: bool,
+    is_writable: bool,
+) -> MayanSwiftV2LocalSourceSwapInstructionAccount {
+    MayanSwiftV2LocalSourceSwapInstructionAccount {
+        pubkey: pubkey.to_owned(),
+        is_signer,
+        is_writable,
+    }
+}
 
 fn wrap_in_cpi_proxy(
     instruction: MayanSwiftV2LocalSourceSwapInstruction,
 ) -> MayanSwiftV2LocalSourceSwapInstruction {
     let mut accounts = Vec::with_capacity(instruction.accounts.len() + 1);
-    accounts.push(MayanSwiftV2LocalSourceSwapInstructionAccount {
-        pubkey: instruction.program_id.clone(),
-        is_signer: false,
-        is_writable: false,
-    });
+    accounts.push(account(&instruction.program_id, false, false));
     accounts.extend(instruction.accounts);
     MayanSwiftV2LocalSourceSwapInstruction {
         program_id: SOLANA_CPI_PROXY_PROGRAM.to_owned(),
@@ -50,41 +59,13 @@ fn make_ata_instruction(
     Ok(MayanSwiftV2LocalSourceSwapInstruction {
         program_id: SOLANA_ASSOCIATED_TOKEN_PROGRAM.to_owned(),
         accounts: vec![
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: swapper_address.to_owned(),
-                is_signer: true,
-                is_writable: true,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: associated,
-                is_signer: false,
-                is_writable: true,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: owner.to_owned(),
-                is_signer: false,
-                is_writable: false,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: mint.to_owned(),
-                is_signer: false,
-                is_writable: false,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: SOLANA_SYSTEM_PROGRAM.to_owned(),
-                is_signer: false,
-                is_writable: false,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: SOLANA_TOKEN_PROGRAM.to_owned(),
-                is_signer: false,
-                is_writable: false,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: SOLANA_SYSVAR_RENT.to_owned(),
-                is_signer: false,
-                is_writable: false,
-            },
+            account(swapper_address, true, true),
+            account(&associated, false, true),
+            account(owner, false, false),
+            account(mint, false, false),
+            account(SOLANA_SYSTEM_PROGRAM, false, false),
+            account(SOLANA_TOKEN_PROGRAM, false, false),
+            account(SOLANA_SYSVAR_RENT, false, false),
         ],
         data_base64: "AQ==".to_owned(),
     })
@@ -101,21 +82,9 @@ fn make_spl_transfer_instruction(
     MayanSwiftV2LocalSourceSwapInstruction {
         program_id: SOLANA_TOKEN_PROGRAM.to_owned(),
         accounts: vec![
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: source.to_owned(),
-                is_signer: false,
-                is_writable: true,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: destination.to_owned(),
-                is_signer: false,
-                is_writable: true,
-            },
-            MayanSwiftV2LocalSourceSwapInstructionAccount {
-                pubkey: owner.to_owned(),
-                is_signer: true,
-                is_writable: false,
-            },
+            account(source, false, true),
+            account(destination, false, true),
+            account(owner, true, false),
         ],
         data_base64: encode_base64(&data),
     }
@@ -203,56 +172,16 @@ fn make_swift_init_instruction(
         BridgeErrorCode::LocalBuildInvalid,
     )?;
     let accounts = vec![
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: swapper_address.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: swapper_address.to_owned(),
-            is_signer: true,
-            is_writable: true,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: state_address.to_owned(),
-            is_signer: false,
-            is_writable: true,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: state_token_account.to_owned(),
-            is_signer: false,
-            is_writable: true,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: relayer_account,
-            is_signer: false,
-            is_writable: true,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: SOLANA_SWIFT_PROGRAM.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: facts.source_usdc_address.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: SOLANA_FEE_MANAGER_PROGRAM.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: SOLANA_TOKEN_PROGRAM.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
-        MayanSwiftV2LocalSourceSwapInstructionAccount {
-            pubkey: SOLANA_SYSTEM_PROGRAM.to_owned(),
-            is_signer: false,
-            is_writable: false,
-        },
+        account(swapper_address, false, false),
+        account(swapper_address, true, true),
+        account(state_address, false, true),
+        account(state_token_account, false, true),
+        account(&relayer_account, false, true),
+        account(SOLANA_SWIFT_PROGRAM, false, false),
+        account(facts.source_usdc_address, false, false),
+        account(SOLANA_FEE_MANAGER_PROGRAM, false, false),
+        account(SOLANA_TOKEN_PROGRAM, false, false),
+        account(SOLANA_SYSTEM_PROGRAM, false, false),
     ];
     Ok(MayanSwiftV2LocalSourceSwapInstruction {
         program_id: SOLANA_SWIFT_PROGRAM.to_owned(),
@@ -271,17 +200,9 @@ pub(super) fn build_solana_instructions(
     order_hash: &str,
     order_nonce: &str,
 ) -> BridgeResult<Vec<MayanSwiftV2LocalSourceSwapInstruction>> {
-    let order_hash_bytes =
-        hex_to_bytes(order_hash).map_err(|_| local_error(BridgeErrorCode::LocalBuildInvalid))?;
-    let state = find_program_address(
-        &[b"STATE_SOURCE", &order_hash_bytes, &write_u16_le(2)],
-        SOLANA_SWIFT_PROGRAM,
-        BridgeErrorCode::LocalBuildInvalid,
-    )?;
-    let state_token = associated_token_address(
-        &state,
+    let (state, state_token) = swift_state_accounts(
+        order_hash,
         facts.source_usdc_address,
-        true,
         BridgeErrorCode::LocalBuildInvalid,
     )?;
     let init = make_swift_init_instruction(

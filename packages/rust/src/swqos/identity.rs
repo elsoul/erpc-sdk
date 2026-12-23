@@ -86,7 +86,7 @@ impl SwqosIdentity {
     /// The public key in base58.
     #[must_use]
     pub fn public_key(&self) -> String {
-        crate::bridge::encode_base58(&self.public_key)
+        crate::shared::encoding::encode_base58(&self.public_key)
     }
 
     /// The raw 32-byte public key.

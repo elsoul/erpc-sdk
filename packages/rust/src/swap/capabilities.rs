@@ -1,15 +1,13 @@
 //! The reviewed pools a quote and an execution may use, matched against the catalog.
 
-use super::{
-    abi::is_evm_address,
-    types::{NormalizedRequest, SwapExecutionCapability},
-};
+use super::types::{NormalizedRequest, SwapExecutionCapability};
 use crate::{
     dex_catalog::{DexDeployment, NATIVE_WRAP_DEFINITIONS, PoolDefinition},
     generated::swap_execution_capabilities::{
         SWAP_EXECUTION_CAPABILITIES_AS_OF_DATE, SWAP_EXECUTION_CAPABILITIES_JSON,
         SWAP_EXECUTION_FUNCTION_SELECTOR, SWAP_EXECUTION_FUNCTION_SIGNATURE,
     },
+    shared::encoding::is_evm_address,
     token_catalog::{TokenDeployment, TokenStandard, TokenStatus, get_token_deployment},
 };
 

@@ -1,95 +1,42 @@
 //! Checks addresses, amounts, and requests before any network call.
 
 use super::{
-    capabilities::{BridgeCapability, find_capability},
+    capabilities::check_capability,
     capabilities_direction::{
         DirectionFacts, ETHEREUM_CHAIN_ID, SOLANA_CHAIN_ID, direction_facts,
         validate_catalog_direction,
     },
-    client::MayanSwiftV2BridgeClient,
     errors::{BridgeErrorCode, BridgeResult, bridge_error},
     types::{MayanSwiftV2QuoteRequest, MayanSwiftV2StatusRequest},
-    wire::decode_base58,
+};
+use crate::shared::encoding::{
+    canonical_uint64, decode_base58, is_hex_text, lowercase_evm_address,
 };
 
-const UINT64_DECIMAL_MAX_LENGTH: usize = 20;
-const UINT64_MAX: u128 = u64::MAX as u128;
-
-pub(crate) fn is_evm_address(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 42
-        && bytes[0] == b'0'
-        && bytes[1] == b'x'
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
-}
-
-fn is_zero_evm_address(value: &str) -> bool {
-    is_evm_address(value) && value[2..].bytes().all(|byte| byte == b'0')
-}
-
 pub(crate) fn normalize_evm_address(value: &str, code: BridgeErrorCode) -> BridgeResult<String> {
-    if !is_evm_address(value) || is_zero_evm_address(value) {
-        return Err(bridge_error(code));
-    }
-    Ok(format!("0x{}", value[2..].to_ascii_lowercase()))
+    lowercase_evm_address(value).ok_or_else(|| bridge_error(code))
 }
 
-pub(crate) fn normalize_positive_uint64(
-    value: &str,
-    code: BridgeErrorCode,
-) -> BridgeResult<(String, u64)> {
-    if value.is_empty()
-        || value.len() > UINT64_DECIMAL_MAX_LENGTH
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return Err(bridge_error(code));
-    }
-    let parsed = value.parse::<u128>().map_err(|_| bridge_error(code))?;
-    if parsed == 0 || parsed > UINT64_MAX {
-        return Err(bridge_error(code));
-    }
-    Ok((
-        value.to_owned(),
-        u64::try_from(parsed).map_err(|_| bridge_error(code))?,
-    ))
+/// Reads a canonical decimal number that is above zero and fits 64 bits.
+pub(crate) fn positive_uint64(value: &str, code: BridgeErrorCode) -> BridgeResult<u64> {
+    canonical_uint64(value)
+        .filter(|parsed| *parsed > 0)
+        .ok_or_else(|| bridge_error(code))
 }
 
-pub(super) fn normalize_canonical_uint64(
-    value: &str,
-    code: BridgeErrorCode,
-) -> BridgeResult<(String, u64)> {
-    if value.is_empty()
-        || value.len() > UINT64_DECIMAL_MAX_LENGTH
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return Err(bridge_error(code));
-    }
-    let parsed = value.parse::<u128>().map_err(|_| bridge_error(code))?;
-    if parsed > UINT64_MAX {
-        return Err(bridge_error(code));
-    }
-    Ok((
-        value.to_owned(),
-        u64::try_from(parsed).map_err(|_| bridge_error(code))?,
-    ))
-}
-
-pub(super) fn normalize_slippage(value: u64, code: BridgeErrorCode) -> BridgeResult<u64> {
+pub(super) fn validate_slippage(value: u64, code: BridgeErrorCode) -> BridgeResult<()> {
     if value > 500 {
         return Err(bridge_error(code));
     }
-    Ok(value)
+    Ok(())
 }
 
-pub(super) fn normalize_quote_request(
+/// Checks a quote request and returns the facts of its direction.
+pub(super) fn validate_quote_request(
     request: &MayanSwiftV2QuoteRequest,
-    _client: &MayanSwiftV2BridgeClient,
-) -> BridgeResult<(MayanSwiftV2QuoteRequest, DirectionFacts, BridgeCapability)> {
-    let (amount_in, _) =
-        normalize_positive_uint64(&request.amount_in, BridgeErrorCode::InvalidArgument)?;
-    let slippage_bps = normalize_slippage(request.slippage_bps, BridgeErrorCode::InvalidArgument)?;
+) -> BridgeResult<DirectionFacts> {
+    positive_uint64(&request.amount_in, BridgeErrorCode::InvalidArgument)?;
+    validate_slippage(request.slippage_bps, BridgeErrorCode::InvalidArgument)?;
     let facts = direction_facts(
         &request.source_chain_id,
         &request.destination_chain_id,
@@ -97,19 +44,8 @@ pub(super) fn normalize_quote_request(
         &request.destination_token_deployment_id,
     )?;
     validate_catalog_direction(&facts)?;
-    let capability = find_capability(&facts)?;
-    Ok((
-        MayanSwiftV2QuoteRequest {
-            source_chain_id: request.source_chain_id.clone(),
-            destination_chain_id: request.destination_chain_id.clone(),
-            source_token_deployment_id: request.source_token_deployment_id.clone(),
-            destination_token_deployment_id: request.destination_token_deployment_id.clone(),
-            amount_in,
-            slippage_bps,
-        },
-        facts,
-        capability,
-    ))
+    check_capability(&facts)?;
+    Ok(facts)
 }
 
 pub(super) fn normalize_chain_address(
@@ -129,12 +65,12 @@ pub(super) fn normalize_status_request(
 ) -> BridgeResult<(MayanSwiftV2StatusRequest, String)> {
     if request.source_chain_id == ETHEREUM_CHAIN_ID {
         let source_transaction_hash = request.source_transaction_hash.as_str();
-        if !is_evm_hash(source_transaction_hash) {
+        if !is_hex_text(source_transaction_hash, 64) {
             return Err(bridge_error(BridgeErrorCode::InvalidArgument));
         }
         return Ok((
             request.clone(),
-            format!("0x{}", source_transaction_hash[2..].to_ascii_lowercase()),
+            source_transaction_hash.to_ascii_lowercase(),
         ));
     }
     if request.source_chain_id == SOLANA_CHAIN_ID {
@@ -143,12 +79,4 @@ pub(super) fn normalize_status_request(
         return Ok((request.clone(), request.source_transaction_hash.clone()));
     }
     Err(bridge_error(BridgeErrorCode::UnsupportedRoute))
-}
-
-fn is_evm_hash(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 66
-        && bytes[0] == b'0'
-        && bytes[1] == b'x'
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
 }

@@ -4,7 +4,7 @@
 //! module contains only the package-facing lookup
 //! logic; it never reads the network or exposes mutable catalog state.
 
-use crate::generated::dex_catalog as generated;
+use crate::{generated::dex_catalog as generated, shared::encoding::is_evm_address};
 
 pub use generated::{
     DEX_ALIASES, DEX_CATALOG_AS_OF_DATE, DEX_CATALOG_CONTENT_DIGEST, DEX_CATALOG_VERSION,
@@ -143,7 +143,7 @@ pub fn get_native_wrap_definition(
         .find(|definition| definition.native_token_deployment_id == native_token_deployment_id)
 }
 
-fn is_known_chain(chain_id: &str) -> bool {
+pub(crate) fn is_known_chain(chain_id: &str) -> bool {
     DEX_CHAIN_IDS
         .iter()
         .any(|(_, candidate)| *candidate == chain_id)
@@ -155,15 +155,7 @@ fn is_evm_chain(chain_id: &str) -> bool {
     })
 }
 
-fn is_evm_address(address: &str) -> bool {
-    let bytes = address.as_bytes();
-    bytes.len() == 42
-        && bytes[0] == b'0'
-        && bytes[1] == b'x'
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
-}
-
-fn ordered_pair<'a>(left: &'a str, right: &'a str) -> (&'a str, &'a str) {
+pub(crate) fn ordered_pair<'a>(left: &'a str, right: &'a str) -> (&'a str, &'a str) {
     if left <= right {
         (left, right)
     } else {

@@ -4,7 +4,10 @@
 //! values. Lookup functions only inspect those values and never access the
 //! network, client configuration, or an API key.
 
-use crate::generated::token_catalog as generated;
+use crate::{
+    generated::token_catalog as generated,
+    shared::encoding::{is_evm_address, is_zero_evm_address},
+};
 
 pub use generated::{
     TOKEN_ALIASES, TOKEN_ASSETS, TOKEN_CATALOG_AS_OF_DATE, TOKEN_CATALOG_CONTENT_DIGEST,
@@ -88,7 +91,7 @@ pub fn find_token_deployment_by_address(
     }
 
     let valid_address = if is_evm_chain_id(chain_id) {
-        is_valid_evm_address(address)
+        is_evm_address(address)
     } else {
         true
     };
@@ -143,16 +146,4 @@ fn is_evm_chain_id(chain_id: &str) -> bool {
 
 fn is_known_stable_currency(currency: &str) -> bool {
     matches!(currency, "USD" | "EUR" | "JPY")
-}
-
-fn is_valid_evm_address(address: &str) -> bool {
-    let bytes = address.as_bytes();
-    bytes.len() == 42
-        && bytes[0] == b'0'
-        && bytes[1] == b'x'
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
-}
-
-fn is_zero_evm_address(address: &str) -> bool {
-    is_valid_evm_address(address) && address[2..].bytes().all(|byte| byte == b'0')
 }

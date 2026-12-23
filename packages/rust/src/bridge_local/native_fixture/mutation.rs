@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::bridge::{MayanSwiftV2Quote, encode_base64};
+use crate::{bridge::MayanSwiftV2Quote, shared::encoding::encode_base64};
 
 pub(super) fn set_path(root: &mut Value, path: &str, value: Value) {
     let parts = path

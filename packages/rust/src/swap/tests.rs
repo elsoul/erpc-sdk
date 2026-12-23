@@ -8,13 +8,12 @@ mod server;
 use num_bigint::BigUint;
 use serde_json::json;
 
-use self::lookup::chain_id;
 use super::{
     abi::parse_address_word,
     capabilities::matches_supported_quote_capability,
     errors::SwapQuoteErrorCode,
     quote::calculate_quote,
-    request::parse_canonical_decimal,
+    request::{chain_id, parse_canonical_decimal},
     types::{
         BlockHeader, EvmState, ExactInputQuoteRequest, NormalizedFreshness, NormalizedRequest,
         SwapFreshness,

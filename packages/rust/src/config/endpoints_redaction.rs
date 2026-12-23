@@ -1,10 +1,15 @@
-//! The secrets of an endpoint and its headers that errors must not show.
+//! The secrets of an endpoint and its headers that errors and debug output must not show.
 
 use percent_encoding::percent_decode_str;
 use reqwest::header::HeaderMap;
 use url::Url;
 
 use crate::error::UNBOUNDED_VARIANT_LEN;
+
+/// What debug output shows of the headers.
+pub(crate) fn header_names(headers: &[(String, String)]) -> Vec<&String> {
+    headers.iter().map(|(name, _)| name).collect()
+}
 
 pub(super) fn collect_query_values(url: &Url, secrets: &mut Vec<String>) {
     for component in url.query().unwrap_or_default().split('&') {

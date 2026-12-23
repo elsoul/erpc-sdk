@@ -7,17 +7,14 @@ use url::Url;
 
 use super::{
     client::ErpcClientConfig,
+    endpoints::RpcEndpointConfig,
     endpoints_resolve::{
-        ResolvedRpcEndpoint, ResolvedSuiGrpcWebEndpoint, parse_headers,
-        resolve_arbitrum_rpc_endpoint, resolve_arc_rpc_endpoint, resolve_bitcoin_rpc_endpoint,
-        resolve_bsc_rpc_endpoint, resolve_hyperliquid_rpc_endpoint, resolve_kaia_rpc_endpoint,
-        resolve_monad_rpc_endpoint, resolve_near_rpc_endpoint, resolve_optimism_rpc_endpoint,
-        resolve_polygon_rpc_endpoint, resolve_robinhood_rpc_endpoint, resolve_rpc_endpoint,
-        resolve_soneium_rpc_endpoint, resolve_sui_grpc_web_endpoint, resolve_tron_rpc_endpoint,
+        ResolvedRpcEndpoint, ResolvedSuiGrpcWebEndpoint, parse_headers, resolve_http_only_endpoint,
+        resolve_rpc_endpoint, resolve_sui_grpc_web_endpoint,
     },
     endpoints_url::{endpoint, resolve_sui_hosted_endpoint},
 };
-use crate::{ErpcError, Result};
+use crate::{ErpcError, Result, shared::http::http_client};
 
 pub(crate) struct ResolvedErpcClientConfig {
     pub api_key: Option<String>,
@@ -95,96 +92,33 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             return Err(ErpcError::Config("timeout must be positive".to_owned()));
         }
         let headers = parse_headers(&config.headers)?;
-        let solana_rpc = config
-            .solana_rpc
-            .as_ref()
-            .map(resolve_rpc_endpoint)
-            .transpose()?;
-        let ethereum_rpc = config
-            .ethereum_rpc
-            .as_ref()
-            .map(resolve_rpc_endpoint)
-            .transpose()?;
-        let avalanche_rpc = config
-            .avalanche_c_rpc
-            .as_ref()
-            .map(resolve_rpc_endpoint)
-            .transpose()?;
-        let bitcoin_rpc = config
-            .bitcoin_rpc
-            .as_ref()
-            .map(resolve_bitcoin_rpc_endpoint)
-            .transpose()?;
-        let base_rpc = config
-            .base_rpc
-            .as_ref()
-            .map(resolve_rpc_endpoint)
-            .transpose()?;
-        let arbitrum_rpc = config
-            .arbitrum_rpc
-            .as_ref()
-            .map(resolve_arbitrum_rpc_endpoint)
-            .transpose()?;
-        let polygon_rpc = config
-            .polygon_rpc
-            .as_ref()
-            .map(resolve_polygon_rpc_endpoint)
-            .transpose()?;
-        let bsc_rpc = config
-            .bsc_rpc
-            .as_ref()
-            .map(resolve_bsc_rpc_endpoint)
-            .transpose()?;
-        let optimism_rpc = config
-            .optimism_rpc
-            .as_ref()
-            .map(resolve_optimism_rpc_endpoint)
-            .transpose()?;
-        let kaia_rpc = config
-            .kaia_rpc
-            .as_ref()
-            .map(resolve_kaia_rpc_endpoint)
-            .transpose()?;
-        let soneium_rpc = config
-            .soneium_rpc
-            .as_ref()
-            .map(resolve_soneium_rpc_endpoint)
-            .transpose()?;
-        let monad_rpc = config
-            .monad_rpc
-            .as_ref()
-            .map(resolve_monad_rpc_endpoint)
-            .transpose()?;
-        let hyperliquid_rpc = config
-            .hyperliquid_rpc
-            .as_ref()
-            .map(resolve_hyperliquid_rpc_endpoint)
-            .transpose()?;
-        let arc_rpc = config
-            .arc_rpc
-            .as_ref()
-            .map(resolve_arc_rpc_endpoint)
-            .transpose()?;
-        let robinhood_rpc = config
-            .robinhood_rpc
-            .as_ref()
-            .map(resolve_robinhood_rpc_endpoint)
-            .transpose()?;
-        let near_rpc = config
-            .near_rpc
-            .as_ref()
-            .map(resolve_near_rpc_endpoint)
-            .transpose()?;
-        let tron_rpc = config
-            .tron_rpc
-            .as_ref()
-            .map(resolve_tron_rpc_endpoint)
-            .transpose()?;
-        let tron_http = config
-            .tron_http
-            .as_ref()
-            .map(resolve_tron_rpc_endpoint)
-            .transpose()?;
+        let direct = |endpoint: &Option<RpcEndpointConfig>| {
+            endpoint.as_ref().map(resolve_rpc_endpoint).transpose()
+        };
+        let http_only = |endpoint: &Option<RpcEndpointConfig>, chain| {
+            endpoint
+                .as_ref()
+                .map(|endpoint| resolve_http_only_endpoint(endpoint, chain))
+                .transpose()
+        };
+        let solana_rpc = direct(&config.solana_rpc)?;
+        let ethereum_rpc = direct(&config.ethereum_rpc)?;
+        let avalanche_rpc = direct(&config.avalanche_c_rpc)?;
+        let bitcoin_rpc = http_only(&config.bitcoin_rpc, "bitcoin RPC")?;
+        let base_rpc = direct(&config.base_rpc)?;
+        let arbitrum_rpc = http_only(&config.arbitrum_rpc, "Arbitrum RPC")?;
+        let polygon_rpc = http_only(&config.polygon_rpc, "Polygon RPC")?;
+        let bsc_rpc = http_only(&config.bsc_rpc, "BSC RPC")?;
+        let optimism_rpc = http_only(&config.optimism_rpc, "Optimism RPC")?;
+        let kaia_rpc = http_only(&config.kaia_rpc, "Kaia RPC")?;
+        let soneium_rpc = http_only(&config.soneium_rpc, "Soneium RPC")?;
+        let monad_rpc = http_only(&config.monad_rpc, "Monad RPC")?;
+        let hyperliquid_rpc = http_only(&config.hyperliquid_rpc, "Hyperliquid RPC")?;
+        let arc_rpc = http_only(&config.arc_rpc, "Arc RPC")?;
+        let robinhood_rpc = http_only(&config.robinhood_rpc, "Robinhood RPC")?;
+        let near_rpc = http_only(&config.near_rpc, "NEAR RPC")?;
+        let tron_rpc = http_only(&config.tron_rpc, "TRON")?;
+        let tron_http = http_only(&config.tron_http, "TRON")?;
         let sui_grpc_web = config
             .sui_grpc_web
             .as_ref()
@@ -238,9 +172,6 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
 impl ResolvedErpcClientConfig {
     /// The client of every request. It returns a redirect answer as it is.
     pub fn http_client() -> Result<reqwest::Client> {
-        reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| ErpcError::Config("unable to create HTTP client".to_owned()))
+        http_client().map_err(|_| ErpcError::Config("unable to create HTTP client".to_owned()))
     }
 }

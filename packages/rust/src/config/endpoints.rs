@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::endpoints_url::debug_origin;
+use super::{endpoints_redaction::header_names, endpoints_url::debug_origin};
 
 /// Configuration for one caller-owned JSON-RPC endpoint.
 ///
@@ -28,14 +28,7 @@ impl fmt::Debug for RpcEndpointConfig {
                 "websocket_url",
                 &self.websocket_url.as_deref().map(debug_origin),
             )
-            .field(
-                "header_names",
-                &self
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .field("header_names", &header_names(&self.headers))
             .finish()
     }
 }
@@ -129,14 +122,7 @@ impl fmt::Debug for SuiGrpcWebEndpointConfig {
         formatter
             .debug_struct("SuiGrpcWebEndpointConfig")
             .field("origin", &debug_origin(&self.base_url))
-            .field(
-                "header_names",
-                &self
-                    .headers
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .field("header_names", &header_names(&self.headers))
             .finish()
     }
 }

@@ -3,7 +3,7 @@
 use num_bigint::BigUint;
 
 use super::{
-    abi::{UINT256_DECIMAL_MAX_LENGTH, ensure_uint256, is_evm_address},
+    abi::parse_decimal_quantity,
     capabilities::{SUPPORTED_QUOTE_ADAPTER, matches_supported_quote_capability},
     client::SwapClient,
     errors::{
@@ -17,35 +17,22 @@ use super::{
     },
 };
 use crate::{
-    dex_catalog::{DEX_CHAIN_IDS, get_dex_deployment, get_pool_definition},
+    dex_catalog::{
+        DEX_CHAIN_IDS, get_dex_deployment, get_pool_definition, is_known_chain, ordered_pair,
+    },
+    shared::encoding::lowercase_evm_address,
     token_catalog::{TokenStandard, TokenStatus, get_token_deployment},
 };
 
 fn normalize_execution_address(value: &str) -> SwapExecutionResult<String> {
-    if !is_evm_address(value) || value[2..].bytes().all(|byte| byte == b'0') {
-        return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
-    }
-    Ok(format!("0x{}", value[2..].to_ascii_lowercase()))
+    lowercase_evm_address(value).ok_or(SwapExecutionError::Domain(
+        SwapExecutionErrorCode::InvalidArgument,
+    ))
 }
 
 pub(super) fn parse_execution_decimal(value: &str) -> SwapExecutionResult<BigUint> {
-    if value.is_empty()
-        || value.len() > UINT256_DECIMAL_MAX_LENGTH
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
-    }
-    let Some(parsed) = BigUint::parse_bytes(value.as_bytes(), 10) else {
-        return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
-    };
-    if parsed == BigUint::default() {
-        return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
-    }
-    if parsed.bits() > 256 {
-        return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
-    }
-    Ok(parsed)
+    parse_canonical_decimal(value, true)
+        .map_err(|_| SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidArgument))
 }
 
 pub(super) fn normalize_execution_scalars(
@@ -204,12 +191,6 @@ fn normalize_freshness(value: Option<&SwapFreshness>) -> SwapResult<NormalizedFr
     })
 }
 
-fn is_known_chain(chain_id: &str) -> bool {
-    DEX_CHAIN_IDS
-        .iter()
-        .any(|(_, candidate)| *candidate == chain_id)
-}
-
 pub(super) fn chain_id(name: &str) -> &'static str {
     DEX_CHAIN_IDS
         .iter()
@@ -224,27 +205,10 @@ fn is_opaque_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-'))
 }
 
-fn ordered_pair<'a>(left: &'a str, right: &'a str) -> (&'a str, &'a str) {
-    if left <= right {
-        (left, right)
-    } else {
-        (right, left)
-    }
-}
-
 pub(super) fn parse_canonical_decimal(value: &str, positive: bool) -> SwapResult<BigUint> {
-    if value.is_empty()
-        || value.len() > UINT256_DECIMAL_MAX_LENGTH
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return domain_error(SwapQuoteErrorCode::InvalidArgument);
-    }
-    let Some(parsed) = BigUint::parse_bytes(value.as_bytes(), 10) else {
-        return domain_error(SwapQuoteErrorCode::InvalidArgument);
-    };
+    let parsed = parse_decimal_quantity(Some(value), SwapQuoteErrorCode::InvalidArgument)?;
     if positive && parsed == BigUint::default() {
         return domain_error(SwapQuoteErrorCode::InvalidArgument);
     }
-    ensure_uint256(parsed, SwapQuoteErrorCode::InvalidArgument)
+    Ok(parsed)
 }

@@ -11,6 +11,7 @@ use crate::{
         PoolDefinition, find_pool_definition_by_address, find_pool_definitions_by_pair,
         get_dex_deployment, get_native_wrap_definition, get_pool_definition, list_pool_definitions,
     },
+    swap::request::chain_id,
     token_catalog::{TOKEN_DEPLOYMENTS, TokenStandard},
 };
 
@@ -277,11 +278,4 @@ pub(super) fn lookup_behavior() -> Map<String, Value> {
         );
     }
     behavior
-}
-
-pub(super) fn chain_id(name: &str) -> &'static str {
-    DEX_CHAIN_IDS
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .map_or("", |(_, value)| value)
 }

@@ -17,9 +17,12 @@ use super::{
         MayanSwiftV2LocalSourceSwapPlan, SOLANA_ADDRESS_LOOKUP_TABLE_OWNER, SOLANA_SWIFT_PROGRAM,
     },
 };
-use crate::bridge::{
-    BridgeErrorCode, MayanSwiftV2BridgeClient, MayanSwiftV2Quote, MayanSwiftV2QuoteRequest,
-    encode_base58, parse_provider_response,
+use crate::{
+    bridge::{
+        BridgeErrorCode, MayanSwiftV2BridgeClient, MayanSwiftV2Quote, MayanSwiftV2QuoteRequest,
+        parse_provider_response,
+    },
+    shared::encoding::encode_base58,
 };
 
 const LOCAL_FIXTURE: &str =

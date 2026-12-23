@@ -11,9 +11,13 @@ use super::{
     },
     types::BlockHeader,
 };
-use crate::{HttpJsonRpcTransport, RequestOptions};
+use crate::{
+    HttpJsonRpcTransport, RequestOptions,
+    shared::encoding::{is_canonical_decimal, is_evm_address, is_hex_bytes},
+};
 
-pub(super) const UINT256_DECIMAL_MAX_LENGTH: usize = 78;
+const UINT256_DECIMAL_MAX_LENGTH: usize = 78;
+const UINT256_MAX_BITS: u64 = 256;
 const UINT112_MAX_BITS: u64 = 112;
 const UINT32_MAX_BITS: u64 = 32;
 
@@ -26,22 +30,20 @@ pub(super) const ROUTER_GET_AMOUNTS_OUT_SELECTOR: &str = "0xd06ca61f";
 pub(super) const ERC20_ALLOWANCE_SELECTOR: &str = "0xdd62ed3e";
 
 pub(super) fn encode_uint256_word(value: &BigUint) -> SwapExecutionResult<String> {
-    if value.bits() > 256 {
+    if value.bits() > UINT256_MAX_BITS {
         return execution_domain_error(SwapExecutionErrorCode::InvalidArgument);
     }
     let hex = value.to_str_radix(16);
     Ok(format!("{hex:0>64}"))
 }
 
+/// The error of the execution calls for an address or an answer that cannot be read.
+fn invalid_simulation(_: SwapQuoteError) -> SwapExecutionError {
+    SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation)
+}
+
 pub(super) fn encode_execution_address_argument(address: &str) -> SwapExecutionResult<String> {
-    if !is_evm_address(address) {
-        return execution_invalid_simulation();
-    }
-    Ok(format!(
-        "{}{}",
-        "0".repeat(24),
-        &address[2..].to_ascii_lowercase()
-    ))
+    encode_address_argument(address).map_err(invalid_simulation)
 }
 
 pub(super) async fn execution_rpc_request(
@@ -56,40 +58,17 @@ pub(super) async fn execution_rpc_request(
 }
 
 pub(super) fn parse_execution_hex_bytes(value: &Value) -> SwapExecutionResult<String> {
-    parse_hex_bytes(value, None, SwapQuoteErrorCode::InvalidPoolState)
-        .map_err(|_| SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation))
+    parse_hex_bytes(value, None, SwapQuoteErrorCode::InvalidPoolState).map_err(invalid_simulation)
 }
 
 pub(super) fn parse_execution_address_word(value: &Value) -> SwapExecutionResult<String> {
-    let value = parse_execution_hex_bytes_exact(value, 32)?;
-    let word = &value[2..];
-    if !word[..24].bytes().all(|byte| byte == b'0') {
-        return execution_invalid_simulation();
-    }
-    Ok(format!("0x{}", &word[24..]))
-}
-
-fn parse_execution_hex_bytes_exact(
-    value: &Value,
-    expected_bytes: usize,
-) -> SwapExecutionResult<String> {
-    parse_hex_bytes(
-        value,
-        Some(expected_bytes),
-        SwapQuoteErrorCode::InvalidPoolState,
-    )
-    .map_err(|_| SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation))
+    parse_address_word(value).map_err(invalid_simulation)
 }
 
 pub(super) fn parse_execution_uint_word(value: &Value) -> SwapExecutionResult<BigUint> {
-    let value = parse_execution_hex_bytes_exact(value, 32)?;
-    let parsed = BigUint::parse_bytes(value[2..].as_bytes(), 16).ok_or(
-        SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation),
-    )?;
-    if parsed.bits() > 256 {
-        return execution_invalid_simulation();
-    }
-    Ok(parsed)
+    parse_hex_bytes(value, Some(32), SwapQuoteErrorCode::InvalidPoolState)
+        .and_then(|value| parse_uint_word(&value[2..], UINT256_MAX_BITS))
+        .map_err(invalid_simulation)
 }
 
 pub(super) fn parse_execution_amounts(value: &Value) -> SwapExecutionResult<(BigUint, BigUint)> {
@@ -100,25 +79,15 @@ pub(super) fn parse_execution_amounts(value: &Value) -> SwapExecutionResult<(Big
     if payload.len() != 64 * 4 {
         return execution_invalid_simulation();
     }
-    let offset = BigUint::parse_bytes(payload[..64].as_bytes(), 16).ok_or(
-        SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation),
-    )?;
-    let length = BigUint::parse_bytes(payload[64..128].as_bytes(), 16).ok_or(
-        SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation),
-    )?;
+    let word = |index: usize| {
+        parse_uint_word(&payload[index * 64..(index + 1) * 64], UINT256_MAX_BITS)
+            .map_err(invalid_simulation)
+    };
+    let (offset, length) = (word(0)?, word(1)?);
     if offset != BigUint::from(32_u8) || length != BigUint::from(2_u8) {
         return execution_invalid_simulation();
     }
-    let amount_in = BigUint::parse_bytes(payload[128..192].as_bytes(), 16).ok_or(
-        SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation),
-    )?;
-    let amount_out = BigUint::parse_bytes(payload[192..256].as_bytes(), 16).ok_or(
-        SwapExecutionError::Domain(SwapExecutionErrorCode::InvalidSimulation),
-    )?;
-    if amount_in.bits() > 256 || amount_out.bits() > 256 {
-        return execution_invalid_simulation();
-    }
-    Ok((amount_in, amount_out))
+    Ok((word(2)?, word(3)?))
 }
 
 pub(super) fn parse_execution_block_header(value: &Value) -> SwapExecutionResult<BlockHeader> {
@@ -126,7 +95,7 @@ pub(super) fn parse_execution_block_header(value: &Value) -> SwapExecutionResult
 }
 
 pub(super) fn ensure_uint256(value: BigUint, code: SwapQuoteErrorCode) -> SwapResult<BigUint> {
-    if value.bits() > 256 {
+    if value.bits() > UINT256_MAX_BITS {
         return domain_error(code);
     }
     Ok(value)
@@ -136,19 +105,10 @@ pub(super) fn parse_decimal_quantity(
     value: Option<&str>,
     code: SwapQuoteErrorCode,
 ) -> SwapResult<BigUint> {
-    let Some(value) = value else {
-        return domain_error(code);
-    };
-    if value.is_empty()
-        || value.len() > UINT256_DECIMAL_MAX_LENGTH
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.as_bytes()[0] == b'0')
-    {
-        return domain_error(code);
-    }
-    let Some(parsed) = BigUint::parse_bytes(value.as_bytes(), 10) else {
-        return domain_error(code);
-    };
+    let parsed = value
+        .filter(|value| value.len() <= UINT256_DECIMAL_MAX_LENGTH && is_canonical_decimal(value))
+        .and_then(|value| BigUint::parse_bytes(value.as_bytes(), 10))
+        .ok_or(SwapQuoteError::Domain(code))?;
     ensure_uint256(parsed, code)
 }
 
@@ -180,13 +140,8 @@ pub(super) fn parse_hex_bytes(
     let Some(value) = value.as_str() else {
         return domain_error(code);
     };
-    let bytes = value.as_bytes();
-    if bytes.len() < 2
-        || bytes[0] != b'0'
-        || bytes[1] != b'x'
-        || !bytes[2..].iter().all(u8::is_ascii_hexdigit)
-        || (bytes.len() - 2) % 2 != 0
-        || expected_bytes.is_some_and(|expected| bytes.len() != expected * 2 + 2)
+    if !is_hex_bytes(value)
+        || expected_bytes.is_some_and(|expected| value.len() != expected * 2 + 2)
     {
         return domain_error(code);
     }
@@ -267,14 +222,6 @@ pub(super) fn encode_address_argument(address: &str) -> SwapResult<String> {
         "0".repeat(24),
         &address[2..].to_ascii_lowercase()
     ))
-}
-
-pub(super) fn is_evm_address(address: &str) -> bool {
-    let bytes = address.as_bytes();
-    bytes.len() == 42
-        && bytes[0] == b'0'
-        && bytes[1] == b'x'
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
 }
 
 pub(super) async fn rpc_request(

@@ -12,7 +12,7 @@ use url::Url;
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
     config::{hosted_redaction_secrets, origin},
-    error::{invalid_response, rpc_error_with_secrets, timeout},
+    error::{invalid_response, require_configured, rpc_error_with_secrets, timeout},
     rpc::{decode_json, parse_json_rpc_id},
 };
 
@@ -129,7 +129,7 @@ impl WebSocketJsonRpcTransport {
     }
 
     async fn connect(&self) -> Result<mpsc::UnboundedSender<Message>> {
-        self.ensure_configured()?;
+        require_configured(self.configured, &self.namespace)?;
         let mut outbound = self.outbound.lock().await;
         if let Some(sender) = outbound.as_ref() {
             if !sender.is_closed() {
@@ -258,14 +258,6 @@ impl WebSocketJsonRpcTransport {
     pub async fn close(&self) {
         if let Some(sender) = self.outbound.lock().await.take() {
             let _ = sender.send(Message::Close(None));
-        }
-    }
-
-    fn ensure_configured(&self) -> Result<()> {
-        if self.configured {
-            Ok(())
-        } else {
-            Err(ErpcError::NotConfigured(self.namespace.clone()))
         }
     }
 }

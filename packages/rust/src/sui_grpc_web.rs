@@ -4,7 +4,6 @@ mod frames;
 
 use std::time::Duration;
 
-use futures_util::StreamExt;
 use reqwest::{
     Client, Response,
     header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
@@ -16,9 +15,12 @@ use self::frames::{
 };
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::{hosted_redaction_secrets, redaction_secrets_for_endpoint},
-    error::{invalid_response, rpc_error_with_secrets, timeout, transport},
+    config::{
+        endpoint_with_path, hosted_redaction_secrets, origin, redaction_secrets_for_endpoint,
+    },
+    error::{interrupted, invalid_response, require_configured, rpc_error_with_secrets, transport},
     rpc::RequestOptions,
+    shared::{http::limited_body, limits::limited},
 };
 
 pub(crate) use frames::{FRAME_HEADER_LEN, frame_request};
@@ -109,13 +111,7 @@ impl SuiGrpcWebTransport {
         if !self.configured {
             return String::new();
         }
-        let mut endpoint = self.base_url.clone();
-        let _ = endpoint.set_username("");
-        let _ = endpoint.set_password(None);
-        endpoint.set_path("/");
-        endpoint.set_query(None);
-        endpoint.set_fragment(None);
-        endpoint.to_string()
+        origin(self.base_url.as_str()).unwrap_or_default()
     }
 
     /// Posts one request and returns the response message. A gRPC status other
@@ -126,13 +122,8 @@ impl SuiGrpcWebTransport {
         body: &[u8],
         options: &RequestOptions,
     ) -> Result<Vec<u8>> {
-        self.ensure_configured()?;
-        if let Some(cancellation) = &options.cancellation {
-            if cancellation.is_cancelled() {
-                return Err(ErpcError::Aborted);
-            }
-        }
-        let url = append_method(&self.base_url, method);
+        require_configured(self.configured, "sui.grpc")?;
+        let url = endpoint_with_path(&self.base_url, method);
         let client = self.client.clone();
         let headers = self.headers.clone();
         let request_body = body.to_vec();
@@ -151,7 +142,10 @@ impl SuiGrpcWebTransport {
             }
             validate_content_type(&response)?;
             let header_status = GrpcStatus::from_headers(response.headers());
-            let body = read_bounded_body(response).await?;
+            let body = limited_body(response, RESPONSE_LIMIT)
+                .await
+                .map_err(|error| transport(&error, TRANSPORT_READ_ERROR))?
+                .ok_or_else(|| invalid_response("Sui gRPC-Web response is too large"))?;
             // A server that fails before the first frame may send the status as HTTP headers.
             if let Some(status) = header_status.filter(|_| body.is_empty()) {
                 self.check_status(&status)?;
@@ -160,16 +154,9 @@ impl SuiGrpcWebTransport {
             self.check_status(&read_trailer(trailer)?)?;
             data.map(<[u8]>::to_vec).ok_or_else(invalid_framing)
         };
-        let timed = tokio::time::timeout(self.timeout, operation);
-        if let Some(cancellation) = &options.cancellation {
-            tokio::select! {
-                biased;
-                () = cancellation.cancelled() => Err(ErpcError::Aborted),
-                result = timed => result.map_err(|_| timeout(self.timeout))?,
-            }
-        } else {
-            timed.await.map_err(|_| timeout(self.timeout))?
-        }
+        limited(self.timeout, options.cancellation.as_ref(), operation)
+            .await
+            .map_err(interrupted)?
     }
 
     fn check_status(&self, status: &GrpcStatus) -> Result<()> {
@@ -197,27 +184,6 @@ impl SuiGrpcWebTransport {
             _ => Err(invalid_response("Sui gRPC-Web response status is invalid")),
         }
     }
-
-    fn ensure_configured(&self) -> Result<()> {
-        if self.configured {
-            Ok(())
-        } else {
-            Err(ErpcError::NotConfigured("sui.grpc".to_owned()))
-        }
-    }
-}
-
-impl Clone for SuiGrpcWebTransport {
-    fn clone(&self) -> Self {
-        Self {
-            base_url: self.base_url.clone(),
-            headers: self.headers.clone(),
-            redaction_secrets: self.redaction_secrets.clone(),
-            timeout: self.timeout,
-            client: self.client.clone(),
-            configured: self.configured,
-        }
-    }
 }
 
 fn set_protocol_headers(headers: &mut HeaderMap) {
@@ -230,19 +196,6 @@ fn set_protocol_headers(headers: &mut HeaderMap) {
         reqwest::header::HeaderName::from_static("x-grpc-web"),
         HeaderValue::from_static("1"),
     );
-}
-
-fn append_method(base_url: &Url, method: &str) -> Url {
-    let mut url = base_url.clone();
-    let prefix = url.path().trim_end_matches('/');
-    let method = method.trim_start_matches('/');
-    let joined = if prefix.is_empty() {
-        format!("/{method}")
-    } else {
-        format!("{prefix}/{method}")
-    };
-    url.set_path(&joined);
-    url
 }
 
 fn validate_content_type(response: &Response) -> Result<()> {
@@ -261,21 +214,4 @@ fn validate_content_type(response: &Response) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-async fn read_bounded_body(response: Response) -> Result<Vec<u8>> {
-    let mut stream = response.bytes_stream();
-    let mut body = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| transport(&error, TRANSPORT_READ_ERROR))?;
-        let next_len = body
-            .len()
-            .checked_add(chunk.len())
-            .ok_or_else(|| invalid_response("Sui gRPC-Web response is too large"))?;
-        if next_len > RESPONSE_LIMIT {
-            return Err(invalid_response("Sui gRPC-Web response is too large"));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
 }

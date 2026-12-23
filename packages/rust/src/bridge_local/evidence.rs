@@ -20,9 +20,10 @@ use super::{
 use crate::{
     RpcEndpointConfig,
     bridge::{
-        BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, decode_base64,
-        encode_base58, normalize_evm_address,
+        BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient,
+        normalize_evm_address,
     },
+    shared::encoding::{decode_base64, encode_base58},
 };
 
 #[derive(Clone, Debug)]

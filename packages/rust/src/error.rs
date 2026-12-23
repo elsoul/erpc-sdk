@@ -3,6 +3,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::shared::limits::Interrupted;
+
 /// Result type returned by this crate.
 pub type Result<T> = std::result::Result<T, ErpcError>;
 
@@ -153,6 +155,22 @@ fn transport_reason(
 pub(crate) fn timeout(duration: std::time::Duration) -> ErpcError {
     let millis = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
     ErpcError::Timeout { timeout_ms: millis }
+}
+
+pub(crate) fn interrupted(reason: Interrupted) -> ErpcError {
+    match reason {
+        Interrupted::Aborted => ErpcError::Aborted,
+        Interrupted::TimedOut(limit) => timeout(limit),
+    }
+}
+
+/// Refuses a call of a namespace that has neither a key nor an endpoint.
+pub(crate) fn require_configured(configured: bool, namespace: &str) -> Result<()> {
+    if configured {
+        Ok(())
+    } else {
+        Err(ErpcError::NotConfigured(namespace.to_owned()))
+    }
 }
 
 fn encoded_variants(credential: &str) -> Vec<String> {

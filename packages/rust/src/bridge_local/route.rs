@@ -10,8 +10,7 @@ use super::{
 };
 use crate::bridge::{
     BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, MayanSwiftV2Quote,
-    MayanSwiftV2QuoteRequest, parse_provider_response, required_node,
-    validate_normalized_quote_shape,
+    parse_provider_response, request_of_quote, required_node, validate_normalized_quote_shape,
 };
 
 pub(super) fn local_route(quote: &MayanSwiftV2Quote) -> BridgeResult<DirectionFacts> {
@@ -37,14 +36,7 @@ pub(super) fn validate_local_raw_quote(
     quote: &MayanSwiftV2Quote,
     facts: &DirectionFacts,
 ) -> BridgeResult<()> {
-    let request = MayanSwiftV2QuoteRequest {
-        source_chain_id: quote.source_chain_id.clone(),
-        destination_chain_id: quote.destination_chain_id.clone(),
-        source_token_deployment_id: quote.source_token_deployment_id.clone(),
-        destination_token_deployment_id: quote.destination_token_deployment_id.clone(),
-        amount_in: quote.amount_in.clone(),
-        slippage_bps: quote.slippage_bps,
-    };
+    let request = request_of_quote(quote);
     let mut hosted_quote = quote.clone();
     trim_local_raw_trailing_json_whitespace(&quote.raw_signed_quote_json)
         .clone_into(&mut hosted_quote.raw_signed_quote_json);

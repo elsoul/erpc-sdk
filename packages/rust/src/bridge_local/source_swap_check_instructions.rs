@@ -14,7 +14,10 @@ use super::{
         SOLANA_TOKEN_PROGRAM,
     },
 };
-use crate::bridge::{BridgeErrorCode, BridgeResult, decode_base64, encode_base64};
+use crate::{
+    bridge::{BridgeErrorCode, BridgeResult},
+    shared::encoding::{decode_base64, encode_base64},
+};
 
 pub(super) fn exact_object_keys(value: &Value, expected: &[&str]) -> bool {
     let Some(object) = value.as_object() else {

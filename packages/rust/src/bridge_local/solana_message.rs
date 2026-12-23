@@ -10,7 +10,10 @@ use super::{
         MayanSwiftV2LocalSourceSwapInstruction,
     },
 };
-use crate::bridge::{BridgeErrorCode, BridgeResult, decode_base58, decode_base64, encode_base64};
+use crate::{
+    bridge::{BridgeErrorCode, BridgeResult},
+    shared::encoding::{decode_base58, decode_base64, encode_base64},
+};
 
 fn encode_short_vec(value: usize, code: BridgeErrorCode) -> BridgeResult<Vec<u8>> {
     if value > u16::MAX as usize {

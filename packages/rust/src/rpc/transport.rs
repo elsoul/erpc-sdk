@@ -14,6 +14,9 @@ use crate::{
     generated::documented_rpc_methods::BITCOIN_BATCH_LIMIT,
 };
 
+/// Calls in one batch, for a chain that has no limit of its own.
+pub(crate) const DEFAULT_BATCH_LIMIT: usize = 256;
+
 /// Configuration for the HTTP JSON-RPC transport.
 #[derive(Clone)]
 pub struct HttpTransportConfig {
@@ -115,9 +118,7 @@ impl HttpJsonRpcTransport {
         client: Client,
         namespace: impl Into<String>,
     ) -> Self {
-        let redaction_secrets = merge_secrets(redaction_secrets, &headers);
-        Self::from_parts(
-            None,
+        let mut transport = Self::new_direct(
             endpoint,
             headers,
             redaction_secrets,
@@ -125,10 +126,9 @@ impl HttpJsonRpcTransport {
             timeout,
             client,
             namespace,
-            true,
-            ResponsePolicy::Bitcoin,
-            false,
-        )
+        );
+        transport.response_policy = ResponsePolicy::Bitcoin;
+        transport
     }
 
     pub(crate) fn new_bitcoin(
@@ -170,7 +170,7 @@ impl HttpJsonRpcTransport {
             endpoint,
             HeaderMap::new(),
             Vec::new(),
-            256,
+            DEFAULT_BATCH_LIMIT,
             timeout,
             client,
             namespace,

@@ -2,6 +2,8 @@
 
 use std::{error::Error, fmt};
 
+use crate::shared::limits::Interrupted;
+
 /// Stable error codes for the optional bridge client.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BridgeErrorCode {
@@ -176,6 +178,13 @@ pub type BridgeResult<T> = std::result::Result<T, BridgeError>;
 
 pub(crate) fn bridge_error(code: BridgeErrorCode) -> BridgeError {
     BridgeError { code, status: None }
+}
+
+pub(crate) fn interrupted(reason: Interrupted) -> BridgeError {
+    bridge_error(match reason {
+        Interrupted::Aborted => BridgeErrorCode::Aborted,
+        Interrupted::TimedOut(_) => BridgeErrorCode::Timeout,
+    })
 }
 
 pub(crate) fn bridge_error_status(code: BridgeErrorCode, status: u16) -> BridgeError {

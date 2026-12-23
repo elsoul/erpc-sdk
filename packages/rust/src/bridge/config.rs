@@ -2,17 +2,21 @@
 
 use std::{fmt, time::Duration};
 
-use reqwest::{Client, header::HeaderValue, redirect::Policy};
+use reqwest::{Client, header::HeaderValue};
 use url::Url;
 
 use super::errors::{BridgeErrorCode, BridgeResult, bridge_error};
-use crate::config::{RpcEndpointConfig, debug_origin};
+use crate::{
+    config::{RpcEndpointConfig, debug_origin},
+    shared::http::http_client,
+};
 
 #[cfg(doc)]
 use super::client::MayanSwiftV2BridgeClient;
 
 pub(super) const DEFAULT_BUILDER_ENDPOINT: &str = "https://tx-builder.mayan.finance";
 pub(super) const DEFAULT_EXPLORER_ENDPOINT: &str = "https://explorer-api.mayan.finance/v3";
+pub(crate) const DEFAULT_SOURCE_SWAP_ENDPOINT: &str = "https://price-api.mayan.finance/v3";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_MINIMUM_QUOTE_VALIDITY_SECONDS: u64 = 60;
 
@@ -38,7 +42,7 @@ impl MayanSwiftV2LocalBuildConfig {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            source_swap_endpoint: "https://price-api.mayan.finance/v3".to_owned(),
+            source_swap_endpoint: DEFAULT_SOURCE_SWAP_ENDPOINT.to_owned(),
             ethereum_rpc: None,
             solana_rpc: None,
         }
@@ -187,32 +191,38 @@ impl fmt::Debug for MayanSwiftV2BridgeConfig {
     }
 }
 
-fn normalize_provider_endpoint(source: &str) -> BridgeResult<Url> {
-    if source.is_empty() || source.trim() != source || !source.contains("://") {
-        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
+/// Checks a base URL and removes the slash at its end. It has no credentials, no
+/// query and no fragment, and it uses HTTP only for this machine.
+pub(crate) fn normalize_endpoint(source: &str, code: BridgeErrorCode) -> BridgeResult<Url> {
+    if source.is_empty() || source.trim() != source {
+        return Err(bridge_error(code));
     }
-    let endpoint =
-        Url::parse(source).map_err(|_| bridge_error(BridgeErrorCode::InvalidArgument))?;
-    if !endpoint.username().is_empty() || endpoint.password().is_some() {
-        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
-    }
-    if endpoint.query().is_some() || endpoint.fragment().is_some() {
-        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
+    let mut endpoint = Url::parse(source).map_err(|_| bridge_error(code))?;
+    if !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+        || endpoint.query().is_some()
+        || endpoint.fragment().is_some()
+    {
+        return Err(bridge_error(code));
     }
     let hostname = endpoint.host_str().unwrap_or_default();
-    if endpoint.scheme() != "https"
-        && !(endpoint.scheme() == "http"
-            && matches!(hostname, "localhost" | "127.0.0.1" | "[::1]" | "::1"))
-    {
-        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
+    let local = matches!(hostname, "localhost" | "127.0.0.1" | "[::1]" | "::1");
+    if endpoint.scheme() != "https" && !(endpoint.scheme() == "http" && local) {
+        return Err(bridge_error(code));
     }
-    if hostname.is_empty() || endpoint.port().is_some_and(|port| port == 0) {
-        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
+    if hostname.is_empty() || endpoint.port() == Some(0) {
+        return Err(bridge_error(code));
     }
-    let mut endpoint = endpoint;
     let path = endpoint.path().trim_end_matches('/').to_owned();
     endpoint.set_path(if path.is_empty() { "/" } else { &path });
     Ok(endpoint)
+}
+
+fn normalize_provider_endpoint(source: &str) -> BridgeResult<Url> {
+    if !source.contains("://") {
+        return Err(bridge_error(BridgeErrorCode::InvalidArgument));
+    }
+    normalize_endpoint(source, BridgeErrorCode::InvalidArgument)
 }
 
 pub(super) fn normalize_bridge_config(
@@ -229,10 +239,7 @@ pub(super) fn normalize_bridge_config(
     if let Some(key) = &builder_api_key {
         HeaderValue::from_str(key).map_err(|_| bridge_error(BridgeErrorCode::InvalidArgument))?;
     }
-    let http_client = Client::builder()
-        .redirect(Policy::none())
-        .build()
-        .map_err(|_| bridge_error(BridgeErrorCode::InvalidArgument))?;
+    let http_client = http_client().map_err(|_| bridge_error(BridgeErrorCode::InvalidArgument))?;
     Ok(NormalizedBridgeConfig {
         builder_endpoint,
         explorer_endpoint,

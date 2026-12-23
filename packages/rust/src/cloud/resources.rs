@@ -135,16 +135,7 @@ impl CloudResourcesClient {
         resource_id: &str,
         cancellation: Option<&CancellationToken>,
     ) -> Result<CloudResource> {
-        let id = resource_id.trim();
-        if id.is_empty() {
-            return Err(ErpcError::Config(
-                "resource_id must not be empty".to_owned(),
-            ));
-        }
-        let path = format!(
-            "/v4/cloud/resources/{}",
-            utf8_percent_encode(id, NON_ALPHANUMERIC)
-        );
+        let path = resource_path(resource_id)?;
         let envelope: Envelope<ResourceMessage> =
             self.transport.get(&path, Vec::new(), cancellation).await?;
         if !envelope.success {
@@ -164,16 +155,7 @@ impl CloudResourcesClient {
         resource_id: &str,
         cancellation: Option<&CancellationToken>,
     ) -> Result<CloudResourceStatus> {
-        let id = resource_id.trim();
-        if id.is_empty() {
-            return Err(ErpcError::Config(
-                "resource_id must not be empty".to_owned(),
-            ));
-        }
-        let path = format!(
-            "/v4/cloud/resources/{}/status",
-            utf8_percent_encode(id, NON_ALPHANUMERIC)
-        );
+        let path = format!("{}/status", resource_path(resource_id)?);
         let envelope: Envelope<CloudResourceStatus> =
             self.transport.get(&path, Vec::new(), cancellation).await?;
         if !envelope.success || !valid_billing(envelope.message.billing.as_ref()) {
@@ -181,6 +163,19 @@ impl CloudResourcesClient {
         }
         Ok(envelope.message)
     }
+}
+
+fn resource_path(resource_id: &str) -> Result<String> {
+    let id = resource_id.trim();
+    if id.is_empty() {
+        return Err(ErpcError::Config(
+            "resource_id must not be empty".to_owned(),
+        ));
+    }
+    Ok(format!(
+        "/v4/cloud/resources/{}",
+        utf8_percent_encode(id, NON_ALPHANUMERIC)
+    ))
 }
 
 #[derive(Deserialize)]

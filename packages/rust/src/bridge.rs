@@ -36,11 +36,18 @@ pub use types::{
     MayanSwiftV2StatusRequest, MayanSwiftV2StatusResult, MayanSwiftV2UnsignedTransaction,
 };
 
-pub(crate) use capabilities_direction::{BridgeAsset, DirectionFacts};
-pub(crate) use errors::{bridge_error, bridge_error_status};
-pub(crate) use quote::{validate_normalized_quote_shape, validate_raw_quote_for_build};
-pub(crate) use request::{is_evm_address, normalize_evm_address};
+pub(crate) use capabilities::{ETHEREUM_FORWARDER, SOLANA_JUPITER_V6};
+pub(crate) use capabilities_direction::{
+    BridgeAsset, DirectionFacts, ETHEREUM_CHAIN_ID, SOLANA_CHAIN_ID, SOLANA_SWIFT_PROGRAM,
+};
+pub(crate) use config::{DEFAULT_SOURCE_SWAP_ENDPOINT, normalize_endpoint};
+pub(crate) use errors::{bridge_error, bridge_error_status, interrupted};
+pub(crate) use http::read_text;
+pub(crate) use provider_quote::ensure_quote_deadline;
+pub(crate) use quote::{
+    request_of_quote, validate_normalized_quote_shape, validate_raw_quote_for_build,
+};
+pub(crate) use request::{normalize_evm_address, positive_uint64};
 pub(crate) use strict_json::{
     ProviderResponse, object_value, parse_provider_response, required_node,
 };
-pub(crate) use wire::{decode_base58, decode_base64, encode_base58, encode_base64};
