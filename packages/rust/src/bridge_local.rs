@@ -3815,6 +3815,10 @@ mod tests {
         serde_json::from_str(LOCAL_FIXTURE).expect("local fixture JSON")
     }
 
+    fn normalized_quote(fixture: &Value, index: usize) -> MayanSwiftV2Quote {
+        serde_json::from_value(fixture["quotes"][index]["normalizedQuote"].clone()).expect("quote")
+    }
+
     struct RpcResponder {
         responses: HashMap<String, String>,
     }
@@ -3832,10 +3836,7 @@ mod tests {
     #[test]
     fn local_hash_vectors_match_the_frozen_contract() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][0]["normalizedQuote"].clone(),
-        )
-        .expect("EURC quote");
+        let quote = normalized_quote(&fixture, 0);
         let facts = local_route(&quote).expect("EURC route");
         let parsed = parse_local_quote(&quote, &facts).expect("EURC local quote");
         let swapper = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -3871,10 +3872,7 @@ mod tests {
     #[test]
     fn local_trailing_json_whitespace_preserves_raw_bytes_and_hosted_framing() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][0]["normalizedQuote"].clone(),
-        )
-        .expect("EURC quote");
+        let quote = normalized_quote(&fixture, 0);
         assert!(quote.raw_signed_quote_json.ends_with('\n'));
         let original_raw = quote.raw_signed_quote_json.clone();
         let facts = local_route(&quote).expect("EURC route");
@@ -3905,10 +3903,7 @@ mod tests {
     #[test]
     fn local_evm_source_swap_plan_hash_matches_the_frozen_vector() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][0]["normalizedQuote"].clone(),
-        )
-        .expect("EURC quote");
+        let quote = normalized_quote(&fixture, 0);
         let facts = local_route(&quote).expect("EURC route");
         let parsed = parse_local_quote(&quote, &facts).expect("EURC local quote");
         let body = fixture["sourceSwapMocks"][0]["response"]["body"]
@@ -3945,13 +3940,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_client_without_local_settings_asks_the_documented_source_swap_address() {
+        let fixture = fixture();
+        let quote = normalized_quote(&fixture, 0);
+        let facts = local_route(&quote).expect("EURC route");
+        let parsed = parse_local_quote(&quote, &facts).expect("EURC local quote");
+        let swapper = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let url = build_source_swap_url(None, &quote, &facts, &parsed, swapper, "").expect("URL");
+        assert_eq!(fixture["cases"][0]["httpTrace"][0]["url"], url.as_str());
+    }
+
     #[tokio::test]
     async fn local_prepare_uses_the_anonymous_source_swap_endpoint() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][0]["normalizedQuote"].clone(),
-        )
-        .expect("EURC quote");
+        let quote = normalized_quote(&fixture, 0);
         let context = MayanSwiftV2LocalContext {
             quote,
             swapper_address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
@@ -3998,10 +4001,7 @@ mod tests {
     #[tokio::test]
     async fn local_usdc_evm_build_matches_the_frozen_transaction() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][2]["normalizedQuote"].clone(),
-        )
-        .expect("USDC quote");
+        let quote = normalized_quote(&fixture, 2);
         let client = MayanSwiftV2BridgeClient::new(
             crate::bridge::MayanSwiftV2BridgeConfig::new()
                 .with_local_build(crate::bridge::MayanSwiftV2LocalBuildConfig::new()),
@@ -4070,10 +4070,7 @@ mod tests {
     #[tokio::test]
     async fn local_solana_prepare_matches_the_frozen_plan() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][1]["normalizedQuote"].clone(),
-        )
-        .expect("Solana EURC quote");
+        let quote = normalized_quote(&fixture, 1);
         let context = MayanSwiftV2LocalContext {
             quote,
             swapper_address: "HQhyrHjgq5ftgsibxdUwLvDZ5HT4c9bNuBWJMmZvTd5b".to_owned(),
@@ -4120,10 +4117,7 @@ mod tests {
     #[tokio::test]
     async fn local_solana_build_matches_the_frozen_transaction() {
         let fixture = fixture();
-        let quote = serde_json::from_value::<MayanSwiftV2Quote>(
-            fixture["quotes"][1]["normalizedQuote"].clone(),
-        )
-        .expect("Solana EURC quote");
+        let quote = normalized_quote(&fixture, 1);
         let context = MayanSwiftV2LocalContext {
             quote: quote.clone(),
             swapper_address: "HQhyrHjgq5ftgsibxdUwLvDZ5HT4c9bNuBWJMmZvTd5b".to_owned(),

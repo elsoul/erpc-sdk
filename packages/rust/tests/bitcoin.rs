@@ -369,32 +369,20 @@ async fn bitcoin_batch_is_unsplit_bounded_and_ordered() {
     );
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 
-    let oversized = (0..101)
-        .map(|index| RpcBatchCall::without_params(format!("method{index}")))
-        .collect();
-    let error = client
-        .bitcoin
-        .rpc
-        .batch(oversized)
-        .unwrap()
-        .send()
-        .await
-        .unwrap_err();
-    assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
-    assert!(error.to_string().contains("100"));
-    assert_eq!(server.received_requests().await.unwrap().len(), 1);
-    assert!(
-        client
-            .bitcoin
-            .rpc
-            .batch(Vec::new())
-            .unwrap()
-            .send()
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    let own_node =
+        ErpcClientConfig::for_rpc().with_bitcoin_rpc(RpcEndpointConfig::new(server.uri()));
+    for client in [&client, &ErpcClient::new(own_node).unwrap()] {
+        let calls = |count| vec![RpcBatchCall::without_params("method"); count];
+        let sent = client.bitcoin.rpc.batch(calls(100)).unwrap().send().await;
+        assert_eq!(sent.unwrap().len(), 100);
+        let refused = client.bitcoin.rpc.batch(calls(101)).unwrap().send().await;
+        let error = refused.unwrap_err();
+        assert_eq!(error.code(), ErpcErrorCode::InvalidResponse);
+        assert!(error.to_string().contains("100"));
+        let empty = client.bitcoin.rpc.batch(Vec::new()).unwrap().send().await;
+        assert_eq!(empty.unwrap(), Vec::<Value>::new());
+    }
+    assert_eq!(server.received_requests().await.unwrap().len(), 3);
 }
 
 #[tokio::test]

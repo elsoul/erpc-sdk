@@ -35,13 +35,15 @@ pre-push:
       run: bash scripts/check-oss-hygiene.sh
     gate-self-tests:
       run: bash scripts/tests/check-oss-hygiene.test.sh && bash scripts/tests/run-gitleaks.test.sh && bash scripts/tests/oss-hooks.test.sh && node --test scripts/tests/oss-controls.test.mjs
+    file-lines:
+      run: node scripts/check-file-lines.mjs
     typescript:
-      run: corepack pnpm check && corepack pnpm test
+      run: corepack pnpm check && corepack pnpm test && corepack pnpm build && corepack pnpm api:check typescript
     rust:
-      run: corepack pnpm rust:check && corepack pnpm rust:test
+      run: corepack pnpm rust:check && corepack pnpm rust:test && corepack pnpm api:check rust
     python:
-      run: corepack pnpm python:check && corepack pnpm python:test
+      run: corepack pnpm python:check && corepack pnpm python:test && corepack pnpm api:check python
     go:
-      run: corepack pnpm go:check && corepack pnpm go:test
+      run: corepack pnpm go:check && corepack pnpm go:test && corepack pnpm api:check go
     ruby:
-      run: corepack pnpm ruby:check && corepack pnpm ruby:test
+      run: corepack pnpm ruby:check && corepack pnpm ruby:test && corepack pnpm api:check ruby

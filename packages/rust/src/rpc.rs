@@ -422,7 +422,7 @@ impl HttpJsonRpcTransport {
     async fn post_to(
         &self,
         mut url: Url,
-        body: &impl Serialize,
+        body: &(impl Serialize + Sync),
         options: &RequestOptions,
     ) -> Result<Value> {
         if self.api_key_query {

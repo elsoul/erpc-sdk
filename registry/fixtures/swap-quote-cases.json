@@ -2991,6 +2991,918 @@
       "rpcTrace": [],
       "mutation": "abortBeforeRequest",
       "applicability": "language-local"
+    },
+    {
+      "caseId": "default-block-age-limit",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_PROGRAM_MISMATCH"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "default-block-age-exceeded",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d3"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d3"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d3"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_STATE_STALE"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "default-block-lag-limit",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f23",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_PROGRAM_MISMATCH"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "default-block-lag-exceeded",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f24",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa994d4"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_STATE_STALE"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "default-clock-skew-limit",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99551"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99551"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99551"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_PROGRAM_MISMATCH"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "default-clock-skew-exceeded",
+      "request": {
+        "chainId": "eip155:1",
+        "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [
+        "0x1",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99552"
+        },
+        "0x",
+        "0x6001600055",
+        "0x000000000000000000000000b4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+        "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+        "0x000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000000000000000000000000000000009062f045c0e0000000000000000000000000000000000000000000000dff6a46ca772d53232000000000000000000000000000000000000000000000000000000006aa994c5",
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99552"
+        },
+        {
+          "number": "0x18c7f20",
+          "hash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+          "timestamp": "0x6aa99552"
+        }
+      ],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_STATE_STALE"
+      },
+      "rpcTrace": [
+        {
+          "method": "eth_chainId",
+          "params": []
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getCode",
+          "params": [
+            "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+              "data": "0xe6a43905000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xc45a0155"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0dfe1681"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0xd21220a7"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_call",
+          "params": [
+            {
+              "to": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+              "data": "0x0902f1ac"
+            },
+            {
+              "blockHash": "0x29ed72152f595cf0e190cccab56d5536dbc4eab289b82d343a498e9d256ca2fb",
+              "requireCanonical": true
+            }
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "latest",
+            false
+          ]
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "params": [
+            "0x18c7f20",
+            false
+          ]
+        }
+      ]
     }
   ],
   "arithmeticCases": [

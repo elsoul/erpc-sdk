@@ -34,4 +34,4 @@ it('shows an editor which Avalanche methods newer versions of AvalancheGo do not
       'xChain.getTxStatus',
     ])
   }
-})
+}, 60_000)

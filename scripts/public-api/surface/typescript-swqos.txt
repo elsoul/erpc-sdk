@@ -1,0 +1,225 @@
+CheckedTransaction :: readonly format: 'legacy' | 'v0' | 'v1'
+CheckedTransaction :: readonly recentBlockhash: string
+CheckedTransaction :: readonly signature: string
+CheckedTransaction :: readonly signatureCount: number
+CheckedTransaction :: readonly size: number
+CheckedTransaction :: readonly usesDurableNonce: boolean
+CheckedTransaction: interface
+SWQOS_CONNECTIONS_PER_MINUTE = 8
+SWQOS_CONNECTIONS_PER_MINUTE: const 8
+SWQOS_CONNECTIONS_PER_MINUTE: number at run time
+SWQOS_DATA_AS_OF = "2026-11-27"
+SWQOS_DATA_AS_OF: const "2026-11-27"
+SWQOS_DATA_AS_OF: string at run time
+SWQOS_DEFAULT_PROVIDER = "erpc_swqos"
+SWQOS_DEFAULT_PROVIDER: const SwqosProvider
+SWQOS_DEFAULT_PROVIDER: string at run time
+SWQOS_MAX_CONCURRENT_STREAMS = 256
+SWQOS_MAX_CONCURRENT_STREAMS: const 256
+SWQOS_MAX_CONCURRENT_STREAMS: number at run time
+SWQOS_MAX_STREAM_BYTES = 4096
+SWQOS_MAX_STREAM_BYTES: const 4096
+SWQOS_MAX_STREAM_BYTES: number at run time
+SWQOS_MIN_TIP_LAMPORTS: bigint at run time
+SWQOS_MIN_TIP_LAMPORTS: const 1000000n
+SWQOS_PROVIDERS: const readonly [ "erpc_swqos" ]
+SWQOS_PROVIDERS: object at run time
+SWQOS_PROVIDERS[0] = "erpc_swqos"
+SWQOS_REGIONS: const readonly [ … ]
+SWQOS_REGIONS: object at run time
+SWQOS_REGIONS[0] = "frankfurt"
+SWQOS_REGIONS[0]: "frankfurt"
+SWQOS_REGIONS[1] = "amsterdam"
+SWQOS_REGIONS[1]: "amsterdam"
+SWQOS_REGIONS[2] = "london"
+SWQOS_REGIONS[2]: "london"
+SWQOS_REGIONS[3] = "ny"
+SWQOS_REGIONS[3]: "ny"
+SWQOS_REGIONS[4] = "tokyo"
+SWQOS_REGIONS[4]: "tokyo"
+SWQOS_REGIONS[5] = "singapore"
+SWQOS_REGIONS[5]: "singapore"
+SWQOS_REGION_CODES.amsterdam = "AMS"
+SWQOS_REGION_CODES.frankfurt = "FRA"
+SWQOS_REGION_CODES.london = "LON"
+SWQOS_REGION_CODES.ny = "NY"
+SWQOS_REGION_CODES.singapore = "SGP"
+SWQOS_REGION_CODES.tokyo = "TYO"
+SWQOS_REGION_CODES: const Readonly<Record<SwqosRegion, string>>
+SWQOS_REGION_CODES: object at run time
+SWQOS_TIP_DATA_AS_OF = "2026-12-11"
+SWQOS_TIP_DATA_AS_OF: const "2026-12-11"
+SWQOS_TIP_DATA_AS_OF: string at run time
+SWQOS_TIP_RECIPIENTS: const readonly string[]
+SWQOS_TIP_RECIPIENTS: object at run time
+SWQOS_TIP_RECIPIENTS[0] = "J4cL8c22KNLHwheuWxK1SCYBWASWPGhEi6xvcGyf6o3S"
+SWQOS_TIP_RECIPIENTS[1] = "EzuhsszPxRUHBwGPXtKoqCB58EiTJ1QiYA2XrhbUEFbr"
+SWQOS_TIP_RECIPIENTS[2] = "7wsUm2VDopGDFyXkyhmgUh9V15QkEvnyqbgUPcagLcw2"
+SWQOS_TIP_RECIPIENTS[3] = "Cy3WAM9NdjFG3kXCxXmD17WmtJMBKVpoBXabkSm88Xdt"
+SWQOS_TIP_RECIPIENTS[4] = "BEEya88mme6JJ4rgshBR23eiDHmygUii9opUHE3qxnqK"
+SWQOS_TIP_RECIPIENTS[5] = "Gq21dPAGVuuZucqBQeCkfbbqoEowL1t88igZekJ93CRu"
+SWQOS_TIP_RECIPIENTS[6] = "79HFWkNoPhotXuFYi1ksuK5hE7AUnKasafP6c71hS9sM"
+SWQOS_TIP_RECIPIENTS[7] = "Cp4pCm5JjDaZ4gXB8eSjNJvQ8eg7uK6awgjveofrSATz"
+SWQOS_TIP_RECIPIENTS[8] = "DMHQ51qK2wChtDEUED54cqzbSLMLGvTygQCv5uLTUmZP"
+SWQOS_TIP_RECIPIENTS[9] = "GDnz7cAA7hKEFmDyrk6mz3drybHWc3Gn14y9LCsvvtjE"
+Swqos :: [Symbol.asyncDispose](): Promise<void>
+Swqos :: close(): Promise<void>
+Swqos :: connections(): SwqosConnectionInfo[]
+Swqos :: get identity(): string
+Swqos :: get provider(): SwqosProvider
+Swqos :: send(bytes: Uint8Array): Promise<SwqosSendReceipt>
+Swqos :: static connect(options: SwqosConnectOptions): Promise<Swqos>
+Swqos :: warnings(): SwqosWarning[]
+Swqos: class (has private members)
+Swqos: function at run time
+SwqosCheckError :: readonly kind: SwqosCheckErrorKind
+SwqosCheckError :: readonly stage: 'check'
+SwqosCheckError: class extends SwqosError
+SwqosCheckError: function at run time
+SwqosCheckErrorKind: type = 'empty_signature' | 'malformed' | 'signature_count_mismatch' | 'too_large' | 'trailing_bytes' | 'truncated' | 'unknown' | 'unsupported_format'
+SwqosCommitment: type = 'confirmed' | 'finalized' | 'processed'
+SwqosConfigError :: constructor(failure: ~SwqosFailure)
+SwqosConfigError :: readonly detail: string | undefined
+SwqosConfigError :: readonly kind: SwqosConfigErrorKind
+SwqosConfigError :: readonly region: string | undefined
+SwqosConfigError :: readonly stage: 'config'
+SwqosConfigError: class extends SwqosError
+SwqosConfigError: function at run time
+SwqosConfigErrorKind: type = 'duplicate_region' | 'identity_env_missing' | 'identity_file' | 'identity_format' | 'identity_mismatch' | 'invalid_address' | 'invalid_nearest' | 'invalid_option' | 'missing_identity' | 'no_regions' | 'transport' | 'unknown' | 'unsupported_platform'
+SwqosConfirmError :: constructor(failure: { kind: SwqosConfirmErrorKind; message: string; nextStep: string; method?: string; }, cause?: unknown)
+SwqosConfirmError :: readonly kind: SwqosConfirmErrorKind
+SwqosConfirmError :: readonly method: string | undefined
+SwqosConfirmError :: readonly stage: 'confirm'
+SwqosConfirmError: class extends SwqosError
+SwqosConfirmError: function at run time
+SwqosConfirmErrorKind: type = 'rpc' | 'unexpected_response'
+SwqosConfirmOptions :: commitment?: SwqosCommitment
+SwqosConfirmOptions :: initialTimeoutMs?: number
+SwqosConfirmOptions :: pollIntervalMs?: number
+SwqosConfirmOptions :: timeoutMs?: number
+SwqosConfirmOptions: interface
+SwqosConfirmSent :: readonly signature: string
+SwqosConfirmSent :: readonly transaction: { readonly recentBlockhash: string; readonly usesDurableNonce: boolean; }
+SwqosConfirmSent: interface
+SwqosConfirmSolana :: readonly rpc: { getSignatureStatuses(signatures: readonly string[], config?: { searchTransactionHistory?: boolean; }): { send(): Promise<unknown>; }; isBlockhashValid(blockhash: string, config?: { commitment?: SwqosCommitment; }): { send(): Promise<unknown>; }; }
+SwqosConfirmSolana: interface
+SwqosConnectError :: constructor(failure: ~SwqosFailure)
+SwqosConnectError :: readonly afterMs: number | undefined
+SwqosConnectError :: readonly code: bigint | undefined
+SwqosConnectError :: readonly detail: string | undefined
+SwqosConnectError :: readonly identity: string | undefined
+SwqosConnectError :: readonly kind: SwqosConnectErrorKind
+SwqosConnectError :: readonly reason: string | undefined
+SwqosConnectError :: readonly region: string | undefined
+SwqosConnectError :: readonly retryAfterMs: number | undefined
+SwqosConnectError :: readonly stage: 'connect'
+SwqosConnectError: class extends SwqosError
+SwqosConnectError: function at run time
+SwqosConnectErrorKind: type = 'alpn_mismatch' | 'connect_budget_exhausted' | 'not_allowlisted' | 'rejected' | 'reopen_cancelled' | 'server_authentication_failed' | 'timeout' | 'unknown' | 'unreachable'
+SwqosConnectOptions :: connectTimeoutMs?: number
+SwqosConnectOptions :: endpoints?: Readonly<Partial<Record<SwqosRegion, string>>>
+SwqosConnectOptions :: identity: SwqosIdentity
+SwqosConnectOptions :: nearest?: number
+SwqosConnectOptions :: provider?: SwqosProvider
+SwqosConnectOptions :: regions?: readonly SwqosRegion[]
+SwqosConnectOptions :: sendTimeoutMs?: number
+SwqosConnectOptions: interface
+SwqosConnectionInfo :: readonly address: string
+SwqosConnectionInfo :: readonly handshakeMs: number
+SwqosConnectionInfo :: readonly open: boolean
+SwqosConnectionInfo :: readonly region: SwqosRegion
+SwqosConnectionInfo :: readonly rttMs: number
+SwqosConnectionInfo :: readonly serverIdentity: string | undefined
+SwqosConnectionInfo: interface
+SwqosError :: constructor(failure: Pick<~SwqosFailure, 'kind' | 'message' | 'nextStep' | 'stage'>)
+SwqosError :: readonly kind: string
+SwqosError :: readonly nextStep: string
+SwqosError :: readonly stage: string
+SwqosError: class extends Error
+SwqosError: function at run time
+SwqosIdentity :: [inspect.custom](): string
+SwqosIdentity :: get publicKey(): string
+SwqosIdentity :: static fromEnv(name: string): SwqosIdentity
+SwqosIdentity :: static fromFile(path: string): SwqosIdentity
+SwqosIdentity :: static fromJson(json: string): SwqosIdentity
+SwqosIdentity :: static fromKeypairBytes(bytes: Uint8Array): SwqosIdentity
+SwqosIdentity :: static fromSeed(seed: Uint8Array): SwqosIdentity
+SwqosIdentity :: toJSON(): { publicKey: string; }
+SwqosIdentity :: toString(): string
+SwqosIdentity: class (has private members)
+SwqosIdentity: function at run time
+SwqosLanding: type = { readonly kind: 'blockhash_expired'; } | { readonly kind: 'failed'; readonly slot: number; readonly commitment: SwqosCommitment; readonly error: unknown; } | { readonly kind: 'landed'; readonly slot: number; readonly commitment: SwqosCommitment; } | { readonly kind: 'timed_out'; readonly seenInSlot: number | undefined; }
+SwqosProvider: type = (typeof SWQOS_PROVIDERS)[number]
+SwqosRegion: type = (typeof SWQOS_REGIONS)[number]
+SwqosSendError :: constructor(failure: ~SwqosFailure)
+SwqosSendError :: readonly afterMs: number | undefined
+SwqosSendError :: readonly code: bigint | undefined
+SwqosSendError :: readonly detail: string | undefined
+SwqosSendError :: readonly handedOff: boolean | undefined
+SwqosSendError :: readonly kind: SwqosSendErrorKind
+SwqosSendError :: readonly region: string | undefined
+SwqosSendError :: readonly stage: 'send'
+SwqosSendError: class extends SwqosError
+SwqosSendError: function at run time
+SwqosSendErrorKind: type = 'connection_lost' | 'stream_stopped' | 'timeout' | 'unknown'
+SwqosSendReceipt :: acknowledged(): Promise<void>
+SwqosSendReceipt :: constructor(receipt: ~NativeReceipt)
+SwqosSendReceipt :: readonly handedOffAt: Date
+SwqosSendReceipt :: readonly region: SwqosRegion
+SwqosSendReceipt :: readonly signature: string
+SwqosSendReceipt :: readonly size: number
+SwqosSendReceipt :: readonly transaction: CheckedTransaction
+SwqosSendReceipt: class (has private members)
+SwqosSendReceipt: function at run time
+SwqosStage: type = 'check' | 'config' | 'confirm' | 'connect' | 'send'
+SwqosWarning :: readonly kind: string
+SwqosWarning :: readonly reason: string | undefined
+SwqosWarning :: readonly region: SwqosRegion | undefined
+SwqosWarning: interface
+certificatePublicKey: function at run time
+certificatePublicKey: function certificatePublicKey(certificate: Uint8Array): Uint8Array | undefined
+checkTransaction: function at run time
+checkTransaction: function checkTransaction(bytes: Uint8Array): CheckedTransaction
+clientCertificateDer: function at run time
+clientCertificateDer: function clientCertificateDer(publicKey: Uint8Array): Uint8Array
+engines: node >=20
+import '@elsoul/erpc-sdk-swqos': import, require
+new SwqosCheckError(…).name = "SwqosCheckError"
+new SwqosConfigError(…).name = "SwqosConfigError"
+new SwqosConfirmError(…).name = "SwqosConfirmError"
+new SwqosConfirmError(…).stage = "confirm"
+new SwqosConnectError(…).name = "SwqosConnectError"
+new SwqosError(…).name = "SwqosError"
+new SwqosSendError(…).name = "SwqosSendError"
+swqosConfirm: function at run time
+swqosConfirm: function swqosConfirm(solana: SwqosConfirmSolana, sent: SwqosConfirmSent, options?: SwqosConfirmOptions): Promise<SwqosLanding>
+tipRecipient: function at run time
+tipRecipient: function tipRecipient(): string
+~NativeCheckedDetails :: format: string
+~NativeCheckedDetails :: recentBlockhash: string
+~NativeCheckedDetails :: signature: string
+~NativeCheckedDetails :: signatureCount: number
+~NativeCheckedDetails :: size: number
+~NativeCheckedDetails :: usesDurableNonce: boolean
+~NativeCheckedDetails: interface
+~NativeFailure: type = ~SwqosFailure & { readonly ok: false; }
+~NativeReceipt :: acknowledged(): Promise<{ readonly ok: true; } | ~NativeFailure>
+~NativeReceipt :: readonly handedOffAtMs: number
+~NativeReceipt :: readonly region: SwqosRegion
+~NativeReceipt :: readonly signature: string
+~NativeReceipt :: readonly size: number
+~NativeReceipt :: readonly transaction: ~NativeCheckedDetails
+~NativeReceipt: interface
+~SwqosFailure :: readonly afterMs?: null | number | undefined
+~SwqosFailure :: readonly code?: bigint | null | undefined
+~SwqosFailure :: readonly detail?: null | string | undefined
+~SwqosFailure :: readonly handedOff?: boolean | null | undefined
+~SwqosFailure :: readonly identity?: null | string | undefined
+~SwqosFailure :: readonly kind: string
+~SwqosFailure :: readonly message: string
+~SwqosFailure :: readonly nextStep: string
+~SwqosFailure :: readonly reason?: null | string | undefined
+~SwqosFailure :: readonly region?: null | string | undefined
+~SwqosFailure :: readonly retryAfterMs?: null | number | undefined
+~SwqosFailure :: readonly stage: string
+~SwqosFailure: interface

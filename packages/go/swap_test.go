@@ -532,11 +532,7 @@ func goFixturePath(name string) string {
 	return filepath.Join(filepath.Dir(source), "..", "..", "registry", "fixtures", name)
 }
 
-func TestDexParityCapture(t *testing.T) {
-	outputPath := os.Getenv("ERPC_SDK_DEX_PARITY_OUTPUT")
-	if outputPath == "" {
-		return
-	}
+func TestSharedQuoteCases(t *testing.T) {
 	fixture := loadGoQuoteFixtureForCapture(t)
 	behavior := map[string]any{
 		"getDexDeployment":            captureGoDexLookups(),
@@ -569,6 +565,10 @@ func TestDexParityCapture(t *testing.T) {
 		"nativeWrapDefinitions": captureGoWrapRecords(NativeWrapDefinitions()),
 		"aliases":               captureGoAliasRecords(DexAliases()),
 		"behavior":              behavior,
+	}
+	outputPath := os.Getenv("ERPC_SDK_DEX_PARITY_OUTPUT")
+	if outputPath == "" {
+		return
 	}
 	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
