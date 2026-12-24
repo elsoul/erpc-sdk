@@ -102,7 +102,7 @@ end
         writeFile(nativeExtension, 'native fixture'),
       ])
       const nativeSha256 = sha256Hex(Buffer.from('native fixture'))
-      return { exitCode: 0, stdout: `${JSON.stringify({ ruby: command === ruby31Path ? '3.1.6' : '3.4.7', sdk: origins.sdk, sdkVersion: version, base64: origins.base64, base64Version: '0.2.0', digestKeccak: origins.digestKeccak, digestKeccakVersion: '0.0.7', roots, entrypoints: { sdk: [entrypoints.sdk], base64: [entrypoints.base64], digestKeccak: [entrypoints.digestKeccak], digestKeccakNative: [entrypoints.digestKeccak] }, nativeExtensionFiles: [{ path: nativeExtension, sha256: nativeSha256 }] })}\n`, stderr: '' }
+      return { exitCode: 0, stdout: `${JSON.stringify({ ruby: command === ruby31Path ? '3.1.6' : '3.4.7', sdk: origins.sdk, sdkVersion: version, base64: origins.base64, base64Version: command === ruby31Path ? '0.3.0' : '0.2.0', digestKeccak: origins.digestKeccak, digestKeccakVersion: '0.0.7', roots, entrypoints: { sdk: [entrypoints.sdk], base64: [entrypoints.base64], digestKeccak: [entrypoints.digestKeccak], digestKeccakNative: [entrypoints.digestKeccak] }, nativeExtensionFiles: [{ path: nativeExtension, sha256: nativeSha256 }] })}\n`, stderr: '' }
     }
     throw new Error(`unexpected Ruby command ${command} ${args.join(' ')}`)
   }
@@ -113,7 +113,8 @@ end
   assert.deepEqual(Object.keys(receipt.consumers).sort(), ['ruby31', 'ruby34'])
   assert.equal(receipt.consumers.ruby31.ruby, '3.1.6')
   assert.equal(receipt.consumers.ruby34.ruby, '3.4.7')
-  assert.equal(receipt.consumers.ruby31.base64Version, '0.2.0')
+  assert.equal(receipt.consumers.ruby31.base64Version, '0.3.0')
+  assert.equal(receipt.consumers.ruby34.base64Version, '0.2.0')
   assert.equal(receipt.consumers.ruby34.digestKeccakVersion, '0.0.7')
   assert.equal(metadataRequests, 2)
   assert.equal(downloadRequests, 1)

@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -61,12 +63,35 @@ func noRedirectHTTPClient(client *http.Client) *http.Client {
 	return client
 }
 
-// cloneHeaders copies headers. The copy of nil is empty and can be written to.
+// cloneHeaders copies headers. The copy of nil is empty and can be written to. Of names that
+// differ only in case, the copy has one: first one with a value, then the usual spelling, then
+// the last of the sorted names.
 func cloneHeaders(headers http.Header) http.Header {
-	if headers == nil {
-		return make(http.Header)
+	hasValue := func(name string) bool { return strings.Join(headers[name], "") != "" }
+	names := make(map[string]string, len(headers))
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		usual := http.CanonicalHeaderKey(name)
+		other, exists := names[usual]
+		if !exists || hasValue(name) && !hasValue(other) || hasValue(name) == hasValue(other) && other != usual {
+			names[usual] = name
+		}
 	}
-	return headers.Clone()
+	result := make(http.Header, len(names))
+	for usual, name := range names {
+		values := slices.Clone(headers[name])
+		switch usual {
+		case "Authorization", "Content-Length", "Cookie", "Host", "Transfer-Encoding", "User-Agent":
+			// net/http sends its own one beside another spelling. It does so with Accept-Encoding
+			// too, but with the usual spelling it leaves the answer compressed.
+			name = usual
+		}
+		if usual == "Cookie" && len(values) > 1 {
+			// net/http adds the cookies of a jar to the first value, and drops the others.
+			values = []string{strings.Join(values, "; ")}
+		}
+		result[name] = values
+	}
+	return result
 }
 
 func cloneURL(endpoint *url.URL) *url.URL {
@@ -220,12 +245,15 @@ func addQueryKey(rawQuery, key, value string) string {
 	return query + url.QueryEscape(key) + "=" + url.QueryEscape(value)
 }
 
-func deleteHeaderFold(headers http.Header, name string) {
+// setHeader sets a header of the SDK in place of those of the caller, whose names can be
+// written in another case.
+func setHeader(headers http.Header, name, value string) {
 	for candidate := range headers {
 		if strings.EqualFold(candidate, name) {
 			delete(headers, candidate)
 		}
 	}
+	headers.Set(name, value)
 }
 
 func c1ValidHeaderToken(value string) bool {

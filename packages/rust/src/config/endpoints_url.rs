@@ -1,8 +1,10 @@
 //! Checks and changes of endpoint URLs.
 
+use percent_encoding::percent_decode_str;
+use reqwest::header::{AUTHORIZATION, HeaderMap};
 use url::Url;
 
-use crate::{ErpcError, Result};
+use crate::{ErpcError, Result, shared::encoding::encode_base64};
 
 pub(crate) fn endpoint(value: &str, local_http_only: bool) -> Result<Url> {
     let mut url = Url::parse(value)
@@ -125,13 +127,44 @@ pub(crate) fn debug_origin(value: &str) -> String {
 
 /// Scheme, host and port of a URL, with `/` as its path.
 pub(crate) fn origin(value: &str) -> Option<String> {
-    let mut url = Url::parse(value).ok()?;
+    let mut url = public_endpoint(Url::parse(value).ok()?);
+    // `name:password@host` without `https://` is a URL whose scheme is the name.
+    url.host_str()?;
     url.set_path("/");
-    url.set_query(None);
-    url.set_fragment(None);
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    Some(url.to_string())
+    Some(url.into())
+}
+
+/// What a program may see of an endpoint: no user name, password, query or fragment.
+pub(crate) fn public_endpoint(mut endpoint: Url) -> Url {
+    let _ = endpoint.set_username("");
+    let _ = endpoint.set_password(None);
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    endpoint
+}
+
+/// The `Authorization` that sends the user name and the password of a URL.
+pub(super) fn login_header(url: &Url) -> Option<String> {
+    let (name, password) = (url.username(), url.password().unwrap_or_default());
+    if name.is_empty() && password.is_empty() {
+        return None;
+    }
+    let mut login: Vec<u8> = percent_decode_str(name).collect();
+    login.push(b':');
+    login.extend(percent_decode_str(password));
+    Some(format!("Basic {}", encode_base64(&login)))
+}
+
+/// The header for a URL with a user name or a password: the `Authorization` of the caller, or
+/// else the login of the URL. The HTTP library does the same with a login in UTF-8.
+pub(crate) fn login_headers(url: &Url, headers: &HeaderMap) -> HeaderMap {
+    let mut sent = HeaderMap::new();
+    if let Some(login) = login_header(url) {
+        let own = headers.get(AUTHORIZATION).cloned();
+        let value = own.unwrap_or_else(|| login.parse().expect("base64 is a valid header"));
+        sent.insert(AUTHORIZATION, value);
+    }
+    sent
 }
 
 pub(crate) fn endpoint_with_path(endpoint: &Url, path: &str) -> Url {

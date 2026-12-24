@@ -48,8 +48,17 @@ def _reason_in(body: bytes) -> str | None:
     )
 
 
+def with_key_advice(text: str, status: int) -> str:
+    """Only for a request that had an RPC key: a node of your own and the REST API have others."""
+    return f"{text.rstrip('.')}; check the RPC key" if status == 401 else text
+
+
 async def http_error(
-    response: httpx.Response, redactions: Iterable[str], deadline: float = math.inf
+    response: httpx.Response,
+    redactions: Iterable[str],
+    deadline: float = math.inf,
+    *,
+    rpc_key: bool,
 ) -> ErpcHttpError:
     """Describe an answer whose status is not a success."""
     reason = ""
@@ -59,11 +68,14 @@ async def http_error(
         pass
     reason = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", re.sub("^\u26a0\ufe0f?", "", reason)).strip()
     retry_after = response.headers.get("retry-after", "")
-    return ErpcHttpError(
+    error = ErpcHttpError(
         response.status_code,
         reason=reason[:REASON_LIMIT] or None,
         retry_after=float(retry_after) if re.fullmatch("[0-9]{1,9}", retry_after) else None,
     )
+    if rpc_key:
+        error.args = (with_key_advice(str(error), error.status),)
+    return error
 
 
 def _causes(error: BaseException | None, depth: int = 0) -> Iterator[BaseException]:
@@ -77,6 +89,10 @@ def _causes(error: BaseException | None, depth: int = 0) -> Iterator[BaseExcepti
     if isinstance(error, BaseExceptionGroup):
         for item in error.exceptions:
             yield from _causes(item, depth + 1)
+    if isinstance(error, OSError) and error.errno is None:
+        # For a host with several addresses, asyncio puts their errors into one text.
+        for number in re.findall(r"\[Errno (\d+)\]", str(error)):
+            yield OSError(int(number), "")
 
 
 def _transport_reason(error: BaseException) -> tuple[str, str] | None:
@@ -91,7 +107,7 @@ def _transport_reason(error: BaseException) -> tuple[str, str] | None:
     closed = isinstance(error, httpx.RemoteProtocolError) and re.search(
         "disconnected|closed connection", str(error)
     )
-    if closed or isinstance(error, ConnectionError | ssl.SSLEOFError):
+    if closed or isinstance(error, ConnectionError | EOFError | ssl.SSLEOFError):
         return "closed", "the connection was closed before the answer was complete"
     return None
 

@@ -629,8 +629,7 @@ async fn request_presence_golden_bytes_balance_tags_and_inclusive_limit() {
         .sui
         .grpc
         .get_object("a".repeat(1_048_568), None)
-        .err()
-        .expect("request over the inclusive limit must fail before I/O");
+        .expect_err("request over the inclusive limit must fail before I/O");
     assert_eq!(too_large.code(), ErpcErrorCode::Config);
     assert_eq!(server.received_requests().await.unwrap().len(), 4);
     assert_eq!(

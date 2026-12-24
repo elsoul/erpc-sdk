@@ -108,7 +108,7 @@ async def test_http_records_of_sdk_requests_show_the_origin_only(
     requests = [
         record.getMessage()
         for record in caplog.records
-        if record.name == "httpx" and "/mine" not in record.getMessage()
+        if record.getMessage().startswith("HTTP Request: ") and "/mine" not in record.getMessage()
     ]
     assert len(requests) == len(calls)
     assert all(f'{origin}/ "HTTP/1.1 500' in message for message in requests)

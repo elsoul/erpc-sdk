@@ -190,7 +190,7 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 		return resolvedConfig{}, err
 	}
 	if key == "" && solanaRPC == nil && ethereumRPC == nil && avalancheCRPC == nil && bitcoinRPC == nil && baseRPC == nil && arbitrumRPC == nil && polygonRPC == nil && bscRPC == nil && optimismRPC == nil && kaiaRPC == nil && soneiumRPC == nil && monadRPC == nil && hyperliquidRPC == nil && arcRPC == nil && robinhoodRPC == nil && nearRPC == nil && tronRPC == nil && tronHTTP == nil && suiGRPCWeb == nil {
-		return resolvedConfig{}, sdkError(ErrorConfig, "api_key must not be empty")
+		return resolvedConfig{}, sdkError(ErrorConfig, "APIKey must not be empty; create an RPC key at https://dashboard.erpc.global/en/user/settings/rpc-keys, or set the endpoint of your own node, such as SolanaRPC")
 	}
 	timeout := config.Timeout
 	if timeout == 0 {
@@ -290,6 +290,8 @@ func resolveConfig(config Config) (resolvedConfig, error) {
 	}, nil
 }
 
+// String shows the configuration without the key, the header values, and the paths of the
+// endpoints.
 func (config Config) String() string {
 	apiKey := ""
 	if strings.TrimSpace(config.APIKey) != "" {
@@ -313,6 +315,7 @@ func (config Config) String() string {
 		c1RPCEndpointString(config.NearRPC), c1RPCEndpointString(config.TronRPC), c1RPCEndpointString(config.TronHTTP), suiGRPCWebString(config.SuiGRPCWeb))
 }
 
+// GoString returns the text of String.
 func (config Config) GoString() string { return config.String() }
 
 // Format writes the text of String for every fmt verb.

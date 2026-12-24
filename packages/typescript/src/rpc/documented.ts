@@ -73,7 +73,7 @@ export const createDocumentedRpc = <TMethod extends DocumentedRpcMethod>(
         throw new ErpcInvalidResponseError()
       }
       return result
-    })
+    }, method)
 
   return withEndpoint({
     batch,

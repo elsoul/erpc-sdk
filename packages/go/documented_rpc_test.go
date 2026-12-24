@@ -245,7 +245,7 @@ func TestDocumentedClientsSendExactlyTheDocumentedMethods(t *testing.T) {
 			if !slices.Equal(lists[vector.Namespace], vector.WireOperations) {
 				t.Fatalf("method list = %q", lists[vector.Namespace])
 			}
-			want := []string{"Batch", "Endpoint", "GoString", "Raw", "Request", "String"}
+			want := []string{"Batch", "BatchSettled", "Endpoint", "GoString", "Raw", "Request", "String"}
 			for _, wireOperation := range vector.WireOperations {
 				want = append(want, documentedVectors.method(wireOperation).PublicNames.Go)
 			}

@@ -10,6 +10,8 @@ module ERPC
   HYPERLIQUID_RPC_METHODS = HyperliquidRpc::METHOD_RESULTS.keys.freeze
 
   class HyperliquidClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

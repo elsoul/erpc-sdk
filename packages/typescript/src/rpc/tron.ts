@@ -98,8 +98,7 @@ const wallet = <TMethods>(
     if (!isRecord(body)) {
       throw new ErpcConfigError('A TRON wallet call takes one JSON object')
     }
-    return new PendingRpcRequest((options) =>
-      http.post(wire, body, options))
+    return new PendingRpcRequest((options) => http.post(wire, body, options), wire)
   }),
 })
 

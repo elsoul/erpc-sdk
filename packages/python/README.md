@@ -38,11 +38,20 @@ asyncio.run(main())
 
 A method call creates a request, and the request is sent when you await `send()`. A Solana
 slot is an `int`. A number from an EVM chain is a hex string: `int(chain_id, 16)` reads it.
+For a type checker such as mypy, the result of most calls is a `JsonValue`, which is any value
+that JSON can hold. Say what you expect with `isinstance` or `typing.cast`, as in
+`int(cast(str, chain_id), 16)`.
 
 Each method has a snake_case name, such as `get_slot` and `eth_chain_id`. On Solana,
 Ethereum, and Avalanche, the wire names (`getSlot`, `eth_chainId`) are methods too. On every
 chain with JSON-RPC, `rpc.request("eth_chainId")` takes a wire name and refuses one that is
 not in the list of the chain, and `rpc.raw(...)` takes any name.
+
+`async with` closes the client at the end of the block. If you keep a client for longer, call
+`await erpc.close()` when you no longer need it. A closed client cannot be used again: from
+0.19.0 on, every call and every new subscription fails with `ErpcTransportError`. The SDK does
+not close an `http_client` that you pass to `ErpcClient`, and HTTP calls with it still work.
+`create_erpc_client(...)` does the same as `ErpcClient(...)`.
 
 For Solana transaction-version options and response handling, see the
 [Solana v1 guide](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/solana-v1.md).
@@ -60,7 +69,8 @@ print(accounts["context"]["slot"], accounts["value"])
 ```
 
 The result preserves address order, including a null entry for a missing
-account. For program or token-account discovery, see the
+account. For a type checker, read it as `cast(dict[str, Any], accounts)`. For
+program or token-account discovery, see the
 [Agave v4.5 migration guide](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#solana-account-reads-on-agave-v45).
 
 ## Bitcoin, Base, the other EVM chains, NEAR, TRON, and Sui
@@ -150,9 +160,20 @@ provided.
 
 ## Errors and timeouts
 
-A call fails when `timeout` seconds have passed. Without this setting it is 30.
+A call fails when `timeout` seconds have passed. Without this setting it is 30. To give one
+call less time, use `asyncio.timeout`, which raises the `TimeoutError` of Python and not an
+`ErpcTimeoutError`:
 
 ```python
+async with asyncio.timeout(2):
+    slot = await erpc.solana.rpc.get_slot().send()
+```
+
+This is how to catch the errors of a call:
+
+```python
+import os
+
 from erpc_sdk import (
     ErpcClient,
     ErpcClientConfig,
@@ -175,15 +196,24 @@ async with ErpcClient(ErpcClientConfig(os.environ["ERPC_API_KEY"], timeout=10)) 
         print(error.rpc_code, error, error.data)
 ```
 
+- **HTTP 400:** usually the chain does not serve the method. Do not repeat the call: check the
+  name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md), and
+  then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
   that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has credits and a verified payment method. The same cause can have a
-  different status, and other words in `reason`, on another chain.
-- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError` and
-  no `reason`, also when the key is wrong. To check the key, make an HTTP call with it,
-  such as `get_slot`.
+  and that your account has tokens left and a verified payment method. The same cause can have
+  a different status, and other words in `reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError`. From
+  0.19.0 on, its `http_status` is the HTTP status when the endpoint refused the connection,
+  such as 401 for a wrong key. When there was no answer, `http_status` is `None`, and `reason`
+  says why if it is known.
+- **Before a request is sent:** `ErpcConfigError` says that a setting or an argument is not
+  valid. `ErpcNotConfiguredError` says that there is no endpoint for its `namespace`: the
+  client has no API key, or a chain with your own `http_url` has no `websocket_url` for its
+  subscriptions.
 - **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not
-  subclasses of `ErpcError`. Catch them too. Their `code` says what is wrong.
+  subclasses of `ErpcError`. Catch them too. Their `code` says what is wrong. From 0.19.0 on,
+  the text names the field of a quote request that is not valid.
 
 [Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `reason` and
 says when a request may have arrived.
@@ -275,9 +305,10 @@ print(quote["amountOut"])
 
 Two pools have quotes: `pools.ethereum.UNISWAP_V2_USDC_WETH` and
 `pools.avalanche_c.LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
-only. `DexChainIds` has the chains of the catalog. On any other chain, such as Base, a quote
-fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
-`tokens.ethereum.ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
+only. `DexChainIds` has the chains of the catalog, not the chains with quotes: a quote on
+Solana fails, usually with the code `SWAP_UNSUPPORTED_ADAPTER`. On a chain that the catalog
+does not have, such as Base, it fails with `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH:
+the token `tokens.ethereum.ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
 The two reviewed EVM pools also support unsigned ERC-20 exact-input
 preparation and read-only RPC simulation:
@@ -425,6 +456,11 @@ blockhash/lookup-table checks. There is no public-RPC fallback and no fallback
 to Mayan `/build`; configured RPC headers stay on that RPC and never flow to
 Mayan source-swap requests.
 
+The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
+the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
+directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
+USDC builds worked in both directions.
+
 Local builds return unsigned transaction bytes with structural construction
 evidence. The SDK does not create keys, load wallet secrets, sign, approve,
 submit, broadcast, or claim provider-signature or settlement verification.
@@ -454,6 +490,9 @@ submit, broadcast, or claim provider-signature or settlement verification.
 
 The package exports the method names of each chain, such as `SOLANA_RPC_METHODS` and
 `BASE_RPC_METHODS`, so `"eth_getLogs" in BASE_RPC_METHODS` says whether Base has a method.
+The lists have the wire names: look for `getSlot`, not for `get_slot`. Ethereum and Avalanche
+C-Chain have two lists each, so look in both: `ETHEREUM_RPC_METHODS`, and
+`ETHEREUM_EXTRA_RPC_METHODS` or `AVALANCHE_EXTRA_RPC_METHODS`.
 [Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
 has the names of the lists and links to what a call costs.
 
@@ -482,25 +521,41 @@ results = await erpc.solana.rpc.batch([
 
 A call in a batch is a mapping with the wire name of the method (`getSlot`, not
 `get_slot`) and its parameters. The SDK sends the batch as one request and returns the
-results in the order of the calls.
+results in the order of the calls. For a type checker, a variable with the calls needs the
+type `list[RpcBatchCall]`.
 
-If one call fails, the whole batch fails with the error of the first call that failed.
-You do not get the other answers, and the error does not say which call it was. When you
-also need the other answers, send separate calls:
+If one call fails, `send` raises the error of the first call that failed. You do not get the
+other answers, and the error does not say which call it was. `send_settled` (introduced in
+0.19.0) returns the value or the error of each call instead, in the order of the calls:
 
 ```python
-results = await asyncio.gather(
-    erpc.solana.rpc.get_slot().send(),
-    erpc.solana.rpc.get_block_height().send(),
-    return_exceptions=True,
-)
+from erpc_sdk import ErpcError
+
+slot, balance = await erpc.solana.rpc.batch([
+    {"method": "getSlot", "params": []},
+    {"method": "getBalance", "params": ["not an address"]},
+]).send_settled()
+
+if not isinstance(slot, ErpcError):
+    print("Slot", slot)
+if isinstance(balance, ErpcError):
+    print("No balance:", balance)
 ```
 
+An error in the list is an `ErpcJsonRpcError` when the node refused that call, and an
+`ErpcInvalidResponseError` when the answer has no result for it. `send_settled` itself raises
+only when the request as a whole fails, for example with an HTTP error or a time-out.
+
 Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
-The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
-mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
-in a namespace without batches, such as `erpc.solana.leaders`. It does not check the method
-names in a batch.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch
+that mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a
+batch in a namespace without batches, such as `erpc.solana.leaders`. It does not check the
+method names in a batch.
+
+A call with wrong arguments fails alone on every chain. A method that does not exist fails
+alone on Solana, Ethereum, Avalanche, and Base. On the other chains, ERPC refuses the whole
+batch with HTTP 400. It also does so on Ethereum, Avalanche, and Base for a few methods that
+it does not serve, such as `eth_sign` on Ethereum.
 
 ## Subscriptions
 
@@ -516,16 +571,48 @@ A subscription ends with its connection, and the client does not subscribe again
 itself. The iteration raises `ErpcTransportError` when the connection is lost, and
 ends normally after `unsubscribe` or `close`.
 
-Solana has `account_subscribe` and `transaction_subscribe`. For any other Solana
-subscription, call `raw_subscribe` with the names of its two methods:
+Until `unsubscribe` or `close`, notifications keep arriving even when your program does
+not read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+
+Solana has `account_subscribe` and `transaction_subscribe`, and from 0.19.0 on
+`program_subscribe`, `logs_subscribe`, `signature_subscribe`, `slot_subscribe`, and
+`root_subscribe`:
 
 ```python
-slots = await erpc.solana.subscriptions.raw_subscribe("slotSubscribe", [], "slotUnsubscribe")
+slots = await erpc.solana.subscriptions.slot_subscribe()
 async for update in slots:
     print(update)  # {'slot': 434500002, 'parent': 434500001, 'root': 434499970}
     await slots.unsubscribe()
     break
 ```
+
+`logs_subscribe` takes `"all"`, `"allWithVotes"`, or `{"mentions": [address]}` for the
+transactions that mention an address. `program_subscribe` takes the address of a program. Its
+options have the filters of `getProgramAccounts`:
+
+```python
+logs = await erpc.solana.subscriptions.logs_subscribe(
+    {"mentions": [address]}, {"commitment": "confirmed"}
+)
+accounts = await erpc.solana.subscriptions.program_subscribe(
+    program, {"encoding": "base64", "filters": [{"dataSize": 165}]}
+)
+```
+
+`signature_subscribe` gives the result of one transaction, and then the iteration ends by
+itself. A transaction that is never processed has no result, so set a limit:
+
+```python
+import asyncio
+
+results = await erpc.solana.subscriptions.signature_subscribe(signature)
+async with asyncio.timeout(60):
+    async for update in results:
+        print(update)  # {'context': {'slot': 434500002}, 'value': {'err': None}}
+```
+
+For any other Solana subscription, call `raw_subscribe` with the names of its two methods,
+such as `raw_subscribe("slotsUpdatesSubscribe", [], "slotsUpdatesUnsubscribe")`.
 
 HTTP requests accept a `RequestOptions(cancel_event=...)`;
 normal asyncio task cancellation is also preserved.

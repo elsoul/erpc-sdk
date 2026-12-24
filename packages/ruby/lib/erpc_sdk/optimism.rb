@@ -10,6 +10,8 @@ module ERPC
   OPTIMISM_RPC_METHODS = OptimismRpc::METHOD_RESULTS.keys.freeze
 
   class OptimismClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

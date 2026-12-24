@@ -3,7 +3,7 @@
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
   "asOfDate": "2026-10-23",
-  "contentDigest": "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b",
+  "contentDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
   "claimBoundaries": {
     "inventoryIsReadiness": false,
     "contractIsImplementationProof": false,
@@ -5008,7 +5008,8 @@
       "clientContractId": "client-arbitrum-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Arbitrum; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "EDGAR-C1-ACTIVATION-AND-COMMON-CONTRACT.md §Dedicated Bitcoin codec/transport"
+        "Case c1-ruby-arbitrum-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to arbitrum.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5018,7 +5019,8 @@
       "clientContractId": "client-arc-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Arc; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c4-ruby-arc-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to arc.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5028,7 +5030,8 @@
       "clientContractId": "client-base-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Base; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "EDGAR-C1-ACTIVATION-AND-COMMON-CONTRACT.md §Dedicated Bitcoin codec/transport"
+        "Case c1-ruby-base-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to base.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5038,7 +5041,9 @@
       "clientContractId": "client-bitcoin-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API; the finite exception covers only that absent case and does not relax total deadline, stream cleanup, abort-by-error or no-retry behavior.",
       "evidence": [
-        "EDGAR-C1-ACTIVATION-AND-COMMON-CONTRACT.md §Dedicated Bitcoin codec/transport"
+        "Case c1-ruby-bitcoin-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to bitcoin.rpc in Ruby, and nothing is sent.",
+        "Cases c1-schedule-pre-cancel and c1-schedule-first-chunk-cancellation-barrier in the same file: the other four languages cancel the request. For Ruby, the parity check expects that cancellation does not apply.",
+        "PendingCall#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5048,7 +5053,8 @@
       "clientContractId": "client-bsc-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for BSC; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c2-ruby-bsc-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to bsc.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5058,7 +5064,8 @@
       "clientContractId": "client-hyperliquid-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Hyperliquid; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c4-ruby-hyperliquid-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to hyperliquid.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5068,7 +5075,8 @@
       "clientContractId": "client-kaia-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Kaia; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c3-ruby-kaia-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to kaia.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5078,7 +5086,8 @@
       "clientContractId": "client-monad-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Monad; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c3-ruby-monad-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to monad.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5088,7 +5097,8 @@
       "clientContractId": "client-near-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for NEAR; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c5-ruby-near-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to near.rpc in Ruby, and nothing is sent.",
+        "PendingCall#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5098,7 +5108,8 @@
       "clientContractId": "client-optimism-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Optimism; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c2-ruby-optimism-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to optimism.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5108,7 +5119,8 @@
       "clientContractId": "client-polygon-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Polygon; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c2-ruby-polygon-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to polygon.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5118,7 +5130,8 @@
       "clientContractId": "client-robinhood-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Robinhood; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c4-ruby-robinhood-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to robinhood.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5128,7 +5141,8 @@
       "clientContractId": "client-soneium-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Soneium; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c3-ruby-soneium-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to soneium.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5138,7 +5152,8 @@
       "clientContractId": "client-sui-grpc",
       "allowedDifference": "Ruby has no per-request cancellation API for Sui; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c5-ruby-sui-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to sui.grpc in Ruby, and nothing is sent.",
+        "SuiGrpcWebPendingRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5148,7 +5163,8 @@
       "clientContractId": "client-tron-rpc",
       "allowedDifference": "Ruby has no per-request cancellation API for TRON; only that absent case is excluded from the lifecycle probe.",
       "evidence": [
-        "RESUME-20261024-P3C-EVIDENCE-BOUNDARY-DECISION.md §5"
+        "Case c5-ruby-tron-synchronous-request-exception in registry/fixtures/rpc-chain-contract-cases.json: cancellation does not apply to tron.rpc in Ruby, and nothing is sent.",
+        "PendingRpcRequest#send in the Ruby package takes no argument, and the request has no method that cancels it."
       ],
       "reviewCondition": "Revisit when the Ruby request API gains an explicitly reviewed cancellation primitive."
     },
@@ -5158,9 +5174,11 @@
       "clientContractId": "client-bitcoin-rpc",
       "allowedDifference": "Rust keeps its accepted arbitrary-precision Bitcoin decoder and reserved-marker behavior; the new four-language streamed lexical resource limits do not retroactively alter that decoder domain.",
       "evidence": [
-        "EDGAR-C1-NUMERIC-REGISTRY-DECISIONS.md §5"
+        "In registry/fixtures/rpc-chain-contract-cases.json, the cases named btc-*-over, where a Bitcoin answer is over a limit, apply to TypeScript, Python, Go, and Ruby only.",
+        "Case btc-rust-legacy-utf8-replacement in the same file applies to Rust alone: bytes that are not valid UTF-8 are read as U+FFFD.",
+        "The Rust test bitcoin_numeric_values_keep_received_tokens_and_count_is_u64 checks that numbers keep all their digits, and ordinary_marker_objects_stay_objects_and_serializer_keys_fail_closed checks that the reserved keys of the decoder are rejected."
       ],
-      "reviewCondition": "Revisit only in a separately approved Rust decoder hardening brief."
+      "reviewCondition": "Revisit only in a separately approved change that hardens the Rust decoder."
     },
     {
       "exceptionId": "rust-bitcoin-direct-diagnostic-v1",
@@ -5168,7 +5186,8 @@
       "clientContractId": "client-bitcoin-rpc",
       "allowedDifference": "Rust retains its queryless direct path-bearing endpoint diagnostic while removing query, fragment and credential values.",
       "evidence": [
-        "accepted Rust 0.10.0 Bitcoin transport packet"
+        "HttpJsonRpcTransport::endpoint in the Rust package returns the address of the endpoint with its path, and without its query and fragment.",
+        "Case c1-direct-bitcoin-exact-target-scoped-header-keyless in registry/fixtures/rpc-chain-contract-cases.json calls an endpoint that has a path and a query, and expects the origin alone as endpointDiagnostic."
       ],
       "reviewCondition": "Revisit only through a separately approved compatibility decision."
     },
@@ -5178,9 +5197,10 @@
       "clientContractId": "client-base-rpc",
       "allowedDifference": "Released TypeScript Base retains https://unconfigured.invalid/base while unavailable on an otherwise keyless client and performs zero I/O.",
       "evidence": [
-        "accepted TypeScript Base 0.9.1 compatibility packet"
+        "Case c1-typescript-base-unconfigured-placeholder-exception in registry/fixtures/rpc-chain-contract-cases.json: on a client without an API key or an endpoint, the endpoint of base.rpc is https://unconfigured.invalid/base, and nothing is sent.",
+        "unavailableEndpoint in the TypeScript package makes this address."
       ],
-      "reviewCondition": "Revisit only through an Edgar-approved compatibility change."
+      "reviewCondition": "Revisit only through a separately approved compatibility change."
     }
   ],
   "languageBindings": [

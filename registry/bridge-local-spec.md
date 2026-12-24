@@ -62,14 +62,21 @@ The raw quote must satisfy the existing Swift V2 boundary and these local
 construction fields:
 
 - `type` is `SWIFT`, `swiftVersion` is `V2`, `gasless` is false,
-  `onlyBridging` is false, `gasDrop` is zero, `referrerBps` and `protocolBps`
-  are zero, and `swiftWrapAndLock` is absent or false.
+  `onlyBridging` is false, and `swiftWrapAndLock` is absent or false.
+  `gasDrop`, `referrerBps`, and `protocolBps` are present and zero, as a number
+  or as the text `"0"`.
 - `swiftAuctionMode` is exactly 2 or 3 and is preserved in all hashes, ABI
   fields, and Solana init bytes. EURC references use 2; native-USDC references
   use 3. Mode 3 requires equal expected and minimum destination output.
+- `suggestedPriorityFee`, the price that the caller pays for a compute unit on
+  Solana, is absent or an integer from 0 to 100000.
 - Custom payload, memo, referrers, custom refund, permits, approval batches,
   Token-2022, Jito, separate swap transactions, extra caller instructions,
   unsupported chains, and unsupported tokens fail before provider or RPC I/O.
+  There is no `memoHex` key at all. `customPayload`, `referrer`,
+  `referrerAddress`, `swiftRefundAddress`, `permit`, `approval`,
+  `approvalBatch`, `separateSwapTx`, `jito`, and `extraInstructions` are absent,
+  null, false, or an empty text. Any other value fails, and so does `0`.
 - Amounts, minima, and deadlines are canonical positive decimal strings bounded
   to uint64 where the DTO requires base units. Relayer fees are canonical uint64
   decimal strings and may be zero. The original
@@ -86,15 +93,23 @@ build if the results differ. `1.00000099` is a required rejection vector
 underflow-to-zero, overflow, malformed forms, and contradictory direct-USDC
 `minMiddleAmount` values are rejected before I/O. Destination minima use the
 canonical `minAmountOutBaseUnits` string and the same decimal compatibility
-check; never derive it through a floating-point token amount.
+check on `minAmountOut`; never derive it through a floating-point token amount.
+The other decimals, `effectiveAmountIn`, `expectedAmountOut`, and `minReceived`,
+are not compared. Their base-unit fields are.
+
+A JSON number counts by its value. One that binary64 cannot hold, such as
+`1e400`, makes its whole document invalid. A client may refuse an integer that
+is written with a fraction or an exponent, such as `6.0`. JavaScript cannot tell
+it from `6`, and no recorded answer of the provider has one.
 
 All raw and normalized quote binding checks run before source-swap or RPC I/O.
 The raw `evmSwapRouterAddress`, token, amount, destination-minimum, signature,
 and slippage fields must agree with the reviewed route and normalized quote.
 `evmSwapRouterCalldata` is a provider hint and need not be byte-equal to a
-refreshed source-swap response; the shared malformed-calldata vector rejects
-only an empty `0x` payload before I/O. A valid refreshed response is checked by
-its own bounded router, token, and amount bindings.
+refreshed source-swap response. For EURC from Ethereum it is absent, null, or
+`0x` and 1 to 16384 bytes; anything else fails before I/O. The other routes have
+no use for it, and a client does not look at it there. A valid refreshed
+response is checked by its own bounded router, token, and amount bindings.
 
 ## Plan DTO
 
@@ -136,6 +151,10 @@ kind, routerAddress, calldata, rawResponseSha256, rawProviderSourceSwapJson
 the validated router address and bounded non-empty calldata; it cannot provide
 an alternate transaction or recipient.
 
+The calldata must start with `0x3f0bde25`, the function of the router in the
+reviewed response. A response for another function fails closed with
+`BRIDGE_LOCAL_PLAN_INVALID`, also when it agrees with the quote on the router.
+
 Solana-source EURC uses:
 
 ```text
@@ -168,11 +187,12 @@ plan. The observed route shape is:
   for the state destination ATA and source/output mints, a swapper-only signer,
   and route data whose input amount and minimum output satisfy the quote;
 - `cleanupInstruction`, `tokenLedgerInstruction`, and `otherInstructions`
-  are null/empty. Unknown supplemental instructions and unexpected writable
-  user accounts fail closed.
+  are null/empty. `simulationError` is absent or null, and `separateSwapTx` and
+  `jito` are absent, null, or false. Unknown supplemental instructions and
+  unexpected writable user accounts fail closed.
 
-The reviewed route labels `Whirlpool` (Orca) and `Raydium` may be accepted only
-when all of the same route-v2 account/data checks pass. Unknown AMM labels,
+The reviewed route labels `Whirlpool` (Orca) and `Raydium CLMM` may be accepted
+only when all of the same route-v2 account/data checks pass. Unknown AMM labels,
 instruction discriminators, account layouts, or output destinations fail
 closed. Harmless response metadata such as timing, simulation slot, and quote
 reports is never promoted to the plan; any field that would execute is checked
@@ -358,7 +378,10 @@ Every JSON-RPC request is emitted with the exact prefix
 `jsonrpc,id,method,params`. Requests remain fixed in the shared fixture traces.
 The local transport validates each selected response envelope before promoting
 its result: response `jsonrpc` must be `"2.0"`, response `id` must be numeric
-`1`, and malformed, missing, null, string, or wrong IDs fail immediately. A
+`1`, and malformed, missing, null, string, or wrong IDs fail immediately. An
+`error` that is not `null` fails also beside a `result`, and other members do
+not count. Like the signed quote and the source-swap response, a response fails
+when an object in it has the same key twice. A
 response body whose parsed depth exceeds 32 or whose streamed bytes exceed 1 MiB
 also fails before the next RPC is issued. The response-envelope mutation
 descriptor changes only the selected response envelope or body framing; it
@@ -475,6 +498,10 @@ The existing hosted fixture remains byte-identical and is referenced only by
 its frozen SHA-256 `3c414e362b518a3845e365c3c7c6f78e43984aae396be19817ddb53bb0da6283`
 and semantic 51-case digest
 `843748ff68a12d32b0fee400093b9f25eed0f8100bc4082de5d693a9cd6db53a`.
+
+The [check cases](./BRIDGE.md#fixtures-evidence-and-parity) are for the checks of this
+contract that the two fixtures do not reach. All five clients give the same answer to each
+of them. For a malformed document without a case, the error code can differ.
 
 `reference-mayan-local-build.mjs` loads only the pinned official
 `@mayanfinance/swap-sdk` 15.2.2 from a caller-supplied temporary reference

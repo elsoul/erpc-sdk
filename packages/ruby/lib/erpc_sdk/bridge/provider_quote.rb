@@ -30,9 +30,8 @@ module ERPC
       value.to_i
     end
 
-    def provider_uint64(node, key, positive:)
-      value = required_node(node, key).value
-      positive ? normalize_positive_uint64(value, BridgeErrorCode::PROVIDER_INVALID_RESPONSE) : normalize_canonical_uint64(value, BridgeErrorCode::PROVIDER_INVALID_RESPONSE)
+    def provider_uint64(node, key)
+      normalize_positive_uint64(required_node(node, key).value, BridgeErrorCode::PROVIDER_INVALID_RESPONSE)
     end
 
     def provider_address_equals?(value, expected)
@@ -75,13 +74,13 @@ module ERPC
       fail_bridge(BridgeErrorCode::PROVIDER_INVALID_RESPONSE) unless provider_integer(node, "slippageBps") == request.fetch("slippageBps")
       fail_bridge(BridgeErrorCode::PROVIDER_INVALID_RESPONSE) if provider_boolean(node, "onlyBridging")
 
-      effective_amount = provider_uint64(node, "effectiveAmountIn64", positive: true)
+      effective_amount = provider_uint64(node, "effectiveAmountIn64")
       fail_bridge(BridgeErrorCode::PROVIDER_INVALID_RESPONSE) unless effective_amount.first == request.fetch("amountIn")
-      expected_amount = provider_uint64(node, "expectedAmountOutBaseUnits", positive: true)
-      minimum_amount = provider_uint64(node, "minAmountOutBaseUnits", positive: true)
-      minimum_received = provider_uint64(node, "minReceivedBaseUnits", positive: true)
+      expected_amount = provider_uint64(node, "expectedAmountOutBaseUnits")
+      minimum_amount = provider_uint64(node, "minAmountOutBaseUnits")
+      minimum_received = provider_uint64(node, "minReceivedBaseUnits")
       fail_bridge(BridgeErrorCode::PROVIDER_INVALID_RESPONSE) if minimum_amount.last > expected_amount.last || minimum_received.last > minimum_amount.last
-      deadline = provider_uint64(node, "deadline64", positive: true)
+      deadline = provider_uint64(node, "deadline64")
       ensure_quote_deadline(deadline.last)
 
       provider_token(required_node(node, "fromToken"), address: facts.source_token_address, standard: facts.source_chain_id == ETHEREUM_CHAIN_ID ? "erc20" : "spl", chain_id: facts.source_provider_chain_id, wormhole_chain_id: facts.source_wormhole_chain_id, mint: facts.source_token_mint, name: facts.source_token_name)

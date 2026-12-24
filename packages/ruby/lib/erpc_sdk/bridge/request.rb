@@ -61,8 +61,9 @@ module ERPC
     QUOTE_ID = /\A0x[0-9a-fA-F]{32}\z/.freeze
     EVM_SIGNATURE = /\A0x[0-9a-fA-F]{130}\z/.freeze
     HEX_BYTES = /\A0x[0-9a-fA-F]*\z/.freeze
-    POSITIVE_UINT64 = /\A[1-9][0-9]*\z/.freeze
+    # The SDK does not use this one any more. It stays until 1.0, because a program can.
     CANONICAL_UINT64 = /\A(?:0|[1-9][0-9]*)\z/.freeze
+    POSITIVE_UINT64 = /\A[1-9][0-9]*\z/.freeze
     BASE64 = /\A(?:[A-Za-z0-9+\/]{4})*(?:[A-Za-z0-9+\/]{2}==|[A-Za-z0-9+\/]{3}=)?\z/.freeze
     QUOTE_KEYS = %w[
       quoteKind providerId sourceChainId destinationChainId sourceTokenDeploymentId
@@ -108,18 +109,8 @@ module ERPC
       fail_bridge(code)
     end
 
-    def normalize_canonical_uint64(value, code)
-      text = require_string(value, code)
-      fail_bridge(code) unless text.length <= 20 && CANONICAL_UINT64.match?(text)
-      parsed = Integer(text, 10)
-      fail_bridge(code) if parsed > UINT64_MAX
-      [text, parsed]
-    rescue ArgumentError
-      fail_bridge(code)
-    end
-
     def normalize_slippage(value, code)
-      fail_bridge(code) unless value.is_a?(Integer) && !value.is_a?(TrueClass) && value.between?(0, 500)
+      fail_bridge(code) unless value.is_a?(Integer) && value.between?(0, 500)
       value
     end
   end

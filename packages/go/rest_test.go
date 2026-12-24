@@ -101,15 +101,33 @@ func TestDirectRPCHeadersStayScopedAwayFromLegacyREST(t *testing.T) {
 }
 
 func TestRESTReportsAnUnreachableServer(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-	client, err := NewCloudClient(CloudConfig{AccessToken: "token", Endpoint: server.URL})
+	client, err := NewCloudClient(CloudConfig{AccessToken: "token", Endpoint: noListener})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var sdkErr *Error
 	if _, err := client.Catalog.List(context.Background()); !errors.As(err, &sdkErr) || sdkErr.Kind != ErrorTransport {
 		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestAnErrorNamesAnArgumentAsGoDoes(t *testing.T) {
+	client, err := NewCloudClient(CloudConfig{AccessToken: "token", Endpoint: noListener})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, resource := client.Resources.Get(context.Background(), " ")
+	_, status := client.Resources.GetStatus(context.Background(), "")
+	_, usage := client.Usage.GetMonthlyAPIKeyUsage(context.Background(), "2026-13")
+	for _, test := range []struct {
+		err  error
+		text string
+	}{
+		{resource, "resourceID must not be empty"}, {status, "resourceID must not be empty"}, {usage, "yearMonth must use YYYY-MM format"},
+	} {
+		if failure := failureOf(t, test.err); failure.Kind != ErrorConfig || failure.Message != test.text {
+			t.Errorf("error = %s: %q", failure.Kind, failure.Message)
+		}
 	}
 }
 

@@ -5,10 +5,10 @@ import {
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  directRedactionVariants,
-  hostedRedactionVariants,
   redactJsonRpcError,
+  requestVariants,
 } from '../errors'
+import { publicEndpoint } from '../config/endpoints'
 import { SUI_RELEASED_PATHS } from '../generated/rpc_network_contract'
 import { SUI_RPC_V2_METHODS } from '../generated/sui_rpc_v2'
 import {
@@ -172,14 +172,8 @@ export class SuiGrpcWebTransport {
     this.#headers = config.headers
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
-    const diagnostic = new URL(config.endpoint)
-    diagnostic.pathname = '/'
-    diagnostic.search = ''
-    diagnostic.hash = ''
-    this.#redactionVariants = this.#direct
-      ? directRedactionVariants(this.#baseUrl, config.headers)
-      : hostedRedactionVariants(this.#baseUrl, config.headers)
-    this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
+    this.#redactionVariants = requestVariants(this.#direct, this.#baseUrl, config.headers)
+    this.endpoint = config.unavailableNamespace === undefined ? publicEndpoint(config.endpoint) : ''
   }
 
   /**

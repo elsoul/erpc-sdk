@@ -228,7 +228,7 @@ if (existsSync(join(root, 'dist/index.js')) && existsSync(join(root, 'dist/index
 // `module: node16` types a `.cts` file by the `require` condition of `exports`
 // and a `.mts` file by the `import` condition, so each needs its own `types`
 // (`index.d.cts` and `index.d.ts`); one `types` for both fails the `.cts` with
-// TS1479.
+// TS1479. A program may have both files, so a class of one is also that of the other.
 if (existsSync(join(root, 'dist/index.d.ts')) && existsSync(join(root, 'dist/index.d.cts'))) {
   const project = mkdtempSync(join(tmpdir(), 'swqos-types-'))
   try {
@@ -238,8 +238,17 @@ if (existsSync(join(root, 'dist/index.d.ts')) && existsSync(join(root, 'dist/ind
       "import { SwqosIdentity, type SwqosRegion } from '@elsoul/erpc-sdk-swqos'\n" +
       "export const region: SwqosRegion = 'frankfurt'\n" +
       'export const fromSeed: typeof SwqosIdentity.fromSeed = SwqosIdentity.fromSeed\n'
-    writeFileSync(join(project, 'commonjs.cts'), source)
+    writeFileSync(
+      join(project, 'commonjs.cts'),
+      `${source}import type { Swqos } from '@elsoul/erpc-sdk-swqos'\nexport declare const client: Swqos\n`,
+    )
     writeFileSync(join(project, 'module.mts'), source)
+    writeFileSync(
+      join(project, 'both.mts'),
+      "import type { Swqos } from '@elsoul/erpc-sdk-swqos'\n" +
+        "import { client } from './commonjs.cjs'\n" +
+        'export const own: Swqos = client\n',
+    )
     const compiled = spawnSync(
       process.execPath,
       [
@@ -254,6 +263,7 @@ if (existsSync(join(root, 'dist/index.d.ts')) && existsSync(join(root, 'dist/ind
         '--typeRoots', join(root, 'node_modules', '@types'),
         'commonjs.cts',
         'module.mts',
+        'both.mts',
       ],
       { cwd: project, encoding: 'utf8' },
     )

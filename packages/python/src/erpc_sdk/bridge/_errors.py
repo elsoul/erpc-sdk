@@ -5,6 +5,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final, NoReturn
 
+from ..errors import _reduce_error
+
 
 class BridgeErrorCode(StrEnum):
     """Stable machine-readable bridge errors."""
@@ -80,6 +82,8 @@ class BridgeError(Exception):
         self.code = code
         self.status = status
         super().__init__(BRIDGE_ERROR_MESSAGES[code])
+
+    __reduce__ = _reduce_error
 
 
 def _fail(code: BridgeErrorCode, status: int | None = None) -> NoReturn:

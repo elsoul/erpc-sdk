@@ -10,6 +10,8 @@ module ERPC
   ROBINHOOD_RPC_METHODS = RobinhoodRpc::METHOD_RESULTS.keys.freeze
 
   class RobinhoodClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

@@ -4,10 +4,12 @@ import {
   ErpcInvalidResponseError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  hostedRedactionVariants,
+  requestVariants,
 } from '../errors'
+import { publicEndpoint } from '../config/endpoints'
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError } from './failure'
+import { mergeHeaders } from './fetch'
 import { controlledSignal, type ControlledSignal } from './signal'
 
 export type QueryValue =
@@ -80,10 +82,7 @@ export class RestTransport {
 
   // A getter, so that printing a client does not show the path.
   get endpoint(): string {
-    const endpoint = new URL(this.#endpoint)
-    endpoint.search = ''
-    endpoint.hash = ''
-    return endpoint.toString()
+    return publicEndpoint(this.#endpoint, false)
   }
 
   url(path: string, query?: Query): URL {
@@ -108,8 +107,8 @@ export class RestTransport {
       if (!response.ok) {
         throw await httpError(response, {
           credential: this.#apiKey,
-          variants: hostedRedactionVariants(this.#endpoint, this.#headers),
-        })
+          variants: requestVariants(false, this.#endpoint, this.#headers),
+        }, false)
       }
       const text = await response.text()
       try {
@@ -125,16 +124,12 @@ export class RestTransport {
   }
 
   #get(path: string, query: Query | undefined, signal: AbortSignal) {
-    const headers: Record<string, string> = {
-      ...this.#headers,
-      accept: 'application/json',
-    }
-    if (this.#unavailableNamespace === undefined) {
-      headers.authorization = `Bearer ${this.#apiKey}`
-    }
     return this.#fetch(this.url(path, query), {
       method: 'GET',
-      headers,
+      headers: mergeHeaders(this.#headers, {
+        accept: 'application/json',
+        authorization: `Bearer ${this.#apiKey}`,
+      }),
       redirect: 'manual',
       signal,
     })

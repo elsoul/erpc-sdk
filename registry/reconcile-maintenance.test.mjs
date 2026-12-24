@@ -4,17 +4,13 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { CANDIDATE_OUTPUT_PATHS, computeOutputDigest } from "./data-promotion.mjs";
-import { PACKAGE_VERSION_PATHS } from "./release-prep.mjs";
 import {
   CI_WORKFLOW_PATH,
   DATA_BRANCH,
   DATA_CONTROLLER_WORKFLOW_PATH,
   DATA_CONTROLLER_RUN_PREFIX,
   DATA_OUTPUT_PATHS,
-  RELEASE_BRANCH,
-  RELEASE_CONTROLLER_WORKFLOW_PATH,
-  RELEASE_CONTROLLER_RUN_PREFIX,
-  RELEASE_OUTPUT_PATHS,
+  RELEASE_PREPARATION_WORKFLOW_PATH,
   reconcileMaintenance,
 } from "./reconcile-maintenance.mjs";
 
@@ -22,9 +18,7 @@ const REPOSITORY = "owner/repo";
 const ROOT = process.cwd();
 const MAIN_SHA = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
 const DATA_HEAD = "b".repeat(40);
-const RELEASE_HEAD = "c".repeat(40);
 const DATA_CI_ID = 7101;
-const RELEASE_CI_ID = 7201;
 
 function digestSeed(label) {
   return createHash("sha256").update(label).digest("hex");
@@ -34,21 +28,21 @@ function filesFor(paths, label) {
   return Object.fromEntries(paths.map((pathValue) => [pathValue, `${JSON.stringify({ label, path: pathValue })}\n`]));
 }
 
-function metadataFor({ kind, branch, headSha, files }) {
+function metadataFor({ headSha, files }) {
   const digest = computeOutputDigest(files);
   return {
-    managedBy: kind === "data" ? "erpc-sdk-data-maintenance" : "erpc-sdk-weekly-maintenance",
-    branch,
+    managedBy: "erpc-sdk-data-maintenance",
+    branch: DATA_BRANCH,
     baseSha: MAIN_SHA,
     parentSha: MAIN_SHA,
     expectedSourceSha: MAIN_SHA,
     headSha,
-    semanticFingerprint: digestSeed(`${kind}-semantic`),
+    semanticFingerprint: digestSeed("data-semantic"),
     outputDigest: digest,
     contentDigest: digest,
     actualOutputDigest: digest,
     actualContentDigest: digest,
-    outputPaths: [...(kind === "data" ? DATA_OUTPUT_PATHS : RELEASE_OUTPUT_PATHS)],
+    outputPaths: [...DATA_OUTPUT_PATHS],
   };
 }
 
@@ -68,17 +62,15 @@ function ciRun({ branch, headSha, id, attempt = 1, status = "completed", conclus
   };
 }
 
-function controllerRun({ kind, id = 8101, attempt = 1, headSha, apply = false, status = "completed", conclusion = "success", event = "workflow_dispatch", displayTitle = undefined, branch = "main" }) {
-  const prefix = kind === "data" ? DATA_CONTROLLER_RUN_PREFIX : RELEASE_CONTROLLER_RUN_PREFIX;
-  const ciId = kind === "data" ? DATA_CI_ID : RELEASE_CI_ID;
+function controllerRun({ id = 8101, attempt = 1, headSha, apply = false, status = "completed", conclusion = "success", event = "workflow_dispatch", displayTitle = undefined, branch = "main", path = DATA_CONTROLLER_WORKFLOW_PATH }) {
   return {
     id,
     run_attempt: attempt,
-    name: kind === "data" ? "Verify and promote maintenance data" : "Weekly release preparation",
+    name: "Verify and promote maintenance data",
     // GitHub exposes the configured run-name in display_title while name is
     // only the workflow name.  Dedup must bind the former.
-    display_title: displayTitle ?? `${prefix}-${ciId}-1-${headSha}-${apply ? "apply" : "verify"}`,
-    path: kind === "data" ? DATA_CONTROLLER_WORKFLOW_PATH : RELEASE_CONTROLLER_WORKFLOW_PATH,
+    display_title: displayTitle ?? `${DATA_CONTROLLER_RUN_PREFIX}-${DATA_CI_ID}-1-${headSha}-${apply ? "apply" : "verify"}`,
+    path,
     event,
     head_branch: branch,
     head_sha: MAIN_SHA,
@@ -90,42 +82,27 @@ function controllerRun({ kind, id = 8101, attempt = 1, headSha, apply = false, s
 
 function makeFixture({
   data = true,
-  release = false,
   dataCi = {},
-  releaseCi = {},
   dataArtifacts = undefined,
-  releaseArtifacts = undefined,
   controllers = [],
   liveMainSha = MAIN_SHA,
   dataHead = DATA_HEAD,
-  releaseHead = RELEASE_HEAD,
   dataPrNumber = 101,
-  releasePrNumber = 102,
   dispatchResult = { workflow_run_id: 9101 },
   onCall = undefined,
 } = {}) {
   const dataFiles = filesFor(CANDIDATE_OUTPUT_PATHS, "data");
-  const releaseFiles = filesFor(RELEASE_OUTPUT_PATHS, "release");
   const dataRun = ciRun({ branch: DATA_BRANCH, headSha: dataHead, id: DATA_CI_ID, ...dataCi });
-  const releaseRun = ciRun({ branch: RELEASE_BRANCH, headSha: releaseHead, id: RELEASE_CI_ID, ...releaseCi });
   const state = {
     liveMainSha,
     dataHead: data ? dataHead : null,
-    releaseHead: release ? releaseHead : null,
     dataFiles,
-    releaseFiles,
-    dataMetadata: data ? metadataFor({ kind: "data", branch: DATA_BRANCH, headSha: dataHead, files: dataFiles }) : null,
-    releaseMetadata: release ? metadataFor({ kind: "release", branch: RELEASE_BRANCH, headSha: releaseHead, files: releaseFiles }) : null,
+    dataMetadata: data ? metadataFor({ headSha: dataHead, files: dataFiles }) : null,
     dataPrNumber,
-    releasePrNumber,
     dataCi: data ? dataRun : null,
-    releaseCi: release ? releaseRun : null,
     dataArtifacts: dataArtifacts ?? [
       { name: `ci-source-binding-${dataHead}-${DATA_CI_ID}-1`, expired: false, workflow_run: { id: DATA_CI_ID } },
       { name: `ci-data-maintenance-${dataHead}-${DATA_CI_ID}-1`, expired: false, workflow_run: { id: DATA_CI_ID } },
-    ],
-    releaseArtifacts: releaseArtifacts ?? [
-      { name: `ci-source-binding-${releaseHead}-${RELEASE_CI_ID}-1`, expired: false, workflow_run: { id: RELEASE_CI_ID } },
     ],
     controllers,
     dispatchResult,
@@ -139,19 +116,19 @@ function makeFixture({
     },
     async getBranchSha(branch) {
       calls.push(["getBranchSha", branch]);
-      return branch === DATA_BRANCH ? state.dataHead : branch === RELEASE_BRANCH ? state.releaseHead : branch === "main" ? MAIN_SHA : null;
+      return branch === DATA_BRANCH ? state.dataHead : branch === "main" ? MAIN_SHA : null;
     },
     async getBranchMetadata(branch) {
       calls.push(["getBranchMetadata", branch]);
-      return branch === DATA_BRANCH ? structuredClone(state.dataMetadata) : branch === RELEASE_BRANCH ? structuredClone(state.releaseMetadata) : null;
+      return branch === DATA_BRANCH ? structuredClone(state.dataMetadata) : null;
     },
     async getChangedPaths(branch) {
       calls.push(["getChangedPaths", branch]);
-      return branch === DATA_BRANCH ? [...DATA_OUTPUT_PATHS] : branch === RELEASE_BRANCH ? [...RELEASE_OUTPUT_PATHS] : [];
+      return branch === DATA_BRANCH ? [...DATA_OUTPUT_PATHS] : [];
     },
     async getBranchFiles(branch) {
       calls.push(["getBranchFiles", branch]);
-      return branch === DATA_BRANCH ? structuredClone(state.dataFiles) : structuredClone(state.releaseFiles);
+      return structuredClone(state.dataFiles);
     },
     async listPullRequests({ head }) {
       calls.push(["listPullRequests", head]);
@@ -162,28 +139,20 @@ function makeFixture({
         head: { ref: DATA_BRANCH, sha: state.dataHead, repo: { full_name: REPOSITORY } },
         base: { ref: "main", sha: MAIN_SHA, repo: { full_name: REPOSITORY } },
       }];
-      if (head === RELEASE_BRANCH && state.releaseHead !== null) return [{
-        number: state.releasePrNumber,
-        state: "open",
-        merged: false,
-        head: { ref: RELEASE_BRANCH, sha: state.releaseHead, repo: { full_name: REPOSITORY } },
-        base: { ref: "main", sha: MAIN_SHA, repo: { full_name: REPOSITORY } },
-      }];
       return [];
     },
     async listWorkflowRuns({ workflowPath, branch, event }) {
       calls.push(["listWorkflowRuns", workflowPath, branch, event]);
       if (workflowPath === CI_WORKFLOW_PATH) {
         if (branch === DATA_BRANCH && state.dataCi) return [structuredClone(state.dataCi)];
-        if (branch === RELEASE_BRANCH && state.releaseCi) return [structuredClone(state.releaseCi)];
         return [];
       }
       return state.controllers.filter((run) => run.path === workflowPath && (event === undefined || run.event === event)).map((run) => structuredClone(run));
     },
     async getWorkflowRun(id, attempt) {
       calls.push(["getWorkflowRun", id, attempt]);
-      const run = [state.dataCi, state.releaseCi].find((entry) => entry?.id === id);
-      if (!run) return {};
+      const run = state.dataCi;
+      if (run?.id !== id) return {};
       return {
         ...structuredClone(run),
         // The exact run identity is returned by the API detail endpoint.
@@ -195,7 +164,6 @@ function makeFixture({
     async listWorkflowArtifacts(id) {
       calls.push(["listWorkflowArtifacts", id]);
       if (id === DATA_CI_ID) return structuredClone(state.dataArtifacts);
-      if (id === RELEASE_CI_ID) return structuredClone(state.releaseArtifacts);
       return [];
     },
     async dispatchController(input) {
@@ -219,15 +187,15 @@ async function inspect(fixture, options = {}) {
 }
 
 test("no candidate is a read-only no-action result", async () => {
-  const fixture = makeFixture({ data: false, release: false });
+  const fixture = makeFixture({ data: false });
   const result = await inspect(fixture);
   assert.equal(result.status, "NO_ACTION");
   assert.equal(result.reason, "NO_RECONCILABLE_CANDIDATE");
   assert.equal(fixture.calls.some((call) => call[0] === "dispatchController"), false);
 });
 
-test("exact data candidate is selected ahead of a release candidate", async () => {
-  const fixture = makeFixture({ release: true });
+test("the exact data candidate is selected", async () => {
+  const fixture = makeFixture();
   const result = await inspect(fixture);
   assert.equal(result.status, "READY");
   assert.equal(result.selected.kind, "data");
@@ -235,15 +203,6 @@ test("exact data candidate is selected ahead of a release candidate", async () =
   assert.equal(result.selected.ci.runId, DATA_CI_ID);
   assert.equal(result.selected.runName, `erpc-data-ci-${DATA_CI_ID}-1-${DATA_HEAD}-verify`);
   assert.equal(fixture.calls.some((call) => call[0] === "listWorkflowRuns" && call[3] === undefined), true);
-});
-
-test("a completed data controller lets a ready release candidate proceed", async () => {
-  const dataController = controllerRun({ kind: "data", headSha: DATA_HEAD });
-  const fixture = makeFixture({ release: true, controllers: [dataController] });
-  const result = await inspect(fixture);
-  assert.equal(result.status, "READY");
-  assert.equal(result.selected.kind, "release");
-  assert.equal(result.candidates.data.controller.reason, "CONTROLLER_ALREADY_SUCCEEDED");
 });
 
 test("latest failed CI blocks an older successful run from being reused", async () => {
@@ -261,7 +220,7 @@ test("latest pending CI blocks reconciliation without falling back", async () =>
   assert.equal(result.candidates.data.reason, "CI_RUN_PENDING");
 });
 
-test("wrong repository and missing source artifacts are fixed skips", async () => {
+test("wrong repository and missing artifacts are fixed skips", async () => {
   const wrongRepo = makeFixture();
   wrongRepo.adapter.listPullRequests = async () => [{
     number: wrongRepo.state.dataPrNumber,
@@ -275,6 +234,11 @@ test("wrong repository and missing source artifacts are fixed skips", async () =
   const missing = makeFixture({ dataArtifacts: [] });
   const missingResult = await inspect(missing);
   assert.equal(missingResult.candidates.data.reason, "CI_SOURCE_ARTIFACT_MISSING");
+
+  const sourceOnly = makeFixture();
+  sourceOnly.state.dataArtifacts.pop();
+  const sourceOnlyResult = await inspect(sourceOnly);
+  assert.equal(sourceOnlyResult.candidates.data.reason, "CI_DATA_ARTIFACT_MISSING");
 });
 
 test("stale branch base or head binding is rejected before CI inspection", async () => {
@@ -301,21 +265,26 @@ test("stale branch base or head binding is rejected before CI inspection", async
 
 test("active controller events from workflow_run and schedule hold the shared lease", async () => {
   const fixture = makeFixture({ controllers: [
-    controllerRun({ kind: "data", headSha: DATA_HEAD, status: "in_progress", conclusion: "", event: "workflow_run" }),
+    controllerRun({ headSha: DATA_HEAD, status: "in_progress", conclusion: "", event: "workflow_run" }),
   ] });
   const result = await inspect(fixture);
   assert.equal(result.status, "NO_ACTION");
   assert.equal(result.reason, "CONTROLLER_RUNNING");
   assert.equal(fixture.calls.some((call) => call[0] === "listWorkflowRuns" && call[3] === undefined), true);
+  const preparation = await inspect(makeFixture({ controllers: [
+    controllerRun({ headSha: DATA_HEAD, status: "in_progress", conclusion: "", event: "schedule", displayTitle: "Weekly release preparation", path: RELEASE_PREPARATION_WORKFLOW_PATH }),
+  ] }));
+  assert.equal(preparation.reason, "CONTROLLER_RUNNING");
+  assert.equal(preparation.controller.workflowPath, RELEASE_PREPARATION_WORKFLOW_PATH);
 });
 
 test("successful controller runs are deduplicated while skipped runs remain retryable", async () => {
-  const succeeded = makeFixture({ controllers: [controllerRun({ kind: "data", headSha: DATA_HEAD })] });
+  const succeeded = makeFixture({ controllers: [controllerRun({ headSha: DATA_HEAD })] });
   const successResult = await inspect(succeeded);
   assert.equal(successResult.status, "NO_ACTION");
   assert.equal(successResult.reason, "CONTROLLER_ALREADY_SUCCEEDED");
 
-  const skipped = makeFixture({ controllers: [controllerRun({ kind: "data", headSha: DATA_HEAD, conclusion: "skipped" })] });
+  const skipped = makeFixture({ controllers: [controllerRun({ headSha: DATA_HEAD, conclusion: "skipped" })] });
   const skippedResult = await inspect(skipped);
   assert.equal(skippedResult.status, "READY");
   assert.equal(skippedResult.selected.kind, "data");
@@ -345,16 +314,6 @@ test("enabled data merge requests apply through the same receiver gate", async (
   const result = await inspect(fixture, { dispatch: true, env: { ERPC_ENABLE_AUTOMATIC_DATA_MERGE: "true" } });
   assert.equal(result.status, "DISPATCHED");
   assert.equal(result.selected.apply, true);
-  assert.equal(result.dispatch.inputs.apply, "true");
-});
-
-test("release dispatch includes reconcile mode and uses the release flag", async () => {
-  const fixture = makeFixture({ data: false, release: true, dispatchResult: { workflow_run_id: 9303 } });
-  const result = await inspect(fixture, { dispatch: true, env: { ERPC_ENABLE_AUTOMATIC_RELEASE: "true" } });
-  assert.equal(result.status, "DISPATCHED");
-  assert.equal(result.selected.kind, "release");
-  assert.equal(result.dispatch.workflowPath, RELEASE_CONTROLLER_WORKFLOW_PATH);
-  assert.equal(result.dispatch.inputs.mode, "reconcile");
   assert.equal(result.dispatch.inputs.apply, "true");
 });
 

@@ -233,13 +233,10 @@ const validateNonRust = (data, expectedVersion) => {
 
 /** Validate one of the three supported release cohorts. */
 export function validateReleaseData(data, options = {}) {
-  const { expectedVersion, scope = 'all', tag } = options
+  const { expectedVersion, scope = 'all' } = options
   if (!RELEASE_SCOPES.includes(scope)) fail(`Unknown release scope ${scope}`)
   if (expectedVersion !== undefined) {
     requireStableVersion(expectedVersion, 'Expected version')
-  }
-  if (tag !== undefined && scope !== 'all') {
-    fail('An aggregate release tag cannot be combined with a split scope')
   }
 
   if (scope === 'rust') {
@@ -274,13 +271,6 @@ export function validateReleaseData(data, options = {}) {
       data.packageJson.version,
       expectedVersion,
       `Aggregate package version ${data.packageJson.version} must match expected version ${expectedVersion}`,
-    )
-  }
-  if (tag !== undefined) {
-    requireEqual(
-      tag,
-      `v${data.packageJson.version}`,
-      `Release tag ${tag} must match package version v${data.packageJson.version}`,
     )
   }
   return { scope, version: data.packageJson.version }

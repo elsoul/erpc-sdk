@@ -18,6 +18,8 @@ module ERPC
   BASE_RPC_METHODS = BaseRpc::METHOD_RESULTS.keys.freeze
 
   class BaseClient
+    include ChainClient
+
     attr_reader :rpc, :subscriptions
 
     def initialize(transport, subscriptions = nil)

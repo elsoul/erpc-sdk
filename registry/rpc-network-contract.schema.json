@@ -12,11 +12,11 @@
     "asOfDate": { "$ref": "#/$defs/date" },
     "contentDigest": { "$ref": "#/$defs/digest" },
     "claimBoundaries": { "$ref": "#/$defs/claimBoundaries" },
-    "methodSets": { "type": "array", "minItems": 26, "maxItems": 26, "items": { "$ref": "#/$defs/methodSet" } },
+    "methodSets": { "type": "array", "minItems": 42, "maxItems": 42, "items": { "$ref": "#/$defs/methodSet" } },
     "transportProfiles": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/transportProfile" } },
     "clientContracts": { "type": "array", "minItems": 18, "maxItems": 18, "items": { "$ref": "#/$defs/clientContract" } },
     "networks": { "type": "array", "minItems": 20, "maxItems": 20, "items": { "$ref": "#/$defs/network" } },
-    "compatibilityExceptions": { "type": "array", "minItems": 19, "maxItems": 19, "items": { "$ref": "#/$defs/exception" } },
+    "compatibilityExceptions": { "type": "array", "minItems": 18, "maxItems": 18, "items": { "$ref": "#/$defs/exception" } },
     "languageBindings": { "type": "array", "minItems": 75, "maxItems": 75, "items": { "$ref": "#/$defs/languageBinding" } }
   },
   "$defs": {

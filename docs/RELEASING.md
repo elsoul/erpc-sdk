@@ -83,9 +83,13 @@ gh workflow run release-rust.yml --repo elsoul/erpc-sdk --ref main \
 
 This validation run checks the source, the licence files and the list of files in the
 crate. It uploads `erpc-sdk-rust-validation-<run>-<attempt>`: the `.crate` archive and the
-evidence. The approver reads the evidence and the SHA-256 of the archive. Then dispatch
-the same commit and version with `publish=true` and `approved_sha256=<SHA-256>`, and
-approve the `crates-io` environment.
+evidence. The approver reads the evidence and the SHA-256 of the archive.
+
+Do the prepare run of part 2 next, and read its files. It publishes nothing. A failure
+there after the crate is public would leave a version for Rust only.
+
+When the files are right, dispatch the same commit and version with `publish=true` and
+`approved_sha256=<SHA-256>`, and approve the `crates-io` environment.
 
 The publish job first asks crates.io for the version. If it is absent, the job gets a
 short-lived credential and publishes once. If the same bytes are public, it sends nothing.
@@ -114,8 +118,8 @@ in the artifact `release-set-bundle-<commit>` of its prepare run, which GitHub k
 GitHub Release with its SHA-256, and the Rust crate. `rust.mode` is `reuse`, with the
 source commit, the SHA-256 and the size of the crate of part 1.
 
-The run has read-only permission. It does not read the crate from crates.io, so it may
-run while part 1 publishes it. It builds the npm tarball, the Python wheel and source
+The run has read-only permission. It does not read the crate from crates.io, so the crate
+does not have to be public yet. It builds the npm tarball, the Python wheel and source
 distribution and the gem, lists the Go files, completes the plan, and uploads two
 artifacts:
 
@@ -151,8 +155,7 @@ The publish run:
 4. creates the GitHub Release as a draft, uploads its 13 files, publishes it, and reads it
    back with and without a token.
 
-No workflow creates a tag for the Rust crate. Do not use the modes `observe` and
-`finalize`: they publish nothing and repair nothing.
+No workflow creates a tag for the Rust crate.
 
 ### 3. The Node.js addon
 
@@ -187,12 +190,6 @@ the plan.
 - **The published source is wrong.** Publish a new patch version. A version on a registry
   and a release tag cannot be replaced. Do not move or reuse a tag.
 
-### Do not run `corepack pnpm release`
-
-`scripts/release.mjs` belongs to an older flow, in which a pushed tag started the
-publication. No workflow reacts to its tags now, and one of them, `packages/go/vX.Y.Z`,
-would publish the Go module alone.
-
 ## @elsoul/erpc-sdk-swqos (Node.js addon) release
 
 `@elsoul/erpc-sdk-swqos` (`packages/typescript-swqos/`) is a separate npm
@@ -202,7 +199,7 @@ One tarball carries a prebuilt addon for every platform in
 `packages/typescript-swqos/release-targets.json`; the list must equal
 `SUPPORTED_TARGETS` in `src/loader.ts` (the workflow and its tests check
 this). It is released only by `release-typescript-swqos.yml`, never by
-`release.yml`, `scripts/release.mjs` or `release-rust.yml`.
+`release.yml` or `release-rust.yml`.
 
 ### Before the first release (once, by a person)
 

@@ -1,7 +1,7 @@
 // The release verifier. The release workflows run it with one mode, such as
 // `--release-set-verify`. Without a mode it checks the versions of this checkout:
 //
-//   node scripts/verify-release.mjs [vX.Y.Z] [--scope all|rust|non-rust] [--expected-version X.Y.Z]
+//   node scripts/verify-release.mjs [--scope all|rust|non-rust] [--expected-version X.Y.Z]
 //
 // Its parts are in scripts/release/, and the modes in the four *-commands.mjs files there.
 
@@ -37,7 +37,7 @@ const run = async arguments_ => {
     : result.scope === 'non-rust'
       ? 'Non-Rust packages'
       : 'All package cohorts'
-  console.log(`${label} validated at version ${result.version}${options.tag ? ` (${options.tag})` : ''}.`)
+  console.log(`${label} validated at version ${result.version}.`)
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null

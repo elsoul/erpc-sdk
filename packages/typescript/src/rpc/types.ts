@@ -1,3 +1,5 @@
+import type { ErpcError } from '../errors'
+
 export type JsonPrimitive = boolean | null | number | string
 
 export type JsonValue =
@@ -106,13 +108,29 @@ export type JsonRpcResponse<TResult> =
   | JsonRpcSuccess<TResult>
 
 export interface RpcSendOptions {
+  /**
+   * Ends this call alone, which then fails with `ErpcAbortedError`. A limit of two seconds is
+   * `AbortSignal.timeout(2_000)`. The `timeoutMs` of the client counts too.
+   */
   readonly signal?: AbortSignal
 }
 
-/** What a transport receives. `sendExact` sets `exactIntegers`. */
+/** What a transport receives. `sendExact` sets `exactIntegers`, and `sendSettled` sets `settled`. */
 export interface RpcTransportOptions extends RpcSendOptions {
   readonly exactIntegers?: boolean
+  /** A batch then returns an `RpcSettledResult` for each call, and fails only as a whole. */
+  readonly settled?: boolean
+  /**
+   * @internal Gets the result of a WebSocket call before the next message is read, and also
+   * when the answer comes after the time-out.
+   */
+  readonly onResult?: (result: unknown) => void
 }
+
+/** The result of one call in a batch, in the shape of `Promise.allSettled`. */
+export type RpcSettledResult<TResult> =
+  | { readonly status: 'fulfilled'; readonly value: TResult }
+  | { readonly status: 'rejected'; readonly reason: ErpcError }
 
 export interface RpcBatchCall {
   readonly method: string

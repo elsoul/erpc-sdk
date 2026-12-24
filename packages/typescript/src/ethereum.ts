@@ -2,6 +2,7 @@ import {
   connectHttp,
   connectWebSocket,
   resolveChainConfig,
+  withClose,
   type ChainClientConfig,
   type ConnectionSettings,
 } from './client/transports'
@@ -56,15 +57,16 @@ export const connectEthereum = (
 
 /**
  * Creates the `ethereum` part of `createTypedErpcClient` alone. A bundler then leaves
- * the code of the other chains out of the program.
+ * the code of the other chains out of the program. `close` ends the WebSocket connection.
  */
 export const createErpcEthereumClient = (
   config: ErpcEthereumClientConfig,
-): TypedErpcEthereumClient => {
+): TypedErpcEthereumClient & { close(): void } => {
   const { direct, hosted, settings } = resolveChainConfig(
     config,
-    ['ethereumRpc', config.ethereumRpc],
-    ['endpoint', config.endpoint ?? DEFAULT_ENDPOINT],
+    'ethereumRpc',
+    'endpoint',
+    DEFAULT_ENDPOINT,
   )
-  return connectEthereum(settings, direct, hosted).client as TypedErpcEthereumClient
+  return withClose(connectEthereum(settings, direct, hosted).client as TypedErpcEthereumClient)
 }

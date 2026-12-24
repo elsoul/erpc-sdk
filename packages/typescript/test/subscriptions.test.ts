@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createErpcClient, RpcSubscription } from '../src'
+import { createErpcClient, ErpcTimeoutError, RpcSubscription } from '../src'
+
+const notification = (result: unknown) => JSON.stringify({
+  jsonrpc: '2.0',
+  method: 'eth_subscription',
+  params: { subscription: 'sub-1', result },
+})
 
 class MockWebSocket extends EventTarget {
   static readonly instances: MockWebSocket[] = []
@@ -40,15 +46,7 @@ class MockWebSocket extends EventTarget {
   }
 
   notify(result: unknown): void {
-    this.dispatchEvent(
-      new MessageEvent('message', {
-        data: JSON.stringify({
-          jsonrpc: '2.0',
-          method: 'eth_subscription',
-          params: { subscription: 'sub-1', result },
-        }),
-      }),
-    )
+    this.dispatchEvent(new MessageEvent('message', { data: notification(result) }))
   }
 }
 
@@ -82,6 +80,44 @@ describe('WebSocket subscriptions', () => {
     await second.unsubscribe()
     await second.closed
     close()
+  })
+
+  it('keeps what a closed connection still brings away from the next one', async () => {
+    MockWebSocket.instances.length = 0
+    const { ethereum: { subscriptions }, close } = createErpcClient({
+      apiKey: 'key',
+      webSocket: SlowCloseWebSocket as unknown as typeof WebSocket,
+    })
+    const all: unknown[] = []
+    const received: unknown[] = []
+    subscriptions.onNotification(({ params }) => all.push((params as { result: unknown }).result))
+    let read = (_text: string) => {}
+    const text = () => new Promise<string>((resolve) => { read = resolve })
+    /** A binary message. Its text is read when the test calls `read`. */
+    const binary = () => new MessageEvent('message', { data: Object.assign(new Blob(), { text }) })
+    const settled = () => new Promise((resolve) => { setTimeout(resolve, 5) })
+
+    await subscriptions.subscribe('newHeads', () => {})
+    const [first] = MockWebSocket.instances
+    first?.dispatchEvent(binary())
+    close()
+    // The next one has the same id. Until its answer comes, any notification may be for it.
+    const next = subscriptions.subscribe('logs', (log) => received.push(log))
+    read(notification('arrived before close, read after it'))
+    // The `ws` package still brings what comes after `close`.
+    first?.notify('arrived after close')
+    await next
+    const second = MockWebSocket.instances[1]
+    second?.notify('its own')
+    await settled()
+    expect(received).toEqual(['its own'])
+
+    // With no next connection, a listener for all still gets what came before the loss.
+    second?.dispatchEvent(binary())
+    second?.dispatchEvent(new Event('close'))
+    read(notification('the last'))
+    await settled()
+    expect(all).toEqual(['its own', 'the last'])
   })
 
   it('delivers the held notifications before a subscription ends with its connection', async () => {
@@ -118,6 +154,42 @@ describe('WebSocket subscriptions', () => {
     }
     expect(performance.now() - started).toBeLessThan(5_000)
   })
+
+  it.each([
+    ['in time', 10_000],
+    ['after the time-out', 20],
+  ])('ends what the server ends when it answers unsubscribe %s', async (when, timeoutMs) => {
+    MockWebSocket.instances.length = 0
+    let answer: (() => void) | undefined
+    /** The answer to the first request to unsubscribe waits. */
+    class LateWebSocket extends MockWebSocket {
+      override send(data: string): void {
+        const send = () => super.send(data)
+        if (answer || !data.includes('eth_unsubscribe')) send()
+        else answer = send
+      }
+    }
+    const { ethereum, close } = createErpcClient({
+      apiKey: 'key', timeoutMs, webSocket: LateWebSocket as unknown as typeof WebSocket,
+    })
+    const subscribe = () => ethereum.subscriptions.subscribe('newHeads', () => {})
+    const first = await subscribe()
+    const ending = first.unsubscribe().catch((error: unknown) => error)
+    if (when !== 'in time') expect(await ending).toBeInstanceOf(ErpcTimeoutError)
+    // The server still knows the id, and gives it to an equal subscription.
+    const second = await subscribe()
+    answer?.()
+    await Promise.all([first.closed, second.closed])
+    if (when === 'in time') expect(await ending).toBe(true)
+    expect([await first.unsubscribe(), await second.unsubscribe()]).toEqual([true, true])
+
+    // Neither of them counts for the next one with this id.
+    expect(await (await subscribe()).unsubscribe()).toBe(true)
+    expect(MockWebSocket.instances[0]?.sent).toMatchObject([
+      'eth_subscribe', 'eth_subscribe', 'eth_unsubscribe', 'eth_subscribe', 'eth_unsubscribe',
+    ].map((method) => ({ method })))
+    close()
+  }, 1_000)
 
   it('ends a subscription of your own after unsubscribe', async () => {
     const subscription = new RpcSubscription('own', async () => true)

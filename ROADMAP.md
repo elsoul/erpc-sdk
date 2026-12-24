@@ -94,22 +94,19 @@ coverage claim.
   digest `a0268a45d2b037ab8ea35aad1c45366d2582cbc9b10681ded590b56e07b011c8`,
   and ranking digest
   `f8ae479007fa782995aaaf6aa1c414ba1b6a10a92b7abe481b055293a91ac01c`.
-- Run the installed daily 03:17 UTC discovery/ranking PR, hourly minute-13
-  read-only pool monitor with a persisted batch of 32, and Thursday 03:47 UTC
-  release-preparation PR workflow. They create or update reviewable work and
-  CI; live scheduled success is verified separately.
-- Keep `ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF` and
-  `ERPC_ENABLE_AUTOMATIC_RELEASE=OFF` until the corresponding protections and
-  human approvals are in place. Eligible additive data can merge after exact
-  CI; a later data merge followed by a version-only PR can then produce paired
-  root and Go tags before an explicit publisher dispatch.
+- The daily discovery/ranking PR, hourly read-only pool monitor, and Thursday
+  release-preparation workflows were disabled on GitHub on 2026-10-22. They do
+  not run on a schedule, and they cannot be started by hand until they are
+  enabled again.
+- Keep `ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF` until the corresponding
+  protections and human approvals are in place. Eligible additive data can
+  then merge after exact CI. A person always starts a release.
 - Keep release preparation tied to a reviewed source basis: SDK shipping-code
   changes require a source-basis refresh before automatic preparation can apply.
   See the [weekly maintenance runbook](registry/weekly-maintenance.md).
 
 Source, schema, adapter, and API changes after the published release remain
-manually reviewed. The schedules prepare reviewable work; they do not establish
-that a live scheduled run, publication, or release promotion has succeeded.
+manually reviewed.
 
 ## 0.8 — Direct endpoints, swap preparation, and Mayan bridge
 

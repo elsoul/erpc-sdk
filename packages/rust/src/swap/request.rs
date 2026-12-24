@@ -72,16 +72,12 @@ pub(super) fn quote_request_from_execution(
 }
 
 pub(super) fn normalize_request(request: &ExactInputQuoteRequest) -> SwapResult<NormalizedRequest> {
-    for value in [
-        request.chain_id.as_str(),
-        request.pool_definition_id.as_str(),
-        request.input_token_deployment_id.as_str(),
-        request.output_token_deployment_id.as_str(),
-        request.amount_in.as_str(),
-    ] {
-        if value.is_empty() || value.trim() != value {
-            return domain_error(SwapQuoteErrorCode::InvalidArgument);
-        }
+    if request.chain_id.is_empty() || request.chain_id.trim() != request.chain_id {
+        return domain_error(SwapQuoteErrorCode::InvalidArgument);
+    }
+    // For such a chain, the caller has no identifier of a pool to pass.
+    if !is_known_chain(&request.chain_id) {
+        return domain_error(SwapQuoteErrorCode::UnsupportedChain);
     }
     for value in [
         request.pool_definition_id.as_str(),
@@ -95,9 +91,6 @@ pub(super) fn normalize_request(request: &ExactInputQuoteRequest) -> SwapResult<
     let freshness = normalize_freshness(request.freshness.as_ref())?;
     let amount_in = parse_canonical_decimal(&request.amount_in, true)?;
 
-    if !is_known_chain(&request.chain_id) {
-        return domain_error(SwapQuoteErrorCode::UnsupportedChain);
-    }
     let Some(pool) = get_pool_definition(&request.pool_definition_id) else {
         return domain_error(SwapQuoteErrorCode::UnknownPool);
     };

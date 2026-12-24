@@ -3,7 +3,8 @@
 require "json"
 require "openssl"
 require "socket"
-require "timeout"
+
+require_relative "internal/time_limit"
 
 module ERPC
   # What an error says about a request that failed.
@@ -16,25 +17,33 @@ module ERPC
 
     module_function
 
-    def answer(response, redactions)
+    def answer(response, redactions, rpc_key: false)
       headers = response.headers if response.respond_to?(:headers)
-      http(response.status, response.body, headers, redactions)
+      http(response.status, response.body, headers, redactions, rpc_key: rpc_key)
     end
 
     # Describes an answer whose status is not a success. `body` is a text or its chunks.
     # The status is known, so the text that explains it is read only for a moment.
     # The moment ends before the request times out, so that the status is kept.
-    def http(status, body, headers, redactions, time_left: Float::INFINITY)
+    # `rpc_key` says that the request had an RPC key of ERPC.
+    def http(status, body, headers, redactions, time_left: Float::INFINITY, rpc_key: false)
       text = read(body, [BODY_WAIT, time_left / 2.0].min)
       reason = Redaction.text(reason_in(text), redactions)
       reason = reason.sub(/\A\u26A0\uFE0F?/, "").gsub(/(?:[[:space:]]|[[:cntrl:]])+/, " ").strip[0, REASON_LIMIT]
       _, retry_after = headers.to_h.find { |name, _| name.to_s.casecmp?("retry-after") }
       retry_after = Array(retry_after).first.to_s
-      HttpError.new(
+      error = HttpError.new(
         status,
         reason: reason.empty? ? nil : reason,
         retry_after: retry_after.match?(/\A[0-9]{1,9}\z/) ? retry_after.to_i : nil
       )
+      rpc_key && status.to_i == 401 ? advise_on_key(error) : error
+    end
+
+    # The same error with a longer text. The REST API takes an account key, and a
+    # caller's own node has its own credentials, so this is not for them.
+    def advise_on_key(error)
+      error.exception("#{error.message.sub(/\.+\z/, "")}; check the RPC key")
     end
 
     # Keeps only the reason. The text of the library's error may quote the
@@ -55,7 +64,7 @@ module ERPC
       return body if body.is_a?(String)
 
       text = +"".b
-      Timeout.timeout([wait, 0.001].max) do
+      TimeLimit.run([wait, 0.001].max) do
         body.each do |chunk|
           text << chunk.to_s.b
           return "" if text.bytesize > BODY_LIMIT
@@ -63,6 +72,7 @@ module ERPC
       end
       text
     rescue StandardError
+      # Not the alarm of the request. An adapter that tries again would have no time limit then.
       ""
     end
 

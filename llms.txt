@@ -12,14 +12,14 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - For the user's own node, set `solanaRpc`, `baseRpc`, or the same setting of another chain (`solana_rpc` in Python and Ruby, `with_solana_rpc` in Rust, `SolanaRPC` in Go). Three names differ: `avalancheCRpc`, `tronHttp` for the TRON HTTP API, and `suiGrpcWeb`. Never put its URL in `endpoint` or in a setting that ends in `Endpoint` or `_endpoint`: the client sends the ERPC API key to the URL in those settings.
 - In TypeScript, Rust, Python, and Ruby a method returns a pending request, and `.send()` sends it. In Go a method sends at once.
 - Close the client when the program ends.
-- Each call is sent once. The SDK never repeats it. Only in Go, `net/http` may send a request again when an HTTP/2 endpoint did not handle it or reset it, at most a few times for a `POST`, and a `GET`, which only reads, when its connection fails. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Before you send a transaction again, look for the first one by its hash.
+- Each call is sent once. The SDK never repeats it. Only in Go, `net/http` may send a request again when an HTTP/2 endpoint did not handle it or reset it, at most a few times for a `POST`, and a `GET`, which only reads, when its connection fails. Repeat a read yourself, after a wait, when the failure can pass: a timeout, a lost connection, HTTP `429`, HTTP `5xx`, or a reason that the reason table says to repeat, such as `REQUEST_TIMED_OUT`. Do not repeat a call after HTTP `400` or the JSON-RPC code `-32601`: check the name of the method. Before you send a transaction again, look for the first one by its hash.
 - No package takes a wallet's private key. Sign with the user's own wallet library and pass the signed transaction.
 - When a call fails on an EVM chain, NEAR, or Bitcoin, branch on the reason inside the data of the JSON-RPC error, not on the words of its message. The data can be missing or a string, and then there is no reason. In that case, read the code and the message. "JSON-RPC errors" below names them in each language.
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
 - On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches. The extended Solana methods, such as those under `das`, also allow one request per 10 seconds. WebSocket on Base needs a paid plan.
 - In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana, EVM, or TRON JSON-RPC result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
 - In TypeScript, a program that reads only Solana, Ethereum, or Avalanche and must stay small can use `createErpcSolanaClient`, `createErpcEthereumClient`, or `createErpcAvalancheClient`, from 0.18.0 on. Each takes the settings of `createErpcClient` for that chain and returns the chain, so the call is `solana.rpc.getSlot().send()`. A bundler then leaves out the other chains.
-- Call only methods in the method list. `raw` sends a method that has no typed call.
+- Call only methods in the method list. `raw` sends a method that has no typed call. The packages export the names as lists, such as `SOLANA_RPC_METHODS` (`SolanaRPCMethods` in Go). The lists have wire names, so look for `getSlot` and not for `get_slot`.
 
 ## Install and first call
 
@@ -62,6 +62,7 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 - **Rust:** a Solana or EVM method that can take arguments takes them as one JSON array, `json!([...])`, and needs a `?` before `.send()`. A method that never takes any, such as `erpc.base.rpc.eth_block_number()`, has neither. A quantity, such as a balance, is a `String` on an EVM chain and a `u64` on Solana, where `get_balance` puts it in `value`. A result without a type of its own is a `serde_json::Value`.
 - **Go:** a Solana, EVM, or TRON JSON-RPC result without a type of its own is a `json.RawMessage`. A Bitcoin, NEAR, or TRON HTTP API result without one is already decoded into an `any`, with numbers as `json.Number`.
 - **NEAR:** `block`, `callFunction`, `experimentalProtocolConfig`, and the methods whose names start with `view` or contain `Changes` need a block reference, and the other NEAR methods do not. It is `{ finality: 'final' }` in TypeScript, `NearBlockReference::Finality { finality: NearFinality::Final }` in Rust, `NearBlockReference.final()` in Python, `erpc.NearBlockReference{Finality: &final}` with `final := erpc.NearFinal` in Go, and `ERPC::NearBlockReference.final` in Ruby. The results of `viewAccount`, `block`, and `status` are objects, so read `account.amount` in Python and Ruby too.
+- **TRON:** `getNowBlock` under `wallet` returns the latest block, with its number in `block_header.raw_data.number`.
 - **Sui:** `getServiceInfo`, `getObject`, and `getBalance` take plain arguments and return an object, with fields such as `checkpointHeight`, `checkpoint_height`, or `CheckpointHeight`. Every other Sui method takes one request message and returns a message. A field that the server did not send is absent, such as `balances` of an address without coins:
 
 | Language | The coins that a Sui address holds |
@@ -72,19 +73,30 @@ Rust, Python, and Ruby write `x_chain` and `wallet_solidity`, and Go writes `XCh
 | Go | `client.Sui.GRPC.ListBalances(ctx, &suirpcv2.ListBalancesRequest{Owner: &owner})`, with `github.com/elsoul/erpc-sdk/packages/go/suirpcv2` |
 | Ruby | `erpc.sui.grpc.list_balances({ 'owner' => '0x5' }).send.fetch('balances', [])` |
 
-- **Batches:** if one call fails, the whole batch fails with the error of the first call that failed, and the other answers are lost. When the program also needs the other answers, send separate calls. A call in a batch has the wire name of the method in every language, such as `getSlot`.
-- **Quotes:** `erpc.swap` quotes only WETH/USDC on Ethereum and WAVAX/USDC on Avalanche. Any other chain, such as Base, has no quotes. For ETH, pass the WETH deployment.
-- **Subscriptions on Solana:** `accountSubscribe` and `transactionSubscribe` have their own methods. For any other subscription, pass the names of its two methods:
+- **Batches:** a call in a batch has the wire name of the method in every language, such as `getSlot`. `send`, or `Batch` in Go, fails with the error of the first call that failed, and the other answers are lost. A call with wrong arguments fails alone on every chain. A method that does not exist fails alone on Solana, Ethereum, Avalanche, and Base. On the other chains, ERPC refuses the whole batch with HTTP 400. It also does so on Ethereum, Avalanche, and Base for a few methods that it does not serve, such as `eth_sign` on Ethereum. When the program also needs the other answers, use the call below, which is new in 0.19.0, or send separate calls:
+
+| Language | The value or the error of each call in a batch |
+| --- | --- |
+| TypeScript | `await erpc.solana.rpc.batch([...]).sendSettled()`, objects with `status` and `value` or `reason` |
+| Rust | `erpc.solana.rpc.batch(vec![...])?.send_settled().await?`, a `Vec<Result<serde_json::Value, ErpcError>>` |
+| Python | `await erpc.solana.rpc.batch([...]).send_settled()`, a list of values and `ErpcError` objects |
+| Go | `client.Solana.RPC.BatchSettled(ctx, calls)`, a `[]erpc.BatchResult` with `Value` and `Err` |
+| Ruby | `erpc.solana.rpc.batch([...]).send_settled`, an array of values and `ERPC::Error` objects |
+
+- **Quotes:** `erpc.swap` quotes only WETH/USDC on Ethereum and WAVAX/USDC on Avalanche. Any other chain, such as Base, has no quotes. `DEX_CHAIN_IDS` is not a list of the chains with quotes: it names the chains of the pool catalog, and the Solana pools there have no quotes. For ETH, pass the WETH deployment.
+- **Subscriptions on Solana:** `accountSubscribe` and `transactionSubscribe` have their own methods, and from 0.19.0 on also `slotSubscribe`, `rootSubscribe`, `logsSubscribe`, `programSubscribe`, and `signatureSubscribe`, which gives the result of one transaction and then ends. For any other, and in an older version, pass the names of its two methods, as in `rawSubscribe('slotsUpdatesSubscribe', [], 'slotsUpdatesUnsubscribe', listener)`:
 
 | Language | The slot updates of Solana |
 | --- | --- |
-| TypeScript | `await erpc.solana.subscriptions.rawSubscribe('slotSubscribe', [], 'slotUnsubscribe', listener)` |
-| Rust | `erpc.solana.subscriptions.raw_subscribe("slotSubscribe", json!([]), "slotUnsubscribe").await?`, then `next::<serde_json::Value>().await?` |
-| Python | `await erpc.solana.subscriptions.raw_subscribe("slotSubscribe", [], "slotUnsubscribe")`, then `async for` |
-| Go | `client.Solana.Subscriptions.RawSubscribe(ctx, "slotSubscribe", []any{}, "slotUnsubscribe")`, then `Next(ctx, &update)` |
-| Ruby | `erpc.solana.subscriptions.raw_subscribe('slotSubscribe', [], 'slotUnsubscribe')`, then `next` |
+| TypeScript | `await erpc.solana.subscriptions.slotSubscribe(listener)` |
+| Rust | `erpc.solana.subscriptions.slot_subscribe().await?`, then `try_next::<SolanaSlotNotification>().await?` |
+| Python | `await erpc.solana.subscriptions.slot_subscribe()`, then `async for` |
+| Go | `client.Solana.Subscriptions.SlotSubscribe(ctx)`, then `Next(ctx, &update)` |
+| Ruby | `erpc.solana.subscriptions.slot_subscribe`, then `next` |
 
-In Rust, `next` keeps waiting after `unsubscribe`, after `close`, and when the connection is lost, so put a time limit on it. When the time passes, call `erpc.close().await` first, and then start every subscription of the client again.
+A subscription ends with its connection, and the client does not subscribe again by itself. After `unsubscribe`, after `close`, and after the result of `signatureSubscribe`, it ends without an error: `async for` in Python and `each` in Ruby stop, and `next` in Ruby raises `StopIteration`. From 0.19.0 on, `try_next` in Rust returns `None` then, and the error of `Next` in Go makes `errors.Is(err, io.EOF)` true. When the connection is lost, all of these give an error. In TypeScript, the promise `closed` of the subscription resolves in every case, and from 0.19.0 on, `lost` is then `true` only if the connection was lost.
+
+In Rust before 0.19.0, `next` never returns when a subscription has ended in any of these ways, so put a time limit on it. In Rust, a program that reads too slowly gets an error for the notifications it missed, and the subscription goes on. From 0.19.0 on, `error.missed_notifications()` returns their number, and `None` for any other error.
 
 ## JSON-RPC errors
 
@@ -100,17 +112,18 @@ An HTTP refusal has a status, and from 0.17.0 on what the endpoint said and how 
 
 The reason and the time to wait can be missing, so check them before you use them, and choose a wait of your own. In Go they are then empty and zero. A timeout has its own error, without a reason. The timeout is 30 seconds unless you set `timeoutMs` in TypeScript, `timeout` in seconds in Python and Ruby, `Timeout` in Go, or `with_timeout` in Rust.
 
-HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account: the key is not an RPC key, it has expired, its IP or origin restriction is not met, or the account has no credits or no verified payment method. The same cause can have a different status, and other words in the reason, on another chain. A WebSocket that cannot connect gives no reason, also when the key is wrong: check the key with an HTTP call. Quotes, swaps, and bridges have errors of their own, such as `SwapQuoteError`, which only in Ruby are subclasses of the common error class.
+HTTP 400 usually means that the chain does not serve the method. HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account: the key is not an RPC key, it has expired, its IP or origin restriction is not met, or the account has no tokens left or no verified payment method. The same cause can have a different status, and other words in the reason, on another chain. From 0.19.0 on, a WebSocket that cannot connect gives these reasons too, and when ERPC refused it, the error has the HTTP status, such as 401 for a wrong key. In TypeScript, the WebSocket class of Node.js and of browsers hides both, so check the key with an HTTP call there. Quotes, swaps, and bridges have errors of their own, such as `SwapQuoteError`, which only in Ruby are subclasses of the common error class.
 
-- **TypeScript:** `ErpcHttpError` has `status`, `reason`, and `retryAfterMs`. `ErpcTransportError` has `reason`.
-- **Rust:** `ErpcError::Http { status }` has only the status. The message of `ErpcError::Transport` says the reason in words.
-- **Python:** `ErpcHttpError` has `status`, `reason`, and `retry_after` in seconds. `ErpcTransportError` has `reason`.
-- **Go:** `*erpc.Error` with the kind `erpc.ErrorHTTP` has `Status`, `Reason`, and `RetryAfter`. With the kind `erpc.ErrorTransport` it has `Reason`.
-- **Ruby:** `ERPC::HttpError` has `status`, `reason`, and `retry_after` in seconds. `ERPC::TransportError` has `reason`.
+- **TypeScript:** `ErpcHttpError` has `status`, `reason`, and `retryAfterMs`. `ErpcTransportError` has `reason`, and from 0.19.0 on `httpStatus` for a refused WebSocket.
+- **Rust:** `ErpcError::Http { status }` has only the status. The message of `ErpcError::Transport` says the reason in words. From 0.19.0 on, `error.http_status()` returns the status of both, and `None` when there is none.
+- **Python:** `ErpcHttpError` has `status`, `reason`, and `retry_after` in seconds. `ErpcTransportError` has `reason`, and from 0.19.0 on `http_status` for a refused WebSocket.
+- **Go:** `*erpc.Error` with the kind `erpc.ErrorHTTP` has `Status`, `Reason`, and `RetryAfter`. With the kind `erpc.ErrorTransport` it has `Reason`, and from 0.19.0 on `Status` for a refused WebSocket.
+- **Ruby:** `ERPC::HttpError` has `status`, `reason`, and `retry_after` in seconds. `ERPC::TransportError` has `reason`, and from 0.19.0 on `http_status` for a refused WebSocket.
 
 ## Methods
 
-- [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits, exceptions, and links to what a call costs
+- [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits and exceptions
+- [Tokens per call](https://erpc.global/en/faq/how-to-start/general.md): what a call costs on each chain, under "How many tokens does each method consume?". No package has these numbers
 
 ## Guides
 

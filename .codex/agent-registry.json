@@ -334,9 +334,7 @@
       {
         "id": "ci-release",
         "exactPaths": [
-          "scripts/release.mjs",
           "scripts/verify-release.mjs",
-          "scripts/release-version.mjs",
           "scripts/verify-release.test.mjs",
           "scripts/oss-public-hosts.txt",
           "docs/RELEASING.md",

@@ -719,12 +719,6 @@ function assertRequestKeys(request) {
   if (!isRecord(request)) swapFail("SWAP_INVALID_ARGUMENT");
   const allowed = new Set(["chainId", "poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId", "amountIn", "freshness"]);
   if (Object.keys(request).some((key) => !allowed.has(key))) swapFail("SWAP_INVALID_ARGUMENT");
-  for (const key of ["chainId", "poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId", "amountIn"]) {
-    if (typeof request[key] !== "string" || request[key].trim() !== request[key] || request[key].length === 0) swapFail("SWAP_INVALID_ARGUMENT");
-  }
-  for (const key of ["poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId"]) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(request[key])) swapFail("SWAP_INVALID_ARGUMENT");
-  }
 }
 
 function normalizeFreshness(value) {
@@ -745,12 +739,17 @@ function normalizeFreshness(value) {
 
 function normalizeQuoteRequest(request) {
   assertRequestKeys(request);
-  const freshness = normalizeFreshness(request.freshness);
-  if (request.amountIn.length > 78 || !UINT256_DECIMAL.test(request.amountIn)) swapFail("SWAP_INVALID_ARGUMENT");
+  if (typeof request.chainId !== "string" || request.chainId.trim() !== request.chainId || request.chainId.length === 0) swapFail("SWAP_INVALID_ARGUMENT");
+  // The catalog has no pool on such a chain, so a caller has no pool ID to pass.
+  if (!ALLOWED_CHAIN_IDS.has(request.chainId)) swapFail("SWAP_UNSUPPORTED_CHAIN");
+  for (const key of ["poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId"]) {
+    if (typeof request[key] !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(request[key])) swapFail("SWAP_INVALID_ARGUMENT");
+  }
+  if (typeof request.amountIn !== "string" || request.amountIn.length > 78 || !UINT256_DECIMAL.test(request.amountIn)) swapFail("SWAP_INVALID_ARGUMENT");
   let amountIn;
   try { amountIn = BigInt(request.amountIn); } catch { swapFail("SWAP_INVALID_ARGUMENT"); }
   if (amountIn <= 0n || amountIn > UINT256_MAX) swapFail("SWAP_INVALID_ARGUMENT");
-  if (!ALLOWED_CHAIN_IDS.has(request.chainId)) swapFail("SWAP_UNSUPPORTED_CHAIN");
+  const freshness = normalizeFreshness(request.freshness);
   const pool = CATALOG.poolDefinitions.find((entry) => entry.poolDefinitionId === request.poolDefinitionId);
   if (!pool) swapFail("SWAP_UNKNOWN_POOL");
   if (pool.chainId !== request.chainId) swapFail("SWAP_CHAIN_MISMATCH");

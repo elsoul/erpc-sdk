@@ -50,6 +50,11 @@ network request.
 A Solana slot is a number. A number from an EVM chain is a hex string: `BigInt(chainId)`
 reads it.
 
+On Solana, Ethereum, and Avalanche, the types of this client leave most results as
+`JsonValue`, so TypeScript does not know that a block has a `number`. The client of
+`createTypedErpcClient` does the same, and its types name the fields. See
+[Named result types](#named-result-types-and-exact-integers).
+
 ## Read known Solana accounts
 
 With the client from the quick start, put your base58 account addresses in
@@ -121,8 +126,9 @@ Every chain has its own setting: `solanaRpc`, `ethereumRpc`, `avalancheCRpc`,
 `kaiaRpc`, `soneiumRpc`, `monadRpc`, `hyperliquidRpc`, `arcRpc`, `robinhoodRpc`,
 `nearRpc`, `tronRpc` with `tronHttp` for the TRON HTTP API, and `suiGrpcWeb`. Only
 Solana, Ethereum, Avalanche, and Base have subscriptions, so only their settings
-take a WebSocket URL. Without an API key, chains you did not set and ERPC REST,
-native, and index services fail locally. The
+take a WebSocket URL. If you leave out `webSocketUrl`, a subscription on that chain fails
+locally with `ErpcNotConfiguredError`. Without an API key, chains you did not set and
+ERPC REST, native, and index services fail in the same way. The
 `RpcEndpointConfig.headers` field applies to direct HTTP requests only; those
 headers are never sent on WSS connections.
 
@@ -158,15 +164,29 @@ try {
 }
 ```
 
+To give one call less time than `timeoutMs`, pass a signal. When its time ends first, the
+call fails with `ErpcAbortedError`:
+
+```ts
+const slot = await erpc.solana.rpc.getSlot().send({ signal: AbortSignal.timeout(2_000) })
+```
+
+- **HTTP 400:** usually the chain does not serve the method. Do not repeat the call. Check the
+  name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md),
+  and then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
   that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has credits and a verified payment method. The same cause can have a
-  different status, and other words in `reason`, on another chain.
-- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError` and
-  no `reason`, also when the key is wrong. To check the key, make an HTTP call with it,
-  such as `getSlot`.
+  and that your account has tokens left and a verified payment method. The same cause can
+  have a different status, and other words in `reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError`. The
+  WebSocket class of Node.js and of browsers does not say why, also when the key is wrong.
+  To check the key, make an HTTP call with it, such as `getSlot`. The class of the `ws`
+  package does say why, and [Subscriptions](#subscriptions) shows how to pass it. With it,
+  from 0.19.0 on, the `httpStatus` of the error is the HTTP status when the endpoint refused
+  the connection, such as 401 for a wrong key. When there was no answer, its `reason` says why.
 - **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not
-  subclasses of `ErpcError`. Check for them too. Their `code` says what is wrong.
+  subclasses of `ErpcError`. Check for them too. Their `code` says what is wrong. From 0.19.0
+  on, the text names the field of a quote request that is not valid.
 
 [Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `reason` and
 says when a request may have arrived.
@@ -183,22 +203,45 @@ const [slot, blockHeight] = await erpc.solana.rpc.batch([
 A call in a batch is an object with the wire name of the method and its parameters, not a
 request such as `getSlot()`. The results are in the order of the calls.
 
-If one call fails, the whole batch fails with the error of the first call that failed.
-You do not get the other answers, and the error does not say which call it was. When you
-also need the other answers, send separate calls:
+For calls in a variable, add `as const`. Without it, TypeScript takes the names of the
+methods for any text, and refuses them:
 
 ```ts
-const results = await Promise.allSettled([
-  erpc.solana.rpc.getSlot().send(),
-  erpc.solana.rpc.getBlockHeight().send(),
-])
+const calls = [
+  { method: 'getSlot', params: [] },
+  { method: 'getBlockHeight', params: [] },
+] as const
+const [slot, blockHeight] = await erpc.solana.rpc.batch(calls).send()
 ```
 
+If one call fails, `send` fails with the error of the first call that failed. You do not
+get the other answers, and the error does not say which call it was. `sendSettled`
+(introduced in 0.19.0) returns the value or the error of each call instead, in the shape of
+`Promise.allSettled`:
+
+```ts
+const [slot, balance] = await erpc.solana.rpc.batch([
+  { method: 'getSlot', params: [] },
+  { method: 'getBalance', params: ['not an address'] },
+]).sendSettled()
+
+if (slot.status === 'fulfilled') console.log('Slot', slot.value)
+if (balance.status === 'rejected') console.error('No balance:', balance.reason.message)
+```
+
+`reason` is the `ErpcError` of that call. `sendSettled` itself fails only when the request
+as a whole fails, for example with an HTTP error or a time-out.
+
 Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
-The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
-mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
-in a namespace without batches, such as `erpc.solana.leaders`. At run time it does not
-check the method names in a batch; the TypeScript types do.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch
+that mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a
+batch in a namespace without batches, such as `erpc.solana.leaders`. At run time it does
+not check the method names in a batch; the TypeScript types do.
+
+A call with wrong arguments fails alone on every chain. A method that does not exist fails
+alone on Solana, Ethereum, Avalanche, and Base. On the other chains, ERPC refuses the whole
+batch with HTTP 400. It also does so on Ethereum, Avalanche, and Base for a few methods that
+it does not serve, such as `eth_sign` on Ethereum.
 
 ## A program that reads one chain
 
@@ -211,13 +254,13 @@ import { createErpcSolanaClient } from '@elsoul/erpc-sdk'
 
 const solana = createErpcSolanaClient({ apiKey: process.env.ERPC_API_KEY! })
 const slot = await solana.rpc.getSlot().send()
-solana.subscriptions.close()
+solana.close() // from 0.19.0 on; before that, solana.subscriptions.close()
 ```
 
-The client is the `solana` part of `createTypedErpcClient`: the settings, the methods,
-and the errors are the same. `createErpcEthereumClient` and `createErpcAvalancheClient`
-are the other two. In a minified program each of them is about 10 KB after gzip, and
-`createErpcClient` is about 50 KB.
+The client is the `solana` part of `createTypedErpcClient`, with a `close` of its own: the
+settings, the methods, and the errors are the same. `createErpcEthereumClient` and
+`createErpcAvalancheClient` are the other two. In a minified program each of them is about
+11 KB after gzip, and `createErpcClient` is about 50 KB.
 
 Create a client once and use it for every call. It opens a WebSocket only at the first
 subscription.
@@ -468,7 +511,8 @@ const pool = pools.ethereum.UNISWAP_V2_USDC_WETH
 
 Two pools have quotes: `pools.ethereum.UNISWAP_V2_USDC_WETH` and
 `pools.avalancheC.LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
-only. `DEX_CHAIN_IDS` has the chains of the catalog. On any other chain, such as Base, a
+only. `DEX_CHAIN_IDS` names the chains of the catalog. It is not a list of the chains with
+quotes: the Solana pools there have none. On a chain that it does not name, such as Base, a
 quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
 `tokens.ethereum.ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
 
@@ -629,6 +673,11 @@ an explicit standalone EURC/native-USDC adapter with optional external provider
 dependencies and configured source-RPC requirements, while normal swaps
 continue to use configured RPC and local logic.
 
+The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
+the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
+directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
+USDC builds worked in both directions.
+
 ## Namespaces
 
 | Namespace | Purpose |
@@ -658,7 +707,11 @@ continue to use configured RPC and local logic.
 
 The package exports the method names of each chain, such as `SOLANA_RPC_METHODS` and
 `BASE_RPC_METHODS`, so `BASE_RPC_METHODS.includes('eth_getLogs')` says whether Base has a
-method. [Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
+method. The lists have the wire names. The client has names of its own for Bitcoin, NEAR, Sui,
+and the native APIs of Avalanche: its `getBlockCount` for Bitcoin is `getblockcount` in the list.
+Ethereum and Avalanche C-Chain have two lists each, so look in both: `ETHEREUM_RPC_METHODS`,
+and `ETHEREUM_EXTRA_RPC_METHODS` or `AVALANCHE_EXTRA_RPC_METHODS`.
+[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
 has the names of the lists and links to what a call costs.
 
 `avalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
@@ -696,10 +749,7 @@ const heads = await erpc.ethereum.subscriptions.subscribe(
   'newHeads',
   (header) => console.log(header),
 )
-const slots = await erpc.solana.subscriptions.rawSubscribe(
-  'slotSubscribe',
-  [],
-  'slotUnsubscribe',
+const slots = await erpc.solana.subscriptions.slotSubscribe(
   (update) => console.log(update), // { slot: 434500002, parent: 434500001, root: 434499970 }
 )
 
@@ -709,13 +759,102 @@ await slots.unsubscribe()
 erpc.close()
 ```
 
-Solana has `accountSubscribe` and `transactionSubscribe`. For any other Solana
-subscription, call `rawSubscribe` with the names of its two methods, as above. This needs
-Node.js 22 or later, or a WebSocket class in the `webSocket` setting.
+`erpc.close()` ends the WebSocket connections and every subscription. HTTP calls still work
+after it. So does a new subscription, which opens a new connection: call `close` again when
+you no longer need it.
+
+Until `unsubscribe` or `close`, notifications keep arriving even when your program does not
+read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+
+Subscriptions need Node.js 22 or later, or a WebSocket class in the `webSocket` setting, such
+as that of the `ws` package. The class of `ws` works as it is, but its types name events of
+their own, so it needs a cast:
+
+```ts
+import { createErpcClient } from '@elsoul/erpc-sdk'
+import WebSocket from 'ws' // npm install ws @types/ws
+
+const erpc = createErpcClient({
+  apiKey: process.env.ERPC_API_KEY!,
+  webSocket: WebSocket as never,
+})
+```
 
 A subscription ends with its connection, and the client does not subscribe again by
 itself. `heads.closed` is a promise that resolves when the subscription ends: after
-`unsubscribe`, after `close`, or when the connection is lost.
+`unsubscribe`, after `close`, or when the connection is lost. From 0.19.0 on, `heads.lost` is
+then `true` only if the connection was lost, so that you know whether to subscribe again.
+
+To wait for one notification, wait for `closed` too. If the subscription ends first, no
+notification comes:
+
+```ts
+let next = (_slot: number) => {}
+const updates = await erpc.solana.subscriptions.slotSubscribe(({ slot }) => next(slot))
+
+const slot = await Promise.race([
+  new Promise<number>((resolve) => { next = resolve }),
+  updates.closed,
+])
+if (slot !== undefined) console.log('Slot', slot)
+else console.error(updates.lost ? 'The connection was lost' : 'The subscription has ended')
+await updates.unsubscribe()
+```
+
+Solana has `accountSubscribe` and `transactionSubscribe`, and from 0.19.0 on
+`programSubscribe`, `logsSubscribe`, `signatureSubscribe`, `slotSubscribe`, and
+`rootSubscribe`.
+
+`logsSubscribe` takes `'all'`, `'allWithVotes'`, or `{ mentions: [address] }` for the
+transactions that mention an address. `programSubscribe` takes the address of a program. Its
+options have the filters of `getProgramAccounts`, such as these for the token accounts of one
+mint:
+
+```ts
+const logs = await erpc.solana.subscriptions.logsSubscribe(
+  { mentions: [address] },
+  ({ value }) => console.log(value.signature, value.logs),
+  { commitment: 'confirmed' },
+)
+const tokenAccounts = await erpc.solana.subscriptions.programSubscribe(
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  ({ value }) => console.log(value.pubkey, value.account.lamports),
+  {
+    commitment: 'confirmed',
+    encoding: 'base64',
+    filters: [{ dataSize: 165 }, { memcmp: { offset: 0, bytes: mint } }],
+  },
+)
+```
+
+`signatureSubscribe` gives the result of one transaction, and then the subscription ends by
+itself. A transaction that is never processed has no result, so set a limit:
+
+```ts
+const confirmation = await erpc.solana.subscriptions.signatureSubscribe(
+  signature,
+  ({ value }) => console.log(value.err === null ? 'Succeeded' : value.err),
+)
+const limit = setTimeout(() => erpc.close(), 60_000)
+await confirmation.closed
+clearTimeout(limit)
+```
+
+The listeners of `accountSubscribe` and `transactionSubscribe` get `unknown` until you name a
+type. From 0.19.0 on, the package has one for accounts:
+
+```ts
+import type { SolanaAccountNotification } from '@elsoul/erpc-sdk'
+
+const account = await erpc.solana.subscriptions.accountSubscribe(
+  address,
+  ({ value }: SolanaAccountNotification) => console.log(value.lamports),
+  { commitment: 'confirmed', encoding: 'base64' },
+)
+```
+
+For any other Solana subscription, call `rawSubscribe` with the names of its two methods,
+such as `rawSubscribe('slotsUpdatesSubscribe', [], 'slotsUpdatesUnsubscribe', listener)`.
 
 ## Account data
 

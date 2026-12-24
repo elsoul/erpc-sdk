@@ -43,32 +43,25 @@ func isOpaqueID(value string) bool {
 }
 
 func normalizeSwapRequest(request ExactInputQuoteRequest) (normalizedSwapRequest, error) {
-	for _, value := range []string{
-		request.ChainID,
-		request.PoolDefinitionID,
-		request.InputTokenDeploymentID,
-		request.OutputTokenDeploymentID,
-		request.AmountIn,
-	} {
-		if value == "" || strings.TrimSpace(value) != value {
-			return normalizedSwapRequest{}, swapDomainError(SwapQuoteInvalidArgument)
-		}
+	switch {
+	case request.ChainID == "" || strings.TrimSpace(request.ChainID) != request.ChainID:
+		return normalizedSwapRequest{}, errSwapChainID
+	case !isKnownDexChain(request.ChainID): // Such a chain has no pool to name either.
+		return normalizedSwapRequest{}, swapDomainError(SwapQuoteUnsupportedChain)
+	case !isOpaqueID(request.PoolDefinitionID):
+		return normalizedSwapRequest{}, errSwapPool
+	case !isOpaqueID(request.InputTokenDeploymentID):
+		return normalizedSwapRequest{}, errSwapInputToken
+	case !isOpaqueID(request.OutputTokenDeploymentID):
+		return normalizedSwapRequest{}, errSwapOutputToken
 	}
-	for _, value := range []string{request.PoolDefinitionID, request.InputTokenDeploymentID, request.OutputTokenDeploymentID} {
-		if !isOpaqueID(value) {
-			return normalizedSwapRequest{}, swapDomainError(SwapQuoteInvalidArgument)
-		}
+	amountIn, err := parsePositiveUint256(request.AmountIn, errSwapAmountIn)
+	if err != nil {
+		return normalizedSwapRequest{}, err
 	}
 	freshness, err := normalizeSwapFreshness(request.Freshness)
 	if err != nil {
 		return normalizedSwapRequest{}, err
-	}
-	amountIn, err := parsePositiveUint256(request.AmountIn, swapDomainError(SwapQuoteInvalidArgument))
-	if err != nil {
-		return normalizedSwapRequest{}, err
-	}
-	if !isKnownDexChain(request.ChainID) {
-		return normalizedSwapRequest{}, swapDomainError(SwapQuoteUnsupportedChain)
 	}
 	pool, ok := GetPoolDefinition(request.PoolDefinitionID)
 	if !ok {
@@ -140,19 +133,19 @@ func normalizeSwapFreshness(value *SwapFreshness) (normalizedFreshness, error) {
 	}
 	if value.MaxBlockAgeSeconds != nil {
 		if *value.MaxBlockAgeSeconds > 86400 {
-			return normalizedFreshness{}, swapDomainError(SwapQuoteInvalidArgument)
+			return normalizedFreshness{}, errSwapBlockAge
 		}
 		result.maxBlockAgeSeconds = *value.MaxBlockAgeSeconds
 	}
 	if value.MaxBlockLag != nil {
 		if *value.MaxBlockLag > 1024 {
-			return normalizedFreshness{}, swapDomainError(SwapQuoteInvalidArgument)
+			return normalizedFreshness{}, errSwapBlockLag
 		}
 		result.maxBlockLag = *value.MaxBlockLag
 	}
 	if value.MaxClockSkewSeconds != nil {
 		if *value.MaxClockSkewSeconds > 300 {
-			return normalizedFreshness{}, swapDomainError(SwapQuoteInvalidArgument)
+			return normalizedFreshness{}, errSwapClockSkew
 		}
 		result.maxClockSkewSeconds = *value.MaxClockSkewSeconds
 	}

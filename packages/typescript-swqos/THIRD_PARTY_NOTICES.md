@@ -82,11 +82,10 @@ package uses it under MIT, or under Apache-2.0 where MIT is not offered. A
 crate declared as `Apache-2.0 AND ISC` is under both. The crates are grouped by
 the licence they are used under.
 
-### MIT (108)
+### MIT (106)
 
 | Crate | Version | Declared licence | Copyright |
 | --- | --- | --- | --- |
-| [`async-stream`](https://crates.io/crates/async-stream/0.3.6) | 0.3.6 | MIT | 2019 Carl Lerche; 2018 David Tolnay |
 | [`atomic-waker`](https://crates.io/crates/atomic-waker/1.1.2) | 1.1.2 | Apache-2.0 OR MIT | 2016 Alex Crichton; 2017 The Tokio Authors |
 | [`base64`](https://crates.io/crates/base64/0.22.1) | 0.22.1 | MIT OR Apache-2.0 | 2015 Alice Maz |
 | [`bitflags`](https://crates.io/crates/bitflags/2.13.2) | 2.13.2 | MIT OR Apache-2.0 | 2014 The Rust Project Developers |
@@ -104,7 +103,6 @@ the licence they are used under.
 | [`form_urlencoded`](https://crates.io/crates/form_urlencoded/1.2.3) | 1.2.3 | MIT OR Apache-2.0 | 2013-2016 The rust-url developers |
 | [`futures-channel`](https://crates.io/crates/futures-channel/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |
 | [`futures-core`](https://crates.io/crates/futures-core/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |
-| [`futures-io`](https://crates.io/crates/futures-io/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |
 | [`futures-sink`](https://crates.io/crates/futures-sink/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |
 | [`futures-task`](https://crates.io/crates/futures-task/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |
 | [`futures-util`](https://crates.io/crates/futures-util/0.3.31) | 0.3.31 | MIT OR Apache-2.0 | 2016 Alex Crichton; 2017 The Tokio Authors |

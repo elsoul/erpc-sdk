@@ -34,6 +34,18 @@ class FakeHttpAdapter
   end
 end
 
+# An object of the caller's own class in the place of a configuration or a call. It has the
+# methods of the object that it wraps, but `respond_to?` does not say so.
+class CallForwarder
+  def initialize(object)
+    @object = object
+  end
+
+  def method_missing(name, ...)
+    @object.public_send(name, ...)
+  end
+end
+
 class FakeWebSocketTransport
   attr_reader :calls, :listeners
 

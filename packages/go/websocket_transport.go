@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -32,11 +33,18 @@ type wsResult struct {
 	err   error
 }
 
-// subscriptionBuffer is how many notifications of one subscription wait to be read.
-const subscriptionBuffer = 256
+// wsPending is a request that waits for its answer.
+type wsPending struct {
+	reply  chan wsResult
+	after  uint64            // the number of the last notification before the request
+	starts *subscriptionFeed // if set, the answer is the ID of this subscription
+	ends   *subscriptionFeed // if set, the answer true ends this subscription
+	undo   string            // if set, the program gave up, and this method ends what the answer names
+}
 
 type webSocketTransport struct {
 	connectionURL        hidden[*url.URL]
+	login                hidden[http.Header] // for a connectionURL with a user name
 	publicEndpoint       hidden[string]
 	credential           hidden[string]
 	timeout              time.Duration
@@ -45,17 +53,30 @@ type webSocketTransport struct {
 	redactionVariants    hidden[[]string]
 	nextID               atomic.Uint64
 
-	mu            sync.Mutex
-	writeMu       sync.Mutex
-	conn          *websocket.Conn
-	pending       map[uint64]chan wsResult
-	subscriptions map[string]chan json.RawMessage
-	orphans       map[string][]json.RawMessage
+	mu       sync.Mutex
+	writeMu  sync.Mutex
+	conn     *websocket.Conn
+	closed   *websocket.Conn // the connection that close ends
+	pending  map[uint64]wsPending
+	starting int // how many subscriptions wait for their ID
+	// feeds holds the active subscriptions by ID. A Solana node can give equal subscriptions
+	// of one connection the same ID, and then sends a notification once.
+	feeds map[string]map[*subscriptionFeed]bool
+	// abandoned holds the subscriptions that the node has and the program does not have: the
+	// method that ends each one, by ID.
+	abandoned map[string]string
+	// early holds the last notifications that arrived while a subscription waited for its ID.
+	early   []earlyNotification
+	arrived uint64 // the number of the last one
+	// connecting has the functions that end the calls that connect.
+	connecting map[*context.CancelCauseFunc]bool
 }
 
-func newWebSocketTransport(connectionURL *url.URL, timeout time.Duration) *webSocketTransport {
+func newWebSocketTransport(connectionURL *url.URL, config resolvedConfig) *webSocketTransport {
 	credential := connectionURL.Query().Get("api-key")
-	return newConfiguredWebSocketTransport(connectionURL, timeout, credential, false, nil, "")
+	transport := newConfiguredWebSocketTransport(connectionURL, config.timeout, credential, false, nil, "")
+	transport.login = hide(loginHeader(connectionURL, config.headers))
+	return transport
 }
 
 func newDirectWebSocketTransport(endpoint *resolvedRPCEndpointConfig, timeout time.Duration, namespace string) *webSocketTransport {
@@ -80,16 +101,13 @@ func newConfiguredWebSocketTransport(
 	redactionVariants hidden[[]string],
 	unavailableNamespace string,
 ) *webSocketTransport {
-	public := *connectionURL
-	public.RawQuery = ""
-	public.ForceQuery = false
-	public.Fragment = ""
 	return &webSocketTransport{
-		connectionURL: hide(cloneURL(connectionURL)), publicEndpoint: hide(public.String()), credential: hide(credential),
+		connectionURL: hide(cloneURL(connectionURL)), publicEndpoint: hide(publicEndpointURL(connectionURL)), credential: hide(credential),
 		timeout: timeout, direct: direct, unavailableNamespace: unavailableNamespace,
 		redactionVariants: redactionVariants,
-		pending:           make(map[uint64]chan wsResult), subscriptions: make(map[string]chan json.RawMessage),
-		orphans: make(map[string][]json.RawMessage),
+		connecting:        make(map[*context.CancelCauseFunc]bool),
+		pending:           make(map[uint64]wsPending),
+		feeds:             make(map[string]map[*subscriptionFeed]bool),
 	}
 }
 
@@ -110,60 +128,55 @@ func (t *webSocketTransport) String() string {
 
 func (t *webSocketTransport) GoString() string { return t.String() }
 
-func (t *webSocketTransport) ensureConnection(ctx context.Context) (*websocket.Conn, error) {
-	if t.unavailableNamespace != "" {
-		return nil, notConfiguredError(t.unavailableNamespace)
-	}
-	t.mu.Lock()
-	if t.conn != nil {
-		conn := t.conn
-		t.mu.Unlock()
-		return conn, nil
-	}
-	t.mu.Unlock()
-	dialContext, cancel := context.WithTimeout(ctx, t.timeout)
-	defer cancel()
-	conn, _, err := websocket.DefaultDialer.DialContext(dialContext, t.connectionURL.get().String(), nil)
-	if err != nil {
-		return nil, sdkError(ErrorTransport, "unable to connect to ERPC WebSocket")
-	}
-	t.mu.Lock()
-	if t.conn != nil {
-		existing := t.conn
-		t.mu.Unlock()
-		_ = conn.Close()
-		return existing, nil
-	}
-	t.conn = conn
-	t.mu.Unlock()
-	go t.readLoop(conn)
-	return conn, nil
+func (t *webSocketTransport) request(ctx context.Context, method string, params any, result any) error {
+	return t.send(ctx, method, params, result, wsPending{})
 }
 
-func (t *webSocketTransport) request(ctx context.Context, method string, params any, result any) error {
-	conn, err := t.ensureConnection(ctx)
-	if err != nil {
-		return err
+// send decodes the answer to a request into result. A request that ends a subscription goes
+// only to the connection of that subscription, because the next one uses the IDs again. If
+// the subscription has ended, send sends nothing, and returns errSubscriptionEnded.
+func (t *webSocketTransport) send(ctx context.Context, method string, params, result any, pending wsPending) error {
+	if pending.ends == nil {
+		if err := t.ensureConnection(ctx); err != nil {
+			return err
+		}
 	}
 	id := t.nextID.Add(1)
-	reply := make(chan wsResult, 1)
+	pending.reply = make(chan wsResult, 1)
 	t.mu.Lock()
-	t.pending[id] = reply
+	if pending.ends != nil && t.leave(pending.ends) {
+		t.mu.Unlock()
+		return errSubscriptionEnded
+	}
+	conn := t.conn
+	if conn == nil { // It was lost just now, so no answer would come.
+		t.mu.Unlock()
+		return sdkError(ErrorTransport, "unable to send ERPC WebSocket request")
+	}
+	pending.after = t.arrived
+	t.pending[id] = pending
+	if pending.starts != nil {
+		t.starting++
+	}
 	t.mu.Unlock()
 	request := wireRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}
 	t.writeMu.Lock()
-	err = conn.WriteJSON(request)
+	err := conn.WriteJSON(request)
 	t.writeMu.Unlock()
 	if err != nil {
 		t.mu.Lock()
-		delete(t.pending, id)
+		t.forget(id)
+		closing := t.closed == conn
 		t.mu.Unlock()
+		if closing && pending.ends != nil {
+			return errSubscriptionEnded // close ends it in this moment.
+		}
 		return sdkError(ErrorTransport, "unable to send ERPC WebSocket request")
 	}
 	waitContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
 	select {
-	case response, ok := <-reply:
+	case response, ok := <-pending.reply:
 		if !ok {
 			return sdkError(ErrorTransport, "ERPC WebSocket connection closed")
 		}
@@ -176,14 +189,33 @@ func (t *webSocketTransport) request(ctx context.Context, method string, params 
 		return nil
 	case <-waitContext.Done():
 		t.mu.Lock()
-		delete(t.pending, id)
+		// The answer to Unsubscribe still counts. The answer to a request to subscribe tells
+		// what to end.
+		if pending.ends == nil && t.forget(id).starts != nil {
+			t.pending[id] = wsPending{reply: pending.reply, undo: pending.starts.unsubscribeMethod}
+		}
 		t.mu.Unlock()
 		return waitContext.Err()
 	}
 }
 
+// forget removes a request, and returns it. The caller holds t.mu.
+func (t *webSocketTransport) forget(id uint64) wsPending {
+	pending := t.pending[id]
+	delete(t.pending, id)
+	if pending.starts != nil {
+		t.starting--
+		t.endAbandoned()
+	}
+	return pending
+}
+
 func (t *webSocketTransport) readLoop(conn *websocket.Conn) {
-	defer t.connectionClosed(conn)
+	defer func() {
+		if lost := t.connectionClosed(conn); lost {
+			_ = conn.Close()
+		}
+	}()
 	for {
 		_, message, err := conn.ReadMessage()
 		if err != nil {
@@ -198,12 +230,12 @@ func (t *webSocketTransport) readLoop(conn *websocket.Conn) {
 			values = []json.RawMessage{message}
 		}
 		for _, value := range values {
-			t.dispatch(value)
+			t.dispatch(conn, value)
 		}
 	}
 }
 
-func (t *webSocketTransport) dispatch(value json.RawMessage) {
+func (t *webSocketTransport) dispatch(conn *websocket.Conn, value json.RawMessage) {
 	var envelope struct {
 		ID     *uint64         `json:"id"`
 		Result json.RawMessage `json:"result"`
@@ -218,43 +250,36 @@ func (t *webSocketTransport) dispatch(value json.RawMessage) {
 	}
 	if envelope.ID != nil {
 		t.mu.Lock()
-		reply := t.pending[*envelope.ID]
-		delete(t.pending, *envelope.ID)
+		pending := t.forget(*envelope.ID)
+		switch {
+		case envelope.Error != nil || envelope.Result == nil:
+		case pending.starts != nil:
+			t.register(string(envelope.Result), pending.starts, pending.after)
+		case pending.undo != "":
+			t.abandon(string(envelope.Result), pending.undo)
+		case pending.ends != nil && string(envelope.Result) == "true":
+			t.stop(pending.ends.key)
+		}
 		t.mu.Unlock()
-		if reply == nil {
+		if pending.reply == nil {
 			return
 		}
 		if envelope.Error != nil {
-			reply <- wsResult{err: t.rpcError(envelope.Error)}
+			pending.reply <- wsResult{err: t.rpcError(envelope.Error)}
 		} else {
-			reply <- wsResult{value: envelope.Result}
+			pending.reply <- wsResult{value: envelope.Result}
 		}
 		return
 	}
-	if envelope.Params == nil {
-		return
+	if envelope.Params != nil {
+		t.notify(conn, string(envelope.Params.Subscription), envelope.Params.Result)
 	}
-	key := string(envelope.Params.Subscription)
-	t.mu.Lock()
-	channel := t.subscriptions[key]
-	if channel == nil {
-		if len(t.orphans[key]) < subscriptionBuffer {
-			t.orphans[key] = append(t.orphans[key], envelope.Params.Result)
-		}
-		t.mu.Unlock()
-		return
-	}
-	select {
-	case channel <- envelope.Params.Result:
-	default:
-	}
-	t.mu.Unlock()
 }
 
 func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
 	variants := t.redactionVariants.get()
 	if !t.direct {
-		variants = hostedRedactionVariants(t.credential.get(), nil, t.connectionURL.get())
+		variants = hostedRedactionVariants(t.credential.get(), t.login.get(), t.connectionURL.get())
 	}
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,
@@ -263,64 +288,49 @@ func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
 	}
 }
 
-func (t *webSocketTransport) register(id json.RawMessage) chan json.RawMessage {
-	channel := make(chan json.RawMessage, subscriptionBuffer)
-	key := string(id)
+// connectionClosed ends what uses a connection. It returns whether the connection was lost,
+// and its socket is then still open. Otherwise close ends the socket, and it returns an
+// error if another one does so too.
+func (t *webSocketTransport) connectionClosed(conn *websocket.Conn) (lost bool) {
 	t.mu.Lock()
-	t.subscriptions[key] = channel
-	orphans := t.orphans[key]
-	delete(t.orphans, key)
-	for _, value := range orphans {
-		select {
-		case channel <- value:
-		default:
-		}
-	}
-	t.mu.Unlock()
-	return channel
-}
-
-func (t *webSocketTransport) unregister(id json.RawMessage) {
-	t.mu.Lock()
-	channel := t.subscriptions[string(id)]
-	delete(t.subscriptions, string(id))
-	delete(t.orphans, string(id))
-	t.mu.Unlock()
-	if channel != nil {
-		close(channel)
-	}
-}
-
-func (t *webSocketTransport) connectionClosed(conn *websocket.Conn) {
-	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.conn != conn {
-		t.mu.Unlock()
-		return
+		return false
 	}
 	t.conn = nil
-	for id, reply := range t.pending {
-		close(reply)
-		delete(t.pending, id)
+	lost = t.closed != conn
+	end := errSubscriptionEnded
+	if lost {
+		end = newSubscriptionEnd()
 	}
-	for id, channel := range t.subscriptions {
-		close(channel)
-		delete(t.subscriptions, id)
+	for _, equal := range t.feeds {
+		for feed := range equal {
+			t.remove(feed, end)
+		}
 	}
-	t.orphans = make(map[string][]json.RawMessage)
-	t.mu.Unlock()
+	t.abandoned = nil
+	for id, pending := range t.pending {
+		close(pending.reply)
+		t.forget(id)
+	}
+	t.early = nil
+	return lost
 }
 
 func (t *webSocketTransport) close() error {
 	t.mu.Lock()
+	for end := range t.connecting {
+		(*end)(errConnectClosed)
+	}
 	conn := t.conn
+	t.closed = conn
 	t.mu.Unlock()
 	if conn == nil {
 		return nil
 	}
-	t.writeMu.Lock()
+	// A request that cannot be written holds writeMu until the socket is closed.
 	err := conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
 	closeErr := conn.Close()
-	t.writeMu.Unlock()
 	t.connectionClosed(conn)
 	if err != nil {
 		return sdkError(ErrorTransport, "unable to close ERPC WebSocket")

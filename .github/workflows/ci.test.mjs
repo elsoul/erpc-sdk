@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const workflow = readFileSync(new URL('./ci.yml', import.meta.url), 'utf8')
 function job(name) {
@@ -15,7 +17,7 @@ function script(name, step) {
   const content = job(name)
   const start = content.indexOf(`      - name: ${step}\n`)
   assert.notEqual(start, -1)
-  const section = content.slice(start).split(/\n      - /)[0]
+  const section = `${content.slice(start).split(/\n      - /)[0]}\n`
   const match = section.match(/\n        run: \|\n((?:          .*\n|\n)+)/)
   assert.ok(match, `missing shell for ${step}`)
   return match[1].replace(/^          /gm, '')
@@ -76,6 +78,54 @@ test('required aggregator waits for typescript-swqos', () => {
     }).status
   assert.equal(run('success'), 0)
   for (const result of ['failure', 'cancelled', 'skipped']) assert.notEqual(run(result), 0)
+})
+
+test('Python is also tested with the oldest dependencies that its package allows', () => {
+  const project = readFileSync(new URL('../../packages/python/pyproject.toml', import.meta.url), 'utf8')
+  const dependencies = project.match(/^dependencies = \[\n([\s\S]*?)^\]$/m)[1]
+  const oldest = [...dependencies.matchAll(/"([\w-]+)>=([\d.]+)/g)].map((bound) => `${bound[1]}==${bound[2]}`)
+  const shell = script('python', 'Test HTTP, WebSocket, and logs with the oldest dependencies')
+  const [, python, installed] = shell.match(/^(\S+) -m pip install \S+ (.+)$/m)
+  assert.deepEqual(installed.split(' '), oldest)
+  assert.notEqual(python, 'python')
+  assert.ok(shell.includes(`\n${python} -m pytest `), 'the tests run where the oldest dependencies are')
+})
+
+test('a Rust toolchain that is only half there is removed and installed once more', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'erpc-ci-rust-'))
+  try {
+    // Stands in for rustup. A call that starts with BROKEN fails in the first FAILURES installations.
+    const rustup = `#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+[ "$(grep -c '^toolchain install' "$CALLS")" -gt "$FAILURES" ] || [[ "$*" != "$BROKEN"* ]]`
+    writeFileSync(join(dir, 'rustup'), rustup, { mode: 0o755 })
+    const CALLS = join(dir, 'calls')
+    const run = (shell, BROKEN, FAILURES) => {
+      writeFileSync(CALLS, '')
+      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS, BROKEN, FAILURES }
+      const { status } = spawnSync('bash', ['-e', '-c', shell], { env })
+      const calls = readFileSync(CALLS, 'utf8').match(/^(toolchain \w+|default)/gm)
+      return { ok: status === 0, calls: calls.join(', ') }
+    }
+    const steps = [
+      ['catalog', 'Install the pinned Rust toolchain for catalog render checks'],
+      ['typescript-swqos', 'Install the minimum supported Rust toolchain'],
+      ['rust', 'Install the minimum supported Rust toolchain'],
+    ]
+    assert.equal(workflow.match(/rustup toolchain install/g).length, steps.length)
+    const twice = 'toolchain install, toolchain uninstall, toolchain install'
+    for (const [name, step] of steps) {
+      const shell = script(name, step)
+      assert.deepEqual(run(shell, 'run', '0'), { ok: true, calls: 'toolchain install, default' })
+      const tools = ['rustc', 'cargo', 'rustfmt', 'cargo-clippy'].map((tool) => `run 1.85.0 ${tool} `)
+      for (const broken of ['toolchain install', ...tools]) {
+        assert.deepEqual(run(shell, broken, '1'), { ok: true, calls: `${twice}, default` })
+        assert.deepEqual(run(shell, broken, '2'), { ok: false, calls: twice })
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the public workflow has no repository-visibility branch and single-label runners are GitHub-hosted', () => {

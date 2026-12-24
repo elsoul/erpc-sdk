@@ -2,6 +2,7 @@ import {
   connectHttp,
   connectWebSocket,
   resolveChainConfig,
+  withClose,
   type ChainClientConfig,
   type ConnectionSettings,
 } from './client/transports'
@@ -40,15 +41,16 @@ export const connectSolana = (
 
 /**
  * Creates the `solana` part of `createTypedErpcClient` alone. A bundler then leaves
- * the code of the other chains out of the program.
+ * the code of the other chains out of the program. `close` ends the WebSocket connection.
  */
 export const createErpcSolanaClient = (
   config: ErpcSolanaClientConfig,
-): TypedErpcSolanaClient => {
+): TypedErpcSolanaClient & { close(): void } => {
   const { direct, hosted, settings } = resolveChainConfig(
     config,
-    ['solanaRpc', config.solanaRpc],
-    ['endpoint', config.endpoint ?? DEFAULT_ENDPOINT],
+    'solanaRpc',
+    'endpoint',
+    DEFAULT_ENDPOINT,
   )
-  return connectSolana(settings, direct, hosted) as TypedErpcSolanaClient
+  return withClose(connectSolana(settings, direct, hosted) as TypedErpcSolanaClient)
 }

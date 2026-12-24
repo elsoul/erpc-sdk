@@ -23,14 +23,29 @@ module ERPC
     :subscriptions,
     keyword_init: true
   )
+  [SolanaClient, EthereumClient, AvalancheIndexClient, AvalancheClient].each { |client| client.include(ChainClient) }
 
   class Client
     attr_reader :solana, :ethereum, :avalanche, :account, :usage, :swap,
                 :bitcoin, :base, :arbitrum, :polygon, :bsc, :optimism, :kaia,
                 :soneium, :monad, :hyperliquid, :arc, :robinhood, :tron, :near, :sui
 
+    # Takes a ClientConfig, or its options: `ERPC::Client.new(api_key: "…", timeout: 10)`.
+    def self.new(*config, **options)
+      # A subclass with its own `initialize` gets what the caller passes.
+      return super if instance_method(:initialize).owner != Client
+
+      if config.any?(NO_CONFIG)
+        raise ConfigError, "pass the key by name: ERPC::Client.new(api_key: ENV.fetch(\"ERPC_API_KEY\")); #{RPC_KEY_HELP}"
+      end
+      return super unless config.empty?
+
+      own = options.slice(:http_adapter, :websocket_factory)
+      super(ClientConfig.new(**options.except(*own.keys)), **own)
+    end
+
     def initialize(config, http_adapter: nil, websocket_factory: nil)
-      adapter = http_adapter || NetHttpAdapter.new
+      adapter = http_adapter || (@own_adapter = NetHttpAdapter.new(keep_open: [config.endpoint, *DEFAULT_ENDPOINTS]))
       transports = ClientTransports.new(config, adapter, websocket_factory)
 
       @solana = SolanaClient.new(
@@ -186,17 +201,17 @@ module ERPC
         @near = nil
         @sui = nil
       end
-      @closed = false
     end
 
+    # Ends the subscriptions and the idle connections. An HTTP call still works after it, but a new
+    # subscription does not. Waits for the block of a subscription that runs in another thread, at most
+    # a second.
     def close
-      return if @closed
-
-      @closed = true
       solana.subscriptions.close
       ethereum.subscriptions.close
       avalanche.subscriptions.close
       base&.subscriptions&.close
+      @own_adapter&.close
       nil
     end
 
@@ -217,12 +232,17 @@ module ERPC
     attr_reader :catalog, :credit, :resources, :usage
 
     def initialize(config, http_adapter: nil)
+      if NO_CONFIG === config
+        raise ConfigError, "pass the key in a configuration: ERPC::CloudClient.new(ERPC::CloudClientConfig.new(" \
+                           "access_token: ENV.fetch(\"ERPC_ACCOUNT_KEY\"))); #{ACCESS_TOKEN_HELP}"
+      end
+
       transport = RestTransport.new(
         credential: config.access_token,
         endpoint: config.endpoint,
         headers: config.headers,
         timeout: config.timeout,
-        adapter: http_adapter || NetHttpAdapter.new
+        adapter: http_adapter || (@own_adapter = NetHttpAdapter.new(keep_open: [config.endpoint]))
       )
       @catalog = CloudCatalogClient.new(transport)
       @credit = CloudCreditClient.new(transport)
@@ -231,6 +251,7 @@ module ERPC
     end
 
     def close
+      @own_adapter&.close
       nil
     end
   end

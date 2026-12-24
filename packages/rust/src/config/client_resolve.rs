@@ -86,7 +86,12 @@ impl TryFrom<ErpcClientConfig> for ResolvedErpcClientConfig {
             && config.tron_http.is_none()
             && config.sui_grpc_web.is_none()
         {
-            return Err(ErpcError::Config("api_key must not be empty".to_owned()));
+            return Err(ErpcError::Config(
+                "api_key must not be empty; create an RPC key at \
+                 https://dashboard.erpc.global/en/user/settings/rpc-keys, or set the endpoint of \
+                 your own node, such as solana_rpc"
+                    .to_owned(),
+            ));
         }
         if config.timeout.is_zero() {
             return Err(ErpcError::Config("timeout must be positive".to_owned()));

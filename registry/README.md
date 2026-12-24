@@ -3,15 +3,15 @@
 ## Source-checkout maintenance
 
 The reviewable maintenance stage is documented in
-[`weekly-maintenance.md`](./weekly-maintenance.md). The source checkout has a
-daily 03:17 UTC discovery/ranking PR, an hourly minute-13 read-only pool
-monitor with a persisted rotating batch of 32, and Thursday 03:47 UTC release
-preparation. The workflows use configured RPC endpoints for bounded discovery
-and pool/ranking observations, then create or update reviewable work and CI.
+[`weekly-maintenance.md`](./weekly-maintenance.md). Its workflows are switched
+off on GitHub: a daily discovery/ranking PR, an hourly read-only pool monitor
+with a persisted rotating batch of 32, and a Thursday release preparation. When
+they run, they use configured RPC endpoints for bounded discovery and
+pool/ranking observations, then create or update reviewable work and CI.
 Release inspection and offline catalog lookups do not access the network. The
 approved source and package-change rules are in
-[`release-plan.json`](./release-plan.json). Automatic merge and release remain
-opt-in policy paths; no live scheduled success is implied here.
+[`release-plan.json`](./release-plan.json). The automatic merge of data remains
+an opt-in policy path.
 
 This directory owns a bounded, source-backed token catalog consumed by the
 TypeScript, Rust, Python, Go, and Ruby SDKs. The runtime catalog is an offline

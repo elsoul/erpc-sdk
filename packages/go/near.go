@@ -2,6 +2,8 @@ package erpc
 
 import "context"
 
+// NearStatus is the state of a node and of its network. Here and in the other views,
+// Additional holds the fields of the answer that have no name in the type.
 type NearStatus struct {
 	ChainID               string
 	GenesisHash           string
@@ -12,6 +14,7 @@ type NearStatus struct {
 	Additional            map[string]any
 }
 
+// NearSyncInfo is the newest block of a node. Syncing is true while the node catches up.
 type NearSyncInfo struct {
 	LatestBlockHash   string
 	LatestBlockHeight uint64
@@ -21,6 +24,7 @@ type NearSyncInfo struct {
 	Additional        map[string]any
 }
 
+// NearNodeVersion is the version of the software of a node.
 type NearNodeVersion struct {
 	Version      string
 	Build        string
@@ -28,6 +32,7 @@ type NearNodeVersion struct {
 	Additional   map[string]any
 }
 
+// NearBlockView is a block, with its chunks as the node sent them.
 type NearBlockView struct {
 	Author     string
 	Header     NearBlockHeader
@@ -35,6 +40,7 @@ type NearBlockView struct {
 	Additional map[string]any
 }
 
+// NearBlockHeader is the header of a block. Its amounts are in yoctoNEAR.
 type NearBlockHeader struct {
 	Hash             string
 	Height           uint64
@@ -46,6 +52,7 @@ type NearBlockHeader struct {
 	Additional       map[string]any
 }
 
+// NearAccountView is an account at one block. Its amounts are in yoctoNEAR.
 type NearAccountView struct {
 	Amount                  string
 	Locked                  string
@@ -61,6 +68,7 @@ type NearAccountView struct {
 	Additional              map[string]any
 }
 
+// NearClient holds the JSON-RPC client of NEAR.
 type NearClient struct{ RPC *NearRPCClient }
 
 // NearRPCClient offers every documented NEAR JSON-RPC method, plus Request, Raw
@@ -94,6 +102,7 @@ func (client *NearRPCClient) call(ctx context.Context, name string, params any) 
 	return client.transport.requestJSON(ctx, method, params)
 }
 
+// Status returns the state of the node and of its network.
 func (client *NearRPCClient) Status(ctx context.Context) (NearStatus, error) {
 	value, err := client.call(ctx, "Status", []any{})
 	if err != nil {
@@ -102,6 +111,7 @@ func (client *NearRPCClient) Status(ctx context.Context) (NearStatus, error) {
 	return decodeNearStatus(value)
 }
 
+// Block returns the block that the reference selects.
 func (client *NearRPCClient) Block(ctx context.Context, reference NearBlockReference) (NearBlockView, error) {
 	selector, err := nearReferenceValue(reference)
 	if err != nil {
@@ -114,6 +124,7 @@ func (client *NearRPCClient) Block(ctx context.Context, reference NearBlockRefer
 	return decodeNearBlockView(value)
 }
 
+// ViewAccount returns the account at the block that the reference selects.
 func (client *NearRPCClient) ViewAccount(ctx context.Context, accountID string, reference NearBlockReference) (NearAccountView, error) {
 	selector, err := nearReferenceValue(reference)
 	if err != nil {

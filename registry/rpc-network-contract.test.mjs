@@ -37,11 +37,11 @@ import {
 const clone = (value) => structuredClone(value);
 
 const EXPECTED_RENDER_HASHES = Object.freeze({
-  typescript: "edd619a07ecb274e7479ab52676b06aade56551446bd114ef68e746516ba6105",
-  rust: "037107a5c381a31d7bb3350d20b09792dbf3f475e2a6c61934462c16011de7cd",
-  python: "a3bc01f9ecbb12b0e5e606e8266c1b008ba6708ce0a102a959e2e9b1c87230d2",
-  go: "394ee0e0e5403b1acb8fd5a75d4989b6d75f12275ff123099858308138864b8c",
-  ruby: "c068c37ea45c903033577a397dd0f5b006072ec86cac6f18b0b0ca69010a40be",
+  typescript: "3f5dab2a2669a3a4f012ab05ca002afef3c4cd0ed3ef5147d9fb5893f9791b74",
+  rust: "c15c479fbbfccb0e82924a8f50f64471e9bc55dfd084c32f3100b9ebb0bd9eca",
+  python: "49e7a0f32a71ae212b3b4319f54a87123829aad49e9587a7f96219185e11d571",
+  go: "d6ae66d236b17b949dd88568ad5322ae8303546ce85dbce227670111d2a059f8",
+  ruby: "80485f9b746b821f8dd6b8c3646cca26e1cee21400df987ace7aa60cd41e151f",
 });
 
 test("canonical RPC contract is closed, exact, and claim-bounded", () => {

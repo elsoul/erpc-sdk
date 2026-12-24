@@ -12,6 +12,7 @@ use crate::{
     ErpcError, Result,
     config::{hosted_redaction_secrets, redaction_secrets_for_headers},
     generated::documented_rpc_methods::BITCOIN_BATCH_LIMIT,
+    shared::http::json_headers,
 };
 
 /// Calls in one batch, for a chain that has no limit of its own.
@@ -197,7 +198,7 @@ impl HttpJsonRpcTransport {
         Self {
             api_key,
             endpoint,
-            headers,
+            headers: json_headers(headers),
             redaction_secrets,
             max_batch_size,
             timeout,

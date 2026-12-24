@@ -14,7 +14,9 @@ use crate::bridge::http::MAX_RESPONSE_BYTES;
 /// How long the server waits for a client that should give up.
 const NO_ANSWER: Duration = Duration::from_secs(5);
 
-async fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Map<String, Value>)> {
+pub(super) async fn read_http_request(
+    stream: &mut TcpStream,
+) -> Option<(String, String, Map<String, Value>)> {
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 8192];
     loop {
@@ -68,7 +70,7 @@ async fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Ma
     }
 }
 
-async fn write_provider_response(stream: &mut TcpStream, status: u16, body: &str) {
+pub(super) async fn write_provider_response(stream: &mut TcpStream, status: u16, body: &str) {
     let reason = match status {
         200 => "OK",
         201 => "Created",

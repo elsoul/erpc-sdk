@@ -25,10 +25,11 @@ import {
   DEFAULT_USER_ENDPOINT,
 } from './defaults'
 import {
+  missingRpcKey,
   normalizeHostedEndpoint,
   normalizeLegacyEndpoint,
   requireFetch,
-  resolveApiKey,
+  resolveKey,
   resolveRpcEndpoint,
   resolveSealedRpcEndpoint,
   resolveSuiGrpcWebEndpoint,
@@ -102,11 +103,9 @@ const hostedEndpoints = (config: ErpcClientConfig) => {
 export const resolveConfig = (
   config: ErpcClientConfig,
 ): ResolvedErpcClientConfig => {
-  const apiKey = resolveApiKey(config.apiKey)
+  const apiKey = resolveKey(config.apiKey, 'apiKey')
   const own = ownEndpoints(config)
-  if (apiKey === undefined && Object.keys(own).length === 0) {
-    throw new ErpcConfigError('apiKey must not be empty')
-  }
+  if (apiKey === undefined && Object.keys(own).length === 0) throw missingRpcKey('solanaRpc')
 
   const hosted = hostedEndpoints(config)
   for (const name of [

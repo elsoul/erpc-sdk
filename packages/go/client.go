@@ -167,7 +167,7 @@ func rpcWebSocketTransport(
 	if config.apiKey == "" {
 		return newUnavailableWebSocketTransport(config.timeout, namespace)
 	}
-	return newWebSocketTransport(legacyEndpoint, config.timeout)
+	return newWebSocketTransport(legacyEndpoint, config)
 }
 
 func legacyOrUnavailableRESTTransport(config resolvedConfig, endpoint *url.URL, namespace string) *restTransport {
@@ -177,7 +177,9 @@ func legacyOrUnavailableRESTTransport(config resolvedConfig, endpoint *url.URL, 
 	return newRESTTransport(config.apiKey, endpoint, config)
 }
 
-// Close closes subscription connections. HTTP requests require no close.
+// Close closes subscription connections, and ends the calls that wait for one. HTTP requests
+// require no close, and still work after it. A new subscription opens a new connection, which
+// needs another Close.
 func (c *Client) Close() error {
 	first := c.Solana.Subscriptions.close()
 	if err := c.Ethereum.Subscriptions.close(); first == nil {
@@ -217,22 +219,32 @@ func newSolanaClient(transport *httpRPCTransport, ws *webSocketTransport) *Solan
 // name in SolanaRPCMethods.
 type SolanaRPCClient struct{ *RPCNamespace }
 
+// GetSlot calls getSlot.
+// Parameters, in order: config.
 func (c *SolanaRPCClient) GetSlot(ctx context.Context, params ...any) (uint64, error) {
 	return NewRequest[uint64](c.RPCNamespace, "getSlot", positional(params)).Send(ctx)
 }
 
+// GetBalance calls getBalance.
+// Options, in order: config.
 func (c *SolanaRPCClient) GetBalance(ctx context.Context, address string, options ...any) (SolanaContextResult[uint64], error) {
 	return NewRequest[SolanaContextResult[uint64]](c.RPCNamespace, "getBalance", append([]any{address}, options...)).Send(ctx)
 }
 
+// GetAccountInfo calls getAccountInfo.
+// Options, in order: config.
 func (c *SolanaRPCClient) GetAccountInfo(ctx context.Context, address string, options ...any) (SolanaContextResult[json.RawMessage], error) {
 	return NewRequest[SolanaContextResult[json.RawMessage]](c.RPCNamespace, "getAccountInfo", append([]any{address}, options...)).Send(ctx)
 }
 
+// GetLatestBlockhash calls getLatestBlockhash.
+// Options, in order: config.
 func (c *SolanaRPCClient) GetLatestBlockhash(ctx context.Context, options ...any) (json.RawMessage, error) {
 	return NewRequest[json.RawMessage](c.RPCNamespace, "getLatestBlockhash", positional(options)).Send(ctx)
 }
 
+// GetTransaction calls getTransaction.
+// Options, in order: config.
 func (c *SolanaRPCClient) GetTransaction(ctx context.Context, signature string, options ...any) (json.RawMessage, error) {
 	return NewRequest[json.RawMessage](c.RPCNamespace, "getTransaction", append([]any{signature}, options...)).Send(ctx)
 }
@@ -243,6 +255,8 @@ func (c *SolanaRPCClient) SendTransaction(ctx context.Context, transaction strin
 	return NewRequest[string](c.RPCNamespace, "sendTransaction", append([]any{transaction}, options...)).Send(ctx)
 }
 
+// SimulateTransaction calls simulateTransaction.
+// Options, in order: config.
 func (c *SolanaRPCClient) SimulateTransaction(ctx context.Context, transaction string, options ...any) (json.RawMessage, error) {
 	return NewRequest[json.RawMessage](c.RPCNamespace, "simulateTransaction", append([]any{transaction}, options...)).Send(ctx)
 }
@@ -274,7 +288,9 @@ func newEthereumClient(transport *httpRPCTransport, ws *webSocketTransport) *Eth
 
 // EthereumRPCClient provides Ethereum JSON-RPC with a typed method for every
 // documented call. Avalanche has the same client; it offers the calls of
-// EthereumRPCMethods and AvalancheExtraRPCMethods.
+// EthereumRPCMethods and AvalancheExtraRPCMethods. ChainID and EthChainID send the
+// same request, and so do the five other pairs of names. The clients of the other
+// EVM chains have only the name with Eth.
 type EthereumRPCClient struct {
 	*RPCNamespace
 	evmCoreRPC
@@ -316,22 +332,27 @@ func newEthereumRPCClient(transport rpcTransport) *EthereumRPCClient {
 	}
 }
 
+// ChainID calls eth_chainId.
 func (c *EthereumRPCClient) ChainID(ctx context.Context) (string, error) {
 	return NewRequest[string](c.RPCNamespace, "eth_chainId", []any{}).Send(ctx)
 }
 
+// BlockNumber calls eth_blockNumber.
 func (c *EthereumRPCClient) BlockNumber(ctx context.Context) (string, error) {
 	return NewRequest[string](c.RPCNamespace, "eth_blockNumber", []any{}).Send(ctx)
 }
 
+// GetBalance calls eth_getBalance.
 func (c *EthereumRPCClient) GetBalance(ctx context.Context, address, block string) (string, error) {
 	return NewRequest[string](c.RPCNamespace, "eth_getBalance", []any{address, block}).Send(ctx)
 }
 
+// GetBlockByNumber calls eth_getBlockByNumber.
 func (c *EthereumRPCClient) GetBlockByNumber(ctx context.Context, block string, fullTransactions bool) (json.RawMessage, error) {
 	return NewRequest[json.RawMessage](c.RPCNamespace, "eth_getBlockByNumber", []any{block, fullTransactions}).Send(ctx)
 }
 
+// Call calls eth_call.
 func (c *EthereumRPCClient) Call(ctx context.Context, transaction any, block string) (string, error) {
 	return NewRequest[string](c.RPCNamespace, "eth_call", []any{transaction, block}).Send(ctx)
 }

@@ -60,16 +60,6 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 	if err != nil || slippageValue < 0 || uint64(slippageValue) != quote.SlippageBps {
 		return localParsedQuote{}, errors.New("quote")
 	}
-	validateRawDecimal := func(key, canonical string) error {
-		lexeme, lexemeErr := localRawNumberLexeme(root, key)
-		if lexemeErr != nil {
-			return lexemeErr
-		}
-		return localDecimalUnits(lexeme, canonical)
-	}
-	if err := validateRawDecimal("effectiveAmountIn", quote.AmountIn); err != nil {
-		return localParsedQuote{}, err
-	}
 	effective, err := bridgeProviderString(root, "effectiveAmountIn64", false)
 	if err != nil || effective != quote.AmountIn {
 		return localParsedQuote{}, errors.New("quote")
@@ -98,13 +88,11 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 	if err != nil || !strings.EqualFold(signature, quote.ProviderSignature) {
 		return localParsedQuote{}, errors.New("quote")
 	}
-	if err := validateRawDecimal("expectedAmountOut", quote.ExpectedAmountOut); err != nil {
+	leastOutput, err := localRawNumberLexeme(root, "minAmountOut")
+	if err != nil {
 		return localParsedQuote{}, err
 	}
-	if err := validateRawDecimal("minAmountOut", quote.MinimumAmountOut); err != nil {
-		return localParsedQuote{}, err
-	}
-	if err := validateRawDecimal("minReceived", quote.MinimumReceived); err != nil {
+	if err := localDecimalUnits(leastOutput, quote.MinimumAmountOut); err != nil {
 		return localParsedQuote{}, err
 	}
 	swiftInput, err := bridgeProviderAddress(root, "swiftInputContract", facts.sourceUSDCAddress)
@@ -148,7 +136,10 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 			return localParsedQuote{}, errors.New("priority fee")
 		}
 	}
-	for _, key := range []string{"customPayload", "memoHex", "referrer", "referrerAddress", "swiftRefundAddress", "permit", "approval", "approvalBatch", "separateSwapTx", "jito", "extraInstructions"} {
+	if _, present := bridgeObjectValue(root, "memoHex"); present {
+		return localParsedQuote{}, errors.New("forbidden")
+	}
+	for _, key := range []string{"customPayload", "referrer", "referrerAddress", "swiftRefundAddress", "permit", "approval", "approvalBatch", "separateSwapTx", "jito", "extraInstructions"} {
 		if value, present := bridgeObjectValue(root, key); present && value != nil && value != false && value != "" {
 			return localParsedQuote{}, errors.New("forbidden")
 		}
@@ -165,7 +156,6 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 		return localParsedQuote{}, errors.New("provider minimum")
 	}
 	rawRouter, rawRouterPresent := bridgeObjectValue(root, "evmSwapRouterAddress")
-	rawCalldata, rawCalldataPresent := bridgeObjectValue(root, "evmSwapRouterCalldata")
 	if facts.asset != "usdc" && facts.sourceChainID == bridgeEthereumChainID {
 		if !rawRouterPresent {
 			return localParsedQuote{}, errors.New("router")
@@ -178,7 +168,7 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 		if routerErr != nil || quote.SourceSwap.RouterKind == nil || *quote.SourceSwap.RouterKind != "provider-selected-evm" || quote.SourceSwap.RouterAddress == nil || router != *quote.SourceSwap.RouterAddress {
 			return localParsedQuote{}, errors.New("router")
 		}
-		if rawCalldataPresent && rawCalldata != nil {
+		if rawCalldata, present := bridgeObjectValue(root, "evmSwapRouterCalldata"); present && rawCalldata != nil {
 			calldataText, ok := rawCalldata.(string)
 			if !ok {
 				return localParsedQuote{}, errors.New("router calldata")
@@ -191,9 +181,6 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 	} else {
 		if rawRouterPresent && rawRouter != nil {
 			return localParsedQuote{}, errors.New("router")
-		}
-		if rawCalldataPresent && rawCalldata != nil {
-			return localParsedQuote{}, errors.New("router calldata")
 		}
 	}
 	cancelFee, err := localRawUint64(root, "cancelRelayerFee64")

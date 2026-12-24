@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,7 +27,7 @@ pub enum ErpcErrorCode {
     Rpc,
     /// A request exceeded its timeout.
     Timeout,
-    /// A transport could not reach ERPC.
+    /// A connection failed or ended, or a subscription missed notifications.
     Transport,
 }
 
@@ -59,7 +59,7 @@ pub enum ErpcError {
     #[error("ERPC namespace '{0}' is not configured")]
     NotConfigured(String),
     /// Non-success HTTP response.
-    #[error("ERPC request failed with HTTP {status}")]
+    #[error("ERPC request failed with HTTP {status}{}", key_advice(*.status))]
     Http {
         /// HTTP status code.
         status: u16,
@@ -83,7 +83,8 @@ pub enum ErpcError {
         /// Configured timeout in milliseconds.
         timeout_ms: u64,
     },
-    /// Sanitized network or WebSocket failure.
+    /// Sanitized network or WebSocket failure, or notifications that a subscription has
+    /// missed: see [`missed_notifications`](Self::missed_notifications).
     #[error("{0}")]
     Transport(String),
 }
@@ -104,10 +105,54 @@ impl ErpcError {
             Self::Transport(_) => ErpcErrorCode::Transport,
         }
     }
+
+    /// Returns the HTTP status with which the endpoint refused a request or a WebSocket.
+    ///
+    /// A refused WebSocket is an [`ErpcError::Transport`], which has no field for the status.
+    #[must_use]
+    pub fn http_status(&self) -> Option<u16> {
+        match self {
+            Self::Http { status } => Some(*status),
+            Self::Transport(message) => number_after(message, HTTP_STATUS),
+            _ => None,
+        }
+    }
+
+    /// Returns how many notifications a subscription has dropped, because the program did not
+    /// read them in time. The subscription is still open then.
+    ///
+    /// This is `None` for any other error. When a subscription returns another
+    /// [`ErpcError::Transport`], it has ended.
+    #[must_use]
+    pub fn missed_notifications(&self) -> Option<usize> {
+        match self {
+            Self::Transport(message) => number_after(message, MISSED),
+            _ => None,
+        }
+    }
+}
+
+/// The words before the number in the message of an [`ErpcError::Transport`].
+pub(crate) const HTTP_STATUS: &str = "HTTP ";
+pub(crate) const MISSED: &str = "ERPC WebSocket subscription missed ";
+
+fn number_after<N: FromStr>(message: &str, words: &str) -> Option<N> {
+    let (_, number) = message.split_once(words)?;
+    let mut parts = number.split(|character: char| !character.is_ascii_digit());
+    parts.next()?.parse().ok()
 }
 
 pub(crate) fn invalid_response(message: impl Into<String>) -> ErpcError {
     ErpcError::InvalidResponse(message.into())
+}
+
+/// ERPC has RPC keys and API keys, and a node of the caller has its own key.
+const fn key_advice(status: u16) -> &'static str {
+    if status == 401 {
+        "; check the key for this endpoint"
+    } else {
+        ""
+    }
 }
 
 /// Names why no answer arrived. The library's error is not kept, because it may
@@ -115,23 +160,29 @@ pub(crate) fn invalid_response(message: impl Into<String>) -> ErpcError {
 pub(crate) fn transport(error: &reqwest::Error, message: &str) -> ErpcError {
     // An answer that cannot be decoded fails with the same kinds as the TLS library.
     let answered = error.is_body() || error.is_decode();
-    ErpcError::Transport(match transport_reason(error, answered) {
+    connection_failed(message, transport_reason(error, answered))
+}
+
+pub(crate) fn connection_failed(message: &str, reason: Option<&str>) -> ErpcError {
+    ErpcError::Transport(match reason {
         Some(reason) => format!("{message}: {reason}"),
         None => message.to_owned(),
     })
 }
 
-fn transport_reason(
+pub(crate) const CLOSED: &str = "the connection was closed before the answer was complete";
+pub(crate) const HOST_NOT_FOUND: &str = "the host name was not found";
+
+pub(crate) fn transport_reason(
     error: &(dyn std::error::Error + 'static),
     answered: bool,
 ) -> Option<&'static str> {
     use std::io::ErrorKind;
 
-    const CLOSED: &str = "the connection was closed before the answer was complete";
     std::iter::successors(Some(error), |error| error.source()).find_map(|error| {
         // The HTTP library has no public type for these two.
         match error.to_string().as_str() {
-            "dns error" => return Some("the host name was not found"),
+            "dns error" => return Some(HOST_NOT_FOUND),
             "connection closed before message completed" => return Some(CLOSED),
             _ => {}
         }

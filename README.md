@@ -527,7 +527,9 @@ erpc.close()
 ```
 
 `quoteExactInput` is a composite async operation and is awaited directly; it
-does not have a `.send()` step. Quotes work only on the two seed pools above. On a chain
+does not have a `.send()` step. Quotes work only on the two seed pools above.
+`DEX_CHAIN_IDS` is not a list of the chains with quotes: it names the chains of the pool
+catalog, and the Solana pools there have no quotes. On a chain
 without pools, such as Base, a quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote
 ETH, pass WETH. Low-level JSON-RPC methods remain pending
 requests and still use `.send()`. The quote reads the configured EVM RPC and
@@ -624,6 +626,11 @@ See the
 [local construction contract](registry/bridge-local-spec.md), [local fixture](registry/fixtures/mayan-swift-v2-local-build-cases.json),
 and [reference evidence](registry/evidence/mayan-swift-v2-local-build-2026-09-17.json).
 
+The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
+the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
+directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
+USDC builds worked in both directions.
+
 ```ts
 import { createMayanSwiftV2BridgeClient, TOKEN_CHAIN_IDS } from '@elsoul/erpc-sdk'
 
@@ -715,19 +722,16 @@ and resumable; cap- or dependency-deferred candidates are revalidated from
 fresh verified receipts before they can be reconsidered. IDs and aliases are
 append-only, and an RPC outage does not retire an existing record.
 
-The installed schedules are daily discovery/ranking maintenance at 03:17 UTC,
-an hourly read-only pool monitor at minute 13 with a persisted rotating batch
-of 32, and Thursday release preparation at 03:47 UTC. Automatic data merge
-and automatic release are opt-in through `ERPC_ENABLE_AUTOMATIC_DATA_MERGE`
-and `ERPC_ENABLE_AUTOMATIC_RELEASE`; both are currently `OFF`. Eligible
+The daily discovery/ranking maintenance, the hourly read-only pool monitor
+with a persisted rotating batch of 32, and the Thursday release preparation
+are switched off on GitHub; the
+[maintenance runbook](registry/weekly-maintenance.md) says how to use one
+again. They prepare reviewable work. Automatic data merge is opt-in through
+`ERPC_ENABLE_AUTOMATIC_DATA_MERGE`, which is currently `OFF`: eligible
 additive data can merge only after exact CI and applicable branch protection.
-A later baseline-to-data merge followed by a version-only PR can produce the
-paired root and Go tags in the release workflow, followed by an explicit
-publisher dispatch when the opt-in policies and protections are enabled.
-Source, schema, adapter, and API changes, including the initial `0.7.0`
-feature release, require manual review. These schedules prepare reviewable
-work; the local integration evidence is not Actions promotion provenance, and
-these schedules do not establish that a live scheduled run has succeeded.
+Source, schema, adapter, and API changes require manual review, and a person
+always starts a release. The local integration evidence is not Actions
+promotion provenance.
 
 ## Quick starts
 
@@ -990,23 +994,34 @@ window. The CLI owns interactive Device Authorization and keychain storage.
 ## Batch requests
 
 ```ts
-const [slot, blockHeight] = await erpc.solana.rpc
+const [slot, balance] = await erpc.solana.rpc
   .batch([
     { method: 'getSlot', params: [] },
-    { method: 'getBlockHeight', params: [] },
+    { method: 'getBalance', params: [address] },
   ])
-  .send()
+  .sendSettled()
+
+if (slot.status === 'fulfilled') console.log(slot.value)
+if (balance.status === 'rejected') console.error(balance.reason.message)
 ```
 
-The SDK sends a batch as one request and never splits it. If one call fails, the whole batch
-fails with the error of the first call that failed, and you do not get the other answers.
-When you also need them, send separate calls.
+The SDK sends a batch as one request and never splits it. `sendSettled`, new in 0.19.0, returns
+the value or the error of each call, and fails only when the request as a whole fails, for
+example with an HTTP error. `send` returns the values, and fails with the error of the first
+call that failed, without the other answers. Go has `BatchSettled` next to `Batch`, and Rust,
+Python, and Ruby have `send_settled` next to `send`.
 
 Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
-The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
-mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
-in a namespace without batches, such as `erpc.solana.leaders`. At run time it does not
-check the method names in a batch; the TypeScript types do.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch
+that mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a
+batch in a namespace without batches, such as `erpc.solana.leaders`. At run time it does
+not check the method names in a batch; the TypeScript types do.
+
+A call with wrong arguments fails alone on every chain. For a method that does not exist, it
+depends on the chain. On Solana, Ethereum, Avalanche, and Base, that call fails alone. On the
+other chains, ERPC refuses the whole batch with HTTP 400. It also does so on Ethereum,
+Avalanche, and Base for a few methods that it does not serve, such as `eth_sign` on Ethereum.
+Use the names in the [method list](docs/METHODS.md).
 
 ## WebSocket subscriptions
 
@@ -1021,11 +1036,8 @@ const accounts = await erpc.solana.subscriptions.accountSubscribe(
   (account) => console.log(account),
 )
 
-const slots = await erpc.solana.subscriptions.rawSubscribe(
-  'slotSubscribe',
-  [],
-  'slotUnsubscribe',
-  (update) => console.log(update),
+const slots = await erpc.solana.subscriptions.slotSubscribe(
+  (update) => console.log(update.slot),
 )
 
 await heads.unsubscribe()
@@ -1034,7 +1046,13 @@ await slots.unsubscribe()
 erpc.close()
 ```
 
-`rawSubscribe` starts any Solana subscription that has no method of its own.
+Solana has `accountSubscribe` and `transactionSubscribe`, and from 0.19.0 on
+`programSubscribe`, `logsSubscribe`, `signatureSubscribe`, `slotSubscribe`, and
+`rootSubscribe`. `signatureSubscribe` gives the result of one transaction and then ends.
+`rawSubscribe` starts any other Solana subscription, such as `slotsUpdatesSubscribe`.
+
+A subscription ends with its connection, and the client does not subscribe again by itself.
+The guide of each package says how your program sees the end.
 
 Browsers and modern Node.js releases can use their global WebSocket
 implementation. Other runtimes can pass a compatible constructor with the
@@ -1073,24 +1091,30 @@ on, its `reason` is what the endpoint said, and its `retryAfterMs` is how long t
 endpoint asks to wait, from the seconds of its `Retry-After` header. Both are absent when the
 endpoint did not send them, and a browser may hide `retryAfterMs`.
 
+HTTP 400 usually means that the chain does not serve the method. Do not repeat the call:
+check the name in the [method list](docs/METHODS.md), and then the arguments.
+
 HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account.
 Check that the key is an RPC key and has not expired, that it allows your IP address and
-origin, and that your account has credits and a verified payment method. The same cause can
+origin, and that your account has tokens left and a verified payment method. The same cause can
 have a different status, and other words in `reason`, on another chain.
 
 When no answer arrives, the call fails with `ErpcTransportError`. From 0.17.0
 on, its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is
 absent when it is not known, as in a browser. After `dns` and `refused` the request
 was not sent. After `closed` the endpoint may have received it, so check whether a
-transaction landed before you send it again. A WebSocket that cannot connect gives no
-`reason`, also when the key is wrong, so check the key with an HTTP call.
+transaction landed before you send it again. From 0.19.0 on, a WebSocket that cannot
+connect gives the same reasons, and `httpStatus` is the HTTP status when the endpoint
+refused it. In TypeScript, the WebSocket class of Node.js and of browsers hides both, so
+check the key with an HTTP call there.
 
 `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not subclasses of `ErpcError`.
 Only in Ruby do they share a parent class, `ERPC::Error`, with the errors above.
 
-Python and Ruby name the time to wait `retry_after`, in seconds, and Go has
-`RetryAfter` and `Reason` on `*erpc.Error`. Rust says why a connection failed in the
-message of `ErpcError::Transport`, and its `ErpcError::Http` has only the status.
+Python and Ruby name the time to wait `retry_after`, in seconds, and the status of a refused
+WebSocket `http_status`. Go has `RetryAfter`, `Reason`, and `Status` on `*erpc.Error`. Rust
+says why a connection failed in the message of `ErpcError::Transport`, and from 0.19.0 on,
+`http_status()` returns the status of this error and of `ErpcError::Http`.
 
 Error URLs redact the API key. Requests are not retried automatically, which
 avoids unexpectedly repeating state-changing calls. In Go, `net/http` itself sends a

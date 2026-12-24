@@ -85,3 +85,12 @@ export type {
   SolanaVoteAccount,
   SolanaVoteAccounts,
 } from '../rpc/solana_results'
+export type {
+  SolanaAccountNotification,
+  SolanaLogsFilter,
+  SolanaLogsNotification,
+  SolanaProgramNotification,
+  SolanaSignatureNotification,
+  SolanaSlotNotification,
+  SolanaSubscriptionOptions,
+} from '../rpc/solana_subscriptions'

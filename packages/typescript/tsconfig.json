@@ -15,6 +15,7 @@
     "verbatimModuleSyntax": true,
     "declaration": true,
     "declarationMap": true,
+    "stripInternal": true,
     "sourceMap": true,
     "skipLibCheck": true,
     "types": ["node"]

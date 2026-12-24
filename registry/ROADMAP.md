@@ -15,16 +15,15 @@ for live publication status. Native captures, CI, independent review, release
 readiness, and legal readiness are tracked by their respective source-controlled
 gates.
 
-The maintenance implementation is installed as reviewable tooling:
+The maintenance implementation is in the repository as reviewable tooling:
 [`weekly-maintenance.md`](./weekly-maintenance.md),
 [`release-plan.json`](./release-plan.json), `release-prep.mjs`,
-`maintenance-pr.mjs`, and `ci-catalog-baseline.mjs`. The installed workflows
-schedule daily discovery/ranking maintenance at 03:17 UTC, an hourly minute-13
-read-only pool monitor with persisted rotation, and release preparation on
-Thursday at 03:47 UTC. Discovery and monitoring read configured RPC endpoints;
-release inspection and offline catalog lookups remain local. The bot creates
-or updates reviewable work and CI. Package publication and release approval
-remain human-invoked actions.
+`maintenance-pr.mjs`, and `ci-catalog-baseline.mjs`. The workflows that run it
+were disabled on GitHub on 2026-10-22. They do not run on a schedule, and they
+cannot be started by hand until they are enabled again. Discovery and monitoring
+read configured RPC endpoints; release inspection and offline catalog lookups
+remain local. Package publication and release approval remain human-invoked
+actions.
 
 The approved `0.7.0` plan was created from reviewed source basis `1eed9b2`.
 Its durable package-change guard requires a reviewed source-basis refresh
@@ -72,19 +71,17 @@ not substitute for native parity or remote CI.
 
 ### Weekly workflow and publication
 
-The daily 03:17 UTC discovery/ranking schedule, hourly minute-13 pool monitor,
-Thursday 03:47 UTC release-preparation schedule, reviewable PR writers, and CI
-dispatch are installed. The pool monitor observes a persisted rotating batch
-of 32. These workflows prepare candidates for review; package publication,
-release approval, merge, and tag creation remain human-invoked actions.
+The daily discovery/ranking, hourly pool monitor, and Thursday
+release-preparation workflows are disabled (see
+[`weekly-maintenance.md`](./weekly-maintenance.md)). When enabled, they prepare
+candidates for review, and the pool monitor observes a persisted rotating batch
+of 32. Package publication, release approval, merge, and tag creation remain
+human-invoked actions.
 
-Automatic data merge and automatic release are opt-in policy variables,
-currently `ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF` and
-`ERPC_ENABLE_AUTOMATIC_RELEASE=OFF`. When the relevant policy and branch
-protection are enabled, eligible additive data can merge after exact CI. A
-published baseline-to-data merge followed by a version-only PR can then
-produce the paired root and Go tags before an explicit publisher dispatch.
-No unprotected environment or setting is an approval.
+Automatic data merge is an opt-in policy variable, currently
+`ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF`. When the policy and branch protection
+are enabled, eligible additive data can merge after exact CI. A person always
+starts a release. No unprotected environment or setting is an approval.
 
 Discovery reads configured Ethereum and Avalanche factory pairs and Solana
 program partitions from RPC, verifies address facts, and keeps state bounded

@@ -94,17 +94,20 @@ export type {
   RpcParams,
   RpcResult,
   RpcSendOptions,
+  RpcSettledResult,
   RpcTransportOptions,
 } from '../rpc/types'
 export {
   EthereumSubscriptions,
-  RpcSubscription,
   SOLANA_ENHANCED_SUBSCRIPTION_METHODS,
   SolanaSubscriptions,
   type SolanaEnhancedSubscriptionSchema,
+} from '../subscriptions'
+export {
+  RpcSubscription,
   type SubscriptionId,
   type SubscriptionListener,
-} from '../subscriptions'
+} from '../transport/subscription'
 export type {
   RpcNotification,
   RpcNotificationListener,

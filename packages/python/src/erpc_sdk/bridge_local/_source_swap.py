@@ -90,7 +90,7 @@ async def _fetch_source_swap(
     url: str,
     options: RequestOptions,
 ) -> tuple[str, _JsonNode, Mapping[str, object]]:
-    request = _build_request("GET", url, {"accept": "application/json"})
+    request = _build_request("GET", url, {}, {"accept": "application/json"})
     if request is None:
         _local_invalid()
     text = await _exchange(

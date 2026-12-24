@@ -27,21 +27,19 @@ module ERPC
       else
         local_invalid! unless raw_router.is_a?(String) && EVM_ADDRESS.match?(raw_router) &&
           source_swap["routerKind"] == "provider-selected-evm" && raw_address_equals(raw_router, source_swap["routerAddress"])
-      end
-      raw_calldata = raw.fetch("evmSwapRouterCalldata", :__bridge_missing__)
-      if raw_calldata != :__bridge_missing__ && raw_calldata != nil
-        local_invalid! unless raw_calldata.is_a?(String) && HEX_BYTES.match?(raw_calldata) && raw_calldata != "0x" &&
-          hex_to_bytes(raw_calldata).bytesize <= MAX_ROUTER_CALLDATA_BYTES
+        raw_calldata = raw["evmSwapRouterCalldata"]
+        local_invalid! unless raw_calldata.nil? || raw_calldata.is_a?(String) && HEX_BYTES.match?(raw_calldata) &&
+          raw_calldata != "0x" && hex_to_bytes(raw_calldata).bytesize <= MAX_ROUTER_CALLDATA_BYTES
       end
       local_invalid! unless raw["type"] == "SWIFT" && raw["swiftVersion"] == "V2" && raw["gasless"] == false &&
-        raw["onlyBridging"] == false && raw["swiftWrapAndLock"] != true &&
+        raw["onlyBridging"] == false && raw.fetch("swiftWrapAndLock", false) == false &&
         raw["fromChain"] == route.source_name && raw["toChain"] == route.destination_name &&
         raw["effectiveAmountIn64"] == quote["amountIn"] && raw["expectedAmountOutBaseUnits"] == quote["expectedAmountOut"] &&
         raw["minAmountOutBaseUnits"] == quote["minimumAmountOut"] && raw["minReceivedBaseUnits"] == quote["minimumReceived"] &&
         raw["deadline64"] == quote["deadline"] && raw["quoteId"].is_a?(String) && raw["quoteId"].casecmp?(quote["quoteId"].to_s) &&
         raw["swiftInputDecimals"] == 6 && raw_address_equals(raw["swiftInputContract"], route.source_usdc_address) &&
         raw["swiftInputContractStandard"] == source_standard && raw_address_equals(raw["swiftMayanContract"], route.swift_contract) &&
-        raw["referrerBps"] == 0 && raw["protocolBps"] == 0 && raw_number_zero(raw["gasDrop"]) &&
+        %w[referrerBps protocolBps gasDrop].all? { |key| raw_number_zero(raw[key]) } &&
         raw_address_equals(from_token["contract"], route.source_token_address) && from_token["standard"] == source_standard && from_token["decimals"] == 6 &&
         raw_address_equals(to_token["contract"], route.destination_token_address) && to_token["standard"] == destination_standard && to_token["decimals"] == 6
       mode = raw["swiftAuctionMode"]

@@ -45,16 +45,21 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/share-types.mjs",
     "check": "tsc --noEmit",
     "prepublishOnly": "corepack pnpm release:check",
     "release:check": "corepack pnpm check && corepack pnpm test && corepack pnpm build && node scripts/verify-package.mjs",
@@ -68,6 +73,7 @@
     "@types/node": "^26.6.11",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "ws": "^8.23.2"
   }
 }

@@ -53,7 +53,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node ../typescript/scripts/share-types.mjs",
     "build:addon": "node scripts/build-addon.mjs",
     "build:addon:test": "node scripts/build-addon.mjs --test-entry",
     "check": "tsc --noEmit",

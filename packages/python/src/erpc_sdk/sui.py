@@ -24,6 +24,7 @@ from ._sui_proto import (
     encode_get_service_info_request,
 )
 from ._sui_wire import _frame_request
+from ._unsent import _unsent
 from .errors import ErpcConfigError
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 
@@ -77,6 +78,9 @@ class PendingSuiGrpcWebRequest(Generic[T]):
         self._method = method
         self._body = body
         self._decode = decode
+
+    def __repr__(self) -> str:
+        return _unsent(self, [{"method": self._method}])
 
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
         return self._decode(

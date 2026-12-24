@@ -33,6 +33,7 @@ type MayanSwiftV2BridgeConfig struct {
 	LocalBuild *MayanSwiftV2LocalBuildConfig
 }
 
+// String shows the configuration without the key and the paths of the endpoints.
 func (c MayanSwiftV2BridgeConfig) String() string {
 	key := ""
 	if c.BuilderAPIKey != "" || c.BuilderApiKey != "" {
@@ -55,6 +56,7 @@ func (c MayanSwiftV2BridgeConfig) String() string {
 		minimum, c.Timeout, client, local)
 }
 
+// GoString returns the text of String.
 func (c MayanSwiftV2BridgeConfig) GoString() string { return c.String() }
 
 // Format writes the text of String for every fmt verb.
@@ -144,6 +146,7 @@ type MayanSwiftV2UnsignedTransaction struct {
 // Aliases expose the two concrete transaction names used by the other SDKs.
 type MayanEvmUnsignedTransaction = MayanSwiftV2UnsignedTransaction
 
+// MayanSolanaUnsignedTransaction is another name of MayanSwiftV2UnsignedTransaction.
 type MayanSolanaUnsignedTransaction = MayanSwiftV2UnsignedTransaction
 
 // MayanSwiftV2BuildValidation states exactly what this adapter checked.
@@ -177,6 +180,7 @@ type MayanSwiftV2Build struct {
 	RawProviderBuildJSON string                          `json:"rawProviderBuildJson"`
 }
 
+// MayanSwiftV2BuildResult is another name of MayanSwiftV2Build.
 type MayanSwiftV2BuildResult = MayanSwiftV2Build
 
 // MayanSwiftV2BuildRequest supplies caller addresses for a previously
@@ -188,6 +192,7 @@ type MayanSwiftV2BuildRequest struct {
 	RefundAddress      *string           `json:"refundAddress,omitempty"`
 }
 
+// MayanSwiftV2BuildUnsignedRequest is another name of MayanSwiftV2BuildRequest.
 type MayanSwiftV2BuildUnsignedRequest = MayanSwiftV2BuildRequest
 
 // MayanSwiftV2StatusRequest identifies a source transaction for Explorer.
@@ -209,6 +214,8 @@ type MayanSwiftV2Status struct {
 	RawProviderStatusJSON string  `json:"rawProviderStatusJson"`
 }
 
+// MayanSwiftV2StatusResult is another name of MayanSwiftV2Status.
 type MayanSwiftV2StatusResult = MayanSwiftV2Status
 
+// BridgeClient is another name of MayanSwiftV2BridgeClient.
 type BridgeClient = MayanSwiftV2BridgeClient

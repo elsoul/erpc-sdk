@@ -25,6 +25,7 @@ const (
 	suiMaxProtoDepth    = 100
 )
 
+// SuiServiceInfo is the chain of a node and its newest checkpoint.
 type SuiServiceInfo struct {
 	ChainID                          string
 	Chain                            string
@@ -37,12 +38,14 @@ type SuiServiceInfo struct {
 	Server                           *string
 }
 
+// SuiObjectSummary names one version of an object.
 type SuiObjectSummary struct {
 	ObjectID string
 	Version  uint64
 	Digest   string
 }
 
+// SuiBalance is a balance in the smallest unit of its coin type.
 type SuiBalance struct {
 	CoinType       string
 	Balance        uint64

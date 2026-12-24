@@ -21,12 +21,14 @@ module ERPC
   class InvalidResponseError < Error; end
   # No answer arrived. `reason` is "dns", "refused", "unreachable", "closed",
   # "tls", or nil when it is not known. After "dns" and "refused" the request was
-  # not sent. After "closed" the endpoint may have received it.
+  # not sent. After "closed" the endpoint may have received it. `http_status` is a
+  # number when an endpoint refused a WebSocket, such as 401, and otherwise nil.
   class TransportError < Error
-    attr_reader :reason
+    attr_reader :reason, :http_status
 
-    def initialize(message = nil, reason: nil)
+    def initialize(message = nil, reason: nil, http_status: nil)
       @reason = reason
+      @http_status = http_status
       super(message)
     end
   end
@@ -139,7 +141,7 @@ module ERPC
       [http_url, websocket_url].compact.each do |endpoint|
         uri = URI.parse(endpoint)
         uri.path.to_s.split("/").reject(&:empty?).each do |component|
-          values << component << component.gsub(PERCENT_ESCAPE) { |escape| escape.delete("%").hex.chr }
+          values << component << unescape(component)
         end
         uri.query.to_s.split("&").each do |component|
           next if component.empty?
@@ -187,12 +189,30 @@ module ERPC
     private_class_method :direct_values
 
     # Every spelling of the API key, of the caller's global header values and of
-    # the path of a caller's own endpoint. The shorter path segments are the
-    # routes that the SDK adds, such as "bitcoin".
+    # the login and the path of a caller's own endpoint. The shorter path segments
+    # are the routes that the SDK adds, such as "bitcoin".
     def hosted_variants(api_key, headers, endpoint)
       path = direct_values(http_url: URLs.public_endpoint(endpoint), websocket_url: nil, headers: {})
       path.select! { |value| value.length >= UNBOUNDED_VARIANT_LENGTH }
-      variants([api_key, *direct_values(http_url: nil, websocket_url: nil, headers: headers), *path])
+      own = direct_values(http_url: nil, websocket_url: nil, headers: headers)
+      variants([api_key, *own, *login_values(endpoint), *path])
     end
+
+    # The user name and the password of a URL, and what an HTTP client writes of
+    # both in a header.
+    def login_values(endpoint)
+      uri = URI.parse(endpoint.to_s)
+      written = [uri.user, uri.password].compact
+      return [] if written.empty?
+
+      plain = written.map { |part| unescape(part) }
+      [*written, *plain, Base64.strict_encode64("#{plain[0]}:#{plain[1]}")]
+    end
+    private_class_method :login_values
+
+    def unescape(text)
+      text.gsub(PERCENT_ESCAPE) { |escape| escape.delete("%").hex.chr }
+    end
+    private_class_method :unescape
   end
 end

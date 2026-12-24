@@ -11,7 +11,7 @@ from urllib.parse import unquote
 import httpx
 
 from ._failure import http_error, transport_error
-from ._http_post import _append_path, _bearer_headers, _send_and_read, _ServiceTransport
+from ._http_post import _append_path, _send_and_read, _ServiceTransport
 from ._http_request import _run_with_deadline
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
 from ._sui_wire import SUI_RESPONSE_LIMIT, SUI_TRAILER_LIMIT
@@ -31,6 +31,11 @@ from .errors import (
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 
 SUI_GRPC_WEB_CONTENT_TYPE = "application/grpc-web+proto"
+_HEADERS = {
+    "accept": SUI_GRPC_WEB_CONTENT_TYPE,
+    "content-type": SUI_GRPC_WEB_CONTENT_TYPE,
+    "x-grpc-web": "1",
+}
 
 
 def _generated_sui_methods() -> tuple[str, ...]:
@@ -173,19 +178,17 @@ class SuiGrpcWebTransport(_ServiceTransport):
                 direct_endpoint_redactions(
                     RpcEndpointConfig(config.base_url, headers=config.headers)
                 ),
-                SUI_GRPC_WEB_CONTENT_TYPE,
+                _HEADERS,
             )
         elif self._api_key is not None:
             target = endpoint or "https://sui.erpc.global/"
-            own_headers = dict(headers or {})
             self._use(
                 target,
-                _bearer_headers(own_headers, self._api_key),
-                hosted_redactions(self._api_key, own_headers, target),
-                SUI_GRPC_WEB_CONTENT_TYPE,
+                headers or {},
+                hosted_redactions(self._api_key, headers or {}, target),
+                _HEADERS | {"authorization": f"Bearer {self._api_key}"},
+                rpc_key=True,
             )
-        if self._target:
-            self._request_headers["x-grpc-web"] = "1"
 
     async def execute(
         self,
@@ -206,7 +209,9 @@ class SuiGrpcWebTransport(_ServiceTransport):
 
         async def read(response: httpx.Response) -> tuple[bytes, httpx.Headers]:
             if response.status_code != 200:
-                raise await http_error(response, self._redactions, deadline)
+                raise await http_error(
+                    response, self._redactions, deadline, rpc_key=self._sends_rpc_key
+                )
             if response.headers.get("content-type") != SUI_GRPC_WEB_CONTENT_TYPE:
                 raise ErpcInvalidResponseError("Sui response content type is invalid")
             return await _read_body(response), response.headers

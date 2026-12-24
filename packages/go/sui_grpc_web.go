@@ -16,15 +16,19 @@ import (
 
 const SuiGRPCWebContentType = "application/grpc-web+proto"
 
+// SuiGRPCWebEndpointConfig selects a caller-owned gRPC-Web endpoint. It gets Headers, and not
+// the API key.
 type SuiGRPCWebEndpointConfig struct {
 	BaseURL string
 	Headers http.Header
 }
 
+// String shows the origin of the URL and the names of the headers.
 func (config SuiGRPCWebEndpointConfig) String() string {
 	return config.display()
 }
 
+// GoString returns the text of String.
 func (config SuiGRPCWebEndpointConfig) GoString() string {
 	return config.display()
 }
@@ -54,6 +58,7 @@ type suiGRPCWebTransport struct {
 	headers              hidden[http.Header]
 	client               *http.Client
 	timeout              time.Duration
+	direct               bool
 	unavailableNamespace string
 	facts                c1MethodFacts
 	redactions           hidden[[]string]
@@ -63,6 +68,7 @@ type suiGRPCWebTransport struct {
 func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, direct *resolvedSuiGRPCWebEndpoint) *suiGRPCWebTransport {
 	transport := &suiGRPCWebTransport{timeout: config.timeout, facts: suiReadFacts}
 	if direct != nil {
+		transport.direct = true
 		transport.requestPrefix = hide(cloneURL(direct.baseURL))
 		transport.publicEndpoint = c1OriginRoot(direct.baseURL)
 		transport.headers = hide(direct.headers.Clone())
@@ -71,8 +77,7 @@ func newSuiGRPCWebTransport(config resolvedConfig, hostedEndpoint *url.URL, dire
 	} else if strings.TrimSpace(config.apiKey) != "" && hostedEndpoint != nil {
 		apiKey := strings.TrimSpace(config.apiKey)
 		headers := config.headers.Clone()
-		deleteHeaderFold(headers, "Authorization")
-		headers.Set("Authorization", "Bearer "+apiKey)
+		setHeader(headers, "Authorization", "Bearer "+apiKey)
 		transport.requestPrefix = hide(cloneURL(hostedEndpoint))
 		transport.publicEndpoint = c1OriginRoot(hostedEndpoint)
 		transport.headers = hide(headers)
@@ -138,13 +143,10 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create Sui request")
 	}
-	request.Header = cloneHeaders(transport.headers.get())
-	deleteHeaderFold(request.Header, "Content-Type")
-	deleteHeaderFold(request.Header, "Accept")
-	deleteHeaderFold(request.Header, "X-Grpc-Web")
-	request.Header.Set("Content-Type", SuiGRPCWebContentType)
-	request.Header.Set("Accept", SuiGRPCWebContentType)
-	request.Header.Set("X-Grpc-Web", "1")
+	request.Header = transport.headers.get().Clone()
+	setHeader(request.Header, "Content-Type", SuiGRPCWebContentType)
+	setHeader(request.Header, "Accept", SuiGRPCWebContentType)
+	setHeader(request.Header, "X-Grpc-Web", "1")
 	response, err := transport.client.Do(request)
 	if err != nil {
 		if requestContext.Err() != nil {
@@ -157,7 +159,7 @@ func (transport *suiGRPCWebTransport) post(ctx context.Context, methodPath strin
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, httpError(requestContext, response, transport.redactions.get())
+		return nil, httpError(requestContext, response, transport.redactions.get(), !transport.direct)
 	}
 	contentTypes := response.Header.Values("Content-Type")
 	if len(contentTypes) != 1 || contentTypes[0] != SuiGRPCWebContentType {

@@ -5,14 +5,17 @@ import (
 	"unicode/utf8"
 )
 
+// SuiClient holds the gRPC-Web client of Sui.
 type SuiClient struct{ GRPC *SuiGRPCWebClient }
 
+// SuiGRPCWebClient calls the methods of a Sui node over gRPC-Web.
 type SuiGRPCWebClient struct{ transport *suiGRPCWebTransport }
 
 func newSuiClient(transport *suiGRPCWebTransport) *SuiClient {
 	return &SuiClient{GRPC: &SuiGRPCWebClient{transport: transport}}
 }
 
+// Endpoint returns the origin of the endpoint, or "" when it is not configured.
 func (client *SuiGRPCWebClient) Endpoint() string {
 	if client == nil || client.transport == nil {
 		return ""
@@ -20,6 +23,7 @@ func (client *SuiGRPCWebClient) Endpoint() string {
 	return client.transport.publicEndpoint
 }
 
+// GetServiceInfo returns the chain of the node and its newest checkpoint.
 func (client *SuiGRPCWebClient) GetServiceInfo(ctx context.Context) (SuiServiceInfo, error) {
 	frame, err := encodeSuiRequest("GetServiceInfo", "", nil, "", "")
 	if err != nil {
@@ -38,6 +42,7 @@ func (client *SuiGRPCWebClient) GetServiceInfo(ctx context.Context) (SuiServiceI
 		LowestAvailableCheckpointObjects: value.lowestObjects, Server: value.server}, nil
 }
 
+// GetObject returns the version and the digest of an object. A nil version is the newest one.
 func (client *SuiGRPCWebClient) GetObject(ctx context.Context, objectID string, version *uint64) (SuiObjectSummary, error) {
 	if err := validateSuiInput(objectID); err != nil {
 		return SuiObjectSummary{}, err
@@ -53,6 +58,7 @@ func (client *SuiGRPCWebClient) GetObject(ctx context.Context, objectID string, 
 	return decodeSuiObjectResponse(payload)
 }
 
+// GetBalance returns the balance of an owner in one coin type.
 func (client *SuiGRPCWebClient) GetBalance(ctx context.Context, owner, coinType string) (SuiBalance, error) {
 	if err := validateSuiInput(owner); err != nil {
 		return SuiBalance{}, err

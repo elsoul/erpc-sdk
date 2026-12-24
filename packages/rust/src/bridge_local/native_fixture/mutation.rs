@@ -233,9 +233,8 @@ pub(super) fn mutate_rpc_body(mock: &Value, case: &Value) -> String {
     };
     if kind == "rpc-envelope-set" {
         match path {
-            "id" | "jsonrpc" | "version" => {
-                body[path] = raw_mutation["value"].clone();
-            }
+            "id" => body["id"] = raw_mutation["value"].clone(),
+            "jsonrpc" | "version" => body["jsonrpc"] = raw_mutation["value"].clone(),
             "depth" => {
                 let depth = raw_mutation["value"]
                     .as_str()

@@ -147,7 +147,7 @@ func TestServiceClientsOfferExactlyTheDocumentedMethods(t *testing.T) {
 	for _, service := range documentedVectors.Services {
 		want := []string{"Endpoint", "GoString", "String"}
 		if service.BatchLimit != nil {
-			want = append(want, "Batch", "Raw", "Request")
+			want = append(want, "Batch", "BatchSettled", "Raw", "Request")
 			want = append(want, documentedVectors.publicNames(service.ClientContractID)...)
 		} else {
 			for _, method := range service.Methods {

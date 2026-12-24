@@ -1,4 +1,5 @@
 import type { JsonRpcErrorObject } from './rpc/types'
+import { headerEntries } from './shared/values'
 
 const REDACTED = '[REDACTED]'
 
@@ -18,66 +19,40 @@ export const credentialVariants = (credential: string): readonly string[] => {
       componentEncoded,
       queryEncoded,
     ]),
-  ]
-    .filter((value): value is string => Boolean(value))
-    .sort((left, right) => right.length - left.length)
+  ].filter((value): value is string => Boolean(value))
 }
 
 // A value of this length or more is redacted inside a longer word too. A shorter
 // one is redacted only where it stands alone.
 const UNBOUNDED_VARIANT_LENGTH = 8
 
-const directEndpointVariants = (endpoint: URL): readonly string[] => {
-  const values: string[] = []
-  const add = (value: string | undefined): void => {
-    if (value) values.push(value)
+const decoded = (value: string): readonly string[] => {
+  try {
+    return [decodeURIComponent(value)]
+  } catch {
+    // An invalid escape has no decoded form.
+    return []
   }
-
-  // Caller-owned direct paths can contain provider credentials. Keep each
-  // non-empty component so an upstream error that echoes either the URL or an
-  // individual path value is sanitized. The URL object preserves the
-  // caller's percent-escape spelling in pathname.
-  const addPathValue = (value: string): void => {
-    add(value)
-    try {
-      add(decodeURIComponent(value))
-    } catch {
-      // Invalid escapes are retained as raw input and have no decoded form.
-    }
-  }
-  for (const component of endpoint.pathname.split('/')) {
-    if (component) addPathValue(component)
-  }
-
-  for (const value of endpoint.searchParams.values()) add(value)
-
-  // URLSearchParams normalizes percent escapes. Preserve the raw query
-  // components too, so an upstream error echoing a lower-case escape is still
-  // safe to expose.
-  const rawQuery = endpoint.search.startsWith('?')
-    ? endpoint.search.slice(1)
-    : endpoint.search
-  for (const part of rawQuery.split('&')) {
-    const separator = part.indexOf('=')
-    const rawValue = separator === -1 ? part : part.slice(separator + 1)
-    add(rawValue)
-    if (rawValue) {
-      try {
-        add(decodeURIComponent(rawValue.replaceAll('+', ' ')))
-      } catch {
-        // Invalid escapes are retained as raw input and have no decoded form.
-      }
-    }
-  }
-
-  return values
 }
+
+/**
+ * Each part of the path and each value of the query, because each may be a credential:
+ * as the caller wrote it, and decoded. `searchParams` changes the spelling of an escape.
+ */
+const endpointVariants = ({ pathname, search, searchParams }: URL): readonly string[] => [
+  ...pathname.split('/').flatMap((part) => [part, ...decoded(part)]),
+  ...searchParams.values(),
+  ...search.slice(1).split('&').flatMap((part) => {
+    const value = part.slice(part.indexOf('=') + 1)
+    return [value, ...decoded(value.replaceAll('+', ' '))]
+  }),
+].filter(Boolean)
 
 const headerVariants = (
   headers: Readonly<Record<string, string>>,
 ): readonly string[] => {
   const values: string[] = []
-  for (const [name, value] of Object.entries(headers)) {
+  for (const [name, value] of headerEntries(headers)) {
     // The HTTP client sends the value without the spaces around it.
     values.push(value.trim())
     const [, scheme = '', credential] = /^\s*(\S+)\s+(.+?)\s*$/u.exec(value) ?? []
@@ -103,53 +78,43 @@ const headerVariants = (
   return values
 }
 
-export const directRedactionVariants = (
+/** The user name and the password of a URL, and what an HTTP client writes of both in a header. */
+const loginVariants = ({ password, username }: URL): readonly string[] => {
+  if (!username && !password) return []
+  const login = `${username}:${password}`
+  const bytes = login.replace(
+    /%([0-9a-f]{2})/giu,
+    (_escape, digits: string) => String.fromCharCode(Number(`0x${digits}`)),
+  )
+  // The WebSocket of Node.js sends the login as the URL writes it.
+  return [btoa(bytes), btoa(login), username, password, ...decoded(username), ...decoded(password)]
+}
+
+/**
+ * What a call sends besides the API key: the values of the URL and of the headers. In
+ * the path of a hosted endpoint, the shorter segments are the routes that the SDK adds,
+ * such as `bitcoin`.
+ */
+export const requestVariants = (
+  direct: boolean,
   endpoint: URL,
   headers: Readonly<Record<string, string>> = {},
 ): readonly string[] =>
-  [...new Set([...directEndpointVariants(endpoint), ...headerVariants(headers)])]
-    .flatMap((value) => credentialVariants(value))
-    .filter((value, index, all) => all.indexOf(value) === index)
-    .sort((left, right) => right.length - left.length)
-
-/**
- * What a hosted call sends besides the API key: the values of the caller's
- * global headers and the path of a caller's own endpoint. The shorter path
- * segments are the routes that the SDK adds, such as `bitcoin`.
- */
-export const hostedRedactionVariants = (
-  endpoint: URL,
-  headers: Readonly<Record<string, string>>,
-): readonly string[] =>
   [...new Set([
-    ...directEndpointVariants(endpoint).filter((value) => value.length >= UNBOUNDED_VARIANT_LENGTH),
+    ...endpointVariants(endpoint)
+      .filter((value) => direct || value.length >= UNBOUNDED_VARIANT_LENGTH),
     ...headerVariants(headers),
-  ].flatMap((value) => credentialVariants(value)))]
+    ...loginVariants(endpoint),
+  ].flatMap(credentialVariants))]
 
-const escapeRegex = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-
-const hexCharacterPattern = (value: string): string => {
-  const lower = value.toLowerCase()
-  const upper = value.toUpperCase()
-  if (lower === upper) return escapeRegex(value)
-  return `[${lower}${upper}]`
-}
-
-const percentTripletPattern = (value: string): string => {
-  const pattern = /%([0-9a-f])([0-9a-f])/giu
-  let result = ''
-  let offset = 0
-  for (const match of value.matchAll(pattern)) {
-    const index = match.index ?? 0
-    result += escapeRegex(value.slice(offset, index))
-    result += `%${hexCharacterPattern(match[1] ?? '')}${hexCharacterPattern(
-      match[2] ?? '',
-    )}`
-    offset = index + match[0].length
-  }
-  return result + escapeRegex(value.slice(offset))
-}
+/** A pattern for `value`. The digits of an escape such as `%3D` may have either case. */
+const valuePattern = (value: string): string =>
+  value
+    .replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    .replace(/%[0-9a-f]{2}/giu, (escape) => escape.replace(
+      /[a-f]/giu,
+      (digit) => `[${digit.toLowerCase()}${digit.toUpperCase()}]`,
+    ))
 
 /**
  * A value under eight characters is only removed as a whole word: a chain ID
@@ -161,7 +126,7 @@ export const redactString = (value: string, variants: readonly string[]): string
   let redacted = value
   for (const variant of variants) {
     if (!variant) continue
-    const pattern = percentTripletPattern(variant)
+    const pattern = valuePattern(variant)
     redacted = wholeWords && variant.length < UNBOUNDED_VARIANT_LENGTH
       ? redacted.replace(new RegExp(`(^|\\W)${pattern}(?!\\w)`, 'gu'), `$1${REDACTED}`)
       : redacted.replace(new RegExp(pattern, 'gu'), REDACTED)
@@ -267,6 +232,12 @@ export type ErpcTransportReason = 'closed' | 'dns' | 'refused' | 'tls' | 'unreac
 export class ErpcTransportError extends ErpcError {
   /** Set when the runtime says why. Browsers do not. */
   readonly reason?: ErpcTransportReason
+  /**
+   * The HTTP status with which the endpoint refused a WebSocket, such as 401 for a wrong key.
+   * The WebSocket class of the `ws` package says it. That of Node.js and those of browsers do
+   * not.
+   */
+  declare readonly httpStatus?: number
 
   constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason }) {
     super('ERPC_TRANSPORT', message, options)

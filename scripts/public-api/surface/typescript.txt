@@ -1111,6 +1111,7 @@ ErpcTimeoutError :: readonly timeoutMs: number
 ErpcTimeoutError: class extends ErpcError
 ErpcTimeoutError: function at run time
 ErpcTransportError :: constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason; })
+ErpcTransportError :: readonly httpStatus?: number
 ErpcTransportError :: readonly reason?: ErpcTransportReason
 ErpcTransportError: class extends ErpcError
 ErpcTransportError: function at run time
@@ -1920,6 +1921,7 @@ POOL_DEFINITIONS: object at run time
 PendingRpcBatchRequest :: constructor(send: (options?: RpcTransportOptions) => Promise<TResult>)
 PendingRpcBatchRequest :: send(options?: RpcSendOptions): Promise<TResult>
 PendingRpcBatchRequest :: sendExact<TRequest extends PendingRpcBatchRequest<readonly unknown[]>>(this: TRequest, options?: RpcSendOptions): Promise<ExactResult<TRequest>>
+PendingRpcBatchRequest :: sendSettled(options?: RpcSendOptions): Promise<~SettledResults<TResult>>
 PendingRpcBatchRequest: class<TResult extends readonly unknown[]> (has private members)
 PendingRpcBatchRequest: function at run time
 PendingRpcRequest :: constructor(send: (options?: RpcTransportOptions) => Promise<TResult>)
@@ -2056,13 +2058,16 @@ RpcParams: type<TSpec> = TSpec extends RpcMethodSpec<infer TParams, unknown> ? T
 RpcResult: type<TSpec> = TSpec extends RpcMethodSpec<JsonRpcParams | undefined, infer TResult> ? TResult : never
 RpcSendOptions :: readonly signal?: AbortSignal
 RpcSendOptions: interface
+RpcSettledResult: type<TResult> = { readonly status: 'fulfilled'; readonly value: TResult; } | { readonly status: 'rejected'; readonly reason: ErpcError; }
 RpcSubscription :: constructor(id: TId, unsubscribe: () => Promise<boolean>, closed?: Promise<void>)
+RpcSubscription :: get lost(): boolean
 RpcSubscription :: readonly closed: Promise<void>
 RpcSubscription :: readonly id: TId
 RpcSubscription :: unsubscribe(): Promise<boolean>
 RpcSubscription: class<TId extends SubscriptionId = SubscriptionId> (has private members)
 RpcSubscription: function at run time
 RpcTransportOptions :: readonly exactIntegers?: boolean
+RpcTransportOptions :: readonly settled?: boolean
 RpcTransportOptions: interface extends RpcSendOptions
 SOLANA_ANALYTICS_METHODS: const readonly [ … ]
 SOLANA_ANALYTICS_METHODS: object at run time
@@ -2353,6 +2358,7 @@ SlotStatsRow :: readonly vote_transaction_count: number
 SlotStatsRow: interface
 SolanaAccount: type = JsonShape<{ readonly data: SolanaAccountData; readonly executable: boolean; readonly lamports: number; readonly owner: string; readonly rentEpoch: number; readonly space?: null | number; }>
 SolanaAccountData: type = JsonShape<{ readonly parsed: JsonValue; readonly program: string; readonly space: number; }> | readonly [ data: string, encoding: SolanaEncoding ] | string
+SolanaAccountNotification: type = SolanaContextual<SolanaAccount>
 SolanaAnalyticsSchema :: readonly jetEpochSummary: RpcMethodSpec<readonly [ options: { readonly epoch: number; } ], EpochSummary | null>
 SolanaAnalyticsSchema :: readonly jetProgramStats: RpcMethodSpec<readonly [ options: ProgramStatsOptions ], readonly ProgramStatsBucket[]>
 SolanaAnalyticsSchema :: readonly jetSlotStats: RpcMethodSpec<readonly [ options: SlotStatsOptions ], readonly SlotStatsRow[]>
@@ -2417,8 +2423,11 @@ SolanaLatestBlockhash: type = JsonShape<{ readonly blockhash: string; readonly l
 SolanaLeaderSchema :: readonly getLeaderSlots: RpcMethodSpec<readonly [ slot: number ], LeaderSlotsResult>
 SolanaLeaderSchema :: readonly getValidatorsInformation: RpcMethodSpec<readonly [ options: ValidatorsInformationOptions ], ValidatorsInformationResult>
 SolanaLeaderSchema: interface
+SolanaLogsFilter: type = 'all' | 'allWithVotes' | { readonly mentions: readonly [ address: string ]; }
+SolanaLogsNotification: type = SolanaContextual<JsonShape<{ readonly err: JsonValue; readonly logs: readonly string[]; readonly signature: string; }>>
 SolanaPerformanceSample: type = JsonShape<{ readonly numNonVoteTransactions?: null | number; readonly numSlots: number; readonly numTransactions: number; readonly samplePeriodSecs: number; readonly slot: number; }>
 SolanaPrioritizationFee: type = JsonShape<{ readonly prioritizationFee: number; readonly slot: number; }>
+SolanaProgramNotification: type = SolanaContextual<SolanaKeyedAccount>
 SolanaReturnData: type = JsonShape<{ readonly data: readonly [ data: string, encoding: 'base64' ]; readonly programId: string; }>
 SolanaReward: type = JsonShape<{ readonly commission?: null | number; readonly lamports: number; readonly postBalance: number; readonly pubkey: string; readonly rewardType?: null | string; }>
 SolanaRpcResults :: readonly getAccountInfo: SolanaContextual<SolanaAccount | null>
@@ -2511,15 +2520,27 @@ SolanaRpcSchema :: readonly sendTransaction: RpcMethodSpec<readonly [ transactio
 SolanaRpcSchema :: readonly simulateTransaction: RpcMethodSpec<readonly [ transaction: string, config?: SolanaConfig ], JsonValue>
 SolanaRpcSchema: interface
 SolanaSignatureInfo: type = JsonShape<{ readonly blockTime?: null | number; readonly confirmationStatus?: SolanaCommitment | null; readonly err: JsonValue; readonly memo: null | string; readonly signature: string; readonly slot: number; }>
+SolanaSignatureNotification: type = SolanaContextual<JsonShape<{ readonly err: JsonValue; }>>
 SolanaSignatureStatus: type = JsonShape<{ readonly confirmationStatus?: SolanaCommitment | null; readonly confirmations: null | number; readonly err: JsonValue; readonly slot: number; }>
 SolanaSimulation: type = JsonShape<{ readonly accounts?: null | readonly (SolanaAccount | null)[]; readonly err: JsonValue; readonly innerInstructions?: null | readonly JsonObject[]; readonly logs: null | readonly string[]; readonly replacementBlockhash?: SolanaLatestBlockhash | null; readonly returnData?: SolanaReturnData | null; readonly unitsConsumed?: null | number; }>
+SolanaSlotNotification: type = JsonShape<{ readonly parent: number; readonly root: number; readonly slot: number; }>
 SolanaSnapshotSlots: type = JsonShape<{ readonly full: number; readonly incremental?: null | number; }>
+SolanaSubscriptionOptions :: readonly [field: string]: unknown
+SolanaSubscriptionOptions :: readonly commitment?: SolanaCommitment
+SolanaSubscriptionOptions :: readonly enableReceivedNotification?: boolean
+SolanaSubscriptionOptions: interface
 SolanaSubscriptions :: accountSubscribe<TResult = unknown>(address: string, listener: SubscriptionListener<TResult>, options?: Readonly<Record<string, unknown>>): Promise<RpcSubscription<number>>
 SolanaSubscriptions :: close(): void
 SolanaSubscriptions :: constructor(transport: ~WebSocketJsonRpcTransport)
+SolanaSubscriptions :: logsSubscribe(filter: SolanaLogsFilter, listener: SubscriptionListener<SolanaLogsNotification>, options?: SolanaSubscriptionOptions): Promise<RpcSubscription<number>>
 SolanaSubscriptions :: onNotification(listener: RpcNotificationListener): () => void
+SolanaSubscriptions :: programSubscribe(program: string, listener: SubscriptionListener<SolanaProgramNotification>, options?: SolanaSubscriptionOptions & { readonly encoding?: SolanaEncoding; readonly filters?: readonly SolanaConfig[]; }): Promise<RpcSubscription<number>>
 SolanaSubscriptions :: rawSubscribe<TResult = unknown>(subscribeMethod: string, params: readonly unknown[], unsubscribeMethod: string, listener: SubscriptionListener<TResult>): Promise<RpcSubscription>
 SolanaSubscriptions :: readonly rpc: RpcNamespace<SolanaEnhancedSubscriptionSchema>
+SolanaSubscriptions :: rootSubscribe(listener: SubscriptionListener<number>): Promise<RpcSubscription<number>>
+SolanaSubscriptions :: signatureSubscribe(signature: string, listener: SubscriptionListener<SolanaContextual<'receivedSignature'> | SolanaSignatureNotification>, options?: SolanaSubscriptionOptions): Promise<RpcSubscription<number>> [overload 2]
+SolanaSubscriptions :: signatureSubscribe(signature: string, listener: SubscriptionListener<SolanaSignatureNotification>, options?: SolanaSubscriptionOptions & { readonly enableReceivedNotification?: false; }): Promise<RpcSubscription<number>> [overload 1]
+SolanaSubscriptions :: slotSubscribe(listener: SubscriptionListener<SolanaSlotNotification>): Promise<RpcSubscription<number>>
 SolanaSubscriptions :: transactionSubscribe<TResult = unknown>(filter: Readonly<Record<string, unknown>>, listener: SubscriptionListener<TResult>, options?: Readonly<Record<string, unknown>>): Promise<RpcSubscription<number>>
 SolanaSubscriptions: class (has private members)
 SolanaSubscriptions: function at run time
@@ -3660,6 +3681,7 @@ createErpcAvalancheClient().avax.raw: function
 createErpcAvalancheClient().avax.request: function
 createErpcAvalancheClient().avax: answers any method name
 createErpcAvalancheClient().avax: object
+createErpcAvalancheClient().close: function
 createErpcAvalancheClient().index.cChainBlocks.batch: function
 createErpcAvalancheClient().index.cChainBlocks.endpoint: string
 createErpcAvalancheClient().index.cChainBlocks.raw: function
@@ -3725,7 +3747,7 @@ createErpcAvalancheClient().xChain.raw: function
 createErpcAvalancheClient().xChain.request: function
 createErpcAvalancheClient().xChain: answers any method name
 createErpcAvalancheClient().xChain: object
-createErpcAvalancheClient: const (config: ErpcAvalancheClientConfig) => TypedErpcAvalancheClient
+createErpcAvalancheClient: const (config: ErpcAvalancheClientConfig) => TypedErpcAvalancheClient & { close(): void; }
 createErpcAvalancheClient: function at run time
 createErpcClient().account.getTokenBalance: function
 createErpcClient().account: object
@@ -4361,14 +4383,19 @@ createErpcClient().solana.rpc: answers any method name
 createErpcClient().solana.rpc: object
 createErpcClient().solana.subscriptions.accountSubscribe: function
 createErpcClient().solana.subscriptions.close: function
+createErpcClient().solana.subscriptions.logsSubscribe: function
 createErpcClient().solana.subscriptions.onNotification: function
+createErpcClient().solana.subscriptions.programSubscribe: function
 createErpcClient().solana.subscriptions.rawSubscribe: function
+createErpcClient().solana.subscriptions.rootSubscribe: function
 createErpcClient().solana.subscriptions.rpc.batch: function
 createErpcClient().solana.subscriptions.rpc.endpoint: string
 createErpcClient().solana.subscriptions.rpc.raw: function
 createErpcClient().solana.subscriptions.rpc.request: function
 createErpcClient().solana.subscriptions.rpc: answers any method name
 createErpcClient().solana.subscriptions.rpc: object
+createErpcClient().solana.subscriptions.signatureSubscribe: function
+createErpcClient().solana.subscriptions.slotSubscribe: function
 createErpcClient().solana.subscriptions.transactionSubscribe: function
 createErpcClient().solana.subscriptions: object
 createErpcClient().solana: object
@@ -4502,6 +4529,7 @@ createErpcCloudClient().usage.getMonthlyApiKeyUsage: function
 createErpcCloudClient().usage: object
 createErpcCloudClient: const (config: ErpcCloudClientConfig) => ErpcCloudClient
 createErpcCloudClient: function at run time
+createErpcEthereumClient().close: function
 createErpcEthereumClient().rpc.batch: function
 createErpcEthereumClient().rpc.endpoint: string
 createErpcEthereumClient().rpc.raw: function
@@ -4518,7 +4546,7 @@ createErpcEthereumClient().subscriptions.rpc: answers any method name
 createErpcEthereumClient().subscriptions.rpc: object
 createErpcEthereumClient().subscriptions.subscribe: function
 createErpcEthereumClient().subscriptions: object
-createErpcEthereumClient: const (config: ErpcEthereumClientConfig) => TypedErpcEthereumClient
+createErpcEthereumClient: const (config: ErpcEthereumClientConfig) => TypedErpcEthereumClient & { close(): void; }
 createErpcEthereumClient: function at run time
 createErpcSolanaClient().analytics.batch: function
 createErpcSolanaClient().analytics.endpoint: string
@@ -4526,6 +4554,7 @@ createErpcSolanaClient().analytics.raw: function
 createErpcSolanaClient().analytics.request: function
 createErpcSolanaClient().analytics: answers any method name
 createErpcSolanaClient().analytics: object
+createErpcSolanaClient().close: function
 createErpcSolanaClient().das.batch: function
 createErpcSolanaClient().das.endpoint: string
 createErpcSolanaClient().das.raw: function
@@ -4552,17 +4581,22 @@ createErpcSolanaClient().rpc: answers any method name
 createErpcSolanaClient().rpc: object
 createErpcSolanaClient().subscriptions.accountSubscribe: function
 createErpcSolanaClient().subscriptions.close: function
+createErpcSolanaClient().subscriptions.logsSubscribe: function
 createErpcSolanaClient().subscriptions.onNotification: function
+createErpcSolanaClient().subscriptions.programSubscribe: function
 createErpcSolanaClient().subscriptions.rawSubscribe: function
+createErpcSolanaClient().subscriptions.rootSubscribe: function
 createErpcSolanaClient().subscriptions.rpc.batch: function
 createErpcSolanaClient().subscriptions.rpc.endpoint: string
 createErpcSolanaClient().subscriptions.rpc.raw: function
 createErpcSolanaClient().subscriptions.rpc.request: function
 createErpcSolanaClient().subscriptions.rpc: answers any method name
 createErpcSolanaClient().subscriptions.rpc: object
+createErpcSolanaClient().subscriptions.signatureSubscribe: function
+createErpcSolanaClient().subscriptions.slotSubscribe: function
 createErpcSolanaClient().subscriptions.transactionSubscribe: function
 createErpcSolanaClient().subscriptions: object
-createErpcSolanaClient: const (config: ErpcSolanaClientConfig) => TypedErpcSolanaClient
+createErpcSolanaClient: const (config: ErpcSolanaClientConfig) => TypedErpcSolanaClient & { close(): void; }
 createErpcSolanaClient: function at run time
 createMayanSwiftV2BridgeClient().buildLocalUnsigned: function
 createMayanSwiftV2BridgeClient().buildUnsigned: function
@@ -4598,7 +4632,7 @@ getTokenAsset: function at run time
 getTokenAsset: function getTokenAsset(assetId: string): TokenAsset | undefined
 getTokenDeployment: function at run time
 getTokenDeployment: function getTokenDeployment(deploymentId: string): TokenDeployment | undefined
-import '@elsoul/erpc-sdk': types, import, require
+import '@elsoul/erpc-sdk': import, require
 listPoolDefinitions: function at run time
 listPoolDefinitions: function listPoolDefinitions(options?: ListPoolDefinitionsOptions): readonly PoolDefinition[]
 listTokenDeployments: function at run time
@@ -5454,6 +5488,7 @@ tokens: object at run time
 ~SUI_RPC_V2_METHODS[8]: readonly [ "lookupName", "/sui.rpc.v2.NameService/LookupName", "LookupNameRequest", "LookupNameResponse" ]
 ~SUI_RPC_V2_METHODS[9]: readonly [ "reverseLookupName", "/sui.rpc.v2.NameService/ReverseLookupName", "ReverseLookupNameRequest", "ReverseLookupNameResponse" ]
 ~SchemaConstraint: type<TSchema> = { readonly [TMethod in keyof TSchema]: RpcMethodSpec<JsonRpcParams | undefined, unknown>; }
+~SettledResults: type<TResults extends readonly unknown[]> = { readonly [TIndex in keyof TResults]: RpcSettledResult<TResults[TIndex]>; }
 ~SuiGrpcWebTransport :: constructor(config: ~SuiGrpcWebTransportConfig)
 ~SuiGrpcWebTransport :: execute(method: string, body: Uint8Array, options?: RpcSendOptions): Promise<Uint8Array>
 ~SuiGrpcWebTransport :: readonly endpoint: string

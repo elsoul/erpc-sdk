@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /*
- * Read-only trusted-main reconciliation for the two maintenance controllers.
+ * Read-only trusted-main reconciliation for the data maintenance controller.
  *
  * This selector only proves that a current main checkout has one exact,
  * authenticated candidate and one latest successful CI run.  The optional
@@ -22,7 +22,6 @@ import {
   createGhAdapter,
   DATA_CI_ARTIFACT_PREFIX,
 } from "./maintenance-pr.mjs";
-import { PACKAGE_VERSION_PATHS } from "./release-prep.mjs";
 
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 export const REPOSITORY_ROOT = resolve(MODULE_DIRECTORY, "..");
@@ -31,17 +30,13 @@ export const RECONCILE_SCHEMA_VERSION = 1;
 export const RECONCILE_KIND = "erpc-sdk-maintenance-reconciliation";
 export const MAIN_BRANCH = "main";
 export const DATA_BRANCH = "codex/registry-maintenance";
-export const RELEASE_BRANCH = "codex/release-preparation";
 export const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 export const DATA_CONTROLLER_WORKFLOW_PATH = ".github/workflows/data-promotion.yml";
-export const RELEASE_CONTROLLER_WORKFLOW_PATH = ".github/workflows/release-preparation.yml";
+export const RELEASE_PREPARATION_WORKFLOW_PATH = ".github/workflows/release-preparation.yml";
 export const DATA_MANAGED_BY = "erpc-sdk-data-maintenance";
-export const RELEASE_MANAGED_BY = "erpc-sdk-weekly-maintenance";
 export const DATA_OUTPUT_PATHS = Object.freeze([...CANDIDATE_OUTPUT_PATHS]);
-export const RELEASE_OUTPUT_PATHS = Object.freeze([...PACKAGE_VERSION_PATHS, "CHANGELOG.md"].sort());
 export const DATA_CI_SOURCE_ARTIFACT_PREFIX = "ci-source-binding-";
 export const DATA_CONTROLLER_RUN_PREFIX = "erpc-data-ci";
-export const RELEASE_CONTROLLER_RUN_PREFIX = "erpc-release-ci";
 export const REQUIRED_CI_JOBS = Object.freeze(["required-ci"]);
 
 const SHA_RE = /^[0-9a-f]{40}$/u;
@@ -202,13 +197,8 @@ function exactArtifact(artifacts, expectedName, expectedRunId) {
   return artifacts.filter((entry) => artifactName(entry) === expectedName && entry?.expired !== true && artifactRunId(entry) === expectedRunId);
 }
 
-function controllerRunName(kind, id, attempt, head, apply) {
-  const prefix = kind === "data" ? DATA_CONTROLLER_RUN_PREFIX : RELEASE_CONTROLLER_RUN_PREFIX;
-  return `${prefix}-${id}-${attempt}-${head}-${apply ? "apply" : "verify"}`;
-}
-
-function controllerWorkflowPath(kind) {
-  return kind === "data" ? DATA_CONTROLLER_WORKFLOW_PATH : RELEASE_CONTROLLER_WORKFLOW_PATH;
+function controllerRunName(id, attempt, head, apply) {
+  return `${DATA_CONTROLLER_RUN_PREFIX}-${id}-${attempt}-${head}-${apply ? "apply" : "verify"}`;
 }
 
 function isMainRun(value) {
@@ -261,22 +251,20 @@ function createReconcileAdapter({ repo, root, env }) {
   };
 }
 
-function validateBranchMetadata(metadata, { kind, branch, headSha, expectedMainSha }) {
-  const expectedManagedBy = kind === "data" ? DATA_MANAGED_BY : RELEASE_MANAGED_BY;
-  const expectedPaths = kind === "data" ? DATA_OUTPUT_PATHS : RELEASE_OUTPUT_PATHS;
-  if (!objectValue(metadata) || metadata.managedBy !== expectedManagedBy || metadata.branch !== branch) return "BRANCH_METADATA_INVALID";
+function validateBranchMetadata(metadata, { branch, headSha, expectedMainSha }) {
+  if (!objectValue(metadata) || metadata.managedBy !== DATA_MANAGED_BY || metadata.branch !== branch) return "BRANCH_METADATA_INVALID";
   if (metadata.baseSha !== expectedMainSha || metadata.parentSha !== expectedMainSha || metadata.headSha !== headSha) return "BRANCH_PROVENANCE_STALE";
   if (metadata.expectedSourceSha !== undefined && metadata.sourceSha !== undefined && metadata.expectedSourceSha !== metadata.sourceSha) return "BRANCH_SOURCE_STALE";
   const sourceSha = metadata.expectedSourceSha ?? metadata.sourceSha;
   if (sourceSha !== expectedMainSha || !SHA_RE.test(String(sourceSha))) return "BRANCH_SOURCE_STALE";
-  if (!exactPathSet(metadata.outputPaths, expectedPaths)) return "BRANCH_OUTPUT_PATHS_INVALID";
+  if (!exactPathSet(metadata.outputPaths, DATA_OUTPUT_PATHS)) return "BRANCH_OUTPUT_PATHS_INVALID";
   for (const key of ["semanticFingerprint", "outputDigest", "contentDigest"]) if (typeof metadata[key] !== "string" || !/^[0-9a-f]{64}$/u.test(metadata[key])) return "BRANCH_METADATA_INVALID";
   if (metadata.actualOutputDigest !== undefined && metadata.actualOutputDigest !== metadata.outputDigest) return "BRANCH_OUTPUT_DIGEST_INVALID";
   if (metadata.actualContentDigest !== undefined && metadata.actualContentDigest !== metadata.contentDigest) return "BRANCH_CONTENT_DIGEST_INVALID";
   return null;
 }
 
-async function inspectCi(adapter, { kind, branch, headSha, repository }) {
+async function inspectCi(adapter, { branch, headSha, repository }) {
   if (typeof adapter.listWorkflowRuns !== "function") return fixedReason("CI_RUNS_UNAVAILABLE");
   const workflowRuns = asArray(await adapter.listWorkflowRuns({ workflowPath: CI_WORKFLOW_PATH, branch, event: "workflow_dispatch" }));
   const matches = workflowRuns.filter((run) => runPath(run) === CI_WORKFLOW_PATH
@@ -312,10 +300,8 @@ async function inspectCi(adapter, { kind, branch, headSha, repository }) {
   const artifacts = Array.isArray(run.artifacts) ? run.artifacts : asArray(typeof adapter.listWorkflowArtifacts === "function" ? await adapter.listWorkflowArtifacts(id) : []);
   const sourceName = `${DATA_CI_SOURCE_ARTIFACT_PREFIX}${headSha}-${id}-${attempt}`;
   if (exactArtifact(artifacts, sourceName, id).length !== 1) return fixedReason("CI_SOURCE_ARTIFACT_MISSING", { runId: id, runAttempt: attempt, artifact: sourceName });
-  if (kind === "data") {
-    const dataName = `${DATA_CI_ARTIFACT_PREFIX}${headSha}-${id}-${attempt}`;
-    if (exactArtifact(artifacts, dataName, id).length !== 1) return fixedReason("CI_DATA_ARTIFACT_MISSING", { runId: id, runAttempt: attempt, artifact: dataName });
-  }
+  const dataName = `${DATA_CI_ARTIFACT_PREFIX}${headSha}-${id}-${attempt}`;
+  if (exactArtifact(artifacts, dataName, id).length !== 1) return fixedReason("CI_DATA_ARTIFACT_MISSING", { runId: id, runAttempt: attempt, artifact: dataName });
   return {
     status: "READY",
     runId: id,
@@ -329,8 +315,9 @@ async function inspectCi(adapter, { kind, branch, headSha, repository }) {
   };
 }
 
-async function inspectCandidate(adapter, { kind, branch, repository, expectedMainSha }) {
-  const expectedPaths = kind === "data" ? DATA_OUTPUT_PATHS : RELEASE_OUTPUT_PATHS;
+async function inspectCandidate(adapter, { repository, expectedMainSha }) {
+  const kind = "data";
+  const branch = DATA_BRANCH;
   if (typeof adapter.getBranchSha !== "function" || typeof adapter.getBranchMetadata !== "function" || typeof adapter.listPullRequests !== "function") return fixedReason("ADAPTER_READ_UNAVAILABLE", { kind, branch });
   const branchSha = await adapter.getBranchSha(branch);
   if (branchSha === null || branchSha === undefined) return fixedReason("BRANCH_ABSENT", { kind, branch });
@@ -347,24 +334,20 @@ async function inspectCandidate(adapter, { kind, branch, repository, expectedMai
   if (!Number.isSafeInteger(prNumber) || prNumber < 1) return fixedReason("PR_BINDING_INVALID", { kind, branch, headSha: branchSha });
   let metadata;
   try { metadata = await adapter.getBranchMetadata(branch); } catch { return fixedReason("BRANCH_METADATA_INVALID", { kind, branch, headSha: branchSha }); }
-  const metadataReason = validateBranchMetadata(metadata, { kind, branch, headSha: branchSha, expectedMainSha });
+  const metadataReason = validateBranchMetadata(metadata, { branch, headSha: branchSha, expectedMainSha });
   if (metadataReason !== null) return fixedReason(metadataReason, { kind, branch, headSha: branchSha });
   let changed;
   let files;
   try {
     changed = normalizeChangedPaths(await adapter.getChangedPaths(branch, { baseSha: expectedMainSha, headSha: branchSha }));
-    if (changed.some((pathValue) => !expectedPaths.includes(pathValue))) return fixedReason("BRANCH_UNEXPECTED_PATH", { kind, branch, headSha: branchSha, changedPaths: changed });
-    files = await adapter.getBranchFiles(branch, expectedPaths, { headSha: branchSha });
+    if (changed.some((pathValue) => !DATA_OUTPUT_PATHS.includes(pathValue))) return fixedReason("BRANCH_UNEXPECTED_PATH", { kind, branch, headSha: branchSha, changedPaths: changed });
+    files = await adapter.getBranchFiles(branch, DATA_OUTPUT_PATHS, { headSha: branchSha });
   } catch { return fixedReason("BRANCH_FILES_UNAVAILABLE", { kind, branch, headSha: branchSha }); }
-  if (!exactFileMap(files, expectedPaths)) return fixedReason("BRANCH_FILES_INVALID", { kind, branch, headSha: branchSha });
+  if (!exactFileMap(files, DATA_OUTPUT_PATHS)) return fixedReason("BRANCH_FILES_INVALID", { kind, branch, headSha: branchSha });
   const contentDigest = computeOutputDigest(files);
   if (contentDigest !== metadata.contentDigest) return fixedReason("BRANCH_CONTENT_DIGEST_INVALID", { kind, branch, headSha: branchSha });
-  if (kind === "data") {
-    if (contentDigest !== metadata.outputDigest) return fixedReason("BRANCH_DIGEST_INVALID", { kind, branch, headSha: branchSha });
-  } else if (metadata.actualOutputDigest !== metadata.outputDigest || metadata.actualContentDigest !== metadata.contentDigest) {
-    return fixedReason("BRANCH_DIGEST_INVALID", { kind, branch, headSha: branchSha });
-  }
-  const ci = await inspectCi(adapter, { kind, branch, headSha: branchSha, repository });
+  if (contentDigest !== metadata.outputDigest) return fixedReason("BRANCH_DIGEST_INVALID", { kind, branch, headSha: branchSha });
+  const ci = await inspectCi(adapter, { branch, headSha: branchSha, repository });
   if (ci.status !== "READY") return { ...ci, kind, branch, headSha: branchSha, prNumber };
   return {
     status: "READY",
@@ -373,7 +356,7 @@ async function inspectCandidate(adapter, { kind, branch, repository, expectedMai
     headSha: branchSha,
     baseSha: expectedMainSha,
     prNumber,
-    outputPaths: expectedPaths,
+    outputPaths: DATA_OUTPUT_PATHS,
     changedPaths: changed,
     metadata: {
       managedBy: metadata.managedBy,
@@ -391,7 +374,9 @@ async function inspectCandidate(adapter, { kind, branch, repository, expectedMai
 
 async function inspectControllers(adapter, { repository }) {
   if (typeof adapter.listWorkflowRuns !== "function") return { status: "SKIP", reason: "CONTROLLER_RUNS_UNAVAILABLE" };
-  const results = await Promise.all([DATA_CONTROLLER_WORKFLOW_PATH, RELEASE_CONTROLLER_WORKFLOW_PATH].map(async (workflowPath) => ({
+  // The weekly release preparation holds the same lease, so a run of it also
+  // keeps the data controller back.
+  const results = await Promise.all([DATA_CONTROLLER_WORKFLOW_PATH, RELEASE_PREPARATION_WORKFLOW_PATH].map(async (workflowPath) => ({
     workflowPath,
     // Controller activity can originate from workflow_run, schedule, or an
     // explicit dispatch.  The CI candidate query above stays restricted to
@@ -405,11 +390,10 @@ async function inspectControllers(adapter, { repository }) {
   return { status: "READY", runs: relevant };
 }
 
-function controllerDecision(runs, { kind, ci, headSha, apply }) {
-  const expectedName = controllerRunName(kind, ci.runId, ci.runAttempt, headSha, apply);
-  const expectedWorkflowPath = controllerWorkflowPath(kind);
+function controllerDecision(runs, { ci, headSha, apply }) {
+  const expectedName = controllerRunName(ci.runId, ci.runAttempt, headSha, apply);
   const matching = runs.filter((run) => runName(run) === expectedName
-    && (run.workflowPath === expectedWorkflowPath || runPath(run) === expectedWorkflowPath)).sort(runSort);
+    && (run.workflowPath === DATA_CONTROLLER_WORKFLOW_PATH || runPath(run) === DATA_CONTROLLER_WORKFLOW_PATH)).sort(runSort);
   if (matching.length === 0) return { status: "READY", runName: expectedName };
   const latest = matching[0];
   const status = runStatus(latest);
@@ -421,12 +405,8 @@ function controllerDecision(runs, { kind, ci, headSha, apply }) {
   return { status: "SKIP", reason: "CONTROLLER_STATE_INVALID", runName: expectedName };
 }
 
-function desiredApply(kind, env) {
-  return kind === "data" ? env.ERPC_ENABLE_AUTOMATIC_DATA_MERGE === "true" : env.ERPC_ENABLE_AUTOMATIC_RELEASE === "true";
-}
-
 function dispatchInputs(candidate, apply) {
-  const inputs = {
+  return {
     pr_number: String(candidate.prNumber),
     ci_run_id: String(candidate.ci.runId),
     ci_run_attempt: String(candidate.ci.runAttempt),
@@ -434,15 +414,11 @@ function dispatchInputs(candidate, apply) {
     base_sha: candidate.baseSha,
     apply: apply ? "true" : "false",
   };
-  if (candidate.kind === "release") inputs.mode = "reconcile";
-  return inputs;
 }
 
 function sameCandidateBinding(left, right) {
   if (!left || !right || left.status !== "READY" || right.status !== "READY") return false;
-  return left.kind === right.kind
-    && left.branch === right.branch
-    && left.prNumber === right.prNumber
+  return left.prNumber === right.prNumber
     && left.headSha === right.headSha
     && left.baseSha === right.baseSha
     && left.ci?.runId === right.ci?.runId
@@ -491,7 +467,6 @@ export async function reconcileMaintenance({
     dispatchRequested: dispatch === true,
     flags: {
       automaticDataMerge: env.ERPC_ENABLE_AUTOMATIC_DATA_MERGE === "true",
-      automaticRelease: env.ERPC_ENABLE_AUTOMATIC_RELEASE === "true",
     },
     candidates: {},
     selected: null,
@@ -502,46 +477,18 @@ export async function reconcileMaintenance({
   let liveMainSha;
   try { liveMainSha = requireSha(await client.getMainSha(), "live main SHA"); } catch { return { ...baseReport, status: "NO_ACTION", reason: "LIVE_MAIN_UNAVAILABLE" }; }
   if (liveMainSha !== trustedMainSha) return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "LIVE_MAIN_STALE" };
-  for (const [kind, branch] of [["data", DATA_BRANCH], ["release", RELEASE_BRANCH]]) {
-    try { baseReport.candidates[kind] = await inspectCandidate(client, { kind, branch, repository, expectedMainSha: trustedMainSha }); } catch { baseReport.candidates[kind] = fixedReason("CANDIDATE_READ_FAILED", { kind, branch }); }
-  }
+  let selected;
+  try { selected = await inspectCandidate(client, { repository, expectedMainSha: trustedMainSha }); } catch { selected = fixedReason("CANDIDATE_READ_FAILED", { kind: "data", branch: DATA_BRANCH }); }
+  baseReport.candidates.data = selected;
   let controllers;
   try { controllers = await inspectControllers(client, { repository }); } catch { return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "CONTROLLER_READ_FAILED" }; }
   if (controllers.status !== "READY") return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: controllers.reason, controller: controllers };
-  let selected = null;
-  let decision = null;
-  let selectedApply = false;
-  let blockedCandidate = null;
-  for (const kind of ["data", "release"]) {
-    const candidate = baseReport.candidates[kind];
-    if (candidate?.status !== "READY") continue;
-    const apply = desiredApply(kind, env);
-    const candidateDecision = controllerDecision(controllers.runs, { kind, ci: candidate.ci, headSha: candidate.headSha, apply });
-    baseReport.candidates[kind] = { ...candidate, controller: candidateDecision };
-    if (candidateDecision.status === "READY") {
-      selected = candidate;
-      decision = candidateDecision;
-      selectedApply = apply;
-      break;
-    }
-    if (blockedCandidate === null) blockedCandidate = { candidate, decision: candidateDecision, apply };
-  }
-  if (!selected) {
-    const blocked = blockedCandidate;
-    const blockedReport = blocked ? {
-      kind: blocked.candidate.kind,
-      branch: blocked.candidate.branch,
-      prNumber: blocked.candidate.prNumber,
-      headSha: blocked.candidate.headSha,
-      baseSha: blocked.candidate.baseSha,
-      ci: blocked.candidate.ci,
-      apply: blocked.apply,
-      runName: blocked.decision.runName,
-    } : null;
-    return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: blocked?.decision.reason ?? "NO_RECONCILABLE_CANDIDATE", selected: blockedReport, controller: blocked?.decision ?? controllers };
-  }
-  const apply = selectedApply;
+  if (selected.status !== "READY") return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "NO_RECONCILABLE_CANDIDATE", selected: null, controller: controllers };
+  const apply = env.ERPC_ENABLE_AUTOMATIC_DATA_MERGE === "true";
+  const decision = controllerDecision(controllers.runs, { ci: selected.ci, headSha: selected.headSha, apply });
+  baseReport.candidates.data = { ...selected, controller: decision };
   let selectedReport = { kind: selected.kind, branch: selected.branch, prNumber: selected.prNumber, headSha: selected.headSha, baseSha: selected.baseSha, ci: selected.ci, apply, runName: decision.runName };
+  if (decision.status !== "READY") return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: decision.reason, selected: selectedReport, controller: decision };
   if (!dispatch) return { ...baseReport, liveMainSha, status: "READY", actionRequired: true, selected: selectedReport, controller: decision };
 
   // Re-read the candidate tuple immediately before the dispatch lease.  A
@@ -549,7 +496,7 @@ export async function reconcileMaintenance({
   // the earlier report's inputs.
   let refreshed;
   try {
-    refreshed = await inspectCandidate(client, { kind: selected.kind, branch: selected.branch, repository, expectedMainSha: trustedMainSha });
+    refreshed = await inspectCandidate(client, { repository, expectedMainSha: trustedMainSha });
   } catch {
     return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "CANDIDATE_CHANGED_BEFORE_DISPATCH", selected: selectedReport, controller: decision };
   }
@@ -560,7 +507,7 @@ export async function reconcileMaintenance({
   let latestControllers;
   try { latestControllers = await inspectControllers(client, { repository }); } catch { return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "CONTROLLER_READ_FAILED", selected: selectedReport, controller: decision }; }
   if (latestControllers.status !== "READY") return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: latestControllers.reason, selected: selectedReport, controller: latestControllers };
-  const latestDecision = controllerDecision(latestControllers.runs, { kind: selected.kind, ci: selected.ci, headSha: selected.headSha, apply });
+  const latestDecision = controllerDecision(latestControllers.runs, { ci: selected.ci, headSha: selected.headSha, apply });
   if (latestDecision.status !== "READY") return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: latestDecision.reason, selected: selectedReport, controller: latestDecision };
 
   let beforeLocal;
@@ -573,7 +520,7 @@ export async function reconcileMaintenance({
     return { ...baseReport, liveMainSha, status: "NO_ACTION", reason: "LIVE_MAIN_UNAVAILABLE", selected: selectedReport, controller: latestDecision };
   }
   if (beforeLive !== trustedMainSha) return { ...baseReport, liveMainSha: beforeLive, status: "NO_ACTION", reason: "LIVE_MAIN_MOVED", selected: selectedReport, controller: latestDecision };
-  const workflowPath = controllerWorkflowPath(selected.kind);
+  const workflowPath = DATA_CONTROLLER_WORKFLOW_PATH;
   const inputs = dispatchInputs(selected, apply);
   let response;
   let controllerRunId;

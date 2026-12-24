@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -45,21 +46,42 @@ func failureReason(body []byte) string {
 	return text
 }
 
-// httpError describes an answer whose status is not a success. The status is
-// known, so the text that explains it is read only for a moment.
-func httpError(ctx context.Context, response *http.Response, variants []string) error {
-	result := &Error{Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode}
+// httpError describes an answer whose status is not a success. With rpcKey the request
+// had an RPC key of ERPC.
+func httpError(ctx context.Context, response *http.Response, variants []string, rpcKey bool) error {
+	result := &Error{
+		Kind: ErrorHTTP, Message: "request failed", Status: response.StatusCode,
+		Reason: refusalReason(ctx, response, variants),
+	}
 	if seconds, err := strconv.ParseUint(response.Header.Get("Retry-After"), 10, 30); err == nil {
 		result.RetryAfter = time.Duration(seconds) * time.Second
 	}
+	if result.Reason != "" {
+		result.Message += ": " + result.Reason
+	}
+	result.adviseOnKey(rpcKey)
+	return result
+}
+
+// adviseOnKey says what to check if ERPC did not accept the RPC key of a request. The
+// REST APIs take an account key, and a caller's own node has its own credentials.
+func (e *Error) adviseOnKey(rpcKey bool) {
+	if rpcKey && e.Status == http.StatusUnauthorized {
+		e.Message = strings.TrimRight(e.Message, ".") + "; check the RPC key"
+	}
+}
+
+// refusalReason returns the text that explains a status, or an empty text. The status is
+// known, so the text is read only for a moment.
+func refusalReason(ctx context.Context, response *http.Response, variants []string) string {
 	if response.Body == nil {
-		return result
+		return ""
 	}
 	readContext, cancel := context.WithTimeout(ctx, failureBodyWait)
 	defer cancel()
 	body, err := readBody(readContext, response, failureBodyLimit)
 	if err != nil {
-		return result
+		return ""
 	}
 	reason := strings.TrimPrefix(strings.TrimPrefix(redactString(failureReason(body), variants), "\u26a0"), "\ufe0f")
 	reason = strings.Join(strings.FieldsFunc(reason, func(r rune) bool {
@@ -68,17 +90,66 @@ func httpError(ctx context.Context, response *http.Response, variants []string) 
 	if runes := []rune(reason); len(runes) > failureReasonLimit {
 		reason = string(runes[:failureReasonLimit])
 	}
-	if reason != "" {
-		result.Reason = reason
-		result.Message += ": " + reason
+	return reason
+}
+
+const (
+	connectMessage = "unable to connect to ERPC WebSocket"
+	// timedOutText ends the message of a call that a time limit ended. (*Error).Is looks for it,
+	// because a field for this would change a public type.
+	timedOutText = ": the connection timed out"
+)
+
+var (
+	// errConnectCanceled is the error of a WebSocket call that is canceled while it connects.
+	errConnectCanceled = &Error{Kind: ErrorTransport, Message: connectMessage}
+	// errConnectClosed marks a call that ends because the program closes the client meanwhile.
+	errConnectClosed = &Error{Kind: ErrorTransport, Message: "ERPC WebSocket connection closed"}
+)
+
+// connectError describes why there is no WebSocket connection. The endpoint refused it if
+// there is a response. Only its status is kept, because its text can hold a credential.
+// If ctx has ended, the error tells what ended it first.
+func connectError(ctx context.Context, response *http.Response, err error, rpcKey bool) error {
+	if response != nil && response.StatusCode != http.StatusSwitchingProtocols {
+		result := &Error{Kind: ErrorTransport, Message: connectMessage, Status: response.StatusCode}
+		result.adviseOnKey(rpcKey)
+		return result
 	}
-	return result
+	switch {
+	case ctx.Err() == nil:
+		return transportError(err, connectMessage)
+	case context.Cause(ctx) == errConnectClosed:
+		// Not this value itself: a program may cancel another call with the error of this one.
+		return sdkError(ErrorTransport, errConnectClosed.Message)
+	case ctx.Err() == context.Canceled:
+		return errConnectCanceled
+	default:
+		return sdkError(ErrorTransport, connectMessage+timedOutText)
+	}
+}
+
+// isTimeout says whether a time limit ended a call. net/http, the WebSocket library, and the
+// caller's own HTTP client have limits that can end it before its context does. A name server
+// that does not answer is not one of them: it has the reason "dns".
+func isTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	// The Timeout of a url.Error sees only the error right below it, and an http.RoundTripper of
+	// the caller may have wrapped the one that knows.
+	for outer := (*url.Error)(nil); errors.As(err, &outer); {
+		err = outer.Err
+	}
+	var limited net.Error
+	var dns *net.DNSError
+	return errors.As(err, &limited) && limited.Timeout() && !errors.As(err, &dns)
 }
 
 // sendError describes why a request got no answer. After net/http repeated it, err
 // belongs to the last attempt, but the endpoint may have received the first one.
 func sendError(request *http.Request, err error) error {
-	if repeats, _ := request.Context().Value(repeatsKey{}).(*atomic.Int32); repeats != nil && repeats.Load() > 0 {
+	if repeats, _ := request.Context().Value(repeatsKey{}).(*atomic.Int32); repeats != nil && repeats.Load() > 0 && !isTimeout(err) {
 		err = io.ErrUnexpectedEOF
 	}
 	return transportError(err, "unable to reach ERPC")
@@ -95,6 +166,8 @@ func transportError(err error, message string) error {
 		return &Error{Kind: ErrorTransport, Message: message + ": " + text, Reason: reason}
 	}
 	switch {
+	case isTimeout(err):
+		return sdkError(ErrorTransport, message+timedOutText)
 	case errors.As(err, &dns):
 		return known("dns", "the host name was not found")
 	case errors.Is(err, syscall.ECONNREFUSED):

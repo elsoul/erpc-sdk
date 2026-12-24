@@ -90,15 +90,18 @@ func localBuildDependencies(facts bridgeDirection) []string {
 	return dependencies
 }
 
-func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuildRequest, runtime *mayanSwiftV2LocalRuntime, clock func() int64) (MayanSwiftV2LocalBuild, error) {
+func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuildRequest, runtime *mayanSwiftV2LocalRuntime) (MayanSwiftV2LocalBuild, error) {
 	if runtime == nil || runtime.client == nil {
 		return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
 	}
-	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.get().quoteValidity, clock)
+	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.get().quoteValidity, runtime.clock)
+	if bridgeCode(err) == BridgeQuoteExpired {
+		return MayanSwiftV2LocalBuild{}, err
+	}
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
 	}
-	order, err := localReadOrder(MayanSwiftV2LocalContext{Quote: quote, SwapperAddress: request.SwapperAddress, DestinationAddress: request.DestinationAddress, OrderNonce: request.OrderNonce}, facts, parsed, runtime.client.config.get().quoteValidity, clock, BridgeLocalBuildInvalid)
+	order, err := localReadOrder(MayanSwiftV2LocalContext{Quote: quote, SwapperAddress: request.SwapperAddress, DestinationAddress: request.DestinationAddress, OrderNonce: request.OrderNonce}, facts, parsed, runtime.client.config.get().quoteValidity, runtime.clock, BridgeLocalBuildInvalid)
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, err
 	}

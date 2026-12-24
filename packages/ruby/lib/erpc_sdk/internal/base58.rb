@@ -7,16 +7,23 @@ module ERPC
   module Base58
     ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
     INDEX = ALPHABET.each_char.with_index.to_h.freeze
+    TEXT = /\A[#{ALPHABET}]*\z/.freeze
+    BYTES = ALPHABET.bytes.freeze
+    VALUES = BYTES.each_with_index.to_h.freeze
+    # A group of this many digits fits in a machine word. The slow arithmetic on
+    # the whole number is then needed once for each group, not for each digit.
+    GROUP = 10
 
     module_function
 
     def text?(value)
-      value.each_char.all? { |char| INDEX.key?(char) }
+      value.ascii_only? && TEXT.match?(value)
     end
 
     def decode(text)
-      number = 0
-      text.each_char { |char| number = number * 58 + INDEX.fetch(char) }
+      number = text.each_byte.each_slice(GROUP).inject(0) do |whole, digits|
+        whole * 58**digits.length + digits.inject(0) { |group, digit| group * 58 + VALUES.fetch(digit) }
+      end
       raw = if number.zero?
               "".b
             else
@@ -29,14 +36,18 @@ module ERPC
     end
 
     def encode(bytes)
-      number = bytes.empty? ? 0 : bytes.unpack1("H*").to_i(16)
-      result = +""
+      number = bytes.unpack1("H*").to_i(16)
+      digits = []
       while number.positive?
-        number, remainder = number.divmod(58)
-        result << ALPHABET[remainder]
+        number, group = number.divmod(58**GROUP)
+        GROUP.times do
+          digits << BYTES[group % 58]
+          group /= 58
+          break if group.zero? && number.zero?
+        end
       end
       leading = bytes.bytes.take_while(&:zero?).length
-      ("1" * leading) + result.reverse
+      ("1" * leading) + digits.reverse.pack("U*")
     end
   end
 

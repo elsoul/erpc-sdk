@@ -12,14 +12,32 @@ class SharedHelpersTest < Minitest::Test
   def test_base58_keeps_leading_zeros_and_knows_its_alphabet
     base58 = shared(:Base58)
     { "" => "", "1" => "\0", "11" => "\0\0", "2" => "\x01", "1z" => "\0\x39", "21" => "\x3a",
-      "StV1DL6CwTryKyV" => "hello world" }.each do |text, bytes|
+      "StV1DL6CwTryKyV" => "hello world", "zzzzzzzzzz" => ["05fa8624c7fba3ff"].pack("H*"), "21111111111" => ["05fa8624c7fba400"].pack("H*"),
+      "211111111111111111111" => ["23be67b5f0f2889aaf505301100000"].pack("H*") }.each do |text, bytes|
       assert_equal bytes.b, base58.decode(text)
       assert_equal Encoding::BINARY, base58.decode(text).encoding
       assert_equal text, base58.encode(bytes.b)
+      assert_equal Encoding::UTF_8, base58.encode(bytes.b).encoding
       assert base58.text?(text)
     end
-    ["0", "O", "I", "l", "a b", "a\n", "é"].each { |text| refute base58.text?(text), text.inspect }
+    ["0", "O", "I", "l", "a b", "a\n", "é", "\xff", "a".encode("UTF-16LE")].each { |text| refute base58.text?(text), text.inspect }
     assert_equal Encoding::BINARY, ERPC::MayanSwiftV2BridgeLocal.base58_decode("1").encoding
+  end
+
+  def test_a_point_is_on_the_curve_whatever_its_sign_and_form
+    bridge = ERPC::MayanSwiftV2BridgeLocal
+    prime = bridge::ED25519_P
+    base_point = 4 * 5.pow(prime - 2, prime) % prime
+    sign = 1 << 255
+    point = ->(y) { [y.to_s(16).rjust(64, "0")].pack("H*").reverse }
+    [0, 1, 3, 4, 5, 6, 9, 10, prime - 1, prime, prime + 1, base_point, sign - 1].each do |y|
+      assert bridge.is_on_curve_zip215(point.call(y)) && bridge.is_on_curve_zip215(point.call(y + sign)), y.to_s
+    end
+    [2, 7, 8, 11, 12, prime - 2, prime + 2].each do |y|
+      refute bridge.is_on_curve_zip215(point.call(y)) || bridge.is_on_curve_zip215(point.call(y + sign)), y.to_s
+    end
+    assert bridge.is_on_curve_zip215("éé#{"a" * 28}"), "a text is read byte by byte"
+    [nil, 1, "", "\0" * 31, "\0" * 33].each { |value| refute bridge.is_on_curve_zip215(value), value.inspect }
   end
 
   def test_a_swap_reads_hex_and_decimal_texts_strictly

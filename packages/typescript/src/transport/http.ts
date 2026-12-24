@@ -2,23 +2,20 @@ import {
   ErpcAbortedError,
   ErpcHttpError,
   ErpcInvalidResponseError,
-  ErpcJsonRpcError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
-  directRedactionVariants,
-  hostedRedactionVariants,
-  redactJsonRpcError,
+  requestVariants,
 } from '../errors'
-import { endpointWithPath } from '../config/endpoints'
+import { endpointWithPath, publicEndpoint } from '../config/endpoints'
+import { checkBatchSize, readAnswer } from './batch'
 import { parseExactIntegers } from './exact_json'
-import { httpError, transportError } from './failure'
-import { requestJson } from './request_json'
+import { httpError, throwRpcError, transportError, type SentSecrets } from './failure'
+import { JSON_HEADERS, mergeHeaders } from './fetch'
+import { requestIds, requestJson } from './request_json'
 import { controlledSignal } from './signal'
 import type {
-  JsonRpcFailure,
   JsonRpcId,
   JsonRpcParams,
-  JsonRpcRequest,
   JsonRpcResponse,
   RpcBatchCall,
   RpcTransportOptions,
@@ -43,12 +40,6 @@ export interface HttpTransportConfig {
   readonly unavailableNamespace?: string
 }
 
-const isFailure = (value: unknown): value is JsonRpcFailure =>
-  isRecord(value) &&
-  isRecord(value.error) &&
-  typeof value.error.code === 'number' &&
-  typeof value.error.message === 'string'
-
 const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text) as unknown
@@ -60,23 +51,12 @@ const parseJson = (text: string): unknown => {
 const directRequestHeaders = (
   headers: Readonly<Record<string, string>>,
 ): Headers | Readonly<Record<string, string>> => {
+  const merged = mergeHeaders(headers, JSON_HEADERS)
   try {
-    const result = new Headers(headers)
-    result.set('accept', 'application/json')
-    result.set('content-type', 'application/json')
-    return result
+    return new Headers(merged)
   } catch {
-    // Keep the transport error generic when a caller supplied an invalid
-    // header, while still removing protocol-header case duplicates.
-    const result: Record<string, string> = {}
-    for (const [name, value] of Object.entries(headers)) {
-      const lowerName = name.toLowerCase()
-      if (lowerName === 'accept' || lowerName === 'content-type') continue
-      result[name] = value
-    }
-    result.accept = 'application/json'
-    result['content-type'] = 'application/json'
-    return result
+    // `fetch` refuses an invalid header, and the error stays generic.
+    return merged
   }
 }
 
@@ -90,11 +70,11 @@ export class HttpJsonRpcTransport {
   readonly #evmEndpoint: URL
   readonly #fetch: typeof globalThis.fetch
   readonly #headers: Readonly<Record<string, string>>
-  readonly #redactionVariants: readonly string[]
+  readonly #secrets: SentSecrets
   readonly #strictResponse: boolean
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
-  #nextId = 1
+  readonly #id = requestIds()
 
   constructor(config: HttpTransportConfig) {
     this.#apiKey = config.apiKey ?? ''
@@ -106,25 +86,15 @@ export class HttpJsonRpcTransport {
     this.#fetch = config.fetch
     this.#headers = config.headers
     this.#strictResponse = config.strictResponse ?? false
-    this.#redactionVariants = this.#direct
-      ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
+    this.#secrets = {
+      credential: this.#apiKey,
+      variants: requestVariants(this.#direct, this.#requestEndpoint, this.#headers),
+    }
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
     this.maxBatchSize = config.maxBatchSize ?? 256
-
-    const endpoint = new URL(config.endpoint)
-    if (this.#direct) {
-      // This is diagnostic metadata only. Keep the private request endpoint
-      // untouched so routing preserves the caller's exact path/query bytes.
-      endpoint.pathname = '/'
-      endpoint.search = ''
-      endpoint.hash = ''
-    } else {
-      endpoint.search = ''
-      endpoint.hash = ''
-    }
-    this.#publicEndpoint = config.diagnosticEndpoint ?? endpoint.toString()
+    this.#publicEndpoint = config.diagnosticEndpoint ??
+      publicEndpoint(config.endpoint, this.#direct)
   }
 
   // A getter, so that printing a client does not show the path.
@@ -139,7 +109,7 @@ export class HttpJsonRpcTransport {
   ): Promise<TResult> {
     this.#ensureConfigured()
     const id = this.#id()
-    const request = this.#request(id, method, params)
+    const request = { jsonrpc: '2.0', id, method, params }
     const endpoint = method.includes('.') ? this.#requestEndpoint : this.#evmEndpoint
     const response = await this.#post(endpoint, request, options)
     return this.#unwrap<TResult>(response, id)
@@ -151,32 +121,18 @@ export class HttpJsonRpcTransport {
   ): Promise<TResult> {
     this.#ensureConfigured()
     if (calls.length === 0) return [] as unknown as TResult
-    if (calls.length > this.maxBatchSize) {
-      throw new ErpcInvalidResponseError(
-        `A batch may contain at most ${this.maxBatchSize} calls`,
-      )
-    }
+    checkBatchSize(calls, this.maxBatchSize)
 
-    const requests = calls.map((call) => {
-      const id = this.#id()
-      return this.#request(id, call.method, call.params)
-    })
+    const requests = calls.map(({ method, params }) => (
+      { jsonrpc: '2.0', id: this.#id(), method, params }
+    ))
     const raw = await this.#post(this.#evmEndpoint, requests, options)
     if (!Array.isArray(raw)) {
-      if (isFailure(raw)) {
-        throw new ErpcJsonRpcError(
-          redactJsonRpcError(
-            raw.error,
-            this.#direct ? undefined : this.#apiKey,
-            this.#redactionVariants,
-          ),
-        )
-      }
+      throwRpcError(raw, this.#secrets)
       throw new ErpcInvalidResponseError('ERPC returned a non-array batch response')
     }
 
-    const expectedIds = new Set<JsonRpcId>(requests.map((request) => request.id))
-    const byId = new Map<JsonRpcId, unknown>()
+    const answers = new Map<JsonRpcId, unknown>(requests.map(({ id }) => [id, undefined]))
     for (const response of raw) {
       if (!isRecord(response) || !('id' in response)) {
         throw new ErpcInvalidResponseError('ERPC returned an invalid batch item')
@@ -185,35 +141,27 @@ export class HttpJsonRpcTransport {
       if (typeof id !== 'number' && typeof id !== 'string') {
         throw new ErpcInvalidResponseError('ERPC returned an invalid batch id')
       }
-      if (!expectedIds.has(id)) {
+      if (!answers.has(id)) {
         throw new ErpcInvalidResponseError(
           'ERPC returned an unexpected batch response id',
         )
       }
-      if (byId.has(id)) {
+      if (answers.get(id) !== undefined) {
         throw new ErpcInvalidResponseError(
           `ERPC returned duplicate batch response id ${String(id)}`,
         )
       }
-      byId.set(id, response)
+      answers.set(id, response)
     }
 
-    const results = requests.map((request) => {
-      const response = byId.get(request.id)
+    return [...answers].map(([id, response]) => readAnswer(options, () => {
       if (response === undefined) {
         throw new ErpcInvalidResponseError(
-          `ERPC omitted batch response id ${String(request.id)}`,
+          `ERPC omitted batch response id ${String(id)}`,
         )
       }
-      return this.#unwrap(response, request.id)
-    })
-    return results as unknown as TResult
-  }
-
-  #id(): number {
-    const id = this.#nextId
-    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
-    return id
+      return this.#unwrap(response, id)
+    })) as unknown as TResult
   }
 
   #ensureConfigured(): void {
@@ -222,27 +170,11 @@ export class HttpJsonRpcTransport {
     }
   }
 
-  #request(
-    id: JsonRpcId,
-    method: string,
-    params?: JsonRpcParams,
-  ): JsonRpcRequest<JsonRpcParams> {
-    const request: {
-      jsonrpc: '2.0'
-      id: JsonRpcId
-      method: string
-      params?: JsonRpcParams
-    } = { jsonrpc: '2.0', id, method }
-    if (params !== undefined) request.params = params
-    return request
-  }
-
   async #post(
     endpoint: URL,
     body: unknown,
     options: RpcTransportOptions,
   ): Promise<unknown> {
-    this.#ensureConfigured()
     if (this.#strictResponse && options.signal?.aborted) {
       throw new ErpcAbortedError()
     }
@@ -257,20 +189,14 @@ export class HttpJsonRpcTransport {
         method: 'POST',
         headers: this.#direct
           ? directRequestHeaders(this.#headers)
-          : {
-              ...this.#headers,
-              'content-type': 'application/json',
-            },
+          : mergeHeaders(this.#headers, { 'content-type': 'application/json' }),
         body: json,
         signal: controlled.signal,
         redirect: 'manual',
         ...(this.#direct ? { credentials: 'omit' as const } : {}),
       })
       if (!response.ok) {
-        throw await httpError(response, {
-          credential: this.#direct ? undefined : this.#apiKey,
-          variants: this.#redactionVariants,
-        })
+        throw await httpError(response, this.#secrets)
       }
       const text = await response.text()
       return options.exactIntegers ? parseExactIntegers(text) : parseJson(text)
@@ -291,15 +217,7 @@ export class HttpJsonRpcTransport {
     if (response.id !== expectedId) {
       throw new ErpcInvalidResponseError('ERPC returned an unexpected response id')
     }
-    if (isFailure(response)) {
-      throw new ErpcJsonRpcError(
-        redactJsonRpcError(
-          response.error,
-          this.#direct ? undefined : this.#apiKey,
-          this.#redactionVariants,
-        ),
-      )
-    }
+    throwRpcError(response, this.#secrets)
     if (
       this.#strictResponse &&
       'error' in response &&

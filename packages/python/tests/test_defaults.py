@@ -24,6 +24,7 @@ from erpc_sdk import (
     ErpcClientConfig,
     ErpcCloudClient,
     ErpcCloudClientConfig,
+    ErpcConfigError,
     ErpcInvalidResponseError,
     ErpcNotConfiguredError,
     ErpcTimeoutError,
@@ -42,6 +43,32 @@ _FIXTURES = Path(__file__).resolve().parents[3] / "registry" / "fixtures"
 def _fixture(name: str) -> dict[str, Any]:
     value: dict[str, Any] = json.loads((_FIXTURES / name).read_text(encoding="utf-8"))
     return value
+
+
+@pytest.mark.parametrize("missing", [None, " "])
+def test_an_error_for_a_missing_key_says_where_to_create_it(missing: Any) -> None:
+    with pytest.raises(ErpcConfigError) as rpc:
+        ErpcClientConfig(missing)
+    with pytest.raises(ErpcConfigError) as cloud:
+        ErpcCloudClientConfig(missing)
+    assert str(rpc.value) == (
+        "api_key must not be empty; create an RPC key at "
+        "https://dashboard.erpc.global/en/user/settings/rpc-keys, "
+        "or set the endpoint of your own node, such as solana_rpc"
+    )
+    assert str(cloud.value) == (
+        "access_token must not be empty; create an API key at "
+        "https://dashboard.erpc.global/en/user/settings/api-keys"
+    )
+
+
+@pytest.mark.parametrize(
+    ("config", "name"), [(ErpcClientConfig, "api_key"), (ErpcCloudClientConfig, "access_token")]
+)
+@pytest.mark.parametrize("key", [5, b"key"])
+def test_a_key_that_is_not_text_is_refused(config: Any, name: str, key: Any) -> None:
+    with pytest.raises(ErpcConfigError, match=f"^{name} must be a string$"):
+        config(key)
 
 
 _DEFAULTS = _fixture("default-values.json")

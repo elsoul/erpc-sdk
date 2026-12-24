@@ -26,4 +26,7 @@ pub(crate) use endpoints_redaction::{
     redaction_secrets_for_headers,
 };
 pub(crate) use endpoints_resolve::{ResolvedRpcEndpoint, parse_headers};
-pub(crate) use endpoints_url::{debug_origin, endpoint, endpoint_with_path, origin, websocket_url};
+pub(crate) use endpoints_url::{
+    debug_origin, endpoint, endpoint_with_path, login_headers, origin, public_endpoint,
+    websocket_url,
+};

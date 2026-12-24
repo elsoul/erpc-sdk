@@ -120,10 +120,8 @@ fn validate_solana_build_result(
     {
         return Err(bridge_error(BridgeErrorCode::BuildInvalid));
     }
-    if let Some(gasless) = object_value(wrapper, "gasless") {
-        if !gasless.is_null() && gasless != &Value::Bool(false) {
-            return Err(bridge_error(BridgeErrorCode::BuildInvalid));
-        }
+    if object_value(wrapper, "gasless").is_some_and(|value| value != &Value::Bool(false)) {
+        return Err(bridge_error(BridgeErrorCode::BuildInvalid));
     }
     let encoded = provider_string(wrapper, "transaction", false)?;
     let encoded = validate_solana_transaction(&encoded, swapper_address)?;

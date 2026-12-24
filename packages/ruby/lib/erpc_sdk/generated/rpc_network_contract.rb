@@ -2,12 +2,12 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b",
+  "contentDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
   "methodSets": [
     {
       "methodSetId": "bitcoin-extended",

@@ -10,6 +10,8 @@ module ERPC
   POLYGON_RPC_METHODS = PolygonRpc::METHOD_RESULTS.keys.freeze
 
   class PolygonClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

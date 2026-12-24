@@ -39,6 +39,9 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.11)(vite@8.2.6(@types/node@26.6.11)(esbuild@0.28.2))
+      ws:
+        specifier: ^8.23.2
+        version: 8.23.2
 
   packages/typescript-swqos:
     devDependencies:

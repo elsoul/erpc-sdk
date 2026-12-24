@@ -11,7 +11,12 @@ import {
   type BitcoinJsonValue,
 } from './bitcoin_codec'
 import { checkedResult, createServiceMethods } from './service'
-import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from './types'
+import type {
+  JsonRpcParams,
+  RpcBatchCall,
+  RpcSendOptions,
+  RpcTransportOptions,
+} from './types'
 import { ErpcInvalidResponseError } from '../errors'
 
 export { BITCOIN_RPC_METHODS, BitcoinJsonNumber } from './bitcoin_codec'
@@ -33,7 +38,7 @@ export interface BitcoinRpcTransport {
 
   batch(
     calls: readonly RpcBatchCall[],
-    options?: RpcSendOptions,
+    options?: RpcTransportOptions,
   ): Promise<readonly BitcoinJsonValue[]>
 }
 
@@ -98,8 +103,9 @@ const project = <TResult>(
   params: JsonRpcParams,
   transform: (value: BitcoinJsonValue) => TResult = (value) => value as TResult,
 ): PendingRpcRequest<TResult> =>
-  new PendingRpcRequest((options) =>
-    transport.request<BitcoinJsonValue>(method, params, options).then(transform),
+  new PendingRpcRequest(
+    (options) => transport.request<BitcoinJsonValue>(method, params, options).then(transform),
+    method,
   )
 
 const asNullableObject = (value: BitcoinJsonValue): BitcoinJsonValue | null => {
@@ -122,7 +128,7 @@ export const createBitcoinClient = (
     request: (method, params = []) => project(transport, method, params),
     raw: (method, params = []) => project(transport, method, params),
     batch: (calls) =>
-      new PendingRpcBatchRequest((options) => transport.batch(calls, options)),
+      new PendingRpcBatchRequest((options) => transport.batch(calls, options), calls),
     ...createServiceMethods<BitcoinExtendedMethods>(
       BITCOIN_EXTENDED_CALLS,
       ({ wire, result }, params) =>

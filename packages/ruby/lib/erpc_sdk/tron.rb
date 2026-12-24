@@ -60,6 +60,8 @@ module ERPC
   end
 
   class TronClient
+    include ChainClient
+
     attr_reader :rpc, :wallet, :wallet_solidity
 
     def initialize(transport, http_transport = nil)

@@ -5,6 +5,7 @@ import {
 } from '../errors'
 import type { RpcSendOptions } from '../rpc/types'
 import { httpError, transportError, type SentSecrets } from './failure'
+import { JSON_HEADERS, mergeHeaders } from './fetch'
 import { controlledSignal } from './signal'
 
 export interface JsonPost {
@@ -24,12 +25,9 @@ export const postJson = async (
   if (options.signal?.aborted) throw new ErpcAbortedError()
   const controlled = controlledSignal(timeoutMs, options.signal)
   try {
-    const requestHeaders = new Headers(headers)
-    requestHeaders.set('accept', 'application/json')
-    requestHeaders.set('content-type', 'application/json')
     const response = await fetch(url, {
       method: 'POST',
-      headers: requestHeaders,
+      headers: new Headers(mergeHeaders(headers, JSON_HEADERS)),
       body,
       signal: controlled.signal,
       credentials: 'omit',

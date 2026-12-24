@@ -13,7 +13,6 @@ import type {
   MayanSwiftV2Quote,
   MayanSwiftV2UnsignedTransaction,
 } from '../bridge/types'
-import { isRecord } from '../shared/values'
 import {
   associatedTokenAddress,
   canonicalSolanaAddress,
@@ -26,10 +25,11 @@ import { cloneJson, hexToBytes, sha256Hex } from './encoding'
 import { fetchSourceRpc } from './evidence'
 import { buildEvmOrderCall } from './evm_order'
 import { hashOrder, parseSourceQuote, quoteBindingHash, writeUint16Le } from './order'
-import { localBuildDependencies, preparePlan, validatePlan } from './plan'
+import { localBuildDependencies, preparePlan, snapshotOf, validatePlan } from './plan'
 import {
   sourceIsUsdc,
   validateDestinationMinimumCompatibility,
+  priorityFeeOf,
   validateLocalRoute,
 } from './route'
 import {
@@ -88,11 +88,8 @@ const buildSolanaInstructions = (
   )
   if (sourceIsUsdc(route)) {
     const instructions: MayanSwiftV2LocalSourceSwapInstruction[] = []
-    const suggestedPriorityFee = raw.suggestedPriorityFee
-    if (typeof suggestedPriorityFee === 'number' && Number.isSafeInteger(suggestedPriorityFee) && suggestedPriorityFee > 0) {
-      if (suggestedPriorityFee > 100_000) throw new Error('compute')
-      instructions.push(makeComputeUnitPriceInstruction(BigInt(suggestedPriorityFee)))
-    }
+    const fee = priorityFeeOf(raw)
+    if (fee > 0) instructions.push(makeComputeUnitPriceInstruction(BigInt(fee)))
     instructions.push(wrapInCpiProxy(makeAtaInstruction(swapperAddress, state, route.sourceUsdcAddress, true)))
     instructions.push(wrapInCpiProxy(makeSplTransferInstruction(
       associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false),
@@ -125,7 +122,7 @@ const buildLocalPlan = (
   runtime: MayanSwiftV2LocalRuntimeConfig,
   options: BridgeRequestOptions | undefined,
 ): Promise<MayanSwiftV2LocalBuild> => {
-  const snapshot = cloneJson(context)
+  const snapshot = snapshotOf(context, runtime, 'BRIDGE_LOCAL_BUILD_INVALID')
   return (async () => {
   const context = {
     ...snapshot,
@@ -136,7 +133,6 @@ const buildLocalPlan = (
   let swapperAddress: string
   let destinationAddress: string
   try {
-    if (!isRecord(context)) throw new Error('context')
     const keys = Object.keys(context).sort().join(',')
     if (keys !== 'destinationAddress,orderNonce,quote,sourceSwapPlan,swapperAddress') throw new Error('context')
     route = validateLocalRoute(context.quote)

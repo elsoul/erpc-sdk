@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from contextlib import suppress
-from typing import Any
 
 import httpx
 
+from .._http_request import REQUEST_ERRORS, _cancel_task, _merged_headers
 from .._log_privacy import private_logs
 from ..types import RequestOptions
 from ._errors import BridgeError, BridgeErrorCode, _fail
@@ -25,12 +25,6 @@ def _request_options(value: object) -> RequestOptions:
         if event is None or isinstance(event, asyncio.Event):
             return RequestOptions(cancel_event=event)
     _fail(BridgeErrorCode.INVALID_ARGUMENT)
-
-
-async def _cancel_task(task: asyncio.Task[Any]) -> None:
-    if not task.done():
-        task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
 
 
 async def _await_provider(
@@ -97,12 +91,19 @@ async def _read_body(
 
 
 def _build_request(
-    method: str, url: str, headers: Mapping[str, str], body: str | None = None
+    method: str,
+    url: str,
+    headers: Mapping[str, str],
+    own: Mapping[str, str],
+    body: str | None = None,
 ) -> httpx.Request | None:
-    """Build a request, or return None: the library's error can quote the URL or a header."""
-    with suppress(TypeError, UnicodeError, ValueError, httpx.InvalidURL):
+    """Build a request, or return None: the library's error can quote the URL or a header.
+
+    ``headers`` are those of the caller, and ``own`` those of the SDK.
+    """
+    with suppress(*REQUEST_ERRORS):
         content = None if body is None else body.encode("utf-8")
-        return httpx.Request(method, url, headers=headers, content=content)
+        return httpx.Request(method, url, headers=_merged_headers(headers, own), content=content)
     return None
 
 

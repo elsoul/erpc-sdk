@@ -1,6 +1,9 @@
-import { access, readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const packageJson = JSON.parse(
@@ -278,6 +281,55 @@ for (const [name, limit] of Object.entries(byteLimits)) {
   if (bytes > limit) {
     throw new Error(`A program that uses only ${name} carries ${bytes} bytes, over ${limit}`)
   }
+}
+
+// TypeScript may read the types of `require` for a `.cts` file and those of `import` for a
+// `.mts` file. A program may have both, so a client of one is also a client of the other.
+const project = await mkdtemp(join(tmpdir(), 'erpc-sdk-types-'))
+try {
+  const scope = join(project, 'node_modules', '@elsoul')
+  await mkdir(scope, { recursive: true })
+  await symlink(fileURLToPath(new URL('..', import.meta.url)), join(scope, 'erpc-sdk'), 'dir')
+  const usual = `
+    import { createErpcClient, type ErpcClient } from '@elsoul/erpc-sdk'
+    export const client: ErpcClient = createErpcClient({ apiKey: 'key' })
+    export const slot: Promise<number> = client.solana.rpc.getSlot().send()
+  `
+  const files = {
+    'commonjs.cts': usual,
+    'module.mts': usual,
+    'lazy.cts': `
+      import type { ErpcClient } from '@elsoul/erpc-sdk'
+      export const make = async (): Promise<ErpcClient> => {
+        const { createErpcClient } = await import('@elsoul/erpc-sdk')
+        return createErpcClient({ apiKey: 'key' })
+      }
+    `,
+    'both.mts': `
+      import type { ErpcClient } from '@elsoul/erpc-sdk'
+      import { client } from './commonjs.cjs'
+      export const own: ErpcClient = client
+    `,
+  }
+  for (const [file, text] of Object.entries(files)) await writeFile(join(project, file), text)
+  for (const settings of [
+    ['--module', 'node16'],
+    ['--module', 'node18'],
+    ['--module', 'nodenext'],
+    ['--module', 'preserve'],
+    ['--module', 'esnext', '--moduleResolution', 'bundler'],
+    ['--module', 'commonjs', '--moduleResolution', 'node10'],
+  ]) {
+    const { status, stdout } = spawnSync(process.execPath, [
+      require.resolve('typescript/bin/tsc'), '--noEmit', '--strict', '--target', 'es2022',
+      ...settings, ...Object.keys(files),
+    ], { cwd: project, encoding: 'utf8' })
+    if (status !== 0) {
+      throw new Error(`TypeScript cannot use the package with ${settings.join(' ')}:\n${stdout}`)
+    }
+  }
+} finally {
+  await rm(project, { recursive: true, force: true })
 }
 
 console.log('Package entry points verified.')

@@ -1,16 +1,20 @@
-//! The connections that the node calls of a local build use.
+//! The connections and the headers of the node calls of a local build.
+
+use std::time::Duration;
 
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
+use wiremock::MockServer;
 
 use super::{fixture, normalized_quote};
 use crate::{
     RpcEndpointConfig,
     bridge::{MayanSwiftV2BridgeClient, MayanSwiftV2BridgeConfig, MayanSwiftV2LocalBuildConfig},
     bridge_local::{
-        evidence::fetch_source_rpc, route::local_route, types::MayanSwiftV2LocalSourceSwapPlan,
+        evidence::fetch_source_rpc, evidence_rpc::fetch_rpc_result, route::local_route,
+        types::MayanSwiftV2LocalSourceSwapPlan,
     },
 };
 
@@ -57,4 +61,28 @@ async fn a_node_may_close_the_connection_after_each_answer() {
     fetch_source_rpc(&client, &facts, &no_swap, None)
         .await
         .expect("the answers of three calls");
+}
+
+#[tokio::test]
+async fn the_node_gets_one_header_of_each_name() {
+    // It answers every call with HTTP 404.
+    let node = MockServer::start().await;
+    let endpoint = RpcEndpointConfig::new(node.uri())
+        .with_header("ACCEPT", "text/html")
+        .with_header("Content-Type", "text/html")
+        .with_header("X-Note", "first")
+        .with_header("x-note", "last");
+    let (http, limit) = (reqwest::Client::new(), Duration::from_secs(10));
+    fetch_rpc_result(&http, &endpoint, "eth_chainId", "[]", limit, None)
+        .await
+        .expect_err("HTTP 404");
+    let requests = node.received_requests().await.expect("requests");
+    for (name, value) in [
+        ("accept", "application/json"),
+        ("content-type", "application/json"),
+        ("x-note", "last"),
+    ] {
+        let sent: Vec<_> = requests[0].headers.get_all(name).iter().collect();
+        assert_eq!(sent, [value], "{name}");
+    }
 }

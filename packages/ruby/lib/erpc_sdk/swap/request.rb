@@ -78,19 +78,18 @@ module ERPC
       SWAP_UNSUPPORTED_TOKEN_STANDARD
     ].freeze
 
-    REQUIRED_REQUEST_KEYS = %i[
-      chain_id
-      pool_definition_id
-      input_token_deployment_id
-      output_token_deployment_id
-      amount_in
-    ].freeze
+    # The largest value of each limit, and its name in the text of an error.
+    FRESHNESS_LIMITS = {
+      max_block_age_seconds: [86_400, "freshness.maxBlockAgeSeconds"],
+      max_block_lag: [1_024, "freshness.maxBlockLag"],
+      max_clock_skew_seconds: [300, "freshness.maxClockSkewSeconds"]
+    }.freeze
 
     private_constant :REQUEST_KEY_ALIASES
     private_constant :FRESHNESS_KEY_ALIASES
     private_constant :EXECUTION_REQUEST_KEY_ALIASES
     private_constant :EXECUTION_UNSUPPORTED_QUOTE_CODES
-    private_constant :REQUIRED_REQUEST_KEYS
+    private_constant :FRESHNESS_LIMITS
 
     private
 
@@ -100,34 +99,24 @@ module ERPC
       values = {}
       request.each do |key, value|
         canonical = REQUEST_KEY_ALIASES[key]
-        return domain_error("SWAP_INVALID_ARGUMENT") unless canonical
-        return domain_error("SWAP_INVALID_ARGUMENT") if values.key?(canonical)
+        return domain_error("SWAP_INVALID_ARGUMENT", field_name(key)) if canonical.nil? || values.key?(canonical)
 
         values[canonical] = value
       end
-      return domain_error("SWAP_INVALID_ARGUMENT") unless REQUIRED_REQUEST_KEYS.all? { |key| values.key?(key) }
-      return domain_error("SWAP_INVALID_ARGUMENT") if values.key?(:freshness) && values[:freshness].nil?
 
       chain_id = copy_request_string(values[:chain_id])
-      pool_definition_id = copy_request_string(values[:pool_definition_id])
-      input_token_deployment_id = copy_request_string(values[:input_token_deployment_id])
-      output_token_deployment_id = copy_request_string(values[:output_token_deployment_id])
-      amount_in_text = copy_request_string(values[:amount_in])
-      return domain_error("SWAP_INVALID_ARGUMENT") unless [
-        chain_id,
-        pool_definition_id,
-        input_token_deployment_id,
-        output_token_deployment_id,
-        amount_in_text
-      ].all?
-
-      [pool_definition_id, input_token_deployment_id, output_token_deployment_id].each do |identifier|
-        return domain_error("SWAP_INVALID_ARGUMENT") unless opaque_id?(identifier)
-      end
-      amount_in = parse_canonical_decimal(amount_in_text, positive: true, code: "SWAP_INVALID_ARGUMENT")
-      freshness = normalize_freshness(values[:freshness])
-
+      return domain_error("SWAP_INVALID_ARGUMENT", "chainId") unless chain_id
+      # The catalog has no pool on such a chain, so a caller has no pool ID to pass.
       return domain_error("SWAP_UNSUPPORTED_CHAIN") unless known_chain_id?(chain_id)
+
+      pool_definition_id = request_identifier(values[:pool_definition_id], "poolDefinitionId")
+      input_token_deployment_id = request_identifier(values[:input_token_deployment_id], "inputTokenDeploymentId")
+      output_token_deployment_id = request_identifier(values[:output_token_deployment_id], "outputTokenDeploymentId")
+      amount_in_text = copy_request_string(values[:amount_in])
+      amount_in = parse_canonical_decimal(amount_in_text, positive: true, code: "SWAP_INVALID_ARGUMENT", field: "amountIn")
+      return domain_error("SWAP_INVALID_ARGUMENT", "freshness") if values.key?(:freshness) && values[:freshness].nil?
+
+      freshness = normalize_freshness(values[:freshness])
 
       pool = DexCatalog.get_pool_definition(pool_definition_id)
       return domain_error("SWAP_UNKNOWN_POOL") unless pool
@@ -283,7 +272,7 @@ module ERPC
     end
 
     def copy_request_string(value)
-      return nil unless value.is_a?(String)
+      return nil unless value.is_a?(String) && value.valid_encoding?
       return nil if value.empty? || value.strip != value
 
       value.dup.freeze
@@ -296,26 +285,32 @@ module ERPC
         max_clock_skew_seconds: 5
       }
       return NormalizedFreshness.new(**values) if value.nil?
-      return domain_error("SWAP_INVALID_ARGUMENT") unless value.is_a?(Hash)
+      return domain_error("SWAP_INVALID_ARGUMENT", "freshness") unless value.is_a?(Hash)
 
       seen = {}
       value.each do |key, child|
         canonical = FRESHNESS_KEY_ALIASES[key]
-        return domain_error("SWAP_INVALID_ARGUMENT") unless canonical
-        return domain_error("SWAP_INVALID_ARGUMENT") if seen[canonical]
-        return domain_error("SWAP_INVALID_ARGUMENT") unless child.is_a?(Integer)
+        return domain_error("SWAP_INVALID_ARGUMENT", ["freshness", field_name(key)].compact.join(".")) unless canonical
 
-        maximum = {
-          max_block_age_seconds: 86_400,
-          max_block_lag: 1_024,
-          max_clock_skew_seconds: 300
-        }.fetch(canonical)
-        return domain_error("SWAP_INVALID_ARGUMENT") unless child.between?(0, maximum)
+        maximum, name = FRESHNESS_LIMITS.fetch(canonical)
+        valid = !seen[canonical] && child.is_a?(Integer) && child.between?(0, maximum)
+        return domain_error("SWAP_INVALID_ARGUMENT", name) unless valid
 
         seen[canonical] = true
         values[canonical] = child
       end
       NormalizedFreshness.new(**values)
+    end
+
+    # The key of a request as the caller wrote it, or nil when it does not look like a name.
+    def field_name(key)
+      name = key.to_s.scrub
+      name if name.match?(/\A[A-Za-z_]\w{0,63}\z/)
+    end
+
+    def request_identifier(value, field)
+      copied = copy_request_string(value)
+      copied && opaque_id?(copied) ? copied : domain_error("SWAP_INVALID_ARGUMENT", field)
     end
 
     def known_chain_id?(chain_id)
@@ -326,13 +321,13 @@ module ERPC
       value.match?(/\A[A-Za-z0-9][A-Za-z0-9._:-]*\z/)
     end
 
-    def parse_canonical_decimal(value, positive:, code:)
+    def parse_canonical_decimal(value, positive:, code:, field: nil)
       parsed = canonical_decimal(value)
-      return domain_error(code) if parsed.nil? || (positive && parsed.zero?)
+      return domain_error(code, field) if parsed.nil? || (positive && parsed.zero?)
 
       parsed
     rescue ArgumentError
-      domain_error(code)
+      domain_error(code, field)
     end
   end
 end

@@ -27,6 +27,7 @@
     "validationPrecedence": [
       "SWAP_INVALID_ARGUMENT",
       "SWAP_UNSUPPORTED_CHAIN",
+      "SWAP_INVALID_ARGUMENT",
       "SWAP_UNKNOWN_POOL",
       "SWAP_CHAIN_MISMATCH",
       "SWAP_INVALID_POOL_STATE",
@@ -954,6 +955,24 @@
       "request": {
         "chainId": "eip155:999",
         "poolDefinitionId": "pool-0001",
+        "inputTokenDeploymentId": "deployment-0002",
+        "outputTokenDeploymentId": "deployment-0008",
+        "amountIn": "1000000000000000000"
+      },
+      "nowSeconds": 1789498700,
+      "rpcResponses": [],
+      "outcome": {
+        "kind": "sdk-error",
+        "code": "SWAP_UNSUPPORTED_CHAIN"
+      },
+      "rpcTrace": [],
+      "applicability": "shared"
+    },
+    {
+      "caseId": "unsupported-chain-with-empty-pool-identifier",
+      "request": {
+        "chainId": "eip155:8453",
+        "poolDefinitionId": "",
         "inputTokenDeploymentId": "deployment-0002",
         "outputTokenDeploymentId": "deployment-0008",
         "amountIn": "1000000000000000000"

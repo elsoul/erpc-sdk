@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
-# The bridge is loaded when a program first uses one of these names, because
-# most programs never do. Its errors are always loaded: a `rescue` of
-# ERPC::BridgeError must not have to load anything.
+# From Ruby 3.4 on, the bridge is loaded when a program first uses one of these
+# names, because most programs never do. Older versions load it at the start, in
+# `erpc_sdk.rb`. Its errors are always loaded: a `rescue` of ERPC::BridgeError
+# must not have to load anything.
 
 require_relative "errors"
 

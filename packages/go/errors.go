@@ -1,10 +1,13 @@
 package erpc
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,9 +31,11 @@ const (
 type Error struct {
 	Kind    ErrorKind
 	Message string
-	Status  int
-	Code    int
-	Data    json.RawMessage
+	// Status is the HTTP status of an ErrorHTTP, and of an ErrorTransport if the endpoint
+	// refused a WebSocket connection with it. It is 0 for all other errors.
+	Status int
+	Code   int
+	Data   json.RawMessage
 	// Namespace identifies the unavailable SDK namespace for ErrorNotConfigured.
 	// It is empty for all other error kinds.
 	Namespace string
@@ -44,6 +49,7 @@ type Error struct {
 	RetryAfter time.Duration
 }
 
+// Error returns the message with the HTTP status or the JSON-RPC code, if there is one.
 func (e *Error) Error() string {
 	switch {
 	case e.Status != 0:
@@ -52,6 +58,22 @@ func (e *Error) Error() string {
 		return fmt.Sprintf("erpc: %s (RPC %d)", e.Message, e.Code)
 	default:
 		return "erpc: " + e.Message
+	}
+}
+
+// Is lets the normal end of a subscription match io.EOF, as Subscription.Next says. The error
+// of a WebSocket call that is canceled while it connects matches context.Canceled, and that of
+// a call that a time limit ended matches context.DeadlineExceeded.
+func (e *Error) Is(target error) bool {
+	switch e {
+	case nil:
+		return false
+	case errSubscriptionEnded:
+		return target == io.EOF
+	case errConnectCanceled:
+		return target == context.Canceled
+	default:
+		return target == context.DeadlineExceeded && e.Kind == ErrorTransport && strings.HasSuffix(e.Message, timedOutText)
 	}
 }
 
@@ -121,6 +143,18 @@ func credentialVariants(credential string) []string {
 	return sortedVariants(values)
 }
 
+// loginVariants lists the spellings of the user name and the password of a URL, and of
+// both in the header with which net/http sends them.
+func loginVariants(endpoint *url.URL) []string {
+	if endpoint.User == nil {
+		return nil
+	}
+	name := endpoint.User.Username()
+	password, _ := endpoint.User.Password()
+	header := base64.StdEncoding.EncodeToString([]byte(name + ":" + password))
+	return slices.Concat(credentialVariants(name), credentialVariants(password), credentialVariants(header))
+}
+
 // unboundedVariantLength is the length from which a value is redacted inside a
 // longer word too. A shorter one is redacted only where it stands alone.
 const unboundedVariantLength = 8
@@ -171,6 +205,11 @@ func directRedactionVariants(httpURL, webSocketURL *url.URL, headers map[string]
 		for _, value := range valuesForName {
 			// The HTTP client sends the value without the spaces around it.
 			add(strings.TrimSpace(value))
+			if strings.EqualFold(name, "cookie") { // An error can repeat one of them.
+				for cookie := range strings.SplitSeq(value, ";") {
+					add(strings.TrimSpace(cookie))
+				}
+			}
 			parts := strings.Fields(value)
 			if len(parts) < 2 {
 				continue

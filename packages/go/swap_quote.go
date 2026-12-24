@@ -9,8 +9,9 @@ import (
 )
 
 // QuoteExactInput reads one consistent EVM pool snapshot and calculates an
-// exact-input quote. Context cancellation and upstream RPC errors are returned
-// unchanged from the configured transport.
+// exact-input quote. Quotes work on Ethereum and Avalanche C-Chain. Context
+// cancellation and upstream RPC errors are returned unchanged from the
+// configured transport.
 func (s *SwapClient) QuoteExactInput(ctx context.Context, request ExactInputQuoteRequest) (ExactInputQuoteResult, error) {
 	normalized, err := normalizeSwapRequest(request)
 	if err != nil {

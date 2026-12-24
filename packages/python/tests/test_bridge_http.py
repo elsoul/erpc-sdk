@@ -192,7 +192,7 @@ async def test_a_body_is_bounded_and_always_closed(
 def test_a_request_that_http_cannot_carry_is_not_built(
     url: str, headers: Any, body: str | None
 ) -> None:
-    assert _build_request("POST", url, headers, body) is None
+    assert _build_request("POST", url, headers, {}, body) is None
 
 
 @pytest.mark.parametrize(

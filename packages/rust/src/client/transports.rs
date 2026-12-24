@@ -146,6 +146,7 @@ pub(super) fn websocket_transport(
     if let Some(api_key) = &resolved.api_key {
         return Ok(WebSocketJsonRpcTransport::new(
             websocket_url(legacy_endpoint, api_key, legacy_path)?,
+            &resolved.headers,
             resolved.timeout,
         ));
     }

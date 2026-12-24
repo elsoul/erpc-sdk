@@ -3,7 +3,9 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
-import { MAX_JSON_DEPTH, MAX_RESPONSE_BYTES } from '../bridge/request'
+import { MAX_RESPONSE_BYTES } from '../bridge/request'
+import { parseProviderResponse } from '../bridge/strict_json'
+import type { JsonNode } from '../bridge/types'
 import { isRecord } from '../shared/values'
 
 export const concatBytes = (...parts: readonly Uint8Array[]): Uint8Array => {
@@ -37,21 +39,22 @@ export const keccakHex = (value: Uint8Array): string => bytesToHex(keccak_256(va
 
 export const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
-const assertJsonDepth = (value: unknown, depth = 0): void => {
-  if (depth > MAX_JSON_DEPTH) throw new Error('json depth')
-  if (Array.isArray(value)) {
-    for (const child of value) assertJsonDepth(child, depth + 1)
-  } else if (value !== null && typeof value === 'object') {
-    for (const child of Object.values(value as Record<string, unknown>)) assertJsonDepth(child, depth + 1)
+/** The object in `text`, with the digits of its numbers as they stand there. It has no key twice. */
+export const parseJsonNode = (text: string): JsonNode => {
+  if (new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) throw new Error('response too large')
+  try {
+    const { root } = parseProviderResponse(text)
+    if (isRecord(root.value)) return root
+  } catch {
+    // Each caller has a code of its own for this.
   }
+  throw new Error('object expected')
 }
 
+/** The same object, as plain values. */
 export const parseJsonObject = (text: string): Record<string, unknown> => {
-  if (new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) throw new Error('response too large')
-  const value = JSON.parse(text) as unknown
-  assertJsonDepth(value)
-  if (!isRecord(value)) throw new Error('object expected')
-  return value
+  parseJsonNode(text)
+  return JSON.parse(text) as Record<string, unknown>
 }
 
 export const wordUint = (value: bigint): Uint8Array => {

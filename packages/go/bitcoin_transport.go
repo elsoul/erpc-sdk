@@ -98,8 +98,7 @@ func newC1Transport(
 	}
 	headers := config.headers.Clone()
 	if bitcoin {
-		deleteHeaderFold(headers, "Authorization")
-		headers.Set("Authorization", "Bearer "+apiKey)
+		setHeader(headers, "Authorization", "Bearer "+apiKey)
 	}
 	transport.requestEndpoint = hide(endpoint)
 	transport.publicEndpoint = c1OriginRoot(endpoint)
@@ -172,9 +171,9 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 	if err != nil {
 		return nil, sdkError(ErrorConfig, "unable to create RPC request")
 	}
-	request.Header = cloneHeaders(transport.headers.get())
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "application/json")
+	request.Header = transport.headers.get().Clone()
+	setHeader(request.Header, "Content-Type", "application/json")
+	setHeader(request.Header, "Accept", "application/json")
 	response, err := transport.client.Do(request)
 	if err != nil {
 		if requestContext.Err() != nil {
@@ -186,7 +185,7 @@ func (transport *c1HTTPTransport) postTo(ctx context.Context, endpoint *url.URL,
 		if response.Body != nil {
 			defer response.Body.Close()
 		}
-		return nil, httpError(requestContext, response, transport.redactionVariants.get())
+		return nil, httpError(requestContext, response, transport.redactionVariants.get(), !transport.direct)
 	}
 	if response.Body == nil {
 		return nil, bitcoinInvalidResponse()

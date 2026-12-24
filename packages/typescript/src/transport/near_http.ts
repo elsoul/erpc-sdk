@@ -1,11 +1,11 @@
 import {
-  directRedactionVariants,
-  hostedRedactionVariants,
   ErpcInvalidResponseError,
   ErpcJsonRpcError,
   ErpcNotConfiguredError,
   redactJsonRpcError,
+  requestVariants,
 } from '../errors'
+import { publicEndpoint } from '../config/endpoints'
 import { NEAR_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import {
   NearJsonNumber,
@@ -15,12 +15,14 @@ import type {
   JsonRpcParams,
   RpcBatchCall,
   RpcSendOptions,
+  RpcTransportOptions,
 } from '../rpc/types'
 import { UINT64_MAX } from '../shared/encoding'
 import { sendBatch } from './batch'
 import { createExactJson } from './exact_json'
 import { wrapFetch } from './fetch'
 import { postJson } from './post'
+import { requestIds } from './request_json'
 
 export interface NearHttpTransportConfig {
   readonly apiKey?: string
@@ -169,7 +171,7 @@ export class NearHttpTransport {
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
   readonly #redactionVariants: readonly string[]
-  #nextId = 1
+  readonly #id = requestIds()
 
   constructor(config: NearHttpTransportConfig) {
     this.#apiKey = config.apiKey ?? ''
@@ -179,14 +181,9 @@ export class NearHttpTransport {
     this.#headers = config.headers
     this.#timeoutMs = config.timeoutMs
     this.#unavailableNamespace = config.unavailableNamespace
-    const diagnostic = new URL(config.endpoint)
-    diagnostic.pathname = '/'
-    diagnostic.search = ''
-    diagnostic.hash = ''
-    this.endpoint = config.unavailableNamespace === undefined ? diagnostic.toString() : ''
-    this.#redactionVariants = this.#direct
-      ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
+    this.endpoint = config.unavailableNamespace === undefined ? publicEndpoint(config.endpoint) : ''
+    this.#redactionVariants =
+      requestVariants(this.#direct, this.#requestEndpoint, this.#headers)
   }
 
   async request<TResult>(
@@ -205,27 +202,22 @@ export class NearHttpTransport {
 
   async batch<TResult extends readonly unknown[]>(
     calls: readonly RpcBatchCall[],
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<TResult> {
     this.#ensureConfigured()
     const results = await sendBatch<NearJsonValue>(
       calls,
       this.maxBatchSize,
-      () => this.#id(),
+      this.#id,
       {
         post: (requests) => this.#post(requests, options),
         idMatches: (response, id) => numericIdMatches(jsonObject(response).id, id),
         throwError: (response) => this.#throwError(jsonObject(response)),
         unwrap: (response, id) => this.#unwrap(response, id),
       },
+      options,
     )
     return results as unknown as TResult
-  }
-
-  #id(): number {
-    const id = this.#nextId
-    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
-    return id
   }
 
   #unwrap(value: NearJsonValue, id: number): NearJsonValue {

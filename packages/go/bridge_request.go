@@ -96,17 +96,7 @@ func parsePositiveUint64(value string, code BridgeErrorCode) (uint64, error) {
 	return parsed, err
 }
 
-func isEVMAddress(value string) bool {
-	if len(value) != 42 || value[0] != '0' || value[1] != 'x' {
-		return false
-	}
-	for _, character := range value[2:] {
-		if !isHexDigit(byte(character)) {
-			return false
-		}
-	}
-	return true
-}
+func isEVMAddress(value string) bool { return isHexSized(value, 40) }
 
 func bridgeIsZeroEVMAddress(value string) bool {
 	if !isEVMAddress(value) {

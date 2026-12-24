@@ -2,6 +2,7 @@ import {
   connectHttp,
   connectWebSocket,
   resolveChainConfig,
+  withClose,
   type ChainClientConfig,
   type ConnectionSettings,
 } from './client/transports'
@@ -92,15 +93,16 @@ export const connectAvalanche = (
 
 /**
  * Creates the `avalanche` part of `createTypedErpcClient` alone. A bundler then leaves
- * the code of the other chains out of the program.
+ * the code of the other chains out of the program. `close` ends the WebSocket connection.
  */
 export const createErpcAvalancheClient = (
   config: ErpcAvalancheClientConfig,
-): TypedErpcAvalancheClient => {
+): TypedErpcAvalancheClient & { close(): void } => {
   const { direct, hosted, settings } = resolveChainConfig(
     config,
-    ['avalancheCRpc', config.avalancheCRpc],
-    ['avalancheEndpoint', config.avalancheEndpoint ?? DEFAULT_AVALANCHE_ENDPOINT],
+    'avalancheCRpc',
+    'avalancheEndpoint',
+    DEFAULT_AVALANCHE_ENDPOINT,
   )
-  return connectAvalanche(settings, direct, hosted).client as TypedErpcAvalancheClient
+  return withClose(connectAvalanche(settings, direct, hosted).client as TypedErpcAvalancheClient)
 }

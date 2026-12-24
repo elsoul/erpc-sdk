@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Final
 
 from ..dex_catalog import DEX_CHAIN_IDS, get_dex_deployment, get_pool_definition
@@ -20,8 +20,19 @@ from ._types import (
 
 _DEFAULT_FRESHNESS = _Freshness(120, 3, 5)
 _OPAQUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
+_FIELD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _KNOWN_CHAIN_IDS: Final[frozenset[str]] = frozenset(
     {DEX_CHAIN_IDS["ethereum"], DEX_CHAIN_IDS["solana"], DEX_CHAIN_IDS["avalancheC"]}
+)
+_QUOTE_REQUEST_KEYS: Final[frozenset[str]] = frozenset(
+    {
+        "chainId",
+        "poolDefinitionId",
+        "inputTokenDeploymentId",
+        "outputTokenDeploymentId",
+        "amountIn",
+        "freshness",
+    }
 )
 _EXECUTION_REQUEST_KEYS: Final[frozenset[str]] = frozenset(
     {
@@ -47,29 +58,36 @@ _EXECUTION_QUOTE_KEYS: Final[tuple[str, ...]] = (
 )
 
 
+def _refuse_unknown_fields(
+    mapping: Mapping[str, object], known: Collection[str], parent: str = ""
+) -> None:
+    for key in mapping:
+        if key in known:
+            continue
+        # A key that does not look like a name may be a value in the wrong place, such as a URL.
+        name = key if isinstance(key, str) and _FIELD_NAME.fullmatch(key) else ""
+        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, ".".join(filter(None, (parent, name))) or None)
+
+
 def _normalize_freshness(value: object) -> _Freshness:
-    if value is None:
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
     if value is _MISSING:
         return _DEFAULT_FRESHNESS
     mapping = _as_mapping(value)
     if mapping is None:
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-    allowed = {"maxBlockAgeSeconds", "maxBlockLag", "maxClockSkewSeconds"}
-    if any(key not in allowed for key in mapping):
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
+        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, "freshness")
     ranges = {
         "maxBlockAgeSeconds": (0, 86400, _DEFAULT_FRESHNESS.max_block_age_seconds),
         "maxBlockLag": (0, 1024, _DEFAULT_FRESHNESS.max_block_lag),
         "maxClockSkewSeconds": (0, 300, _DEFAULT_FRESHNESS.max_clock_skew_seconds),
     }
+    _refuse_unknown_fields(mapping, ranges, "freshness")
     normalized: dict[str, int] = {}
     for key, (minimum, maximum, default) in ranges.items():
         current = mapping[key] if key in mapping else default
         if isinstance(current, bool) or not isinstance(current, int):
-            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
+            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, f"freshness.{key}")
         if current < minimum or current > maximum:
-            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
+            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, f"freshness.{key}")
         normalized[key] = current
     return _Freshness(
         max_block_age_seconds=normalized["maxBlockAgeSeconds"],
@@ -85,42 +103,25 @@ def _normalize_request(request: object) -> _NormalizedRequest:
     mapping = _as_mapping(request)
     if mapping is None:
         _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-    allowed = {
-        "chainId",
-        "poolDefinitionId",
-        "inputTokenDeploymentId",
-        "outputTokenDeploymentId",
-        "amountIn",
-        "freshness",
-    }
-    if any(key not in allowed for key in mapping):
-        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
+    _refuse_unknown_fields(mapping, _QUOTE_REQUEST_KEYS)
 
-    required = (
-        "chainId",
-        "poolDefinitionId",
-        "inputTokenDeploymentId",
-        "outputTokenDeploymentId",
-        "amountIn",
-    )
-    values: dict[str, str] = {}
-    for key in required:
-        current = mapping.get(key)
-        if not isinstance(current, str) or not current or current.strip() != current:
-            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-        values[key] = current
-    for key in ("poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId"):
-        if _OPAQUE_ID.fullmatch(values[key]) is None:
-            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT)
-
-    freshness_value = mapping["freshness"] if "freshness" in mapping else _MISSING
-    freshness = _normalize_freshness(freshness_value)
-    amount_in = _parse_decimal_quantity(
-        values["amountIn"], SwapQuoteErrorCode.INVALID_ARGUMENT, minimum=1
-    )
-    chain_id = values["chainId"]
+    chain_id = mapping.get("chainId")
+    if not isinstance(chain_id, str) or not chain_id or chain_id.strip() != chain_id:
+        _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, "chainId")
+    # The catalog has no pool on such a chain, so a caller has no pool ID to pass.
     if chain_id not in _KNOWN_CHAIN_IDS:
         _fail(SwapQuoteErrorCode.UNSUPPORTED_CHAIN)
+
+    values: dict[str, str] = {}
+    for key in ("poolDefinitionId", "inputTokenDeploymentId", "outputTokenDeploymentId"):
+        current = mapping.get(key)
+        if not isinstance(current, str) or _OPAQUE_ID.fullmatch(current) is None:
+            _fail(SwapQuoteErrorCode.INVALID_ARGUMENT, key)
+        values[key] = current
+    amount_in = _parse_decimal_quantity(
+        mapping.get("amountIn"), SwapQuoteErrorCode.INVALID_ARGUMENT, minimum=1, field="amountIn"
+    )
+    freshness = _normalize_freshness(mapping.get("freshness", _MISSING))
 
     pool = get_pool_definition(values["poolDefinitionId"])
     if pool is None:

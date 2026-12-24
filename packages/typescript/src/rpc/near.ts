@@ -204,8 +204,10 @@ const request = <TResult>(
   method: string,
   params: unknown,
   decode: (value: NearJsonValue) => TResult,
-): PendingRpcRequest<TResult> => new PendingRpcRequest((options: RpcSendOptions = {}) =>
-  transport.request<NearJsonValue>(method, params as never, options).then(decode),
+): PendingRpcRequest<TResult> => new PendingRpcRequest(
+  (options: RpcSendOptions = {}) =>
+    transport.request<NearJsonValue>(method, params as never, options).then(decode),
+  method,
 )
 
 export const createNearClient = (transport: JsonRpcTransport): ErpcNearClient => ({
@@ -214,8 +216,10 @@ export const createNearClient = (transport: JsonRpcTransport): ErpcNearClient =>
     request: (method, params = []) => request(transport, method, params, (value) => value),
     raw: (method, params = []) => request(transport, method, params, (value) => value),
     batch: (calls) =>
-      new PendingRpcBatchRequest((options) =>
-        transport.batch<readonly NearJsonValue[]>(calls, options)),
+      new PendingRpcBatchRequest(
+        (options) => transport.batch<readonly NearJsonValue[]>(calls, options),
+        calls,
+      ),
     ...createServiceMethods<NearExtendedMethods>(
       NEAR_EXTENDED_CALLS,
       ({ wire, result }, params) =>

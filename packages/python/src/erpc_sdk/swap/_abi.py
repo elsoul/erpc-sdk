@@ -73,16 +73,18 @@ def _parse_hex_quantity(
     return _ensure_uint256(parsed, code)
 
 
-def _parse_decimal_quantity(value: object, code: _SwapErrorCode, minimum: int = 0) -> int:
+def _parse_decimal_quantity(
+    value: object, code: _SwapErrorCode, minimum: int = 0, field: str | None = None
+) -> int:
     if (
         not isinstance(value, str)
         or len(value) > 78
         or _CANONICAL_DECIMAL.fullmatch(value) is None
     ):
-        _fail(code)
+        _fail(code, field)
     parsed = int(value, 10)
     if parsed < minimum or parsed > _UINT256_MAX:
-        _fail(code)
+        _fail(code, field)
     return parsed
 
 

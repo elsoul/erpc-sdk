@@ -35,11 +35,21 @@ export const SWAP_QUOTE_ERROR_MESSAGES: Readonly<
   SWAP_ARITHMETIC: 'Swap arithmetic overflowed or produced an invalid result',
 })
 
+/** What to pass instead. Only the text of an error has it. */
+const ADVICE: Readonly<Partial<Record<SwapQuoteErrorCode, string>>> = {
+  SWAP_UNSUPPORTED_CHAIN: '; quotes work on Ethereum and Avalanche C-Chain',
+  SWAP_UNSUPPORTED_TOKEN_STANDARD: '; pass WETH for ETH, and WAVAX for AVAX',
+}
+
 export class SwapQuoteError extends Error {
   readonly code: SwapQuoteErrorCode
 
-  constructor(code: SwapQuoteErrorCode) {
-    super(SWAP_QUOTE_ERROR_MESSAGES[code])
+  constructor(code: SwapQuoteErrorCode)
+  /** @internal `field` is the name of the field that is wrong. The text never has its value. */
+  constructor(code: SwapQuoteErrorCode, field?: string)
+  constructor(code: SwapQuoteErrorCode, field?: string) {
+    const detail = field === undefined ? ADVICE[code] ?? '' : `: ${field}`
+    super(SWAP_QUOTE_ERROR_MESSAGES[code] + detail)
     this.name = 'SwapQuoteError'
     this.code = code
   }
@@ -75,8 +85,8 @@ export class SwapExecutionError extends Error {
   }
 }
 
-export function swapFail(code: SwapQuoteErrorCode): never {
-  throw new SwapQuoteError(code)
+export function swapFail(code: SwapQuoteErrorCode, field?: string): never {
+  throw new SwapQuoteError(code, field)
 }
 
 export function executionFail(code: SwapExecutionErrorCode): never {

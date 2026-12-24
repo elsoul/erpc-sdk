@@ -79,7 +79,7 @@ fn apply_quote_mutation(
     quote
 }
 
-fn bridge_config(
+pub(super) fn bridge_config(
     builder_endpoint: &str,
     explorer_endpoint: &str,
     case: &Value,

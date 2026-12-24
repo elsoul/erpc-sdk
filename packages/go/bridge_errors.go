@@ -78,6 +78,7 @@ type BridgeError struct {
 	Status int
 }
 
+// Error returns the fixed message of the code.
 func (e *BridgeError) Error() string {
 	if e == nil {
 		return "Bridge provider request failed"

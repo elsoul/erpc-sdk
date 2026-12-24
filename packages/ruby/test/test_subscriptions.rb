@@ -165,7 +165,7 @@ class SubscriptionsTest < Minitest::Test
     transport = subscription_transport(connection)
 
     assert_raises(Timeout::Error) { Timeout.timeout(0.05) { ERPC::EthereumSubscriptions.new(transport).subscribe("newHeads") } }
-    assert_empty transport.instance_variable_get(:@listeners)
+    assert_empty transport.instance_variable_get(:@routes).instance_variable_get(:@waiting)
   ensure
     transport&.close
   end

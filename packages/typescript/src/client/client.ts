@@ -96,6 +96,10 @@ export interface ErpcClient {
   readonly solana: ErpcSolanaClient
   readonly swap: SwapClient
   readonly usage: UsageClient
+  /**
+   * Ends the WebSocket connections and every subscription. HTTP calls still work after it. So
+   * does a new subscription, which opens a new connection that needs another `close`.
+   */
   close(): void
 }
 
@@ -117,7 +121,8 @@ export const createTypedErpcClient = (
 ): TypedErpcClient => createErpcClient(config) as TypedErpcClient
 
 export const createErpcClient = (config: ErpcClientConfig): ErpcClient => {
-  const resolved = resolveConfig(config)
+  // A JavaScript program may pass no settings.
+  const resolved = resolveConfig(config ?? {})
 
   const documentedHttp = (
     chain: string,

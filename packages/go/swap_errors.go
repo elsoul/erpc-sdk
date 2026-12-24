@@ -61,19 +61,52 @@ var swapQuoteMessages = map[SwapQuoteErrorCode]string{
 	SwapQuoteArithmetic:            "Swap arithmetic overflowed or produced an invalid result",
 }
 
+// swapQuoteAdvice says what to pass instead. Only the text of an error has it.
+var swapQuoteAdvice = map[SwapQuoteErrorCode]string{
+	SwapQuoteUnsupportedChain:    "; quotes work on Ethereum and Avalanche C-Chain",
+	SwapQuoteUnsupportedStandard: "; pass WETH for ETH, and WAVAX for AVAX",
+}
+
+// Each field of a request has an error of its own. Error finds the name of the field with the
+// address of the error, because SwapQuoteError has only a code, and programs can compare it.
+var (
+	swapFields = make(map[*SwapQuoteError]string)
+
+	errSwapChainID     = swapFieldError("ChainID")
+	errSwapPool        = swapFieldError("PoolDefinitionID")
+	errSwapInputToken  = swapFieldError("InputTokenDeploymentID")
+	errSwapOutputToken = swapFieldError("OutputTokenDeploymentID")
+	errSwapAmountIn    = swapFieldError("AmountIn")
+	errSwapBlockAge    = swapFieldError("Freshness.MaxBlockAgeSeconds")
+	errSwapBlockLag    = swapFieldError("Freshness.MaxBlockLag")
+	errSwapClockSkew   = swapFieldError("Freshness.MaxClockSkewSeconds")
+)
+
+func swapFieldError(field string) error {
+	err := &SwapQuoteError{Code: SwapQuoteInvalidArgument}
+	swapFields[err] = field
+	return err
+}
+
 // SwapQuoteError is a deterministic local error produced by quote validation.
 type SwapQuoteError struct {
 	Code SwapQuoteErrorCode
 }
 
+// Error returns the message of the code, and names the field that is wrong or what to pass
+// instead.
 func (e *SwapQuoteError) Error() string {
 	if e == nil {
 		return "erpc: swap quote failed"
 	}
-	if message, ok := swapQuoteMessages[e.Code]; ok {
-		return message
+	message, ok := swapQuoteMessages[e.Code]
+	if !ok {
+		return "Swap quote failed"
 	}
-	return "Swap quote failed"
+	if field, ok := swapFields[e]; ok {
+		return message + ": " + field
+	}
+	return message + swapQuoteAdvice[e.Code]
 }
 
 // SwapQuoteErrorMessage returns the fixed safe message for a quote code.
@@ -121,6 +154,7 @@ type SwapExecutionError struct {
 	Code SwapExecutionErrorCode
 }
 
+// Error returns the fixed message of the code.
 func (e *SwapExecutionError) Error() string {
 	if e == nil {
 		return "erpc: swap execution failed"

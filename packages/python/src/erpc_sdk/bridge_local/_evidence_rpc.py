@@ -6,10 +6,11 @@ import json
 from collections.abc import Mapping
 from typing import cast
 
+from .._http_request import JSON_HEADERS
 from ..bridge._errors import BridgeError, BridgeErrorCode, _fail
 from ..bridge._http import _build_request, _exchange
 from ..bridge._request import ETHEREUM_CHAIN_ID
-from ..bridge._strict_json import _MISSING, _object_entry, _object_value, _parse_provider_response
+from ..bridge._strict_json import _MISSING, _object_value, _parse_provider_response
 from ..config import RpcEndpointConfig
 from ..types import RequestOptions
 from ._encoding import _local_invalid
@@ -67,10 +68,7 @@ async def _rpc_call(
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    headers = dict(endpoint.headers)
-    headers["accept"] = "application/json"
-    headers["content-type"] = "application/json"
-    request = _build_request("POST", endpoint.http_url, headers, body)
+    request = _build_request("POST", endpoint.http_url, endpoint.headers, JSON_HEADERS, body)
     if request is None:
         _fail(BridgeErrorCode.SOURCE_RPC_TRANSPORT)
     text = await _exchange(
@@ -95,6 +93,7 @@ async def _rpc_call(
     response_id = _object_value(root, "id")
     if jsonrpc != "2.0" or type(response_id) is not int or response_id != 1:
         _fail(BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE)
-    if _object_entry(root, "error") is not None or _object_entry(root, "result") is None:
+    result = _object_value(root, "result")
+    if _object_value(root, "error") not in (None, _MISSING) or result is _MISSING:
         _fail(BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE)
-    return _object_value(root, "result")
+    return result

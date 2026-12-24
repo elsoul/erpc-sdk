@@ -1,5 +1,6 @@
 // Makes a source swap plan, and checks a plan that a caller passes back.
 
+import type { BridgeErrorCode } from '../bridge/errors'
 import {
   ETHEREUM_CHAIN_ID,
   SOLANA_CHAIN_ID,
@@ -83,7 +84,7 @@ const validateSourceSwapEnvelope = (
   if (raw.cleanupInstruction !== null && raw.cleanupInstruction !== undefined) throw new Error('source swap')
   if (!Array.isArray(raw.otherInstructions) || raw.otherInstructions.length !== 0) throw new Error('source swap')
   if (raw.simulationError !== null && raw.simulationError !== undefined) throw new Error('source swap')
-  if (raw.separateSwapTx !== undefined && raw.separateSwapTx !== false) throw new Error('source swap')
+  if (raw.separateSwapTx !== undefined && raw.separateSwapTx !== false && raw.separateSwapTx !== null) throw new Error('source swap')
   if (raw.jito !== undefined && raw.jito !== false && raw.jito !== null) throw new Error('source swap')
   const compute = raw.computeBudgetInstructions.map(instructionFromRaw)
   const setup = raw.setupInstructions.map(instructionFromRaw)
@@ -97,7 +98,7 @@ const validateSourceSwapEnvelope = (
   })) throw new Error('source swap')
   const addressLookupTableAddresses = providerAlts as string[]
   if (raw.prioritizationFeeLamports !== undefined && (typeof raw.prioritizationFeeLamports !== 'number' || !Number.isSafeInteger(raw.prioritizationFeeLamports) || raw.prioritizationFeeLamports < 0)) throw new Error('source swap')
-  if (raw.computeUnitLimit !== undefined && (typeof raw.computeUnitLimit !== 'number' || !Number.isSafeInteger(raw.computeUnitLimit) || raw.computeUnitLimit > 1_400_000)) throw new Error('source swap')
+  if (raw.computeUnitLimit !== undefined && (typeof raw.computeUnitLimit !== 'number' || !Number.isSafeInteger(raw.computeUnitLimit) || raw.computeUnitLimit < 0 || raw.computeUnitLimit > 1_400_000)) throw new Error('source swap')
   return {
     kind: 'solana-jupiter-v6',
     instructions: [...compute, ...setup, swap],
@@ -107,12 +108,27 @@ const validateSourceSwapEnvelope = (
   }
 }
 
+/** Copies a request, so that a later change of the caller does not reach it. */
+export const snapshotOf = <T>(
+  request: T,
+  runtime: MayanSwiftV2LocalRuntimeConfig,
+  code: BridgeErrorCode,
+): T => {
+  try {
+    const copy = cloneJson(request)
+    if (isRecord(copy)) return copy
+  } catch {
+    // JSON cannot hold it.
+  }
+  return runtime.fail(code)
+}
+
 export const preparePlan = (
   context: MayanSwiftV2LocalContext,
   runtime: MayanSwiftV2LocalRuntimeConfig,
   options: BridgeRequestOptions | undefined,
 ): Promise<MayanSwiftV2SourceSwapPlan> => {
-  const snapshot = cloneJson(context)
+  const snapshot = snapshotOf(context, runtime, 'BRIDGE_LOCAL_PLAN_INVALID')
   return (async () => {
     const context = {
       ...snapshot,
@@ -124,7 +140,6 @@ export const preparePlan = (
     let destinationAddress: string
     let orderNonce: string
     try {
-      if (!isRecord(context)) throw new Error('context')
       const keys = Object.keys(context).sort().join(',')
       if (keys !== 'destinationAddress,orderNonce,quote,swapperAddress') throw new Error('context')
       route = validateLocalRoute(context.quote)
@@ -146,41 +161,41 @@ export const preparePlan = (
     if (sourceIsUsdc(route)) {
       sourceSwap = { kind: 'none' }
     } else {
-      const endpoint = endpointUrl(runtime.localBuild?.sourceSwapEndpoint)
-      const sourceChain = route.sourceChainId === ETHEREUM_CHAIN_ID ? 'evm' : 'solana'
-      let url: URL
-      if (sourceChain === 'evm') {
-        url = sourceSwapUrl(endpoint, sourceChain, [
-          ['forwarderAddress', ETHEREUM_FORWARDER_PROVIDER],
-          ['slippageBps', context.quote.slippageBps],
-          ['fromToken', String((rawQuote.raw.fromToken as Record<string, unknown>).contract)],
-          ['middleToken', route.sourceUsdcAddress],
-          ['chainName', route.sourceProviderChainName],
-          ['amountIn64', context.quote.amountIn],
-          ['sdkVersion', MAYAN_ORACLE_SDK_VERSION],
-        ])
-      } else {
-        const state = findProgramAddress([
-          new TextEncoder().encode('STATE_SOURCE'),
-          hexToBytes(orderHash),
-          writeUint16Le(2),
-        ], SOLANA_SWIFT_PROGRAM)
-        const sourceMinimum = extractRawNumberLexeme(context.quote.rawSignedQuoteJson, 'minMiddleAmount')
-        url = sourceSwapUrl(endpoint, sourceChain, [
-          ['minMiddleAmount', Number(sourceMinimum)],
-          ['middleToken', route.sourceUsdcAddress],
-          ['userWallet', swapperAddress],
-          ['slippageBps', context.quote.slippageBps],
-          ['fromToken', route.sourceTokenAddress],
-          ['amountIn64', context.quote.amountIn],
-          ['depositMode', 'SWIFT'],
-          ['fillMaxAccounts', false],
-          ['chainName', route.sourceProviderChainName],
-          ['userLedger', state.address],
-          ['sdkVersion', MAYAN_ORACLE_SDK_VERSION],
-        ])
-      }
       try {
+        const endpoint = endpointUrl(runtime.localBuild?.sourceSwapEndpoint)
+        const sourceChain = route.sourceChainId === ETHEREUM_CHAIN_ID ? 'evm' : 'solana'
+        let url: URL
+        if (sourceChain === 'evm') {
+          url = sourceSwapUrl(endpoint, sourceChain, [
+            ['forwarderAddress', ETHEREUM_FORWARDER_PROVIDER],
+            ['slippageBps', context.quote.slippageBps],
+            ['fromToken', String((rawQuote.raw.fromToken as Record<string, unknown>).contract)],
+            ['middleToken', route.sourceUsdcAddress],
+            ['chainName', route.sourceProviderChainName],
+            ['amountIn64', context.quote.amountIn],
+            ['sdkVersion', MAYAN_ORACLE_SDK_VERSION],
+          ])
+        } else {
+          const state = findProgramAddress([
+            new TextEncoder().encode('STATE_SOURCE'),
+            hexToBytes(orderHash),
+            writeUint16Le(2),
+          ], SOLANA_SWIFT_PROGRAM)
+          const sourceMinimum = extractRawNumberLexeme(context.quote.rawSignedQuoteJson, 'minMiddleAmount')
+          url = sourceSwapUrl(endpoint, sourceChain, [
+            ['minMiddleAmount', Number(sourceMinimum)],
+            ['middleToken', route.sourceUsdcAddress],
+            ['userWallet', swapperAddress],
+            ['slippageBps', context.quote.slippageBps],
+            ['fromToken', route.sourceTokenAddress],
+            ['amountIn64', context.quote.amountIn],
+            ['depositMode', 'SWIFT'],
+            ['fillMaxAccounts', false],
+            ['chainName', route.sourceProviderChainName],
+            ['userLedger', state.address],
+            ['sdkVersion', MAYAN_ORACLE_SDK_VERSION],
+          ])
+        }
         const response = await fetchSourceSwap(runtime, url, options)
         const state = route.sourceChainId === SOLANA_CHAIN_ID
           ? findProgramAddress([new TextEncoder().encode('STATE_SOURCE'), hexToBytes(orderHash), writeUint16Le(2)], SOLANA_SWIFT_PROGRAM).address

@@ -144,7 +144,9 @@ that holds the configuration, or a pointer to it, in an unexported field.
 ## Errors and timeouts
 
 A call fails when `Config.Timeout` has passed. Without this setting it is 30 seconds. An
-earlier deadline of the context ends the call too.
+earlier deadline of the context ends the call too, so `context.WithTimeout` sets the limit of
+a single call. `errors.Is(err, context.DeadlineExceeded)` is true for both, and since
+`v0.19.0` also for the time limits of your own `http.Client`.
 
 ```go
 client, err := erpc.NewClient(erpc.Config{
@@ -155,6 +157,8 @@ if err != nil {
 }
 defer client.Close()
 
+ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second) // for this call only
+defer cancel()
 slot, err := client.Solana.RPC.GetSlot(ctx)
 var failure *erpc.Error
 switch {
@@ -164,7 +168,7 @@ case errors.Is(err, context.DeadlineExceeded):
 	fmt.Println("No answer in time")
 case !errors.As(err, &failure):
 	fmt.Println(err)
-case failure.Kind == erpc.ErrorHTTP:
+case failure.Status != 0: // the kind ErrorHTTP, or a WebSocket that was refused
 	fmt.Println("HTTP", failure.Status, failure.Reason)
 case failure.Kind == erpc.ErrorTransport:
 	fmt.Println("No connection:", failure.Reason)
@@ -175,16 +179,23 @@ default:
 }
 ```
 
+- **HTTP 400:** usually the chain does not serve the method. Do not repeat the call. Check the
+  name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md), and
+  then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
   that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has credits and a verified payment method. The same cause can have a
-  different status, and other words in `Reason`, on another chain.
-- **WebSocket:** a subscription that cannot connect fails with the kind `erpc.ErrorTransport`
-  and an empty `Reason`, also when the key is wrong. To check the key, make an HTTP call
-  with it, such as `GetSlot`.
+  and that your account has tokens left and a verified payment method. The same cause can
+  have a different status, and other words in `Reason`, on another chain.
+- **WebSocket:** a subscription that cannot connect fails with the kind `erpc.ErrorTransport`.
+  If the endpoint refused the connection, `Status` is the HTTP status, such as 401 for a
+  wrong key. Otherwise `Reason` says why, if it is known. Both are new in `v0.19.0`. Since
+  `v0.19.0`, `errors.Is(err, context.DeadlineExceeded)` is also true if the connection is not
+  open in time, and `errors.Is(err, context.Canceled)` if you cancel the call while it
+  connects.
 - **Quotes and swaps:** `*erpc.SwapQuoteError`, `*erpc.SwapExecutionError`, and
   `*erpc.BridgeError` are types of their own, so `errors.As` with `*erpc.Error` does not
-  find them. Their `Code` says what is wrong.
+  find them. Their `Code` says what is wrong. Since `v0.19.0`, the text names the field of a
+  quote request that is not valid.
 
 [Error handling](https://github.com/elsoul/erpc-sdk#error-handling) lists each `Reason` and
 says when a request may have arrived.
@@ -202,6 +213,35 @@ fmt.Println(account.Amount) // 5000000000000000000000000, a string in yoctoNEAR:
 tronBlock, err := client.Tron.Wallet.GetNowBlock(ctx)
 info, err := client.Sui.GRPC.GetServiceInfo(ctx)
 ```
+
+The calls of `client.Tron.Wallet` return the JSON of the node as `any`. Decode it into a
+struct of your own to read a field, such as the number of a block:
+
+```go
+// import "encoding/json"
+
+var block struct {
+	Header struct {
+		RawData struct{ Number uint64 } `json:"raw_data"`
+	} `json:"block_header"`
+}
+encoded, err := json.Marshal(tronBlock)
+if err != nil {
+	return err
+}
+if err := json.Unmarshal(encoded, &block); err != nil {
+	return err
+}
+fmt.Println(block.Header.RawData.Number) // 89000000
+```
+
+If you only need the number of the latest TRON block, `client.Tron.RPC.EthBlockNumber(ctx)`
+returns it as a hex string.
+
+Six calls of `client.Ethereum.RPC` and `client.Avalanche.RPC` have two names, with and
+without `Eth`: `ChainID`, `BlockNumber`, `Call`, `GetBalance`, `GetBlockByNumber`, and
+`SendRawTransaction`. Both names send the same request. The other EVM chains have only the
+name with `Eth`, so use that one in code for more than one chain.
 
 Every method of the public catalog of `client.Solana.RPC` has a typed method. Generic
 access takes any method name:
@@ -238,14 +278,40 @@ results, err := client.Ethereum.RPC.Batch(ctx, []erpc.BatchCall{
 ```
 
 If one call fails, `Batch` returns the error of the first call that failed. You do not
-get the other answers, and the error does not say which call it was. When you also need the
-other answers, send separate calls.
+get the other answers, and the error does not say which call it was. `BatchSettled`, new in
+`v0.19.0`, sends the same request and returns the result or the error of each call:
+
+```go
+calls := []erpc.BatchCall{
+	{Method: "getSlot", Params: []any{}},
+	{Method: "getBalance", Params: []any{address}},
+}
+results, err := client.Solana.RPC.BatchSettled(ctx, calls)
+if err != nil {
+	return err // The batch failed as a whole, for example with HTTP 429.
+}
+for i, result := range results {
+	if result.Err != nil {
+		fmt.Println(calls[i].Method, "failed:", result.Err)
+	} else {
+		fmt.Println(calls[i].Method, string(result.Value))
+	}
+}
+```
+
+An `Err` is an `*erpc.Error`, with the code and the message of the endpoint. A call without
+an answer fails alone, with the kind `erpc.ErrorInvalidResponse`.
 
 Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
-The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
-mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
-in a namespace without batches, such as `client.Solana.Leaders`. It does not check the
-method names in a batch.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch
+that mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a
+batch in a namespace without batches, such as `client.Solana.Leaders`. It does not check
+the method names in a batch.
+
+A call with wrong arguments fails alone on every chain. A method that does not exist fails
+alone on Solana, Ethereum, Avalanche, and Base. On the other chains, ERPC refuses the whole
+batch with HTTP 400. It also does so on Ethereum, Avalanche, and Base for a few methods that
+it does not serve, such as `eth_sign` on Ethereum.
 
 ## Subscriptions
 
@@ -261,21 +327,71 @@ if err := heads.Next(ctx, &header); err != nil {
 _, err = heads.Unsubscribe(ctx)
 ```
 
-Solana has `AccountSubscribe` and `TransactionSubscribe`. For any other Solana
-subscription, call `RawSubscribe` with the names of its two methods:
+Until `Unsubscribe` or `client.Close`, notifications keep arriving even when your program does
+not read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+
+On Solana, `Next` decodes a notification into the type of its subscription. These methods
+and types are new in `v0.19.0`:
+
+| `client.Solana.Subscriptions` | Notification |
+| --- | --- |
+| `SlotSubscribe(ctx)` | `erpc.SolanaSlotNotification` |
+| `RootSubscribe(ctx)` | `uint64` |
+| `LogsSubscribe(ctx, filter, options)` | `erpc.SolanaContextResult[erpc.SolanaTransactionLogs]` |
+| `ProgramSubscribe(ctx, program, options)` | `erpc.SolanaContextResult[erpc.SolanaKeyedAccount]` |
+| `SignatureSubscribe(ctx, signature, options)` | `erpc.SolanaContextResult[erpc.SolanaSignatureResult]` |
 
 ```go
-slots, err := client.Solana.Subscriptions.RawSubscribe(ctx, "slotSubscribe", []any{}, "slotUnsubscribe")
+filter := map[string]any{"mentions": []string{address}} // or "all"
+logs, err := client.Solana.Subscriptions.LogsSubscribe(ctx, filter, map[string]any{"commitment": "confirmed"})
 if err != nil {
 	return err
 }
-var update struct{ Slot, Parent, Root uint64 }
-if err := slots.Next(ctx, &update); err != nil {
-	return err
+for {
+	var update erpc.SolanaContextResult[erpc.SolanaTransactionLogs]
+	if err := logs.Next(ctx, &update); err != nil {
+		return err
+	}
+	fmt.Println(update.Context.Slot, update.Value.Signature, update.Value.Err == nil)
 }
-fmt.Println(update.Slot) // 434500002
-_, err = slots.Unsubscribe(ctx)
 ```
+
+`ProgramSubscribe` takes the address of a program and the options of the node. This one gets
+the token accounts of one mint:
+
+```go
+tokenProgram := "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+accounts, err := client.Solana.Subscriptions.ProgramSubscribe(ctx, tokenProgram, map[string]any{
+	"commitment": "confirmed",
+	"encoding":   "base64",
+	"filters": []any{
+		map[string]any{"dataSize": 165},
+		map[string]any{"memcmp": map[string]any{"offset": 0, "bytes": mint}},
+	},
+})
+```
+
+`SignatureSubscribe` waits for the result of one transaction, and ends with it. Give the
+context of `Next` a deadline, because a transaction that is never processed has no result.
+
+`AccountSubscribe` and `TransactionSubscribe` take a type of your own. For any other Solana
+subscription, call `RawSubscribe` with the names of its two methods, such as
+`"slotsUpdatesSubscribe"` and `"slotsUpdatesUnsubscribe"`.
+
+The client holds up to 256 notifications of a subscription that `Next` has not returned. It
+drops new ones while it holds that many, and `Next` does not say so. So call `Next` again at
+once if a subscription is busy, such as `LogsSubscribe` with `"all"`, and do slow work in
+another goroutine.
+
+When a subscription has ended, `Next` first returns the notifications that the client still
+holds, and then an error. Since `v0.19.0`, `errors.Is(err, io.EOF)` is true for that error
+after `Unsubscribe`, after `client.Close`, and after the result of `SignatureSubscribe`. It is
+false if the connection was lost. It is also false if you ended an equal subscription while
+this one was starting, because the node can end both. The client does not subscribe again by
+itself.
+
+HTTP calls still work after `client.Close`. So does a new subscription, which opens a new
+connection: call `client.Close` again when you no longer need it.
 
 ## Namespaces
 
@@ -324,7 +440,10 @@ already signed and send it once.
 
 The package has the method names of each chain, such as `erpc.SolanaRPCMethods` and
 `erpc.BaseRPCMethods`, so `slices.Contains(erpc.BaseRPCMethods, "eth_getLogs")` says whether
-Base has a method.
+Base has a method. The lists have the wire names, so look for `eth_getLogs`, and not for
+`EthGetLogs`. Ethereum and Avalanche C-Chain have two lists each, so look in both:
+`erpc.EthereumRPCMethods`, and `erpc.EthereumExtraRPCMethods` or
+`erpc.AvalancheExtraRPCMethods`.
 [Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
 has the names of the lists and links to what a call costs.
 
@@ -631,6 +750,11 @@ when the route needs one, while direct USDC returns `{kind: "none"}` without
 source-swap I/O. `BuildLocalUnsigned` validates the quote, context, plan, and
 configured source RPC evidence, then constructs the unsigned EVM or Solana
 transaction locally. It never falls back to the hosted `/build` endpoint.
+
+The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
+the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
+directions, so each local EURC build was refused with `BridgeLocalPlanInvalid`. Local
+USDC builds worked in both directions.
 
 The caller supplies public source and destination addresses and a fresh public
 32-hex-digit nonce for each order. The nonce is order data, never a private

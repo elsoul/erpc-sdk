@@ -291,7 +291,11 @@ impl ErpcClient {
         Ok(client)
     }
 
-    /// Closes all subscription connections. HTTP clients need no explicit close.
+    /// Closes the connection of every subscription. HTTP clients need no close.
+    ///
+    /// This waits for nothing. A [`next`](crate::RpcSubscription::next) that is waiting ends with
+    /// an error, and so does a call on a subscription namespace, also while it connects. A later
+    /// call opens a new connection.
     pub async fn close(&self) {
         self.solana.subscriptions.close().await;
         self.ethereum.subscriptions.close().await;

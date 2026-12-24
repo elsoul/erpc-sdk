@@ -9,10 +9,11 @@ from typing import TypeAlias, TypeVar, cast
 import httpx
 
 from ._exact_json import encode_exact_json, parse_exact_json
-from ._http_post import _append_path, _origin_root, _post_once, _with_api_key
+from ._http_post import _append_path, _post_once, _with_api_key
 from ._http_request import _request_headers
 from ._service_rpc import Argument, PendingServiceRequest, service_params
 from .config import RpcEndpointConfig, direct_endpoint_redactions, hosted_redactions
+from .config._endpoints import _origin_url
 from .errors import ErpcNotConfiguredError
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions
 
@@ -47,12 +48,13 @@ class TronHttpTransport:
             self._target = _with_api_key(endpoint, api_key) if endpoint and api_key else ""
             self._redactions = hosted_redactions(api_key, headers or {}, self._target)
         self._request_headers = _request_headers(headers or {}) if self._target else httpx.Headers()
+        self._sends_rpc_key = not isinstance(endpoint, RpcEndpointConfig)
         self._timeout = timeout
         self._http_client = http_client
 
     @property
     def endpoint(self) -> str:
-        return _origin_root(self._target) if self._target else ""
+        return _origin_url(self._target) if self._target else ""
 
     async def post(
         self,
@@ -71,6 +73,7 @@ class TronHttpTransport:
             self._timeout,
             options,
             self._redactions,
+            rpc_key=self._sends_rpc_key,
         )
         return cast(TronJsonValue, parse_exact_json(text))
 
@@ -108,7 +111,9 @@ class TronHttpMethods:
         async def execute(options: RequestOptions) -> T:
             return decoder(await self._transport.post(path, body, options))
 
-        return TronPendingRequest(execute)
+        pending = TronPendingRequest(execute)
+        pending._calls = ({"method": path},)
+        return pending
 
 
 __all__ = ["TronHttpTransport"]

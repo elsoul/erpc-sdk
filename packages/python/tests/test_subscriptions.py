@@ -137,7 +137,114 @@ async def test_a_lost_connection_ends_its_subscriptions_and_not_the_next_ones() 
         assert [item async for item in second] == []
 
 
+async def test_a_call_that_waits_while_a_connection_is_lost_starts_on_the_next_one() -> None:
+    connections: list[ServerConnection] = []
+
+    async def node(connection: ServerConnection) -> None:
+        connections.append(connection)
+        if len(connections) == 1:
+            connection.transport.abort()
+            return
+        async for raw in connection:
+            request = json.loads(raw)["id"]
+            await connection.send(json.dumps({"id": request, "result": request}))
+            params = {"subscription": request, "result": "news"}
+            await connection.send(json.dumps({"method": "n", "params": params}))
+
+    async def start() -> RpcSubscription[int]:
+        try:
+            return await subscriptions.slot_subscribe()
+        except ErpcTransportError:
+            return await subscriptions.slot_subscribe()
+
+    async with asyncio.timeout(5), serve(node, "127.0.0.1", 0) as server:
+        url = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+        subscriptions = SolanaSubscriptions(WebSocketJsonRpcTransport(url, "", 5, direct=True))
+        # The first call opens a connection, and the others wait for it.
+        started = await asyncio.gather(*(start() for _ in range(6)))
+        assert [await anext(subscription) for subscription in started] == ["news"] * 6
+        # They end with the connection that they are on.
+        await connections[1].close()
+        for subscription in started:
+            with pytest.raises(ErpcTransportError):
+                await anext(subscription)
+
+
+async def test_calls_that_start_together_share_a_connection() -> None:
+    connections: list[ServerConnection] = []
+
+    async def node(connection: ServerConnection) -> None:
+        connections.append(connection)
+        async for raw in connection:
+            answer = {"id": json.loads(raw)["id"], "result": len(connections)}
+            await connection.send(json.dumps(answer))
+
+    async with asyncio.timeout(5), serve(node, "127.0.0.1", 0) as server:
+        url = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+        transport = WebSocketJsonRpcTransport(url, "", 5, direct=True)
+        calls = (transport.request("slotSubscribe") for _ in range(3))
+        assert await asyncio.gather(*calls) == [1, 1, 1]
+        await transport.close()
+
+
+async def test_one_of_two_equal_subscriptions_ends_alone() -> None:
+    # As from a Solana node: both have the same id, and one request would end both.
+    transport = FakeWebSocketTransport(7)
+    subscriptions = SolanaSubscriptions(transport)  # type: ignore[arg-type]
+    first = await subscriptions.account_subscribe("a")
+    second = await subscriptions.account_subscribe("a")
+    transport.subscription_id = 8
+    await subscriptions.account_subscribe("b")
+    transport.calls.clear()
+    assert await first.unsubscribe() is True
+    await asyncio.sleep(0)
+    transport.notify(7, "still open")
+    async with asyncio.timeout(5):
+        assert [value async for value in first] == []
+        assert await anext(second) == "still open"
+        assert await second.unsubscribe() is True
+        assert [value async for value in second] == []
+    assert transport.calls == [("accountUnsubscribe", [7])]
+
+
+@pytest.mark.parametrize("closed_by", ["program", "node"])
+async def test_a_connection_ends_while_the_program_unsubscribes(closed_by: str) -> None:
+    async def node(connection: ServerConnection) -> None:
+        request = json.loads(await connection.recv())
+        await connection.send(json.dumps({"id": request["id"], "result": 7}))
+        # The end of this function closes the connection.
+        await (connection.wait_closed() if closed_by == "program" else connection.recv())
+
+    async with asyncio.timeout(5), serve(node, "127.0.0.1", 0) as server:
+        port = next(iter(server.sockets)).getsockname()[1]
+        transport = WebSocketJsonRpcTransport(f"ws://127.0.0.1:{port}/", "", 10, direct=True)
+        subscription = await SolanaSubscriptions(transport).account_subscribe("a")
+        unsubscribing = asyncio.create_task(subscription.unsubscribe())
+        if closed_by == "program":
+            await asyncio.sleep(0)
+            await transport.close()
+            assert await unsubscribing is True
+        else:
+            with pytest.raises(ErpcTransportError):
+                await unsubscribing
+        assert await subscription.unsubscribe() is True
+        assert not transport._subscription_calls
+
+
 @pytest.mark.asyncio
+async def test_a_message_that_is_nested_too_deeply_does_not_end_the_connection() -> None:
+    async def handle(connection: ServerConnection) -> None:
+        async for raw in connection:
+            await connection.send("[" * 200_000 + "]" * 200_000)
+            await connection.send(json.dumps({"id": json.loads(raw)["id"], "result": 7}))
+
+    async with serve(handle, "127.0.0.1", 0) as server:
+        port = next(iter(server.sockets)).getsockname()[1]
+        transport = WebSocketJsonRpcTransport(f"ws://127.0.0.1:{port}/", "", 10, direct=True)
+        assert await transport.request("slotSubscribe") == 7
+        await transport.close()
+
+
 async def test_a_subscription_of_your_own_ends_after_unsubscribe() -> None:
     async def unsubscribe() -> bool:
         return True

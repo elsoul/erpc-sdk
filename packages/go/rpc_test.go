@@ -493,7 +493,7 @@ func TestHostedRPCErrorsRedactGlobalHeaderValuesAndTheEndpointPath(t *testing.T)
 }
 
 func TestPrintedConfigurationsAndClientsShowOriginsOnly(t *testing.T) {
-	const gateway = "https://gateway.example/url-secret"
+	const gateway, login = "https://gateway.example/url-secret", "https://user:url-secret@gateway.example/url-secret"
 	node := &RPCEndpointConfig{
 		HTTPURL: "https://node.example/url-secret", WebSocketURL: "wss://node.example/url-secret",
 		Headers: http.Header{"X-Node": {"header-secret"}},
@@ -501,15 +501,15 @@ func TestPrintedConfigurationsAndClientsShowOriginsOnly(t *testing.T) {
 	httpNode := &RPCEndpointConfig{HTTPURL: node.HTTPURL, Headers: node.Headers}
 	headers := http.Header{"X-Global": {"header-secret"}}
 	hostedConfig := Config{
-		APIKey: "key-secret", Endpoint: gateway, AvalancheEndpoint: gateway, BaseEndpoint: gateway, NearEndpoint: gateway,
-		TronEndpoint: gateway, SuiEndpoint: gateway, AccountEndpoint: gateway, UserEndpoint: gateway, Headers: headers,
+		APIKey: "key-secret", Endpoint: login, AvalancheEndpoint: login, BaseEndpoint: gateway, NearEndpoint: gateway,
+		TronEndpoint: gateway, SuiEndpoint: gateway, AccountEndpoint: login, UserEndpoint: login, Headers: headers,
 	}
 	directConfig := Config{
 		SolanaRPC: node, EthereumRPC: node, AvalancheCRPC: node, BaseRPC: node, BitcoinRPC: httpNode, NearRPC: httpNode,
 		TronRPC: httpNode, TronHTTP: httpNode,
 		SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: node.HTTPURL, Headers: node.Headers},
 	}
-	cloudConfig := CloudConfig{AccessToken: "key-secret", Endpoint: "https://user:url-secret@gateway.example/url-secret?key=url-secret", Headers: headers}
+	cloudConfig := CloudConfig{AccessToken: "key-secret", Endpoint: login + "?key=url-secret", Headers: headers}
 	localBuild := MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint: gateway, SolanaRPC: node}
 	bridgeConfig := MayanSwiftV2BridgeConfig{
 		BuilderEndpoint: gateway, ExplorerEndpoint: gateway, BuilderAPIKey: "key-secret",
@@ -546,7 +546,7 @@ func TestPrintedConfigurationsAndClientsShowOriginsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subscription := &Subscription{transport: hosted.Solana.Subscriptions.transport}
+	subscription := &Subscription{feed: &subscriptionFeed{transport: hosted.Solana.Subscriptions.transport}}
 	printed := 0
 	// Every client reachable from the roots is printed as a pointer, as a value,
 	// and as an unexported field of a caller's struct.

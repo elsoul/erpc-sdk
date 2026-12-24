@@ -114,12 +114,7 @@ const sourceRpcSettings = (
         headers: response.headers,
       })
     }
-    if (
-      parsed.jsonrpc !== '2.0' ||
-      typeof parsed.id !== 'number' ||
-      !Number.isSafeInteger(parsed.id) ||
-      parsed.id !== 1
-    ) {
+    if (parsed.jsonrpc !== '2.0' || parsed.id !== 1 || (parsed.error ?? null) !== null) {
       return new Response('null', {
         status: response.status,
         statusText: response.statusText,

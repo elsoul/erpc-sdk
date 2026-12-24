@@ -157,6 +157,35 @@ func TestALocalOrderIsRefusedWithTheCodeOfItsStep(t *testing.T) {
 	}
 }
 
+func TestABridgeClientWithoutItsConstructorRefusesEveryCall(t *testing.T) {
+	quote, order := bridgeInput(t, "prepare-eurc-ethereum-to-solana")
+	status := MayanSwiftV2StatusRequest{SourceChainID: "eip155:1", SourceTransactionHash: "0x" + strings.Repeat("1", 64)}
+	build := MayanSwiftV2BuildRequest{Quote: order.Quote, SwapperAddress: order.SwapperAddress, DestinationAddress: order.DestinationAddress}
+	local := MayanSwiftV2LocalBuildRequest{Quote: order.Quote, SwapperAddress: order.SwapperAddress, DestinationAddress: order.DestinationAddress, OrderNonce: order.OrderNonce}
+	ctx := context.Background()
+	for _, client := range []*MayanSwiftV2BridgeClient{nil, {}} {
+		for _, call := range []struct {
+			name string
+			code BridgeErrorCode
+			run  func() error
+		}{
+			{"QuoteExactInput", BridgeInvalidArgument, func() error { _, err := client.QuoteExactInput(ctx, quote); return err }},
+			{"BuildUnsigned", BridgeInvalidArgument, func() error { _, err := client.BuildUnsigned(ctx, build); return err }},
+			{"GetStatus", BridgeInvalidArgument, func() error { _, err := client.GetStatus(ctx, status); return err }},
+			{"PrepareSourceSwap", BridgeLocalPlanInvalid, func() error { _, err := client.PrepareSourceSwap(ctx, order); return err }},
+			{"BuildLocalUnsigned", BridgeLocalBuildInvalid, func() error { _, err := client.BuildLocalUnsigned(ctx, local); return err }},
+			{"Close", "", func() error { return client.Close() }},
+		} {
+			if err := call.run(); bridgeCode(err) != call.code {
+				t.Errorf("%s of %v: %v", call.name, client, err)
+			}
+		}
+		if text := client.String() + client.GoString() + client.BuilderEndpoint() + client.ExplorerEndpoint(); strings.Contains(text, "http") {
+			t.Errorf("text = %s", text)
+		}
+	}
+}
+
 func TestALocalPlanSpellsAnEthereumAddressInLowerCase(t *testing.T) {
 	fixture := loadGoLocalFixture(t)
 	quotes := goLocalBaseQuotes(t, fixture)
@@ -231,6 +260,18 @@ func TestALocalPlanIsRefusedWhenItsSwapIsNotTheOneOfTheQuote(t *testing.T) {
 		{"a tip", "jito", true},
 	} {
 		refuse("prepare-eurc-solana-to-ethereum", change.name, change.path, change.value)
+	}
+}
+
+func TestAnAddressWithALetterThatIsNoDigitIsNotSent(t *testing.T) {
+	client, order := goBridgeCheckClient(t, 0, func(*http.Request) (*http.Response, error) { return nil, errors.New("not reached") })
+	order.Quote.RawSignedQuoteJSON = strings.TrimSpace(order.Quote.RawSignedQuoteJSON)
+	for _, letter := range []string{"g", "š"} { // The low byte of the second one is that of "a".
+		swapper := "0x" + letter + strings.Repeat("a", 40-len(letter))
+		_, err := client.BuildUnsigned(context.Background(), MayanSwiftV2BuildRequest{Quote: order.Quote, SwapperAddress: swapper, DestinationAddress: order.DestinationAddress})
+		if bridgeCode(err) != BridgeInvalidArgument {
+			t.Errorf("%s: %v", swapper, err)
+		}
 	}
 }
 
