@@ -43,12 +43,12 @@ such as `get_slot`. The TRON HTTP API has no such list:
 A call uses tokens of your plan, and the number depends on the chain and the method. The FAQ
 lists the tokens per call of every chain under
 [How many tokens does each method consume?](https://erpc.global/en/faq/how-to-start/general/#q-how-many-tokens-does-each-method-consume)
-For three chains, the full list of methods is on a page of its own:
+Three chains also have a page that lists the tokens by method name:
 [Ethereum](https://erpc.global/en/doc/ethereum-rpc/general/#usage-metering),
 [Avalanche](https://erpc.global/en/doc/avalanche-rpc/general/#usage-metering), and
 [Base](https://erpc.global/en/doc/base-rpc/general/#usage-metering). No package has these
 numbers. The [API Usage](https://dashboard.erpc.global/en/user/api-usage) page of the
-dashboard shows what your calls used, and calls one token one credit.
+dashboard shows what your calls used. It shows each token as one credit.
 
 ## Solana account reads on Agave v4.5
 
@@ -316,14 +316,16 @@ chains.
 
 Base (`erpc.base.rpc`) exposes 47 of the 53 methods in `ETHEREUM_RPC_METHODS`. The
 six it leaves out are `eth_newPendingTransactionFilter`, `eth_submitWork` and the
-four `txpool_*` methods. ERPC refuses those six, and `eth_mining`, with HTTP 400. Base
-nodes have more methods than the 47, such as `optimism_syncStatus`, and `raw` can call
-them. `erpc.base.subscriptions` (`erpc.base.subscriptions()` in Rust) exposes
-`eth_subscribe` and `eth_unsubscribe`.
+four `txpool_*` methods. ERPC refuses all six with HTTP 400. Base nodes have more
+methods than the 47, such as `optimism_syncStatus`. `raw` can call them, except
+`eth_mining`, which ERPC also refuses. `erpc.base.subscriptions`
+(`erpc.base.subscriptions()` in Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. A chain leaves out a method that its
 ERPC endpoint does not serve, and ERPC refuses such a method with HTTP 400. On your
-own node, `raw` can still call it.
+own node, `raw` can still call it. The one exception is `txpool_content` on Polygon.
+ERPC serves it, and `raw` can call it, but the call fails with HTTP 502 when the
+answer is over 8 MiB.
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |
