@@ -1,20 +1,26 @@
 # Catalog maintenance runbook
 
-This runbook describes the installed catalog maintenance workflows for the SDK
-repository. They observe the bounded source-checkout data, prepare reviewable
-pull requests, and run CI. They do not approve, merge, tag, publish, or
-activate a release; package publication remains human-invoked.
+**These workflows are off.** `registry-maintenance.yml`, `pool-monitor.yml`,
+`release-preparation.yml`, `maintenance-reconcile.yml`, and `data-promotion.yml`
+were disabled on GitHub on 2026-10-22. A disabled workflow does not run on its
+schedule or after another workflow, and GitHub refuses to start it by hand. To
+use one again, enable it first with `gh workflow enable <file>`.
+
+This runbook describes what the workflows do when they are enabled. They observe
+the bounded source-checkout data, prepare reviewable pull requests, and run CI.
+They do not approve, merge, tag, publish, or activate a release; package
+publication remains human-invoked.
 
 ## Cadence and ownership
 
-The workflows are installed on `main` with these UTC schedules:
+The workflow files on `main` have these UTC schedules:
 
 | Workflow | Schedule | Reviewable PR | Network behavior |
 | --- | --- | --- | --- |
 | [`registry-maintenance.yml`](../.github/workflows/registry-maintenance.yml) | Daily 03:17 UTC | Discovery/ranking findings on `codex/registry-maintenance` | Reads configured RPC endpoints and reviewed HTTP sources online; catalog/runtime checks are local |
 | [`pool-monitor.yml`](../.github/workflows/pool-monitor.yml) | Hourly at minute 13 | Read-only pool observation artifact | Reads a persisted rotating batch of 32 configured pools; never mutates canonical data |
 | [`release-preparation.yml`](../.github/workflows/release-preparation.yml) | Thursday 03:47 UTC | Release preparation on `codex/release-preparation` | Reads configured RPC endpoints and reviewed HTTP sources online; release inspection and catalog reads are local |
-| [`maintenance-reconcile.yml`](../.github/workflows/maintenance-reconcile.yml) | Every 15 minutes | No PR; bounded reconciliation report | Independently polls completed daily/release workflows and may dispatch at most one controller; no source write |
+| [`maintenance-reconcile.yml`](../.github/workflows/maintenance-reconcile.yml) | Every 15 minutes | No PR; bounded reconciliation report | Independently polls completed daily/release workflows and may start the data controller once; no source write |
 
 The daily collector performs bounded three-chain factory/program discovery and
 ranking collection for review. The hourly pool monitor is read-only and uses a
@@ -22,47 +28,32 @@ persisted rotating batch of 32. Neither workflow silently writes canonical
 rankings or enables a new swap or bridge path. DEX catalog checks and shared
 native quote cases run in CI against the checked-out source and fixtures.
 
-These workflows also support an explicit manual dispatch. A run stays quiet
-while the observed state is unchanged; otherwise it reports a changed catalog,
-a prepared candidate, a failed check, or a required human action. The bot
-creates or updates reviewable PRs and dispatches CI for review. It does not
-approve, merge, tag, or publish.
+When enabled, these workflows also support an explicit manual dispatch. A run
+stays quiet while the observed state is unchanged; otherwise it reports a
+changed catalog, a prepared candidate, a failed check, or a required human
+action. The bot creates or updates reviewable PRs and dispatches CI for review.
+It does not approve, merge, tag, or publish.
 
-Automatic effects are opt-in policy paths and are currently off:
-`ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF` and
-`ERPC_ENABLE_AUTOMATIC_RELEASE=OFF`. When the corresponding policy variables
-and branch protections are enabled, eligible additive data can merge only
-after exact CI. A later published baseline-to-data merge followed by a
-version-only PR can produce the paired root and Go tags, after which an
-explicit publisher dispatch is still required. An unprotected publishing
-environment is never an approval, and this runbook does not claim that a live
-scheduled run has succeeded. This documentation does not perform settings,
-tag, merge, or publication actions.
+The automatic merge of data is an opt-in policy path and is currently off:
+`ERPC_ENABLE_AUTOMATIC_DATA_MERGE=OFF`. When the policy variable and the
+branch protections are enabled, eligible additive data can merge only after
+exact CI. No workflow merges a release pull request or starts a publication.
+A person does both, as [`docs/RELEASING.md`](../docs/RELEASING.md) describes.
+An unprotected publishing environment is never an approval, and this runbook
+does not claim that a live scheduled run has succeeded. This documentation
+does not perform settings, tag, merge, or publication actions.
 
 The independent reconciliation poller is a fallback for missed workflow
 completion callbacks. It uses the repository token's existing `actions:write`
 and `contents:read`/pull-request read permissions, requires no extra
 credentials, and does not wait for a bot CI event or a receiver workflow. A
-scheduled run and a successful daily or weekly completion may dispatch at most
-one eligible controller; a manual poll has `dispatch=false` by default. The
-automatic data-merge and release variables remain OFF, so reconciliation
-normally verifies exact provenance without merging, tagging, publishing, or
-changing source data.
-
-For a manual release reconciliation, dispatch
-[`release-preparation.yml`](../.github/workflows/release-preparation.yml) with
-`mode=reconcile` and the exact PR number, CI run ID and attempt, tested head,
-and frozen base tuple. Its read-only binding job validates the CI source
-binding, run, required check, and managed PR before any apply request is
-considered. `apply=false` is the default and only a matching automatic-release
-policy variable plus the explicit apply request can reach the existing
-protected-main, paired-baseline, semver, and publication gates. The initial
-0.7 feature publication remains a manual operation.
+scheduled run and a successful daily or weekly completion may start the data
+controller once; a manual poll has `dispatch=false` by default. The automatic
+data-merge variable remains OFF, so reconciliation normally verifies exact
+provenance without merging or changing source data.
 
 The first successful workflow and its idempotent rerun were manual dispatches:
-[`run 35006595913`](https://github.com/elsoul/erpc-sdk/actions/runs/35006595913)
-and
-[`run 35007810328`](https://github.com/elsoul/erpc-sdk/actions/runs/35007810328).
+`run 35006595913` and `run 35007810328`. GitHub no longer has these two runs.
 The first run used source SHA
 `c3d0de8d1f4d77a96eb6a169290ed096ad2a2645`; the idempotent rerun used latest
 `main` SHA

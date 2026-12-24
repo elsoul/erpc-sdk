@@ -1056,6 +1056,8 @@ erpc_sdk::ErpcError::Transport.0: String
 erpc_sdk::ErpcError::Transport: code() == ErpcErrorCode::Transport
 erpc_sdk::ErpcError::Transport: tuple variant
 erpc_sdk::ErpcError::code: #[must_use] const fn(&self) -> erpc_sdk::ErpcErrorCode
+erpc_sdk::ErpcError::http_status: #[must_use] fn(&self) -> Option<u16>
+erpc_sdk::ErpcError::missed_notifications: #[must_use] fn(&self) -> Option<usize>
 erpc_sdk::ErpcErrorCode: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
 erpc_sdk::ErpcErrorCode: enum { Aborted, BatchPolicy, Config, NotConfigured, Http, InvalidResponse, Rpc, Timeout, Transport }
 erpc_sdk::ErpcErrorCode: impl Clone
@@ -1695,7 +1697,18 @@ erpc_sdk::MayanSwiftV2LocalContext: impl core::fmt::Debug
 erpc_sdk::MayanSwiftV2LocalContext: impl core::marker::StructuralPartialEq
 erpc_sdk::MayanSwiftV2LocalContext: impl serde::ser::Serialize
 erpc_sdk::MayanSwiftV2LocalContext: impl<'de> serde::de::Deserialize<'de>
-erpc_sdk::MayanSwiftV2LocalEvmRpcEvidence.code: Vec<~MayanSwiftV2LocalEvmCodeEvidence>
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence.address: String
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence.keccak256: String
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: #[serde(deny_unknown_fields)] #[serde(rename_all = "camelCase")] struct
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl Clone
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl Eq
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl PartialEq
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl core::fmt::Debug
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl core::marker::StructuralPartialEq
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl serde::ser::Serialize
+erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::MayanSwiftV2LocalEvmRpcEvidence.code: Vec<erpc_sdk::MayanSwiftV2LocalEvmCodeEvidence>
 erpc_sdk::MayanSwiftV2LocalEvmRpcEvidence.kind: String
 erpc_sdk::MayanSwiftV2LocalEvmRpcEvidence.rpc_chain_id: String
 erpc_sdk::MayanSwiftV2LocalEvmRpcEvidence: #[serde(deny_unknown_fields)] #[serde(rename_all = "camelCase")] struct
@@ -2309,20 +2322,26 @@ erpc_sdk::OptimismRpcClient::web3_client_version: #[must_use] fn(&self) -> erpc_
 erpc_sdk::OptimismRpcClient::web3_sha3: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<String>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::POLYGON_RPC_METHODS: const &[&str] = ["debug_traceBlockByHash", "debug_traceBlockByNumber", "debug_traceCall", "debug_traceTransaction", "eth_blockNumber", "eth_call", "eth_chainId", "eth_estimateGas", "eth_feeHistory", "eth_gasPrice", "eth_getBalance", "eth_getBlockByHash", "eth_getBlockByNumber", "eth_getBlockReceipts", "eth_getBlockTransactionCountByHash", "eth_getBlockTransactionCountByNumber", "eth_getCode", "eth_getLogs", "eth_getProof", "eth_getStorageAt", "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas", "eth_sendRawTransaction", "eth_syncing", "net_listening", "net_peerCount", "net_version", "txpool_inspect", "txpool_status", "web3_clientVersion", "web3_sha3"]
 erpc_sdk::POOL_DEFINITIONS: const &[erpc_sdk::PoolDefinition]
+erpc_sdk::PendingRpcBatchRequest: #[must_use] struct (has private fields)
 erpc_sdk::PendingRpcBatchRequest: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
-erpc_sdk::PendingRpcBatchRequest: struct (has private fields)
+erpc_sdk::PendingRpcBatchRequest: impl core::fmt::Debug
 erpc_sdk::PendingRpcBatchRequest::send: async fn(self) -> Result<Vec<serde_json::value::Value>, erpc_sdk::ErpcError>
+erpc_sdk::PendingRpcBatchRequest::send_settled: async fn(self) -> Result<Vec<Result<serde_json::value::Value, erpc_sdk::ErpcError>>, erpc_sdk::ErpcError>
+erpc_sdk::PendingRpcBatchRequest::send_settled_with: async fn(self, options: erpc_sdk::RequestOptions) -> Result<Vec<Result<serde_json::value::Value, erpc_sdk::ErpcError>>, erpc_sdk::ErpcError>
 erpc_sdk::PendingRpcBatchRequest::send_with: async fn(self, options: erpc_sdk::RequestOptions) -> Result<Vec<serde_json::value::Value>, erpc_sdk::ErpcError>
+erpc_sdk::PendingRpcRequest: #[must_use] struct<T> (has private fields)
 erpc_sdk::PendingRpcRequest: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe for erpc_sdk::PendingRpcRequest<T>
-erpc_sdk::PendingRpcRequest: struct<T> (has private fields)
+erpc_sdk::PendingRpcRequest: impl<T> core::fmt::Debug for erpc_sdk::PendingRpcRequest<T>
 erpc_sdk::PendingRpcRequest::send: async fn(self) -> Result<T, erpc_sdk::ErpcError> in impl<T> erpc_sdk::PendingRpcRequest<T> where T: serde::de::DeserializeOwned
 erpc_sdk::PendingRpcRequest::send_with: async fn(self, options: erpc_sdk::RequestOptions) -> Result<T, erpc_sdk::ErpcError> in impl<T> erpc_sdk::PendingRpcRequest<T> where T: serde::de::DeserializeOwned
+erpc_sdk::PendingSuiGrpcWebRequest: #[must_use] struct<T> (has private fields)
 erpc_sdk::PendingSuiGrpcWebRequest: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe for erpc_sdk::PendingSuiGrpcWebRequest<T>
-erpc_sdk::PendingSuiGrpcWebRequest: struct<T> (has private fields)
+erpc_sdk::PendingSuiGrpcWebRequest: impl<T> core::fmt::Debug for erpc_sdk::PendingSuiGrpcWebRequest<T>
 erpc_sdk::PendingSuiGrpcWebRequest::send: async fn(self) -> Result<T, erpc_sdk::ErpcError> in impl<T> erpc_sdk::PendingSuiGrpcWebRequest<T>
 erpc_sdk::PendingSuiGrpcWebRequest::send_with: async fn(self, options: erpc_sdk::RequestOptions) -> Result<T, erpc_sdk::ErpcError> in impl<T> erpc_sdk::PendingSuiGrpcWebRequest<T>
+erpc_sdk::PendingTronHttpRequest: #[must_use] struct (has private fields)
 erpc_sdk::PendingTronHttpRequest: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
-erpc_sdk::PendingTronHttpRequest: struct (has private fields)
+erpc_sdk::PendingTronHttpRequest: impl core::fmt::Debug
 erpc_sdk::PendingTronHttpRequest::send: async fn(self) -> Result<serde_json::value::Value, erpc_sdk::ErpcError>
 erpc_sdk::PendingTronHttpRequest::send_with: async fn(self, options: erpc_sdk::RequestOptions) -> Result<serde_json::value::Value, erpc_sdk::ErpcError>
 erpc_sdk::PingMeasurement.additional: #[serde(flatten)] std::collections::hash::map::HashMap<String, serde_json::value::Value>
@@ -2580,6 +2599,7 @@ erpc_sdk::RpcSubscription.id: erpc_sdk::SubscriptionId
 erpc_sdk::RpcSubscription: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::RpcSubscription: struct (has private fields)
 erpc_sdk::RpcSubscription::next: async fn<T>(&self) -> Result<T, erpc_sdk::ErpcError> where T: serde::de::DeserializeOwned
+erpc_sdk::RpcSubscription::try_next: async fn<T>(&self) -> Result<Option<T>, erpc_sdk::ErpcError> where T: serde::de::DeserializeOwned
 erpc_sdk::RpcSubscription::unsubscribe: async fn(&self) -> Result<bool, erpc_sdk::ErpcError>
 erpc_sdk::SOLANA_ANALYTICS_METHODS: const &[&str] = ["jetEpochSummary", "jetProgramStats", "jetSlotStats", "jetTopPrograms", "jetTpsTimeseries"]
 erpc_sdk::SOLANA_DAS_METHODS: const &[&str] = ["getAsset", "getAssetBatch", "getAssetProof", "getAssetProofBatch", "getAssetsByAuthority", "getAssetsByCreator", "getAssetsByGroup", "getAssetsByOwner", "getNftEditions", "getSignaturesForAsset", "getTokenAccounts", "getTokensByDelegate", "getTokensByOwner", "searchAssets"]
@@ -2619,6 +2639,21 @@ erpc_sdk::SlotStatsRow: impl core::marker::StructuralPartialEq
 erpc_sdk::SlotStatsRow: impl serde::ser::Serialize
 erpc_sdk::SlotStatsRow: impl<'de> serde::de::Deserialize<'de>
 erpc_sdk::SlotStatsRow: struct
+erpc_sdk::SolanaAccount.data: serde_json::value::Value
+erpc_sdk::SolanaAccount.executable: bool
+erpc_sdk::SolanaAccount.lamports: u64
+erpc_sdk::SolanaAccount.owner: String
+erpc_sdk::SolanaAccount.rent_epoch: u64
+erpc_sdk::SolanaAccount.space: Option<u64>
+erpc_sdk::SolanaAccount: #[serde(rename_all = "camelCase")] struct
+erpc_sdk::SolanaAccount: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaAccount: impl Clone
+erpc_sdk::SolanaAccount: impl Eq
+erpc_sdk::SolanaAccount: impl PartialEq
+erpc_sdk::SolanaAccount: impl core::fmt::Debug
+erpc_sdk::SolanaAccount: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaAccount: impl serde::ser::Serialize
+erpc_sdk::SolanaAccount: impl<'de> serde::de::Deserialize<'de>
 erpc_sdk::SolanaAnalyticsClient: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::SolanaAnalyticsClient: impl Clone
 erpc_sdk::SolanaAnalyticsClient: impl core::ops::deref::Deref { Target = erpc_sdk::RpcNamespace }
@@ -2710,12 +2745,36 @@ erpc_sdk::SolanaHistoryClient: impl core::ops::deref::Deref { Target = erpc_sdk:
 erpc_sdk::SolanaHistoryClient: struct (has private fields)
 erpc_sdk::SolanaHistoryClient::get_transactions_for_address: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<Option<erpc_sdk::AddressTransactionPage>>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::SolanaHistoryClient::get_transfers_by_address: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<erpc_sdk::AddressTransferPage>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
+erpc_sdk::SolanaKeyedAccount.account: erpc_sdk::SolanaAccount
+erpc_sdk::SolanaKeyedAccount.pubkey: String
+erpc_sdk::SolanaKeyedAccount: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaKeyedAccount: impl Clone
+erpc_sdk::SolanaKeyedAccount: impl Eq
+erpc_sdk::SolanaKeyedAccount: impl PartialEq
+erpc_sdk::SolanaKeyedAccount: impl core::fmt::Debug
+erpc_sdk::SolanaKeyedAccount: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaKeyedAccount: impl serde::ser::Serialize
+erpc_sdk::SolanaKeyedAccount: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::SolanaKeyedAccount: struct
 erpc_sdk::SolanaLeaderClient: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::SolanaLeaderClient: impl Clone
 erpc_sdk::SolanaLeaderClient: impl core::ops::deref::Deref { Target = erpc_sdk::RpcNamespace }
 erpc_sdk::SolanaLeaderClient: struct (has private fields)
 erpc_sdk::SolanaLeaderClient::get_leader_slots: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<erpc_sdk::LeaderSlotsResult>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::SolanaLeaderClient::get_validators_information: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<erpc_sdk::ValidatorsInformationResult>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
+erpc_sdk::SolanaLogsFilter: #[serde(rename_all = "camelCase")] enum { All, AllWithVotes, Mentions }
+erpc_sdk::SolanaLogsFilter: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaLogsFilter: impl Clone
+erpc_sdk::SolanaLogsFilter: impl Eq
+erpc_sdk::SolanaLogsFilter: impl PartialEq
+erpc_sdk::SolanaLogsFilter: impl core::fmt::Debug
+erpc_sdk::SolanaLogsFilter: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaLogsFilter: impl serde::ser::Serialize
+erpc_sdk::SolanaLogsFilter: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::SolanaLogsFilter::All: unit variant
+erpc_sdk::SolanaLogsFilter::AllWithVotes: unit variant
+erpc_sdk::SolanaLogsFilter::Mentions.0: Vec<String>
+erpc_sdk::SolanaLogsFilter::Mentions: tuple variant
 erpc_sdk::SolanaRpcClient: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::SolanaRpcClient: impl Clone
 erpc_sdk::SolanaRpcClient: impl core::ops::deref::Deref { Target = erpc_sdk::RpcNamespace }
@@ -2775,15 +2834,56 @@ erpc_sdk::SolanaRpcClient::minimum_ledger_slot: #[must_use] fn(&self) -> erpc_sd
 erpc_sdk::SolanaRpcClient::request_airdrop: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<String>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::SolanaRpcClient::send_transaction: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<String>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::SolanaRpcClient::simulate_transaction: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<serde_json::value::Value>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
+erpc_sdk::SolanaSignatureResult: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaSignatureResult: enum { Received, Processed }
+erpc_sdk::SolanaSignatureResult: impl Clone
+erpc_sdk::SolanaSignatureResult: impl Eq
+erpc_sdk::SolanaSignatureResult: impl PartialEq
+erpc_sdk::SolanaSignatureResult: impl core::fmt::Debug
+erpc_sdk::SolanaSignatureResult: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaSignatureResult: impl serde::ser::Serialize
+erpc_sdk::SolanaSignatureResult: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::SolanaSignatureResult::Processed.err: #[serde(deserialize_with)] Option<serde_json::value::Value>
+erpc_sdk::SolanaSignatureResult::Processed: #[serde(untagged)] variant
+erpc_sdk::SolanaSignatureResult::Received: #[serde(rename = "receivedSignature")] unit variant
+erpc_sdk::SolanaSlotNotification.parent: u64
+erpc_sdk::SolanaSlotNotification.root: u64
+erpc_sdk::SolanaSlotNotification.slot: u64
+erpc_sdk::SolanaSlotNotification: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaSlotNotification: impl Clone
+erpc_sdk::SolanaSlotNotification: impl Eq
+erpc_sdk::SolanaSlotNotification: impl PartialEq
+erpc_sdk::SolanaSlotNotification: impl core::fmt::Debug
+erpc_sdk::SolanaSlotNotification: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaSlotNotification: impl serde::ser::Serialize
+erpc_sdk::SolanaSlotNotification: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::SolanaSlotNotification: struct
 erpc_sdk::SolanaSubscriptions: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::SolanaSubscriptions: impl Clone
 erpc_sdk::SolanaSubscriptions: struct (has private fields)
 erpc_sdk::SolanaSubscriptions::account_subscribe: async fn(&self, address: &str, options: Option<serde_json::value::Value>) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
 erpc_sdk::SolanaSubscriptions::close: async fn(&self)
 erpc_sdk::SolanaSubscriptions::endpoint: #[must_use] fn(&self) -> &str
+erpc_sdk::SolanaSubscriptions::logs_subscribe: async fn(&self, filter: erpc_sdk::SolanaLogsFilter, options: Option<serde_json::value::Value>) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
+erpc_sdk::SolanaSubscriptions::program_subscribe: async fn(&self, program: &str, options: Option<serde_json::value::Value>) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
 erpc_sdk::SolanaSubscriptions::raw: async fn<T>(&self, method: &str, params: serde_json::value::Value) -> Result<T, erpc_sdk::ErpcError> where T: serde::de::DeserializeOwned
 erpc_sdk::SolanaSubscriptions::raw_subscribe: async fn(&self, subscribe_method: &str, params: serde_json::value::Value, unsubscribe_method: &str) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
+erpc_sdk::SolanaSubscriptions::root_subscribe: async fn(&self) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
+erpc_sdk::SolanaSubscriptions::signature_subscribe: async fn(&self, signature: &str, options: Option<serde_json::value::Value>) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
+erpc_sdk::SolanaSubscriptions::slot_subscribe: async fn(&self) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
 erpc_sdk::SolanaSubscriptions::transaction_subscribe: async fn(&self, filter: serde_json::value::Value, options: Option<serde_json::value::Value>) -> Result<erpc_sdk::RpcSubscription, erpc_sdk::ErpcError>
+erpc_sdk::SolanaTransactionLogs.err: #[serde(deserialize_with)] Option<serde_json::value::Value>
+erpc_sdk::SolanaTransactionLogs.logs: Vec<String>
+erpc_sdk::SolanaTransactionLogs.signature: String
+erpc_sdk::SolanaTransactionLogs: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
+erpc_sdk::SolanaTransactionLogs: impl Clone
+erpc_sdk::SolanaTransactionLogs: impl Eq
+erpc_sdk::SolanaTransactionLogs: impl PartialEq
+erpc_sdk::SolanaTransactionLogs: impl core::fmt::Debug
+erpc_sdk::SolanaTransactionLogs: impl core::marker::StructuralPartialEq
+erpc_sdk::SolanaTransactionLogs: impl serde::ser::Serialize
+erpc_sdk::SolanaTransactionLogs: impl<'de> serde::de::Deserialize<'de>
+erpc_sdk::SolanaTransactionLogs: struct
 erpc_sdk::SoneiumClient.rpc: erpc_sdk::SoneiumRpcClient
 erpc_sdk::SoneiumClient: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
 erpc_sdk::SoneiumClient: impl Clone
@@ -7024,14 +7124,3 @@ i32: impl From<erpc_sdk::sui_rpc_v2::TransactionExpirationKind>
 i32: impl From<erpc_sdk::sui_rpc_v2::TransactionKindKind>
 i32: impl From<erpc_sdk::sui_rpc_v2::TypeArgumentErrorKind>
 i32: impl From<erpc_sdk::sui_rpc_v2::UnchangedConsensusObjectKind>
-~MayanSwiftV2LocalEvmCodeEvidence.address: String
-~MayanSwiftV2LocalEvmCodeEvidence.keccak256: String
-~MayanSwiftV2LocalEvmCodeEvidence: #[serde(deny_unknown_fields)] #[serde(rename_all = "camelCase")] struct
-~MayanSwiftV2LocalEvmCodeEvidence: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
-~MayanSwiftV2LocalEvmCodeEvidence: impl Clone
-~MayanSwiftV2LocalEvmCodeEvidence: impl Eq
-~MayanSwiftV2LocalEvmCodeEvidence: impl PartialEq
-~MayanSwiftV2LocalEvmCodeEvidence: impl core::fmt::Debug
-~MayanSwiftV2LocalEvmCodeEvidence: impl core::marker::StructuralPartialEq
-~MayanSwiftV2LocalEvmCodeEvidence: impl serde::ser::Serialize
-~MayanSwiftV2LocalEvmCodeEvidence: impl<'de> serde::de::Deserialize<'de>

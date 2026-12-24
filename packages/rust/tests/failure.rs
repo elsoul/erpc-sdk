@@ -1,7 +1,8 @@
-//! What an error says about a connection that failed.
+//! What an error says about a request that failed.
 
 use erpc_sdk::{
-    ErpcClient, ErpcClientConfig, ErpcError, MonthlyApiKeyUsageParams, RpcEndpointConfig,
+    ErpcClient, ErpcClientConfig, ErpcCloudClient, ErpcCloudClientConfig, ErpcError,
+    MonthlyApiKeyUsageParams, RpcEndpointConfig,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -57,7 +58,8 @@ async fn a_failed_connection_is_named_without_the_request_url() {
 }
 
 /// Answers each request with the same bytes and closes the connection.
-async fn serve(answer: &'static str) -> String {
+async fn serve(answer: &str) -> String {
+    let answer = answer.to_owned();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -109,4 +111,43 @@ async fn an_answer_that_cannot_be_decoded_is_not_a_tls_failure() {
     let url =
         serve("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfffffffffffffffff\r\n").await;
     assert_eq!(message(&url).await, "Unable to read ERPC response");
+}
+
+#[tokio::test]
+async fn http_401_says_to_check_the_key() {
+    for (status, expected) in [
+        (401, "HTTP 401; check the key for this endpoint"),
+        (403, "HTTP 403"),
+    ] {
+        let answer = format!("HTTP/1.1 {status} Refused\r\nContent-Length: 0\r\n\r\n");
+        let config = ErpcClientConfig::new("key").with_endpoint(serve(&answer).await);
+        let client = ErpcClient::new(config).unwrap();
+        let error = client.ethereum.rpc.eth_block_number().send().await;
+        let error = error.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("ERPC request failed with {expected}")
+        );
+        assert_eq!(error.http_status(), Some(status));
+    }
+}
+
+#[test]
+fn a_missing_key_says_where_to_create_one() {
+    let settings = "https://dashboard.erpc.global/en/user/settings";
+    let message = |error| match error {
+        Some(ErpcError::Config(message)) => message,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        message(ErpcClient::new(ErpcClientConfig::new(" ")).err()),
+        format!(
+            "api_key must not be empty; create an RPC key at {settings}/rpc-keys, or set the \
+             endpoint of your own node, such as solana_rpc"
+        )
+    );
+    assert_eq!(
+        message(ErpcCloudClient::new(ErpcCloudClientConfig::new(" ")).err()),
+        format!("access_token must not be empty; create an API key at {settings}/api-keys")
+    );
 }

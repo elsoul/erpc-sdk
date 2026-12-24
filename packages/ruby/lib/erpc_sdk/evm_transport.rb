@@ -2,11 +2,11 @@
 
 require "bigdecimal"
 require "json"
-require "timeout"
 require "uri"
 
 require_relative "config"
 require_relative "errors"
+require_relative "internal/time_limit"
 require_relative "transport"
 
 module ERPC
@@ -25,6 +25,7 @@ module ERPC
         redactions = []
         unavailable_namespace = namespace
       end
+      @hosted = direct_endpoint.nil?
       super(endpoint: target, headers: headers, direct: true, redactions: redactions,
             unavailable_namespace: unavailable_namespace, **options)
     end
@@ -36,6 +37,10 @@ module ERPC
       @unavailable_namespace ? "" : URLs.origin(endpoint)
     end
 
+    def rpc_key?
+      @hosted
+    end
+
     def hosted_target(endpoint, api_key)
       uri = URI.parse(endpoint)
       query = URI.decode_www_form(uri.query.to_s).reject { |name, _| name.casecmp?("api-key") }
@@ -44,7 +49,7 @@ module ERPC
     end
 
     def post(body, path = "")
-      Timeout.timeout(@timeout) { super }
+      TimeLimit.run(@timeout) { super }
     rescue ::Timeout::Error
       raise TimeoutError, @timeout, cause: nil
     rescue JSON::JSONError, TypeError, ArgumentError
@@ -62,12 +67,6 @@ module ERPC
       JSON.parse(text, decimal_class: BigDecimal)
     rescue JSON::ParserError
       raise InvalidResponseError, "ERPC returned an invalid response", cause: nil
-    end
-
-    # A null error beside a result is a success.
-    def unwrap(response, expected_id)
-      response = response.except("error") if response.is_a?(Hash) && response["error"].nil?
-      super
     end
   end
 

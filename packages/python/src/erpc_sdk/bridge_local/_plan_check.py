@@ -97,10 +97,10 @@ def _validate_source_swap_envelope(
     if simulation_error is not _MISSING and simulation_error is not None:
         _local_invalid()
     separate_swap = raw.get("separateSwapTx", _MISSING)
-    if separate_swap is not _MISSING and separate_swap is not False:
+    if separate_swap not in (_MISSING, None) and separate_swap is not False:
         _local_invalid()
     jito = raw.get("jito", _MISSING)
-    if jito is not _MISSING and jito not in (False, None):
+    if jito not in (_MISSING, None) and jito is not False:
         _local_invalid()
     compute = [_instruction_from_raw(item) for item in compute_value]
     setup = [_instruction_from_raw(item) for item in setup_value]
@@ -149,7 +149,7 @@ def _validate_source_swap_envelope(
     if compute_limit is not _MISSING and (
         isinstance(compute_limit, bool)
         or not isinstance(compute_limit, int)
-        or compute_limit > 1_400_000
+        or not 0 <= compute_limit <= 1_400_000
     ):
         _local_invalid()
     return {

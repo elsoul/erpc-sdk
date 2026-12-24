@@ -128,7 +128,7 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
         or raw.get("swiftVersion") != "V2"
         or raw.get("gasless") is not False
         or raw.get("onlyBridging") is not False
-        or raw.get("swiftWrapAndLock", _MISSING) not in (_MISSING, False)
+        or raw.get("swiftWrapAndLock", False) is not False
         or raw.get("fromChain") != route.source_name
         or raw.get("toChain") != route.destination_name
         or raw.get("effectiveAmountIn64") != quote.get("amountIn")
@@ -142,8 +142,8 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
         or not _raw_address_equals(raw.get("swiftInputContract"), route.source_usdc_address)
         or raw.get("swiftInputContractStandard") != source_standard
         or not _raw_address_equals(raw.get("swiftMayanContract"), route.swift_contract)
-        or not _raw_integer_is(raw.get("referrerBps"), 0)
-        or not _raw_integer_is(raw.get("protocolBps"), 0)
+        or not _raw_number_zero(raw.get("referrerBps"))
+        or not _raw_number_zero(raw.get("protocolBps"))
         or not _raw_number_zero(raw.get("gasDrop"))
     ):
         _local_invalid()
@@ -174,9 +174,8 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
             or source_swap.get("routerKind") != "provider-selected-evm"
         ):
             _local_invalid()
-    raw_calldata = raw.get("evmSwapRouterCalldata", _MISSING)
-    if raw_calldata is not _MISSING and raw_calldata is not None:
-        if (
+        raw_calldata = raw.get("evmSwapRouterCalldata")
+        if raw_calldata is not None and (
             not isinstance(raw_calldata, str)
             or HEX_BYTES_RE.fullmatch(raw_calldata) is None
             or raw_calldata == "0x"
@@ -188,9 +187,10 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
         or raw.get("minAmountOutBaseUnits") != raw.get("minReceivedBaseUnits")
     ):
         _local_invalid()
+    if "memoHex" in raw:
+        _local_invalid()
     forbidden = (
         "customPayload",
-        "memoHex",
         "referrer",
         "referrerAddress",
         "swiftRefundAddress",
@@ -202,8 +202,9 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
         "extraInstructions",
     )
     for key in forbidden:
-        value = raw.get(key, _MISSING)
-        if value is not _MISSING and value not in (None, False, ""):
+        value = raw.get(key)
+        # Not ``value not in (None, False, "")``, because 0 is equal to ``False``.
+        if value is not None and value is not False and value != "":
             _local_invalid()
     minimum_intermediate_amount = _exact_intermediate_amount(
         minimum_lexeme, route.is_usdc, cast(str, quote["amountIn"])

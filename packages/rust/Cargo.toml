@@ -16,12 +16,12 @@ publish = ["crates-io"]
 include = ["Cargo.toml", "LICENSE", "README.md", "LICENSES/Apache-2.0.txt", "THIRD_PARTY_NOTICES.md", "examples/**/*.rs", "src/**/*.rs", "tests/**/*.rs"]
 
 [dependencies]
-async-stream = "0.3.6"
 futures-util = "0.3.31"
 num-bigint = { version = "=0.5.1", default-features = false, features = ["std"] }
 percent-encoding = "2.3.1"
 prost = { version = "=0.14.6", default-features = false, features = ["derive", "std"] }
 prost-types = { version = "=0.14.6", default-features = false, features = ["std"] }
+# Nothing here uses `stream`, but without it the `reqwest` of a caller's program loses it too.
 reqwest = { version = "0.12.15", default-features = false, features = ["json", "rustls-tls", "stream"] }
 sha2 = "=0.10.9"
 sha3 = "=0.10.8"
@@ -56,6 +56,8 @@ missing_docs = "warn"
 unsafe_code = "forbid"
 
 [lints.clippy]
-all = "warn"
-pedantic = "warn"
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
 missing_errors_doc = "allow"
+# Also the type of a request says so, because `?` takes it out of its `Result`.
+double_must_use = "allow"

@@ -111,7 +111,11 @@ class ErpcClientConfig:
             )
         )
         if not key and not has_direct:
-            raise ErpcConfigError("api_key must not be empty")
+            raise ErpcConfigError(
+                "api_key must not be empty; create an RPC key at "
+                "https://dashboard.erpc.global/en/user/settings/rpc-keys, "
+                "or set the endpoint of your own node, such as solana_rpc"
+            )
         if not isinstance(self.timeout, (int, float)) or self.timeout <= 0:
             raise ErpcConfigError("timeout must be positive")
         object.__setattr__(self, "api_key", key or None)
@@ -249,9 +253,14 @@ class ErpcCloudClientConfig:
     timeout: float = DEFAULT_TIMEOUT
 
     def __post_init__(self) -> None:
-        token = self.access_token.strip()
+        if self.access_token is not None and not isinstance(self.access_token, str):
+            raise ErpcConfigError("access_token must be a string")
+        token = self.access_token.strip() if self.access_token is not None else ""
         if not token:
-            raise ErpcConfigError("access_token must not be empty")
+            raise ErpcConfigError(
+                "access_token must not be empty; create an API key at "
+                "https://dashboard.erpc.global/en/user/settings/api-keys"
+            )
         if not isinstance(self.timeout, (int, float)) or self.timeout <= 0:
             raise ErpcConfigError("timeout must be positive")
         object.__setattr__(self, "access_token", token)

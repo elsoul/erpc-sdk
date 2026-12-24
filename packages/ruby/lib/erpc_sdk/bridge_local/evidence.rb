@@ -37,9 +37,9 @@ module ERPC
     def rpc_request(client, endpoint, method, params, options)
       check_aborted(client, options)
       body = rpc_body(method, params)
-      headers = endpoint.headers.each_with_object({}) { |(name, value), result| result[name.to_s] = value }
-      headers["accept"] = "application/json"
-      headers["content-type"] = "application/json"
+      headers = RequestHeaders.merge(
+        endpoint.headers, "accept" => "application/json", "content-type" => "application/json"
+      )
       deadline = local_deadline(client.config.timeout)
       response = nil
       begin
@@ -66,10 +66,9 @@ module ERPC
         local_invalid! unless root.object_entries && root.value.is_a?(Hash)
         version = node_value(root, "jsonrpc")
         local_invalid! unless version == "2.0"
-        local_invalid! if root.object_entries.key?("version")
         identifier = node_value(root, "id")
         local_invalid! unless identifier.is_a?(Integer) && identifier == 1
-        local_invalid! if root.object_entries.key?("error") || !root.object_entries.key?("result")
+        local_invalid! unless root.object_entries["error"]&.value.nil? && root.object_entries.key?("result")
         node_value(root, "result")
       rescue BridgeError
         dispose_local_response(response)

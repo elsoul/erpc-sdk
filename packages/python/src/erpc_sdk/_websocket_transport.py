@@ -8,7 +8,8 @@ import itertools
 import json
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypeVar, cast
+from weakref import ReferenceType
 
 from ._http_request import _run_with_deadline
 from .config import hosted_redactions
@@ -22,22 +23,53 @@ from .errors import (
     redact_text,
     redact_value,
 )
-from .transport import strip_url_query
+from .transport import _valid_id, strip_url_query
 from .types import DEFAULT_REQUEST_OPTIONS, JsonRpcId, JsonRpcParams, JsonValue, RequestOptions
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
 
+T = TypeVar("T")
 Notification = dict[str, JsonValue]
 NotificationListener = Callable[[Notification], object]
 # Called with whether the connection was lost, and not closed by the caller.
 EndListener = Callable[[bool], object]
 
 
-def _notify(listener: NotificationListener, notification: Notification) -> None:
+class _SubscriptionCall(list[JsonValue]):
+    """The parameters of a call that starts or ends a subscription, and what its result does.
+
+    The transport finishes the call before it reads the next message, which may be about the
+    same subscription. It does so also when nobody waits for the call any more.
+    """
+
+    def __init__(self, params: Iterable[JsonValue], use: Callable[[JsonValue], None]) -> None:
+        super().__init__(params)
+        self._use: Callable[[JsonValue], None] | None = use
+        self.result: JsonValue = None
+
+    def finish(self, result: JsonValue) -> None:
+        """Use the result, if this has not been done."""
+        use, self._use = self._use, None
+        if use is not None:
+            self.result = result
+            use(result)
+
+
+def _notification_params(notification: Notification) -> tuple[JsonRpcId, JsonValue] | None:
+    params = notification.get("params")
+    if not isinstance(params, dict):
+        return None
+    subscription_id = params.get("subscription")
+    if not _valid_id(subscription_id) or "result" not in params:
+        return None
+    return subscription_id, params["result"]
+
+
+def _notify(listener: Callable[[T], object], value: T) -> None:
     # A listener cannot interrupt notification routing.
     with suppress(Exception):
-        result = listener(notification)
+        result = listener(value)
         if inspect.isawaitable(result):
             asyncio.ensure_future(cast(Awaitable[object], result))
 
@@ -46,7 +78,11 @@ class WebSocketJsonRpcTransport:
     """Lazy persistent WebSocket transport; the credential URL is never exposed."""
 
     # On the class, because a subclass of yours may not call ``super().__init__``.
-    _end_listeners: frozenset[EndListener] = frozenset()
+    _end_listeners: set[EndListener] | None = None
+    # The routes of all its subscriptions. They have the transport, so this must not keep them.
+    _subscription_routes: ReferenceType[object] | None = None
+    # Whether the program has sent a request to subscribe on this connection itself.
+    _has_others = False
 
     def __init__(
         self,
@@ -65,8 +101,11 @@ class WebSocketJsonRpcTransport:
         self._ids = itertools.count(1)
         self._connection: ClientConnection | None = None
         self._connect_lock = asyncio.Lock()
+        # The time limit of the call that holds the lock and connects.
+        self._connecting: asyncio.Timeout | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[JsonRpcId, asyncio.Future[object]] = {}
+        self._subscription_calls: dict[JsonRpcId, _SubscriptionCall] = {}
         self._listeners: set[NotificationListener] = set()
         self._closed = False
 
@@ -75,32 +114,43 @@ class WebSocketJsonRpcTransport:
         """Return a diagnostic-safe endpoint without direct query values."""
         return strip_url_query(self._connection_url)
 
-    async def _ensure_connection(self) -> ClientConnection:
+    def _ensure_open(self) -> None:
         if self._closed:
             raise ErpcTransportError("WebSocket transport is closed")
+
+    async def _ensure_connection(self) -> ClientConnection:
+        self._ensure_open()
         if self._connection is not None:
             return self._connection
-        async with self._connect_lock:
-            if self._connection is not None:
-                return self._connection
-            # Loaded here, because a program that opens no subscription never needs it.
-            from ._websocket_connection import CONNECTION_ERRORS, _DirectConnect
+        # Loaded here, because a program that opens no subscription never needs it.
+        from ._websocket_connection import CONNECT_ERRORS, _connect_error, _DirectConnect
 
-            connection_error: ErpcTransportError | ErpcTimeoutError | None = None
-            try:
-                async with asyncio.timeout(self._timeout):
-                    connection = await _DirectConnect(
-                        self._connection_url, open_timeout=self._timeout
-                    )
-            except TimeoutError:
-                connection_error = ErpcTimeoutError(self._timeout)
-            except CONNECTION_ERRORS:
-                connection_error = ErpcTransportError("Unable to reach ERPC WebSocket")
-            if connection_error is not None:
-                raise connection_error
-            self._connection = connection
-            self._reader_task = asyncio.create_task(self._read(connection))
-            return connection
+        connection_error: ErpcTransportError | ErpcTimeoutError
+        try:
+            # The limit includes the wait for another call that connects.
+            async with asyncio.timeout(self._timeout) as limit, self._connect_lock:
+                self._ensure_open()
+                if self._connection is None:
+                    self._connecting = limit
+                    try:
+                        connection = await _DirectConnect(
+                            self._connection_url, open_timeout=self._timeout
+                        )
+                    finally:
+                        self._connecting = None
+                    self._connection, self._has_others = connection, False
+                    self._reader_task = asyncio.create_task(self._read(connection))
+                    # `close` may have come just now. It waits for the lock, and closes this.
+                    self._ensure_open()
+                    return connection  # It may have ended by now, and `_connection` is `None`.
+                return self._connection
+        except TimeoutError:
+            connection_error = ErpcTimeoutError(self._timeout)
+        except CONNECT_ERRORS as error:
+            has_key = bool(self._credential) and not self._direct
+            connection_error = _connect_error(error, rpc_key=has_key)
+        self._ensure_open()
+        raise connection_error
 
     async def request(
         self,
@@ -119,14 +169,27 @@ class WebSocketJsonRpcTransport:
         }
         if params is not None:
             body["params"] = params
+        text = json.dumps(body)
+        sending = False
+
+        async def send() -> None:
+            nonlocal sending
+            sending = True
+            await connection.send(text)
+
         future: asyncio.Future[object] = asyncio.get_running_loop().create_future()
+        # The connection may end while the request is still being sent. Then nobody waits for the
+        # error of this, and asyncio would log it.
+        future.add_done_callback(lambda done: done.cancelled() or done.exception())
         self._pending[request_id] = future
+        if isinstance(params, _SubscriptionCall):
+            self._subscription_calls[request_id] = params
+        elif method.endswith(("Subscribe", "_subscribe")):
+            self._has_others = True
         request_error: ErpcTransportError | None = None
         try:
             try:
-                await _run_with_deadline(
-                    connection.send(json.dumps(body)), self._timeout, options
-                )
+                await _run_with_deadline(send(), self._timeout, options)
                 response = await _run_with_deadline(future, self._timeout, options)
             except (ErpcAbortedError, ErpcTimeoutError):
                 raise
@@ -134,12 +197,16 @@ class WebSocketJsonRpcTransport:
                 request_error = ErpcTransportError("Unable to reach ERPC WebSocket")
         finally:
             self._pending.pop(request_id, None)
+            if not sending:
+                # Cancelled before it was sent, so no answer comes. One that is cancelled later
+                # is in the buffer of the connection, and arrives.
+                self._subscription_calls.pop(request_id, None)
         if request_error is not None:
             raise request_error
         if not isinstance(response, dict) or response.get("id") != request_id:
             raise ErpcInvalidResponseError("ERPC returned an invalid WebSocket response")
-        if "error" in response:
-            rpc_error = response["error"]
+        rpc_error = response.get("error")
+        if rpc_error is not None:
             if not isinstance(rpc_error, dict):
                 raise ErpcInvalidResponseError("ERPC returned an invalid RPC error")
             code = rpc_error.get("code")
@@ -156,6 +223,19 @@ class WebSocketJsonRpcTransport:
             raise ErpcInvalidResponseError("ERPC returned an invalid WebSocket response")
         return cast(JsonValue, response["result"])
 
+    def _send_only(self, method: str, params: list[JsonValue]) -> None:
+        """Send this if there is a connection. Nobody waits for it, or gets its answer.
+
+        It is written now, and so before each later request. This needs no task, which could wait
+        for room to write, and would still do so when the program ends.
+        """
+        if self._connection is None:
+            return
+        body = {"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}
+        with suppress(Exception):  # The connection may be about to end.
+            self._connection.protocol.send_text(json.dumps(body).encode())
+            self._connection.send_data()
+
     async def _read(self, connection: ClientConnection) -> None:
         from ._websocket_connection import CONNECTION_ERRORS
 
@@ -164,15 +244,18 @@ class WebSocketJsonRpcTransport:
             async for raw in connection:
                 try:
                     value = json.loads(raw)
-                except (TypeError, ValueError):
+                except (RecursionError, TypeError, ValueError):
                     continue
                 if not isinstance(value, dict):
                     continue
                 request_id = value.get("id")
-                if isinstance(request_id, (int, str)) and not isinstance(request_id, bool):
+                if _valid_id(request_id):
                     pending = self._pending.get(request_id)
                     if pending is not None and not pending.done():
                         pending.set_result(value)
+                    call = self._subscription_calls.pop(request_id, None)
+                    if call is not None and value.get("error") is None:
+                        call.finish(value.get("result"))
                 elif isinstance(value.get("method"), str) and "params" in value:
                     notification = cast(Notification, value)
                     for listener in tuple(self._listeners):
@@ -183,6 +266,7 @@ class WebSocketJsonRpcTransport:
         except CONNECTION_ERRORS:
             pass
         finally:
+            self._subscription_calls.clear()
             if self._connection is connection:
                 self._connection = None
             if error is not None:
@@ -192,9 +276,11 @@ class WebSocketJsonRpcTransport:
                 self._end_subscriptions(lost=not self._closed)
 
     def _end_subscriptions(self, *, lost: bool) -> None:
-        ended, self._end_listeners = self._end_listeners, frozenset()
-        for listener in ended:
-            listener(lost)
+        ended, self._end_listeners = self._end_listeners, None
+        for listener in tuple(ended or ()):
+            # A listener of the program that fails must not keep a subscription open.
+            with suppress(Exception):
+                listener(lost)
 
     def on_notification(self, listener: NotificationListener) -> Callable[[], None]:
         self._listeners.add(listener)
@@ -206,10 +292,11 @@ class WebSocketJsonRpcTransport:
 
     def on_end(self, listener: EndListener) -> Callable[[], None]:
         """Call the listener once when the connection ends."""
-        self._end_listeners |= {listener}
+        listeners = self._end_listeners = self._end_listeners or set()
+        listeners.add(listener)
 
         def remove() -> None:
-            self._end_listeners -= {listener}
+            listeners.discard(listener)
 
         return remove
 
@@ -217,11 +304,25 @@ class WebSocketJsonRpcTransport:
         if self._closed:
             return
         self._closed = True
-        connection, self._connection = self._connection, None
-        reader, self._reader_task = self._reader_task, None
+        if self._connecting is not None and not self._connecting.expired():
+            # The call that connects ends now, and then each one that waits for it.
+            self._connecting.reschedule(asyncio.get_running_loop().time())
+        # Nothing stays open when the program stops waiting for this.
+        self._closing = asyncio.create_task(self._end())
+        await asyncio.shield(self._closing)
+
+    async def _end(self) -> None:
+        async with self._connect_lock:  # After the last call that connects, or waits for that.
+            connection, self._connection = self._connection, None
+            reader, self._reader_task = self._reader_task, None
         if connection is not None:
+            # The server may have stopped reading, and nobody waits longer than a second for that.
             with suppress(Exception):
-                await connection.close()
+                try:
+                    async with asyncio.timeout(1):
+                        await connection.close()
+                except TimeoutError:
+                    connection.transport.abort()
         if reader is not None:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)

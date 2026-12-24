@@ -160,9 +160,14 @@ Fixed SDK error codes are:
 `SWAP_UNSUPPORTED_TOKEN`,
 `SWAP_PROGRAM_MISMATCH`, `SWAP_STATE_STALE`,
 `SWAP_INSUFFICIENT_LIQUIDITY`, and `SWAP_ARITHMETIC`. Pre-RPC request and
-catalog validation follows the order listed in the shared quote fixture. During
-an RPC quote, final header freshness/reorg checks run before ABI, program, and
-pool-state checks, so `SWAP_STATE_STALE` wins when both conditions are present.
+catalog validation follows the order listed in the shared quote fixture. The
+chain is checked before the pool ID, the token IDs, the amount, and the
+freshness: the catalog has no pool on a chain such as Base, so a caller has no
+pool ID to pass, and a request with an empty one fails with
+`SWAP_UNSUPPORTED_CHAIN`. A key that no request has is refused before all of these, with
+`SWAP_INVALID_ARGUMENT`. During an RPC quote, final header freshness/reorg
+checks run before ABI, program, and pool-state checks, so `SWAP_STATE_STALE`
+wins when both conditions are present.
 
 Transport failures and cancellation errors retain their original source error.
 

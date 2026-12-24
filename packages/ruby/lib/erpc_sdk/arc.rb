@@ -10,6 +10,8 @@ module ERPC
   ARC_RPC_METHODS = ArcRpc::METHOD_RESULTS.keys.freeze
 
   class ArcClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

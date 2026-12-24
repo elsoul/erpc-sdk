@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -133,6 +132,16 @@ function detachedFixture() {
   execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, directory], { cwd: repositoryRoot, stdio: "ignore" });
   execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: directory, stdio: "ignore" });
   return directory;
+}
+
+// The gem accepts a range of bigdecimal. This makes a fixture that accepts one version, and returns its commit.
+function pinBigdecimal(root, version) {
+  for (const [file, declared, pinned] of [
+    ["packages/ruby/erpc-sdk.gemspec", /(add_runtime_dependency "bigdecimal"), .+/u, `$1, "= ${version}"`],
+    ["packages/ruby/Gemfile.lock", /^( {6}bigdecimal) \(.+\)$/mu, `$1 (= ${version})`],
+  ]) writeFileSync(join(root, file), readFileSync(join(root, file), "utf8").replace(declared, pinned), { flag: "w" });
+  execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "--all", "--message", "Pin bigdecimal"], { cwd: root });
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 }
 
 function firstVersion(spec) {
@@ -376,10 +385,8 @@ test("source binding rejects a moved ref and mismatched checkout", () => {
 });
 
 test("clean-checkout guard rejects untracked or dirty evaluator state", () => {
-  const detachedRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-test-"));
+  const detachedRoot = detachedFixture();
   try {
-    execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, detachedRoot], { cwd: repositoryRoot, stdio: "ignore" });
-    execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: detachedRoot, stdio: "ignore" });
     writeFileSync(join(detachedRoot, "dirty-evaluator-file"), "unexpected\n", { flag: "w" });
     assert.throws(() => validateCleanCheckout(detachedRoot, sourceSha), /dirty/u);
   } finally {
@@ -422,11 +429,9 @@ test("workflow wiring and extracted evaluator subprocess environment fail closed
   assert.match(evaluatorSource, /--ignore-scripts/u);
   assert.match(evaluatorSource, /--redact=100/u);
   assert.match(workflow, /contents:\s*write[\s\S]+pull-requests:\s*write[\s\S]+actions:\s*write/u);
-  const detachedRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-env-test-"));
+  const detachedRoot = detachedFixture();
   let supportRoot = null;
   try {
-    execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, detachedRoot], { cwd: repositoryRoot, stdio: "ignore" });
-    execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: detachedRoot, stdio: "ignore" });
     supportRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-env-support-"));
     const recordFile = join(supportRoot, "workflow-launch-record.json");
     const nativeBin = join(supportRoot, "native-stubs");
@@ -714,7 +719,7 @@ test("candidate validation preserves SDK identity, floors, and non-dependency me
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: gitDependency }), /unsupported dependency source/u);
   const renamedPython = { ...after, "packages/python/pyproject.toml": before["packages/python/pyproject.toml"].replace('"httpx>=0.27,<1"', '"other-httpx>=0.27,<1"') };
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: renamedPython }), /dependency names/u);
-  const rubyCode = { ...after, "packages/ruby/erpc-sdk.gemspec": before["packages/ruby/erpc-sdk.gemspec"].replace('spec.add_runtime_dependency "base64", "= 0.2.0"', 'spec.add_runtime_dependency "base64", "= 0.2.0"; system("unexpected")') };
+  const rubyCode = { ...after, "packages/ruby/erpc-sdk.gemspec": before["packages/ruby/erpc-sdk.gemspec"].replace(/^( *spec\.add_runtime_dependency "base64".*)$/mu, '$1; system("unexpected")') };
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: rubyCode }), /executable|gemspec code/u);
   const emptyLock = { ...after, "Cargo.lock": "" };
   assert.throws(() => validateCandidateFiles({ root: repositoryRoot, before, after: emptyLock }), /lockfile|empty/u);
@@ -827,10 +832,8 @@ test("GitHub API adapter binds repository REST URLs without inventing a reposito
 test("writer refuses stale main before any branch or pull request mutation", async () => {
   const { before, after } = snapshots();
   const artifact = fixtureArtifact({ before, after });
-  const detachedRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-test-") );
+  const detachedRoot = detachedFixture();
   try {
-    execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, detachedRoot], { cwd: repositoryRoot, stdio: "ignore" });
-    execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: detachedRoot, stdio: "ignore" });
     const calls = [];
     const api = async (path) => {
       calls.push(path);
@@ -849,10 +852,8 @@ test("writer refuses stale main before any branch or pull request mutation", asy
 test("writer rejects a foreign branch with no uniquely owned managed PR", async () => {
   const { before, after } = snapshots();
   const artifact = fixtureArtifact({ before, after });
-  const detachedRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-test-") );
+  const detachedRoot = detachedFixture();
   try {
-    execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, detachedRoot], { cwd: repositoryRoot, stdio: "ignore" });
-    execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: detachedRoot, stdio: "ignore" });
     const api = async (path) => {
       if (path === "") return { id: 1429568627, full_name: "elsoul/erpc-sdk" };
       if (path === "/user") return { login: "github-actions[bot]", type: "Bot" };
@@ -870,10 +871,8 @@ test("writer rejects a foreign branch with no uniquely owned managed PR", async 
 test("writer refuses duplicate managed PR ownership before branch mutation", async () => {
   const { before, after } = snapshots();
   const artifact = fixtureArtifact({ before, after });
-  const detachedRoot = mkdtempSync(join(tmpdir(), "erpc-dependency-test-"));
+  const detachedRoot = detachedFixture();
   try {
-    execFileSync("git", ["clone", "--local", "--no-hardlinks", repositoryRoot, detachedRoot], { cwd: repositoryRoot, stdio: "ignore" });
-    execFileSync("git", ["checkout", "--detach", sourceSha], { cwd: detachedRoot, stdio: "ignore" });
     const api = async (path) => {
       if (path === "") return { id: 1429568627, full_name: "elsoul/erpc-sdk" };
       if (path === "/user") return { login: "github-actions[bot]", type: "Bot" };
@@ -1307,22 +1306,23 @@ test("native TypeScript resolution failure blocks the ecosystem instead of becom
   }
 });
 
-test("native Ruby evaluator selects a current-major minor and restores the final exact PATH constraint", () => {
+for (const pinned of [false, true]) test(`native Ruby evaluator selects a current-major minor and ${pinned ? "restores the final exact PATH constraint" : "keeps the range that the gem accepts"}`, () => {
   const root = detachedFixture();
   const trace = [];
   try {
     const current = nativeFixtureVersions(root).ruby.get("bigdecimal");
     const target = nextMinor(current);
-    const artifact = evaluateRepository({ root, sourceSha, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { rubyRows: [`bigdecimal (newest 5.0.0, installed ${current})`], rubyResolved: { bigdecimal: target }, trace }), runId: 8107, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
+    const source = pinned ? pinBigdecimal(root, current) : sourceSha;
+    const artifact = evaluateRepository({ root, sourceSha: source, eventName: "schedule", eventRef: SOURCE_REF, workflowRef, runner: nativeRunner(root, { rubyRows: [`bigdecimal (newest 5.0.0, installed ${current})`], rubyResolved: { bigdecimal: target }, trace }), runId: 8107, runAttempt: 1, useTemporaryCheckout: false, releaseLookup: agedReleaseLookup({ everythingAged: true }) });
     const ruby = artifact.ecosystems.find((entry) => entry.ecosystem === "ruby");
     assert.equal(ruby.status, "eligible");
-    assert.deepEqual(artifact.candidate.changedPaths, ["packages/ruby/Gemfile.lock", "packages/ruby/erpc-sdk.gemspec"]);
-    assert.match(artifact.candidate.files["packages/ruby/erpc-sdk.gemspec"], new RegExp(`bigdecimal", "= ${target.replaceAll(".", "\\.")}`, "u"));
-    assert.match(artifact.candidate.files["packages/ruby/Gemfile.lock"], new RegExp(`bigdecimal \\(${target.replaceAll(".", "\\.")}\\)`, "u"));
-    assert.match(artifact.candidate.files["packages/ruby/Gemfile.lock"], new RegExp(`bigdecimal \\(= ${target.replaceAll(".", "\\.")}\\)`, "u"));
+    const { changedPaths, files } = artifact.candidate;
+    assert.deepEqual(changedPaths, ["packages/ruby/Gemfile.lock", ...(pinned ? ["packages/ruby/erpc-sdk.gemspec"] : [])]);
+    if (pinned) assert.ok(files["packages/ruby/erpc-sdk.gemspec"].includes(`"bigdecimal", "= ${target}"`));
+    assert.ok(files["packages/ruby/Gemfile.lock"].includes(`\n    bigdecimal (${target})\n`));
+    assert.ok(files["packages/ruby/Gemfile.lock"].includes(`\n      bigdecimal (${pinned ? `= ${target}` : ">= "}`));
     const updateCall = trace.find((entry) => entry.command === "bundle" && entry.args[0] === "lock" && entry.args[1] === "--update" && entry.args[2] === "bigdecimal");
-    assert.ok(updateCall);
-    assert.ok(updateCall.args.includes("--minor"));
+    assert.ok(updateCall?.args.includes("--minor"));
     assert.equal(updateCall.args.includes("--major"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });

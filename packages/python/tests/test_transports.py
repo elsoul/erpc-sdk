@@ -13,6 +13,8 @@ from erpc_sdk import (
     ErpcAbortedError,
     ErpcClient,
     ErpcClientConfig,
+    ErpcCloudClient,
+    ErpcCloudClientConfig,
     ErpcConfigError,
     ErpcHttpError,
     ErpcInvalidResponseError,
@@ -95,6 +97,24 @@ async def test_cancelling_gives_up_a_call_that_waits_for_its_answer(name: str) -
 
 @pytest.mark.parametrize("cancellable", [False, True])
 @pytest.mark.parametrize("name", CALLS)
+async def test_cancelling_the_task_of_the_caller_ends_the_request(
+    name: str, cancellable: bool
+) -> None:
+    node = _Node(60)
+    options = RequestOptions(cancel_event=asyncio.Event() if cancellable else None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(node)) as http:
+        call = asyncio.ensure_future(
+            CALLS[name](ErpcClient(ErpcClientConfig("key"), http_client=http), options)
+        )
+        await asyncio.wait_for(node.asked.wait(), 30)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+    assert node.given_up
+
+
+@pytest.mark.parametrize("cancellable", [False, True])
+@pytest.mark.parametrize("name", CALLS)
 async def test_a_slow_answer_ends_in_a_timeout(name: str, cancellable: bool) -> None:
     node = _Node(60)
     error = await _failure(name, node, asyncio.Event() if cancellable else None, 0.02)
@@ -108,6 +128,8 @@ async def test_a_call_that_nobody_cancels_gets_its_answer(name: str) -> None:
     error = await _failure(name, _Node(0), asyncio.Event())
     assert isinstance(error, ErpcHttpError)
     assert error.status == 503
+    await asyncio.sleep(0)
+    assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
 @pytest.mark.parametrize(
@@ -259,31 +281,36 @@ async def test_an_answer_may_be_as_long_as_the_limit(
                 await FIRST_CALL[name](service)
 
 
-@pytest.mark.parametrize("name", SERVICES)
-async def test_a_header_that_http_cannot_carry_is_refused_without_its_value(name: str) -> None:
+@pytest.mark.parametrize("name", [*SERVICES, "solana", "cloud"])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-note": "pass\u00f8rd"},
+        {"x-note": "pass\nword"},
+        {"x-note": None},
+        {"x-note": 5},
+        {"x-note": b"password"},
+        {5: "Bearer password"},
+        {"": "password"},
+        {"x note": "password"},
+    ],
+    ids=repr,
+)
+async def test_a_header_that_http_cannot_carry_is_refused_without_its_value(
+    headers: Any, name: str
+) -> None:
+    settings: Any = {"endpoint": "https://node.example/", "api_key": "key", "headers": headers}
     async with httpx.AsyncClient() as http:
         with pytest.raises(ErpcConfigError) as caught:
-            SERVICES[name](
-                endpoint="https://node.example/",
-                api_key="key",
-                headers={"x-note": "pass\u00f8rd"},
-                http_client=http,
-            )
-        solana = HttpJsonRpcTransport(
-            api_key=None,
-            endpoint="https://node.example/",
-            headers={"x-note": "pass\u00f8rd"},
-            timeout=30,
-            client=http,
-            direct=True,
-        )
-        with pytest.raises(ErpcConfigError) as direct:
-            await solana.request("getSlot")
+            if name == "cloud":
+                ErpcCloudClient(ErpcCloudClientConfig("key", headers=headers), http_client=http)
+            elif name == "solana":
+                HttpJsonRpcTransport(**settings, timeout=30, client=http)
+            else:
+                SERVICES[name](**settings, http_client=http)
     assert str(caught.value) == "HTTP headers must contain valid HTTP values"
-    assert str(direct.value) == "direct endpoint headers must contain valid HTTP values"
-    for error in (caught.value, direct.value):
-        assert error.__cause__ is None
-        assert error.__context__ is None or error.__suppress_context__
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None or caught.value.__suppress_context__
 
 
 @pytest.mark.parametrize("name", ["bitcoin", "near"])

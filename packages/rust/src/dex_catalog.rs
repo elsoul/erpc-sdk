@@ -8,9 +8,15 @@ use crate::{generated::dex_catalog as generated, shared::encoding::is_evm_addres
 
 pub use generated::{
     DEX_ALIASES, DEX_CATALOG_AS_OF_DATE, DEX_CATALOG_CONTENT_DIGEST, DEX_CATALOG_VERSION,
-    DEX_CHAIN_IDS, DEX_DEPLOYMENTS, DexAlias, DexDeployment, NATIVE_WRAP_DEFINITIONS,
-    NativeWrapDefinition, POOL_DEFINITIONS, PoolAdapter, PoolDefinition,
+    DEX_DEPLOYMENTS, DexAlias, DexDeployment, NATIVE_WRAP_DEFINITIONS, NativeWrapDefinition,
+    POOL_DEFINITIONS, PoolAdapter, PoolDefinition,
 };
+
+/// Names and identifiers of the chains that have pools in the catalog.
+///
+/// These are not the chains that have quotes: a quote works on Ethereum and Avalanche C-Chain,
+/// and the pools of Solana are for lookup only.
+pub use generated::DEX_CHAIN_IDS;
 
 /// Chain identifier used by the DEX catalog.
 pub type DexChainId = &'static str;

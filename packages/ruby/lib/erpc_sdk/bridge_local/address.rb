@@ -52,26 +52,16 @@ module ERPC
     ED25519_D = (-121665 * 121666.pow(ED25519_P - 2, ED25519_P)) % ED25519_P
     ED25519_SQRT_M1 = 2.pow((ED25519_P - 1) / 4, ED25519_P)
 
+    # The sign of x is not looked at: with every y that has an x, both signs are taken.
     def is_on_curve_zip215(bytes)
       return false unless bytes.is_a?(String) && bytes.bytesize == 32
-      # Use the integer representation, which is deterministic and bounded.
-      encoded = bytes.bytes.each_with_index.sum { |byte, index| byte << (index * 8) }
-      sign = encoded >> 255
-      y = (encoded & ((1 << 255) - 1)) % ED25519_P
+      y = bytes.b.reverse.unpack1("H*").to_i(16) & ((1 << 255) - 1)
       y_squared = (y * y) % ED25519_P
-      numerator = (y_squared - 1) % ED25519_P
-      denominator = (ED25519_D * y_squared + 1) % ED25519_P
-      return false if denominator.zero?
-      x_squared = numerator * denominator.pow(ED25519_P - 2, ED25519_P) % ED25519_P
-      x = x_squared.pow((ED25519_P + 3) / 8, ED25519_P)
-      if (x * x - x_squared) % ED25519_P != 0
-        x = x * ED25519_SQRT_M1 % ED25519_P
-      end
-      return false if (x * x - x_squared) % ED25519_P != 0
-      x = ED25519_P - x if !x.zero? && (x & 1) != sign
-      true
-    rescue StandardError
-      false
+      numerator = y_squared - 1
+      denominator = ED25519_D * y_squared + 1
+      # x * x = numerator / denominator has an answer when the product of the two is
+      # a square, and the power is -1 for every number that is not (Euler).
+      (numerator * denominator).pow((ED25519_P - 1) / 2, ED25519_P) != ED25519_P - 1
     end
 
     def find_program_address(seeds, program_id)

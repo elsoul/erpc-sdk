@@ -1,13 +1,16 @@
 use std::{pin::pin, time::Duration};
 
-use reqwest::{Client, Response, header::HeaderMap};
+use reqwest::{
+    Client, Response,
+    header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue},
+};
 use serde::de::DeserializeOwned;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::{
     ErpcError, Result,
-    config::endpoint_with_path,
+    config::{endpoint_with_path, public_endpoint},
     error::{interrupted, require_configured, transport},
     rpc::decode_json,
     shared::limits::limited,
@@ -30,13 +33,17 @@ impl RestTransport {
     pub fn new(
         api_key: String,
         endpoint: Url,
-        headers: HeaderMap,
+        mut headers: HeaderMap,
         timeout: Duration,
         client: Client,
     ) -> Self {
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        // The API key is the only authorization. The HTTP library would send it beside one
+        // of the caller, or beside the one that it makes of a login in the URL.
+        headers.remove(AUTHORIZATION);
         Self {
             api_key,
-            endpoint,
+            endpoint: public_endpoint(endpoint),
             headers,
             timeout,
             client,
@@ -92,7 +99,6 @@ impl RestTransport {
             .get(url)
             .headers(self.headers.clone())
             .bearer_auth(&self.api_key)
-            .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
             .map_err(|error| transport(&error, "Unable to reach ERPC"))?;

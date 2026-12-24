@@ -2,6 +2,323 @@
 
 ## Unreleased
 
+- The five packages move from 0.18.1 to 0.19.0, and so does the Node.js addon
+  `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. Every public name and default value
+  of 0.18.1 is still there.
+
+### Speed and size
+
+- Ruby: a client keeps its connections to the endpoints of ERPC open and uses them again, on
+  every chain. Until now every call opened a connection and a TLS session. From a server
+  near the endpoint, a call to Solana or Ethereum takes 5 to 7 ms instead of 23 ms. Every
+  other host, such as your own node, still gets a connection for each call.
+  `ERPC::NetHttpAdapter.new(keep_open: [...])` names the hosts to keep. `close` ends the idle
+  connections, and the adapter has a `close` of its own.
+- TypeScript, Python, and Ruby: the time for a notification no longer grows with the number
+  of open subscriptions. With 2,000 of them, one took 1.6 ms of processor time in Python and
+  0.3 ms in Ruby. Now it takes about 0.02 ms.
+- Rust and Ruby: a WebSocket sends every request at once. Until now a request right after
+  another one could reach the server about 40 ms late.
+- Rust and Python: calls that wait for the same WebSocket connection all end within the time
+  limit. Until now each of them waited for the one before.
+- Ruby: when a WebSocket cannot be opened, all calls that wait for it end with this error. Until
+  now one after the other tried again, so the last of three calls could wait for three times the
+  time limit.
+- TypeScript: with the additions of this version, a minified program is 3 to 4 KB larger.
+  `createErpcSolanaClient` takes 30 KB instead of 26 KB, or 11 KB instead of 10 KB after gzip,
+  and `createErpcClient` takes 182 KB instead of 179 KB.
+
+### New
+
+- A batch can keep the result of each call. `sendSettled` in TypeScript, `BatchSettled` in Go,
+  and `send_settled` in Rust, Python, and Ruby return the value or the error of each call, in
+  the order of the calls. They fail only when the request as a whole fails, for example with
+  an HTTP error. `send`, and `Batch` in Go, do what they did: they fail with the error of the
+  first call that failed.
+- Five more Solana subscriptions have a method of their own in all five languages:
+  `slotSubscribe`, `rootSubscribe`, `logsSubscribe`, `signatureSubscribe`, and
+  `programSubscribe`, written `slot_subscribe` and so on in Rust, Python, and Ruby. Until
+  now they needed `rawSubscribe` with two names. TypeScript, Rust, and Go have a type for
+  each notification. `signatureSubscribe` gives the result of one transaction and then ends.
+- The HTTP status of a refused WebSocket is a number that a program can read: `httpStatus` of
+  `ErpcTransportError` in TypeScript, `http_status` of `ErpcTransportError` in Python and of
+  `ERPC::TransportError` in Ruby. In Rust `ErpcError::http_status()` returns it, also for a
+  refused HTTP call. Go has it in `Status`.
+- TypeScript: the client of `createErpcSolanaClient`, `createErpcEthereumClient`, or
+  `createErpcAvalancheClient` has a `close`.
+- TypeScript: `lost` of a subscription is `true` when it ended because the connection was
+  lost. It is `false` when your program ended it, and after the result that
+  `signatureSubscribe` waits for.
+- TypeScript: `SolanaAccountNotification` is the type of what `accountSubscribe` sends. Name
+  it at the parameter of your listener.
+- Rust: the new `try_next` of a subscription returns `None` when it ended without a failure.
+- Rust: `ErpcError::missed_notifications()` returns how many notifications a subscription has
+  missed because the program was too slow. The subscription is still open after this error.
+  After any other `ErpcError::Transport`, it has ended.
+- Rust: the compiler warns about a request that is never sent, as in
+  `erpc.solana.rpc.send_transaction(params)?;`. Until now it did so only for the methods
+  without parameters. A program that turns warnings into errors no longer compiles with such a
+  call, which sent nothing.
+- Rust: `MayanSwiftV2LocalEvmCodeEvidence` is exported.
+- Go: 108 public functions, methods, and types that had no comment have one now, so `go doc`
+  explains them.
+- Ruby: `ERPC::Client.new(api_key: "…")` creates a client without an
+  `ERPC::ClientConfig`. The options are the same.
+- Ruby: `rpc.request` and `rpc.batch` also take the Ruby name of a method, as in
+  `rpc.batch([{ method: "get_slot" }])`. The error for an unknown method names the near one,
+  or the namespace that has it: `erpc.solana.get_slot` answers "Did you mean? rpc.get_slot".
+- Ruby: the gem accepts a range of versions of the three gems that it needs: `base64` from
+  0.1.1 to below 1, `bigdecimal` from 3.1.1 to below 5, and `digest-keccak` from 0.0.7 to
+  below 0.1. Until now it asked for exactly one version of each, so a program could not use
+  it together with a gem that needs another one.
+
+### Errors that say what to do
+
+- A WebSocket that cannot connect says why. The message has the HTTP status when the
+  endpoint refused it, such as `HTTP 401` for a wrong key, and otherwise the reason that a
+  failed HTTP call has too. In TypeScript this needs a WebSocket class that says why, such
+  as that of the `ws` package. The classes of Node.js and of browsers do not.
+- An error for HTTP 401 from an RPC endpoint of ERPC says to check the RPC key. In Rust,
+  every HTTP call that fails with HTTP 401 says to check the key for that endpoint. The
+  advice follows a semicolon, and replaces a full stop at the end of the message.
+- The error for a missing RPC key or access token says where to create one. A quote for ETH
+  says to pass WETH, and one for AVAX says to pass WAVAX.
+- A quote on a chain that the catalog does not have, such as Base, fails with
+  `SWAP_UNSUPPORTED_CHAIN` also when the pool ID is empty, and the message says that quotes
+  work on Ethereum and Avalanche C-Chain. Until now it was `SWAP_INVALID_ARGUMENT` then. In
+  TypeScript, Python, Go, and Ruby the message for any other invalid request names the field,
+  such as `Swap request is invalid: amountIn`, but never its value. A key that no request has
+  is still refused first, with `SWAP_INVALID_ARGUMENT`.
+- TypeScript, Rust, Python, and Ruby: a request that you print names its method and says how
+  to send it, as in `<PendingRpcRequest: await .send() to send 'getSlot'>`.
+- Ruby: `batch` says how to write a call when it gets a request. `ERPC::Client.new` and
+  `ERPC::CloudClient.new` say how to pass the key when they get it without its name. Until now
+  this was a `NoMethodError`, and on Ruby 3.2 or older its text had the key.
+  `ERPC::Client.new` without a key raises `ERPC::ConfigError`. Until now it was an
+  `ArgumentError`.
+- Go: the errors for an empty `APIKey`, `AccessToken`, or `resourceID`, and for a wrong
+  `yearMonth`, name it as Go does. Until now it was `api_key`, for example.
+- Go: `errors.Is(err, context.DeadlineExceeded)` is true when a WebSocket does not connect in
+  time, and when a time limit of your own `http.Client` ends a call. The message says that
+  the connection timed out.
+- Python: an HTTP call after `close` fails with `ErpcTransportError`, as a subscription does.
+  Until now it was a `RuntimeError` of the HTTP library. The error of a call that waits for
+  its answer when the client closes now says so.
+- TypeScript: the calls that wait for a WebSocket to open when your program calls `close`
+  fail with `ERPC WebSocket connection closed`. Until now the text was `Unable to connect to
+  ERPC WebSocket`. When a server does not answer the WebSocket handshake in time, the error is
+  an `ErpcTimeoutError` with the WebSocket class of Node.js too. Until now it was an
+  `ErpcTransportError`.
+- TypeScript: a client that is created without settings, or a Cloud client without an
+  `accessToken`, throws an `ErpcConfigError` that names the missing key. Until now it was a
+  `TypeError`.
+- TypeScript: `prepareSourceSwap` gives a `BridgeError` for a wrong
+  `localBuild.sourceSwapEndpoint`, as the other languages do. Until now it was a plain
+  `Error`.
+- Python: a WebSocket that cannot connect raises `ErpcTransportError`, or `ErpcTimeoutError`
+  when the time is up. Until now, `websockets` 13.1 to 14.1 let `EOFError` or `ValueError`
+  through when the server closed the connection or gave an answer that cannot be read, and
+  so did every version for a host name with a mistake in it.
+- Python: `ErpcClient` and `ErpcCloudClient` raise `ErpcConfigError` when they are made with
+  `headers` that HTTP cannot carry, such as a number as the value, a value with a line
+  break, or a name with a space. Until now some of these were an `AttributeError` or a
+  `TypeError`, and with the others each call failed. Spaces around a value are not sent any
+  more. Until now a call with them failed.
+- Python: `ErpcCloudClientConfig(None)`, as with a variable that is not set, raises the
+  `ErpcConfigError` that says where to create a key. Until now it was an `AttributeError`.
+- Python: every error can be pickled, so a failed call in a worker process raises the same
+  error in the parent. Until now most of them broke the pool.
+
+### Subscriptions and WebSockets
+
+- Two subscriptions of one client with the same parameters no longer disturb each other. A
+  Solana node may give both the same ID. Until now, when a program unsubscribed from one of
+  them, the other one stopped without an error, and in Go the first one stopped as soon as
+  the second one started. The client now unsubscribes at the node only for the last one.
+- A subscription ends when the server has ended it. Until now it could wait forever, or in Go
+  until the context of `Next` ended, when the program had stopped waiting for `unsubscribe`, or
+  its time limit had passed, and the answer came later. In Go, `Next` also returns the end of a
+  Solana subscription that started while your program ended an equal one, if the node ended
+  both.
+- A subscription whose call timed out or was cancelled before the answer came is now ended on
+  the server. It stayed open until the connection closed, and its notifications kept arriving
+  although the program got none of them. On Ethereum, Avalanche, and Base, each of them
+  counted as usage. TypeScript, Python, and Ruby do not do this on a connection on which your
+  program has sent a subscribe request itself, for example with `raw` or in a batch, because the
+  server can have given both the same ID.
+- Rust: dropping a subscription now also ends it on the server.
+- `unsubscribe` returns `true` when the node has already ended the subscription together with
+  an equal one. Until now it failed with the error of the node.
+- After a lost connection or after `close`, `unsubscribe` sends nothing and returns `true`.
+  Until now Rust and Go opened a connection and sent the old ID there, which can belong to
+  another subscription, or in Rust the call failed. Ruby could send the old ID to the next
+  connection in the moment in which the connection was lost.
+- TypeScript and Go: a subscription that starts right after `close` no longer gets
+  notifications of the closed connection. Until now it could get one of another subscription
+  that had the same ID.
+- Rust: `next` of a subscription returns an error when the connection is lost, after
+  `unsubscribe`, and after `close`. Until now it waited forever.
+- Rust: each subscription keeps its own last 256 notifications. Until now all subscriptions
+  of a client shared them, so a busy one cost the others theirs. `next` says how many were
+  missed.
+- Go: a subscription gets only the notifications that arrive after its own request. Until
+  now it could get old ones first, when an equal subscription had been given up before its
+  answer.
+- Go: `Next` returns the end of a subscription if the connection is lost right after the
+  answer to it. Until now it waited until its context ended. `errors.Is(err, io.EOF)` is
+  true for its error when the subscription ended without a failure.
+- Go: a WebSocket call that is canceled while the client connects returns at once, and
+  `errors.Is(err, context.Canceled)` is true for its error. Until now it waited for the
+  answer of the endpoint, up to the time limit.
+- TypeScript: a notification or an answer that arrives just before the connection ends now
+  counts. Until now the last ones were lost with the `ws` package when it compresses messages.
+- Ruby: a notification that arrives before the answer to its subscription is no longer lost.
+  When `close` ends a subscription while `unsubscribe` waits for its answer, `unsubscribe`
+  returns `true`.
+- Go and Ruby: a WebSocket request that starts just as the connection is lost fails at once.
+  Until now it could wait for its time limit.
+- Python: an error in a listener of `on_end` no longer keeps the subscriptions of a lost
+  connection open.
+- Go and Ruby: the socket of a WebSocket connection that is lost, in Go, or refused, in Ruby, is
+  closed at once. Until now it stayed open until the next garbage collection.
+- Python: asyncio no longer logs `Future exception was never retrieved` when a WebSocket
+  connection ends while a request is still being sent, for example because you call `close()`.
+- `close` does not wait for a WebSocket that is being opened, and leaves no connection behind.
+  In TypeScript, Rust, Go, and Python the calls that wait for the connection end at once with
+  the error of a closed connection, and in Ruby they end when the attempt to connect ends. In
+  TypeScript, Rust, and Go the client can be used again at once. Until now such a call went on
+  in Rust, Go, and Python until it had connected or its time limit had passed, and in Rust and
+  Ruby `close` waited for it. In TypeScript, Go, and Python a connection could stay open. In
+  TypeScript the first call after `close` could fail with
+  `Unable to send ERPC WebSocket request`, and a subscription could miss the end of its
+  connection.
+- Go, Python, and Ruby: `Close` and `close` wait at most one second for each connection whose
+  endpoint does not read, or in Python does not answer the close, and in Go it then returns an
+  error. Until now they waited for the request that was being written: Go without a limit, Python
+  for 10 seconds or more, and Ruby up to its time limit, or without a limit with a `wss://` URL.
+- TypeScript: a call over a WebSocket that your program aborts while the connection opens is no
+  longer sent.
+- Python: a subscription that starts on a new connection no longer counts as ended because an
+  earlier connection was lost while its call waited, and gets no notification of that one.
+- Python and Ruby: when two subscription objects share a transport, `unsubscribe` on one no longer
+  stops an equal subscription of the other.
+- Ruby: a `WebSocketJsonRpcTransport` that your program makes with a time limit of `nil` or `0` has
+  no limit. Until now each request with `0` timed out at once, and with `nil`, `close` left the
+  thread that reads.
+- Python: with `asyncio.eager_task_factory`, a call whose WebSocket connection is lost as soon as
+  it opens raises `ErpcTransportError`. Until now it was an `AttributeError`.
+- TypeScript: a listener that throws no longer takes the notification from the listeners after
+  it. Its error is still an unhandled rejection.
+- TypeScript and Python: the listener of a subscription is not called any more after your
+  program has called `close`, or after `unsubscribe` has returned. Until now it could get the
+  notifications that had come together with the answer to the subscription.
+- Ruby: when your program interrupts a call, as `Timeout.timeout` does, the later calls and
+  those of the other threads go on. Until now, in rare cases, one of another thread waited for
+  ever, or all later calls timed out. On Ruby 3.1, nothing follows an interrupted WebSocket call
+  any more. Until now, in rare cases, `Timeout::Error` was raised in your program when the time
+  limit of that call had passed.
+- Ruby: when your program interrupts `close`, the connection and its subscriptions still end.
+  Until now, in rare cases, they stayed, and `next` waited for ever.
+- Ruby: when a request over a `ws://` URL is cut off, because the endpoint does not read or your
+  program interrupts the call, the rest of it goes before the next request, as over `wss://`.
+  Until now the endpoint took the next request for that rest, and as long as notifications
+  arrived, every later call timed out.
+- Ruby: `unsubscribe` in the block of its own subscription returns at once. Until now it
+  waited for its time limit and raised `ERPC::TimeoutError`.
+
+### Headers and logins
+
+- The user name and the password of a URL such as `https://name:password@host/` no longer
+  appear in `endpoint`, in a printed client, or in the text of an error. In Rust `account`,
+  `usage`, and the Cloud client no longer send them beside your key, and a local bridge build
+  no longer sends them beside your own `Authorization`.
+- Rust and Go: when the endpoint has a login, as in `https://name:password@host/`, a
+  WebSocket sends it, or your own `Authorization` header in its place, as the requests over
+  HTTP do. Until now Go could not connect, and Rust left the login out.
+- Each request has one header of each name. The `Accept`, `Content-Type`, and
+  `Authorization` that the SDK sets replace yours, also when you write their names in
+  another case. Until now ERPC, or the source RPC of a local bridge build, could get both.
+  Of two headers of yours whose names differ only in case, the last is sent. In Go, where a
+  map has no order, that is the usual spelling, such as `Authorization`, or else the last of
+  the sorted names. A name without a value does not count there. The one exception is
+  `accept-encoding` in Go: written in another case, it goes out beside that of Go.
+- Go: a `User-Agent` or `Authorization` that you write in another case, such as `user-agent`,
+  replaces the one that Go adds. Until now an endpoint could get both. A `host`,
+  `content-length`, `transfer-encoding`, or `cookie` works like its usual spelling too. Until
+  now an endpoint without HTTP/2 refused the call, let it wait until its time limit, or got
+  two `Cookie` headers.
+- Go: a `Cookie` header with several values is sent as a whole when the cookie jar of your HTTP
+  client has a cookie for the endpoint. Until now only its first value was sent then.
+- TypeScript: every chain gets the headers of a `Headers` object, which a JavaScript
+  program may pass as `headers`. Until now only NEAR and TRON got them, and the others
+  dropped them without an error.
+
+### Local bridge builds
+
+- TypeScript and Rust: a local bridge build refuses a signed quote whose `gasDrop`,
+  `referrerBps`, or `protocolBps` is missing or not zero, as the other languages do. Until now
+  it built an order without the gas or the fees that the quote named.
+- Rust, Python, and Ruby: a local bridge build refuses a signed quote that has a
+  `swiftWrapAndLock` other than `false`, as TypeScript and Go do. Until now Rust did not look at
+  it, Python took `0`, and Ruby took everything except `true`.
+- A local bridge build takes and refuses the same signed quotes in every language. All refuse a
+  `memoHex`, also an empty one, as Ruby did. They refuse a `suggestedPriorityFee` that is not an
+  integer from 0 to 100,000, which TypeScript noticed late or not at all and Rust took as a text,
+  and `0` in a field that must be empty, such as `referrer`, which Python took. All take a quote
+  whose `evmSwapRouterCalldata` is missing, which Rust refused, or `null`, which TypeScript and
+  Rust refused, and none takes one without `0x`, as Rust did. All take the text `"0"` for
+  `referrerBps` and `protocolBps`, which Python and Ruby refused. None looks at
+  `evmSwapRouterCalldata` on a route that has no use for it, where Go, Python, and Ruby refused
+  some values. Of the decimal amounts, only `minAmountOut` and `minMiddleAmount` still have to
+  agree with the quote. Until now, Go and Rust also compared others.
+- A local bridge build also takes and refuses the same answers of your own node in every
+  language. All take one with `"error": null` beside its result, which Rust, Python, and Ruby
+  refused, and refuse one with any other `error`, which TypeScript took. Rust and Ruby no longer
+  refuse one that has a `version`. In the answer about the source swap, all take
+  `"separateSwapTx": null`, as Rust did, and refuse `"jito": 0`, which Python took.
+- TypeScript: a local bridge build refuses an answer in which an object has the same key twice, as
+  the other languages do. It no longer refuses a signed quote that has the name `minMiddleAmount`
+  or `minAmountOut` inside another object too.
+- Go: `BuildLocalUnsigned` returns the code `BridgeQuoteExpired` when the quote has expired, or
+  has less time left than `MinimumQuoteValiditySeconds`, as the other languages do. Until now
+  the code was `BridgeLocalBuildInvalid`. If your program gets a new quote after this error, it
+  must look for the new code.
+- Python: `build_local_unsigned` raises a `BridgeError` with the code
+  `BRIDGE_SOURCE_RPC_INVALID_RESPONSE` when it cannot use the URL of your node, such as one
+  without a scheme. Until now it was an internal error without a text.
+- Ruby: a `timeout_ms` of the bridge client that is not a number, such as `true`, raises a
+  `BridgeError`. Until now it was a `NoMethodError`.
+
+### Other repairs
+
+- Python and Ruby: an answer with a result and `"error": null` is a result on every chain.
+  Until now Solana, Ethereum, and Avalanche raised an error for an invalid response.
+- TypeScript: a CommonJS project with `module: node16` or `node18` can import the package.
+  Until now TypeScript stopped with the error TS1479.
+- Node.js addon: a program compiles in which a `.cts` file creates a `Swqos` client and a
+  `.mts` file uses it. Until now TypeScript stopped with the error TS2322.
+- Rust: the crate no longer depends on `async-stream`. That one turned on the feature
+  `visit-mut` of `syn`. A macro crate of yours that uses it without asking for it must ask
+  for it now.
+- Python: cancelling the task of a call that has a `cancel_event` ends its HTTP request too.
+  Until now the request went on after the call had ended.
+- Python: an answer that is nested too deeply raises `ErpcInvalidResponseError` on every
+  chain, not `RecursionError`, and on a WebSocket it no longer ends the subscriptions.
+- Go: `BuildUnsigned` refuses an Ethereum address that contains a letter such as "š" with
+  `BridgeInvalidArgument`. Until now it sent it to the bridge provider.
+- Go: every call of a nil `MayanSwiftV2BridgeClient`, or of one that
+  `NewMayanSwiftV2BridgeClient` did not make, returns a `BridgeError`. Until now most of
+  them panicked.
+- The bridge client refuses some more answers that no provider is known to give: in TypeScript and
+  Rust a number that is too large, such as `1e400`, in TypeScript, Python, and Ruby a negative
+  `computeUnitLimit`, and in Rust a number that is written as a text, or a `gasless` that is
+  `null`.
+- Ruby: when a call cannot connect within its time limit, no second error follows its own.
+  Until now `Net::OpenTimeout` or `Timeout::Error` could be raised later, at an unrelated line
+  of your program. On Ruby 3.1 this happened nearly every time with Bitcoin, NEAR, TRON, Sui,
+  and the EVM chains other than Ethereum and Avalanche, and with every service when your
+  program had a `Timeout.timeout` of the same length around the call.
+
 ## 0.18.1
 
 - The five packages move from 0.18.0 to 0.18.1, and so does the Node.js addon

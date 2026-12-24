@@ -13,8 +13,8 @@ require "timeout"
 require "uri"
 
 class RpcNetworkContractTest < Minitest::Test
-  FINAL_CONTRACT_DIGEST = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b"
-  FINAL_FIXTURE_DIGEST = "b79f65cb7d5b394926fdca5538741960f0cd54e65f70e53901b73a2e70783178"
+  FINAL_CONTRACT_DIGEST = "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4"
+  FINAL_FIXTURE_DIGEST = "42ba92223c379c1e1626afc692bebd95208e4b294fcba87e90028f8e0c94454e"
 
   class NativeCaptureServer
     attr_reader :port, :requests
@@ -1434,7 +1434,7 @@ class RpcNetworkContractTest < Minitest::Test
     assert_equal 18, generated.fetch("clientContracts").length
     generated_path = File.expand_path("../lib/erpc_sdk/generated/rpc_network_contract.rb", __dir__)
     assert_equal 93_192, File.binread(generated_path).bytesize
-    assert_equal "c068c37ea45c903033577a397dd0f5b006072ec86cac6f18b0b0ca69010a40be", Digest::SHA256.file(generated_path).hexdigest
+    assert_equal "80485f9b746b821f8dd6b8c3646cca26e1cee21400df987ace7aa60cd41e151f", Digest::SHA256.file(generated_path).hexdigest
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT, false)
     refute Object.const_defined?(:RPC_NETWORK_CONTRACT_DIGEST, false)
     assert_raises(NameError) { ERPC::RPC_NETWORK_CONTRACT }

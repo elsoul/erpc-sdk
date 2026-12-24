@@ -2,7 +2,6 @@
 
 use std::{pin::pin, time::Duration};
 
-use reqwest::header::HeaderValue;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -14,7 +13,8 @@ use crate::{
         BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient, interrupted,
         object_value, parse_provider_response, read_text,
     },
-    shared::limits::limited,
+    config::parse_headers,
+    shared::{http::json_headers, limits::limited},
 };
 
 pub(super) fn source_rpc_endpoint_config(
@@ -63,24 +63,12 @@ pub(super) async fn fetch_rpc_result(
         method = serde_json::to_string(method)
             .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?,
     );
-    let mut request = http
+    let headers = parse_headers(&endpoint.headers)
+        .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
+    let request = http
         .post(endpoint_url)
-        .header(
-            reqwest::header::ACCEPT,
-            HeaderValue::from_static("application/json"),
-        )
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        )
+        .headers(json_headers(headers))
         .body(body);
-    for (name, value) in &endpoint.headers {
-        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
-            .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
-        let value = HeaderValue::from_str(value)
-            .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
-        request = request.header(name, value);
-    }
     let operation = async {
         let response = request
             .send()
@@ -99,8 +87,7 @@ pub(super) async fn fetch_rpc_result(
             .map_err(|_| local_error(BridgeErrorCode::SourceRpcInvalidResponse))?;
         if object_value(&parsed.root, "jsonrpc") != Some(&Value::String("2.0".to_owned()))
             || object_value(&parsed.root, "id") != Some(&Value::Number(1.into()))
-            || object_value(&parsed.root, "version").is_some()
-            || object_value(&parsed.root, "error").is_some()
+            || object_value(&parsed.root, "error").is_some_and(|error| !error.is_null())
         {
             return Err(local_error(BridgeErrorCode::SourceRpcInvalidResponse));
         }

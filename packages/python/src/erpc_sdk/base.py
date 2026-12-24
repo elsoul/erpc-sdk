@@ -10,9 +10,10 @@ from typing import cast
 import httpx
 
 from ._documented_rpc_methods import BASE_RPC_METHODS, BaseRpcClient, EvmCoreMethods
-from ._http_post import _origin_root, _post_once, _with_api_key
+from ._http_post import _post_once, _with_api_key
 from ._http_request import _request_headers
 from .config import RpcEndpointConfig, direct_endpoint_redactions
+from .config._endpoints import _origin_url
 from .errors import ErpcConfigError, ErpcInvalidResponseError, ErpcNotConfiguredError
 from .subscriptions import (
     EthereumSubscriptions,
@@ -133,7 +134,7 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
 
     @property
     def endpoint(self) -> str:
-        return _origin_root(self._endpoint) if self._endpoint else ""
+        return _origin_url(self._endpoint) if self._endpoint else ""
 
     async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
         if not endpoint:
@@ -150,6 +151,7 @@ class _EvmHttpTransport(HttpJsonRpcTransport):
             self._timeout,
             options,
             self._redactions,
+            rpc_key=not self._direct,
         )
         parse_error: ErpcInvalidResponseError | None = None
         try:
@@ -183,7 +185,7 @@ class BaseSubscriptions(EthereumSubscriptions):
     @property
     def endpoint(self) -> str:
         url = self._transport.endpoint
-        return _origin_root(url) if url else ""
+        return _origin_url(url) if url else ""
 
 
 def _unavailable_subscriptions() -> BaseSubscriptions:

@@ -15,6 +15,7 @@ on:
   workflow_run:
     workflows:
       - Daily registry data maintenance
+      # The data controller waits while this one runs, so its end is a moment to look again.
       - Weekly release preparation
     types: [completed]
     branches:
@@ -71,7 +72,6 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           EXPECTED_MAIN_SHA: ${{ github.sha }}
           ERPC_ENABLE_AUTOMATIC_DATA_MERGE: ${{ vars.ERPC_ENABLE_AUTOMATIC_DATA_MERGE }}
-          ERPC_ENABLE_AUTOMATIC_RELEASE: ${{ vars.ERPC_ENABLE_AUTOMATIC_RELEASE }}
           RECONCILE_EVENT: ${{ github.event_name }}
           RECONCILE_DISPATCH: ${{ inputs.dispatch }}
           REPORT_FILE: ${{ runner.temp }}/maintenance-reconcile/reconciliation-report.json

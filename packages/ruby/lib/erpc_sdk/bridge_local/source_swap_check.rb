@@ -92,14 +92,14 @@ module ERPC
         uint64(swap_info["inAmount"], positive: true) == uint64(quote.fetch("amountIn"), positive: true) &&
         uint64(swap_info["outAmount"], positive: true) >= uint64(minimum_intermediate_amount, positive: true)
       label = swap_info["label"]
-      expected_tail, expected_count, _expected_dex, expected_pool = case label
-                                                                    when "Whirlpool"
-                                                                      [SOLANA_ROUTE_V2_WHIRLPOOL_TAIL, 22, SOLANA_WHIRLPOOL_PROGRAM, SOLANA_WHIRLPOOL_POOL]
-                                                                    when "Raydium CLMM"
-                                                                      [SOLANA_ROUTE_V2_RAYDIUM_TAIL, 25, SOLANA_RAYDIUM_CLMM_PROGRAM, SOLANA_RAYDIUM_CLMM_POOL]
-                                                                    else
-                                                                      local_invalid!
-                                                                    end
+      expected_tail, expected_count, expected_pool = case label
+                                                     when "Whirlpool"
+                                                       [SOLANA_ROUTE_V2_WHIRLPOOL_TAIL, 22, SOLANA_WHIRLPOOL_POOL]
+                                                     when "Raydium CLMM"
+                                                       [SOLANA_ROUTE_V2_RAYDIUM_TAIL, 25, SOLANA_RAYDIUM_CLMM_POOL]
+                                                     else
+                                                       local_invalid!
+                                                     end
       local_invalid! unless data.bytesize == 28 + expected_tail.length / 2 && data.byteslice(28..).unpack1("H*") == expected_tail && instruction["accounts"].length == expected_count
       trader_eurc = associated_token_address(swapper_address, route.source_token_address, false)
       trader_usdc = associated_token_address(swapper_address, route.source_usdc_address, false)

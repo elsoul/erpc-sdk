@@ -7,23 +7,32 @@ from typing import cast
 
 from .errors import ErpcInvalidResponseError
 from .near_references import U64_MAX
-from .near_transport import NearJsonValue, _NearIntegerToken, _ordinary_integer_token
+from .near_transport import (
+    NearJsonValue,
+    _NearIntegerToken,
+    _ordinary_integer_token,
+    _read_nested,
+)
 
 
 def _invalid() -> ErpcInvalidResponseError:
     return ErpcInvalidResponseError("ERPC returned an invalid NEAR response")
 
 
-def _freeze_json(value: object) -> object:
+def _frozen(value: object) -> object:
     if isinstance(value, _NearIntegerToken):
         return _ordinary_integer_token(value)
     if isinstance(value, dict):
         return MappingProxyType(
-            {str(key): cast(NearJsonValue, _freeze_json(item)) for key, item in value.items()}
+            {str(key): cast(NearJsonValue, _frozen(item)) for key, item in value.items()}
         )
     if isinstance(value, list):
-        return tuple(_freeze_json(item) for item in value)
+        return tuple(_frozen(item) for item in value)
     return value
+
+
+def _freeze_json(value: object) -> object:
+    return _read_nested(_frozen, value)
 
 
 def _object(value: object) -> dict[str, NearJsonValue]:

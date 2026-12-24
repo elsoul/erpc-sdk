@@ -38,12 +38,9 @@ pub(super) fn validate_raw_router_fields(
             .router_address
             .as_deref()
             .ok_or_else(|| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-        let calldata = local_raw_string(root, "evmSwapRouterCalldata", false)?;
-        let calldata_bytes =
-            hex_to_bytes(&calldata).map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
+        let calldata = object_value(&response.root, "evmSwapRouterCalldata");
         if !local_address_equals(Some(&Value::String(router)), expected_router)
-            || calldata_bytes.is_empty()
-            || calldata_bytes.len() > MAX_ROUTER_CALLDATA_BYTES
+            || calldata.is_some_and(|value| !value.is_null() && !is_router_call(value))
         {
             return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
         }
@@ -55,6 +52,13 @@ pub(super) fn validate_raw_router_fields(
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
     Ok(())
+}
+
+fn is_router_call(calldata: &Value) -> bool {
+    let calldata = calldata.as_str().filter(|value| value.starts_with("0x"));
+    calldata
+        .and_then(|calldata| hex_to_bytes(calldata).ok())
+        .is_some_and(|bytes| (1..=MAX_ROUTER_CALLDATA_BYTES).contains(&bytes.len()))
 }
 
 pub(super) fn parse_local_quote(
@@ -96,9 +100,23 @@ pub(super) fn parse_local_quote(
     {
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
+    // An order here brings no gas along, pays no fee to a third party, and is not locked.
+    for key in ["gasDrop", "referrerBps", "protocolBps"] {
+        let value = object_value(&response.root, key);
+        if value != Some(&json!("0"))
+            && local_parse_integer_number(value, BridgeErrorCode::LocalPlanInvalid)? != Some(0)
+        {
+            return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+        }
+    }
+    if object_value(&response.root, "swiftWrapAndLock")
+        .is_some_and(|value| value != &Value::Bool(false))
+        || object_value(&response.root, "memoHex").is_some()
+    {
+        return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+    }
     for key in [
         "customPayload",
-        "memoHex",
         "referrer",
         "referrerAddress",
         "swiftRefundAddress",

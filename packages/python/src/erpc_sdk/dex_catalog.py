@@ -37,7 +37,10 @@ DexStatus: TypeAlias = Literal["active", "legacy", "winding-down", "retired"]
 
 
 class DexChainIds:
-    """Canonical chain IDs used by the bundled DEX catalog."""
+    """Canonical chain IDs used by the bundled DEX catalog.
+
+    Not every chain here has quotes: a quote on Solana fails.
+    """
 
     ETHEREUM_MAINNET: Final[DexChainId] = "eip155:1"
     SOLANA_MAINNET: Final[DexChainId] = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"

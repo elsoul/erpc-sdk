@@ -64,6 +64,7 @@ class BridgeLoadingTest < Minitest::Test
     assert_equal "", run_program(<<~RUBY)
       require "erpc_sdk"
       require "timeout"
+      $VERBOSE = nil # A file that is read again gives warnings, and the bridge is complete all the same.
       (1..20).each do |milliseconds|
         Process.wait(fork do
           uses = [milliseconds / 1000.0, nil].map do |limit|

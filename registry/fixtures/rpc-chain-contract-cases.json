@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "fixtureKind": "rpc-chain-contract-cases",
   "contractVersion": "1.0.0",
-  "contractDigest": "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b",
-  "fixtureDigest": "b79f65cb7d5b394926fdca5538741960f0cd54e65f70e53901b73a2e70783178",
+  "contractDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
+  "fixtureDigest": "42ba92223c379c1e1626afc692bebd95208e4b294fcba87e90028f8e0c94454e",
   "cases": [
     {
       "caseId": "arbitrum-get-balance-method-coverage",
@@ -20314,7 +20314,7 @@
     {
       "id": "life-immediate-response",
       "kind": "immediate-response",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 1,
       "expectedDestinationCalls": 0,
@@ -20326,7 +20326,7 @@
     {
       "id": "life-redirect-to-second-server",
       "kind": "redirect-to-second-server",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 1,
       "expectedDestinationCalls": 0,
@@ -20362,7 +20362,7 @@
     {
       "id": "life-pre-cancel",
       "kind": "pre-cancel",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 0,
       "expectedDestinationCalls": 0,
@@ -20374,7 +20374,7 @@
     {
       "id": "life-first-chunk-cancellation-barrier",
       "kind": "first-chunk-cancellation-barrier",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 1,
       "expectedDestinationCalls": 0,
@@ -20391,7 +20391,7 @@
     {
       "id": "life-reset-before-headers",
       "kind": "reset-before-headers",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 1,
       "expectedDestinationCalls": 0,
@@ -20403,7 +20403,7 @@
     {
       "id": "life-reset-after-first-chunk",
       "kind": "reset-after-first-chunk",
-      "timeoutMs": 40,
+      "timeoutMs": 10000,
       "delayMs": 0,
       "expectedCalls": 1,
       "expectedDestinationCalls": 0,

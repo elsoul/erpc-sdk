@@ -225,7 +225,9 @@ erpc_sdk.BitcoinClient.rpc: BitcoinRpcClient
 erpc_sdk.BitcoinClient: dataclass (frozen, slots)
 erpc_sdk.BitcoinJsonValue: type alias = None | bool | int | decimal.Decimal | str | list[BitcoinJsonValue] | dict[str, BitcoinJsonValue]
 erpc_sdk.BitcoinPendingRequest(callback: Callable[[erpc_sdk.types.RequestOptions], Awaitable[T]])
+erpc_sdk.BitcoinPendingRequest.__repr__: defined by the package
 erpc_sdk.BitcoinPendingRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> T
+erpc_sdk.BitcoinPendingRequest.send_settled: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[Item | ErpcError]
 erpc_sdk.BitcoinPendingRequest: class (slots)
 erpc_sdk.BitcoinPendingRequest: generic over T
 erpc_sdk.BitcoinRpcClient(transport: erpc_sdk.bitcoin_transport.BitcoinHttpTransport)
@@ -607,6 +609,7 @@ erpc_sdk.ErpcTimeoutError: subclass of Exception
 erpc_sdk.ErpcTransportError(...).code = ErpcErrorCode.TRANSPORT
 erpc_sdk.ErpcTransportError(message: str = 'Unable to reach ERPC', *, reason: str | None = None)
 erpc_sdk.ErpcTransportError.code: ErpcErrorCode
+erpc_sdk.ErpcTransportError.http_status: int | None = None
 erpc_sdk.ErpcTransportError.reason: str | None
 erpc_sdk.ErpcTransportError: exception
 erpc_sdk.ErpcTransportError: subclass of BaseException
@@ -1199,7 +1202,9 @@ erpc_sdk.NearNodeVersion.rustc_version: str | None
 erpc_sdk.NearNodeVersion.version: str
 erpc_sdk.NearNodeVersion: dataclass (frozen, slots)
 erpc_sdk.NearPendingRequest(callback: Callable[[erpc_sdk.types.RequestOptions], Awaitable[T]])
+erpc_sdk.NearPendingRequest.__repr__: defined by the package
 erpc_sdk.NearPendingRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> T
+erpc_sdk.NearPendingRequest.send_settled: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[Item | ErpcError]
 erpc_sdk.NearPendingRequest: class (slots)
 erpc_sdk.NearPendingRequest: generic over T
 erpc_sdk.NearRpcClient(transport: erpc_sdk.near_transport.NearHttpTransport)
@@ -1331,13 +1336,17 @@ erpc_sdk.POLYGON_RPC_METHODS: tuple[str, ...] = ('debug_traceBlockByHash', 'debu
 erpc_sdk.POOLS -> erpc_sdk.pools
 erpc_sdk.POOL_DEFINITIONS: tuple[PoolDefinition, ...]
 erpc_sdk.PendingRpcBatchRequest(transport: HttpJsonRpcTransport, calls: Sequence[erpc_sdk.types.RpcBatchCall])
+erpc_sdk.PendingRpcBatchRequest.__repr__: defined by the package
 erpc_sdk.PendingRpcBatchRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[erpc_sdk.types.JsonValue]
+erpc_sdk.PendingRpcBatchRequest.send_settled: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> list[erpc_sdk.types.JsonValue | ErpcError]
 erpc_sdk.PendingRpcBatchRequest: class
 erpc_sdk.PendingRpcRequest(transport: HttpJsonRpcTransport, method: str, params: erpc_sdk.types.JsonRpcParams | None, decoder: Callable[[erpc_sdk.types.JsonValue], T])
+erpc_sdk.PendingRpcRequest.__repr__: defined by the package
 erpc_sdk.PendingRpcRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> T
 erpc_sdk.PendingRpcRequest: class
 erpc_sdk.PendingRpcRequest: generic over T
 erpc_sdk.PendingSuiGrpcWebRequest(transport: ~SuiGrpcWebTransport, method: str, body: bytes, decode: Callable[[bytes], T])
+erpc_sdk.PendingSuiGrpcWebRequest.__repr__: defined by the package
 erpc_sdk.PendingSuiGrpcWebRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> T
 erpc_sdk.PendingSuiGrpcWebRequest: class (slots)
 erpc_sdk.PendingSuiGrpcWebRequest: generic over T
@@ -1542,9 +1551,14 @@ erpc_sdk.SolanaContextResult: not in __all__
 erpc_sdk.SolanaSubscriptions(transport: WebSocketJsonRpcTransport)
 erpc_sdk.SolanaSubscriptions.account_subscribe: async def(address: str, options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions.close: async def() -> None
+erpc_sdk.SolanaSubscriptions.logs_subscribe: async def(filter: Literal['all', 'allWithVotes'] | dict[str, erpc_sdk.types.JsonValue], options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions.on_notification: def(listener: erpc_sdk.subscriptions.NotificationListener) -> Callable[[], None]
+erpc_sdk.SolanaSubscriptions.program_subscribe: async def(program: str, options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions.raw: async def(method: str, params: erpc_sdk.types.JsonRpcParams | None = None) -> erpc_sdk.types.JsonValue
 erpc_sdk.SolanaSubscriptions.raw_subscribe: async def(subscribe_method: str, params: list[erpc_sdk.types.JsonValue], unsubscribe_method: str, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int] | RpcSubscription[str]
+erpc_sdk.SolanaSubscriptions.root_subscribe: async def(*, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
+erpc_sdk.SolanaSubscriptions.signature_subscribe: async def(signature: str, options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
+erpc_sdk.SolanaSubscriptions.slot_subscribe: async def(*, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions.transaction_subscribe: async def(filter: dict[str, erpc_sdk.types.JsonValue], options: dict[str, erpc_sdk.types.JsonValue] | None = None, *, listener: erpc_sdk.subscriptions.SubscriptionListener | None = None) -> RpcSubscription[int]
 erpc_sdk.SolanaSubscriptions: class
 erpc_sdk.SoneiumClient(rpc: SoneiumRpcClient)
@@ -1832,6 +1846,7 @@ erpc_sdk.TronClient.wallet_solidity: TronWalletSolidityClient (not compared)
 erpc_sdk.TronClient: dataclass (frozen, slots)
 erpc_sdk.TronJsonValue: type alias = None | bool | int | decimal.Decimal | str | list[TronJsonValue] | dict[str, TronJsonValue]
 erpc_sdk.TronPendingRequest(callback: Callable[[erpc_sdk.types.RequestOptions], Awaitable[T]])
+erpc_sdk.TronPendingRequest.__repr__: defined by the package
 erpc_sdk.TronPendingRequest.send: async def(options: erpc_sdk.types.RequestOptions = erpc_sdk.types.DEFAULT_REQUEST_OPTIONS) -> T
 erpc_sdk.TronPendingRequest: class (slots)
 erpc_sdk.TronPendingRequest: generic over T
@@ -2006,6 +2021,7 @@ erpc_sdk.bitcoin_transport.ErpcInvalidResponseError: not in __all__
 erpc_sdk.bitcoin_transport.ErpcNotConfiguredError: not in __all__
 erpc_sdk.bitcoin_transport.ErpcTimeoutError: not in __all__
 erpc_sdk.bitcoin_transport.ErpcTransportError: not in __all__
+erpc_sdk.bitcoin_transport.PendingServiceRequest: not in __all__
 erpc_sdk.bitcoin_transport.T: not in __all__
 erpc_sdk.bitcoin_transport.bitcoin_transport_facts: def(contract: Mapping[str, object]) -> erpc_sdk.bitcoin_transport.BitcoinTransportFacts
 erpc_sdk.bitcoin_transport.direct_endpoint_redactions: not in __all__
@@ -3412,9 +3428,14 @@ erpc_sdk.create_erpc_client().solana.rpc.simulate_transaction: method
 erpc_sdk.create_erpc_client().solana.rpc: RpcNamespace
 erpc_sdk.create_erpc_client().solana.subscriptions.account_subscribe: method
 erpc_sdk.create_erpc_client().solana.subscriptions.close: method
+erpc_sdk.create_erpc_client().solana.subscriptions.logs_subscribe: method
 erpc_sdk.create_erpc_client().solana.subscriptions.on_notification: method
+erpc_sdk.create_erpc_client().solana.subscriptions.program_subscribe: method
 erpc_sdk.create_erpc_client().solana.subscriptions.raw: method
 erpc_sdk.create_erpc_client().solana.subscriptions.raw_subscribe: method
+erpc_sdk.create_erpc_client().solana.subscriptions.root_subscribe: method
+erpc_sdk.create_erpc_client().solana.subscriptions.signature_subscribe: method
+erpc_sdk.create_erpc_client().solana.subscriptions.slot_subscribe: method
 erpc_sdk.create_erpc_client().solana.subscriptions.transaction_subscribe: method
 erpc_sdk.create_erpc_client().solana.subscriptions: SolanaSubscriptions
 erpc_sdk.create_erpc_client().solana: SolanaClient
@@ -3683,6 +3704,7 @@ erpc_sdk.near_transport.NearHttpTransport: class
 erpc_sdk.near_transport.NearJsonValue: not in __all__
 erpc_sdk.near_transport.NearPendingRequest: not in __all__
 erpc_sdk.near_transport.NearServiceMethods: not in __all__
+erpc_sdk.near_transport.PendingServiceRequest: not in __all__
 erpc_sdk.near_transport.T: not in __all__
 erpc_sdk.near_transport.as_near_json: not in __all__
 erpc_sdk.near_transport.direct_endpoint_redactions: not in __all__

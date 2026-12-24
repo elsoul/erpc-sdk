@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
+from ._subscription_routes import _ById, _Routes, _shared_routes
 from ._websocket_transport import (
     EndListener,
     Notification,
@@ -13,15 +14,17 @@ from ._websocket_transport import (
     UnavailableWebSocketJsonRpcTransport,
     WebSocketJsonRpcTransport,
     _notify,
+    _SubscriptionCall,
 )
 from .config import hosted_redactions as hosted_redactions
 from .errors import ErpcAbortedError as ErpcAbortedError
-from .errors import ErpcInvalidResponseError, ErpcTransportError
+from .errors import ErpcError, ErpcInvalidResponseError, ErpcTransportError
 from .errors import ErpcJsonRpcError as ErpcJsonRpcError
 from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
 from .errors import ErpcTimeoutError as ErpcTimeoutError
 from .errors import redact_text as redact_text
 from .errors import redact_value as redact_value
+from .transport import _valid_id
 from .transport import strip_url_query as strip_url_query
 from .types import DEFAULT_REQUEST_OPTIONS as DEFAULT_REQUEST_OPTIONS
 from .types import JsonRpcId as JsonRpcId
@@ -43,8 +46,9 @@ class _End:
 class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
     """An async iterator over one subscription with idempotent unsubscribe.
 
-    The iteration ends after ``unsubscribe`` or ``close``. It raises
-    ``ErpcTransportError`` when the connection is lost.
+    The iteration ends after ``unsubscribe`` or ``close``, and after the last
+    notification of ``signature_subscribe``. It raises ``ErpcTransportError`` when the
+    connection is lost.
     """
 
     def __init__(
@@ -73,31 +77,36 @@ class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
         raise StopAsyncIteration
 
     async def unsubscribe(self) -> bool:
+        """End this subscription, and no other one that has the same id.
+
+        When you stop waiting for it, the answer of the server still ends the subscription.
+        """
         if self._closed:
             return True
         result = await self._unsubscribe()
         if result:
+            # An async listener that has been called starts in the next turn of the event loop.
+            await asyncio.sleep(0)
             self._closed = True
         return result
 
 
-def _notification_params(notification: Notification) -> tuple[SubscriptionId, JsonValue] | None:
-    params = notification.get("params")
-    if not isinstance(params, dict):
-        return None
-    subscription_id = params.get("subscription")
-    if (
-        not isinstance(subscription_id, (int, str))
-        or isinstance(subscription_id, bool)
-        or "result" not in params
-    ):
-        return None
-    return subscription_id, params["result"]
+def _is_signature_result(result: JsonValue) -> bool:
+    """Whether the transaction was processed. The node ends the subscription after this."""
+    value = result.get("value") if isinstance(result, dict) else None
+    return isinstance(value, dict) and "err" in value
+
+
+def _with_options(target: JsonValue, options: dict[str, JsonValue] | None) -> list[JsonValue]:
+    return [target] if options is None else [target, options]
 
 
 class _SubscriptionsBase:
     def __init__(self, transport: WebSocketJsonRpcTransport) -> None:
         self._transport = transport
+        self._closings = 0
+        self._routes = _shared_routes(transport)
+        self._open = self._routes.ends if self._routes else _ById[Callable[[], None]]()
 
     def on_notification(self, listener: NotificationListener) -> Callable[[], None]:
         return self._transport.on_notification(listener)
@@ -106,7 +115,9 @@ class _SubscriptionsBase:
         return await self._transport.request(method, params)
 
     async def close(self) -> None:
+        self._closings += 1  # From here on, no listener of a subscription so far is called.
         await self._transport.close()
+        await asyncio.sleep(0)  # An async listener that was called before starts in the next turn.
 
     async def _subscribe(
         self,
@@ -114,73 +125,127 @@ class _SubscriptionsBase:
         params: list[JsonValue],
         unsubscribe_method: str,
         listener: SubscriptionListener | None,
+        is_last: Callable[[JsonValue], bool] | None = None,
     ) -> RpcSubscription[int] | RpcSubscription[str]:
+        """Subscribe. After a notification that ``is_last``, the server has ended it."""
         queue: asyncio.Queue[JsonValue | _End] = asyncio.Queue()
         ended: _End | None = None
-        subscription_id: SubscriptionId | None = None
-        # The server may send the first notifications together with its answer.
-        early: list[Notification] | None = []
+        finished, delivered, wanted, closings = False, False, True, self._closings
+        # What comes before the caller has its subscription.
+        held: list[JsonValue] | None = []
 
-        def notification(received: Notification) -> object:
-            if early is not None:
-                early.append(received)
-                return None
-            value = _notification_params(received)
-            if value is None or value[0] != subscription_id:
-                return None
-            queue.put_nowait(value[1])
-            return listener(value[1]) if listener is not None else None
+        def receive(value: JsonValue) -> None:
+            nonlocal finished
+            if held is not None:
+                held.append(value)
+            elif not finished:
+                queue.put_nowait(value)
+                if is_last is not None and is_last(value):
+                    finished = True
+                    end(False)
+                if listener is not None and closings == self._closings:
+                    _notify(listener, value)
 
-        def deliver_early() -> None:
-            nonlocal early
-            held, early = early or [], None
-            for received in held:
-                _notify(notification, received)
-            if ended is not None:
-                queue.put_nowait(ended)
+        def deliver_held() -> None:
+            nonlocal held, delivered
+            # An end that came while they were held is not in the queue yet.
+            values, held_end, held = held or [], ended, None
+            for value in values:
+                receive(value)
+            if held_end is not None:
+                queue.put_nowait(held_end)
+            delivered = True
 
         def end(lost: bool) -> None:
             nonlocal ended
             remove()
             if ended is not None:
-                # The connection was lost right after the answer to unsubscribe.
+                # It counts as lost only if nothing else has ended it.
                 ended.lost = ended.lost and lost
                 return
             ended = _End(lost)
-            if early is None:
+            if held is None:
                 queue.put_nowait(ended)
 
-        removers = [self._transport.on_notification(notification)]
+        routes = self._routes or _Routes(self._transport)
+        call = routes.add_call()
+        removers: list[Callable[[], None]] = []
         # A transport of your own may not have this method.
-        on_end = getattr(self._transport, "on_end", None)
-        if on_end is not None:
+        if on_end := getattr(self._transport, "on_end", None):
             removers.append(on_end(end))
 
         def remove() -> None:
             for remover in removers:
                 remover()
 
+        def ended_by_server() -> None:
+            end(lost=wanted)
+
+        def started(result: JsonValue) -> None:
+            if not wanted:
+                routes.give_up(call, result, unsubscribe_method)
+            elif _valid_id(result):
+                removers.append(routes.add(call, result, receive))
+                removers.append(self._open.add(result, ended_by_server))
+                if ended is not None:
+                    remove()
+
+        def arrived(result: JsonValue) -> None:
+            nonlocal ended
+            if ended is not None and wanted:
+                # An earlier connection ended while this call waited for one.
+                ended = None
+                removers.append(self._transport.on_end(end))
+            started(result)
+
+        start = _SubscriptionCall(params, arrived)
         try:
-            raw_id = await self._transport.request(subscribe_method, params)
-            if not isinstance(raw_id, (int, str)) or isinstance(raw_id, bool):
+            answer = await self._transport.request(subscribe_method, start)
+            if not _valid_id(answer):
                 raise ErpcInvalidResponseError("ERPC returned an invalid subscription id")
-            subscription_id = raw_id
+            subscription_id: SubscriptionId = answer
+            started(answer)  # A transport of your own may not have done it.
             # The caller has its subscription before the listener runs.
-            asyncio.get_running_loop().call_soon(deliver_early)
+            asyncio.get_running_loop().call_soon(deliver_held)
         except BaseException:
-            # Also when the caller cancels the wait.
-            remove()
+            # Also when the caller cancels the wait. The answer may still come, or has just come.
+            wanted, on_server = False, start.result if ended is None else None
+            end(False)
+            routes.give_up(call, on_server, unsubscribe_method)
             raise
 
+        def unsubscribed(result: JsonValue) -> None:
+            if result is True:
+                end(False)
+                # Also one that started while the request was on its way.
+                for end_one in tuple(self._open.pop(subscription_id, ())):
+                    end_one()
+
         async def unsubscribe() -> bool:
+            nonlocal wanted
+            wanted = False
+            if not delivered or len(self._open.get(subscription_id, ())) > 1:
+                # What is being delivered at this moment goes to the program before the end.
+                await asyncio.sleep(0)
             # The next connection may use this id for another subscription.
             if ended is not None:
                 return True
-            result = await self._transport.request(unsubscribe_method, [subscription_id])
+            if len(self._open[subscription_id]) > 1:
+                end(False)
+                return True
+            result: JsonValue = None
+            params = _SubscriptionCall([subscription_id], unsubscribed)
+            try:
+                result = await self._transport.request(unsubscribe_method, params)
+                params.finish(result)
+            except ErpcError:
+                if ended is None or ended.lost:
+                    raise
+            # The last notification, or ``close``, may have come before the answer.
+            if ended is not None:
+                return True
             if not isinstance(result, bool):
                 raise ErpcInvalidResponseError("ERPC returned an invalid unsubscribe result")
-            if result:
-                end(False)
             return result
 
         if isinstance(subscription_id, int):
@@ -212,11 +277,8 @@ class SolanaSubscriptions(_SubscriptionsBase):
         *,
         listener: SubscriptionListener | None = None,
     ) -> RpcSubscription[int]:
-        params: list[JsonValue] = [address]
-        if options is not None:
-            params.append(options)
         return await self._numeric_subscribe(
-            "accountSubscribe", params, "accountUnsubscribe", listener
+            "accountSubscribe", _with_options(address, options), "accountUnsubscribe", listener
         )
 
     async def transaction_subscribe(
@@ -226,12 +288,75 @@ class SolanaSubscriptions(_SubscriptionsBase):
         *,
         listener: SubscriptionListener | None = None,
     ) -> RpcSubscription[int]:
-        params: list[JsonValue] = [filter]
-        if options is not None:
-            params.append(options)
         return await self._numeric_subscribe(
-            "transactionSubscribe", params, "transactionUnsubscribe", listener
+            "transactionSubscribe",
+            _with_options(filter, options),
+            "transactionUnsubscribe",
+            listener,
         )
+
+    async def program_subscribe(
+        self,
+        program: str,
+        options: dict[str, JsonValue] | None = None,
+        *,
+        listener: SubscriptionListener | None = None,
+    ) -> RpcSubscription[int]:
+        """Receive ``{"context", "value": {"pubkey", "account"}}`` for each changed account.
+
+        The options have the filters of ``getProgramAccounts``, such as
+        ``{"filters": [{"dataSize": 165}]}`` for the accounts of 165 bytes.
+        """
+        return await self._numeric_subscribe(
+            "programSubscribe", _with_options(program, options), "programUnsubscribe", listener
+        )
+
+    async def logs_subscribe(
+        self,
+        filter: Literal["all", "allWithVotes"] | dict[str, JsonValue],
+        options: dict[str, JsonValue] | None = None,
+        *,
+        listener: SubscriptionListener | None = None,
+    ) -> RpcSubscription[int]:
+        """Receive ``{"context", "value": {"signature", "err", "logs"}}`` for each transaction.
+
+        ``{"mentions": [address]}`` selects the transactions that mention one address.
+        """
+        return await self._numeric_subscribe(
+            "logsSubscribe", _with_options(filter, options), "logsUnsubscribe", listener
+        )
+
+    async def signature_subscribe(
+        self,
+        signature: str,
+        options: dict[str, JsonValue] | None = None,
+        *,
+        listener: SubscriptionListener | None = None,
+    ) -> RpcSubscription[int]:
+        """Receive ``{"context", "value": {"err"}}`` once, and then the subscription ends.
+
+        ``err`` is None when the transaction succeeded. With the option
+        ``enableReceivedNotification`` a ``value`` of ``"receivedSignature"`` may come first.
+        """
+        return await self._numeric_subscribe(
+            "signatureSubscribe",
+            _with_options(signature, options),
+            "signatureUnsubscribe",
+            listener,
+            _is_signature_result,
+        )
+
+    async def slot_subscribe(
+        self, *, listener: SubscriptionListener | None = None
+    ) -> RpcSubscription[int]:
+        """Receive ``{"slot", "parent", "root"}`` for each slot."""
+        return await self._numeric_subscribe("slotSubscribe", [], "slotUnsubscribe", listener)
+
+    async def root_subscribe(
+        self, *, listener: SubscriptionListener | None = None
+    ) -> RpcSubscription[int]:
+        """Receive the number of each new root slot."""
+        return await self._numeric_subscribe("rootSubscribe", [], "rootUnsubscribe", listener)
 
     async def raw_subscribe(
         self,
@@ -249,8 +374,11 @@ class SolanaSubscriptions(_SubscriptionsBase):
         params: list[JsonValue],
         unsubscribe_method: str,
         listener: SubscriptionListener | None,
+        is_last: Callable[[JsonValue], bool] | None = None,
     ) -> RpcSubscription[int]:
-        result = await self._subscribe(subscribe_method, params, unsubscribe_method, listener)
+        result = await self._subscribe(
+            subscribe_method, params, unsubscribe_method, listener, is_last
+        )
         if not isinstance(result.id, int) or isinstance(result.id, bool):
             await result.unsubscribe()
             raise ErpcInvalidResponseError("ERPC returned an invalid subscription id")

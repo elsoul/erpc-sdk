@@ -38,19 +38,23 @@ func newTronClient(rpc, http *c1HTTPTransport) *TronClient {
 // Endpoint returns the origin of the HTTP API, or "" when it is not configured.
 func (c *TronWalletClient) Endpoint() string { return c.http.endpoint() }
 
+// String shows the origin of the HTTP API.
 func (c *TronWalletClient) String() string {
 	return fmt.Sprintf("TronWalletClient{Endpoint:%q}", c.Endpoint())
 }
 
+// GoString returns the text of String.
 func (c *TronWalletClient) GoString() string { return c.String() }
 
 // Endpoint returns the origin of the HTTP API, or "" when it is not configured.
 func (c *TronWalletSolidityClient) Endpoint() string { return c.http.endpoint() }
 
+// String shows the origin of the HTTP API.
 func (c *TronWalletSolidityClient) String() string {
 	return fmt.Sprintf("TronWalletSolidityClient{Endpoint:%q}", c.Endpoint())
 }
 
+// GoString returns the text of String.
 func (c *TronWalletSolidityClient) GoString() string { return c.String() }
 
 // tronHTTPTransport posts one JSON object to a path under the endpoint. The

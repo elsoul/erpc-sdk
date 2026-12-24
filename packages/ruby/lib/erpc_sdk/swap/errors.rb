@@ -25,11 +25,19 @@ module ERPC
       "SWAP_ARITHMETIC" => "Swap arithmetic overflowed or produced an invalid result"
     }.freeze
 
+    # What works instead. The text of an error has it, but not MESSAGES.
+    ADVICE = {
+      "SWAP_UNSUPPORTED_CHAIN" => "; quotes work on Ethereum and Avalanche C-Chain",
+      # A pool has the wrapped token, and not the coin of its chain.
+      "SWAP_UNSUPPORTED_TOKEN_STANDARD" => "; pass WETH for ETH, and WAVAX for AVAX"
+    }.freeze
+    private_constant :ADVICE
+
     attr_reader :code
 
     def initialize(code)
       @code = code.to_s.freeze
-      super(MESSAGES.fetch(@code, "Swap quote failed"))
+      super("#{MESSAGES.fetch(@code, "Swap quote failed")}#{ADVICE[@code]}")
     end
   end
 
@@ -85,8 +93,10 @@ module ERPC
   class SwapClient
     private
 
-    def domain_error(code)
-      raise SwapQuoteError, code
+    # The text names the field that is wrong, but never its value.
+    def domain_error(code, field = nil)
+      error = SwapQuoteError.new(code)
+      raise field ? error.exception("#{error.message}: #{field}") : error
     end
 
     def execution_domain_error(code)

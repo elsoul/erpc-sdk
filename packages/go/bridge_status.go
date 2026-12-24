@@ -32,10 +32,15 @@ func isCanonicalSolanaSignature(value string) bool {
 	return ok
 }
 
+// GetStatus returns the state that the provider has indexed for a source transaction. It does
+// not prove the settlement.
 func (c *MayanSwiftV2BridgeClient) GetStatus(ctx context.Context, request MayanSwiftV2StatusRequest) (MayanSwiftV2Status, error) {
 	normalized, err := normalizeStatusRequest(request)
 	if err != nil {
 		return MayanSwiftV2Status{}, err
+	}
+	if !c.isReady() {
+		return MayanSwiftV2Status{}, bridgeError(BridgeInvalidArgument)
 	}
 	endpoint := endpointPath(c.config.get().explorerEndpoint, "/swap/trx/"+normalized.SourceTransactionHash)
 	response, err := c.providerJSON(ctx, endpoint, http.MethodGet, "", false, bridgeStatusOperation)

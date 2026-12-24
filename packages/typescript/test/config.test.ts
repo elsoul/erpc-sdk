@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import {
+  createErpcAvalancheClient,
+  createErpcClient,
+  createErpcCloudClient,
+  createErpcEthereumClient,
+  createErpcSolanaClient,
+  createTypedErpcClient,
+} from '../src'
 import { resolveConfig } from '../src/config'
 import { ErpcConfigError } from '../src/errors'
 
@@ -31,6 +39,42 @@ describe('the settings of a client', () => {
       ...Object.fromEntries(HOSTED.map((name) => [name, urlOf(name)])),
     })
     for (const name of HOSTED) expect(resolved[name].href, name).toBe(urlOf(name))
+  })
+
+  it('may be missing in a JavaScript program, which then gets an ErpcConfigError', () => {
+    for (const settings of [undefined, null, {}]) {
+      for (const create of [
+        createErpcClient,
+        createTypedErpcClient,
+        createErpcSolanaClient,
+        createErpcEthereumClient,
+        createErpcAvalancheClient,
+      ]) {
+        expect(() => create(settings as never), create.name).toThrow(ErpcConfigError)
+        expect(() => create(settings as never), create.name).toThrow(/^apiKey must not be empty/u)
+      }
+      expect(() => createErpcCloudClient(settings as never)).toThrow(ErpcConfigError)
+      expect(() => createErpcCloudClient(settings as never)).toThrow(/^accessToken must not be empty/u)
+    }
+    expect(() => createErpcCloudClient({ accessToken: 5 } as never))
+      .toThrow(new ErpcConfigError('accessToken must be a string'))
+  })
+
+  it('says where a missing key comes from', () => {
+    const settings = 'https://dashboard.erpc.global/en/user/settings'
+    for (const [create, ownNode] of [
+      [createErpcClient, 'solanaRpc'],
+      [createErpcSolanaClient, 'solanaRpc'],
+      [createErpcEthereumClient, 'ethereumRpc'],
+      [createErpcAvalancheClient, 'avalancheCRpc'],
+    ] as const) {
+      expect(() => create({ apiKey: '' }), create.name).toThrow(new ErpcConfigError(
+        `apiKey must not be empty; create an RPC key at ${settings}/rpc-keys, or set the endpoint of your own node, such as ${ownNode}`,
+      ))
+    }
+    expect(() => createErpcCloudClient({ accessToken: '' })).toThrow(new ErpcConfigError(
+      `accessToken must not be empty; create an API key at ${settings}/api-keys`,
+    ))
   })
 
   it('names the hosted endpoint that does not use HTTP', () => {

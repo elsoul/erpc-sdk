@@ -52,7 +52,15 @@ func (n *AvalancheRPCNamespace) Batch(ctx context.Context, calls []BatchCall) ([
 	if len(calls) != 0 {
 		return nil, sdkError(ErrorBatchPolicy, "Avalanche native RPC methods do not support batching")
 	}
-	return n.transport.batch(ctx, calls)
+	return []json.RawMessage{}, nil
+}
+
+// BatchSettled rejects native API batches locally, as Batch does.
+func (n *AvalancheRPCNamespace) BatchSettled(ctx context.Context, calls []BatchCall) ([]BatchResult, error) {
+	if _, err := n.Batch(ctx, calls); err != nil {
+		return nil, err
+	}
+	return []BatchResult{}, nil
 }
 
 // AvalancheIndexClient exposes each explicit chain/container Index API route.

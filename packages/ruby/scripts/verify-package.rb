@@ -13,9 +13,9 @@ gem_path = File.expand_path("../pkg/erpc-sdk-#{ERPC::VERSION}.gem", __dir__)
 raise "Missing packaged gem #{gem_path}" unless File.file?(gem_path)
 
 expected_runtime_dependencies = {
-  "base64" => Gem::Requirement.new("= 0.2.0"),
-  "bigdecimal" => Gem::Requirement.new("= 4.1.3"),
-  "digest-keccak" => Gem::Requirement.new("= 0.0.7")
+  "base64" => Gem::Requirement.new(">= 0.1.1", "< 1"),
+  "bigdecimal" => Gem::Requirement.new(">= 3.1.1", "< 5"),
+  "digest-keccak" => Gem::Requirement.new("~> 0.0.7")
 }.freeze
 
 package_spec = Gem::Package.new(gem_path).spec
@@ -38,13 +38,12 @@ unless package_spec.licenses.sort == ["Apache-2.0", "BSD-3-Clause", "MIT"]
   raise "Unexpected gem license metadata: #{package_spec.licenses.inspect}"
 end
 
-def installed_dependency_context
+# The gem is loaded with the versions of the lock file, which the tests use too.
+locked_versions = File.read(File.expand_path("../Gemfile.lock", __dir__)).scan(/^    (\S+) \(([^)]+)\)$/).to_h
+expected_versions = expected_runtime_dependencies.keys.to_h { |name| [name, locked_versions.fetch(name)] }
+
+def installed_dependency_context(expected_versions)
   roots = Gem.path.dup
-  expected_versions = {
-    "base64" => "0.2.0",
-    "bigdecimal" => "4.1.3",
-    "digest-keccak" => "0.0.7"
-  }
   specs = expected_versions.each_with_object({}) do |(name, version), result|
     result[name] = Gem::Specification.find_all_by_name(name, version).map(&:full_gem_path)
   end
@@ -54,11 +53,9 @@ def installed_dependency_context
       require "rubygems"
       puts JSON.generate(
         "roots" => Gem.path,
-        "specs" => {
-          "base64" => Gem::Specification.find_all_by_name("base64", "0.2.0").map(&:full_gem_path),
-          "bigdecimal" => Gem::Specification.find_all_by_name("bigdecimal", "4.1.3").map(&:full_gem_path),
-          "digest-keccak" => Gem::Specification.find_all_by_name("digest-keccak", "0.0.7").map(&:full_gem_path)
-        }
+        "specs" => #{expected_versions.inspect}.to_h do |name, version|
+          [name, Gem::Specification.find_all_by_name(name, version).map(&:full_gem_path)]
+        end
       )
     RUBY
     output, _error_output, status = Open3.capture3(
@@ -91,7 +88,7 @@ def installed_dependency_context
   [roots, specs]
 end
 
-dependency_roots, dependency_specs = installed_dependency_context
+dependency_roots, dependency_specs = installed_dependency_context(expected_versions)
 missing_dependencies = dependency_specs.select { |_name, paths| paths.empty? }.keys
 unless missing_dependencies.empty?
   raise "Missing installed runtime dependencies: #{missing_dependencies.join(", ")}"
@@ -127,7 +124,8 @@ Dir.mktmpdir("erpc-sdk-gem-") do |directory|
   abort "Sui source SPDX attribution missing" unless sui_source.include?("Apache-2.0 AND BSD-3-Clause")
   abort "Google Timestamp attribution missing" unless sui_source.include?("Copyright 2008 Google Inc.")
   child_code = <<~RUBY
-    gem "bigdecimal", "4.1.3"
+    expected_dependencies = #{expected_versions.inspect}
+    gem "bigdecimal", expected_dependencies.fetch("bigdecimal")
     require "erpc_sdk"
     require "base64"
     require "bigdecimal"
@@ -146,11 +144,6 @@ Dir.mktmpdir("erpc-sdk-gem-") do |directory|
     end
     abort "SDK origin is not the extracted package" unless loaded_origin
     abort "SDK version mismatch" unless ERPC::VERSION == #{ERPC::VERSION.inspect}
-    expected_dependencies = {
-      "base64" => "0.2.0",
-      "bigdecimal" => "4.1.3",
-      "digest-keccak" => "0.0.7"
-    }
     dependency_roots = ENV.fetch("GEM_PATH").split(File::PATH_SEPARATOR).map do |path|
       File.realpath(path)
     rescue Errno::ENOENT
@@ -180,7 +173,7 @@ Dir.mktmpdir("erpc-sdk-gem-") do |directory|
       end
     end
     bigdecimal_spec = Gem.loaded_specs.fetch("bigdecimal")
-    abort "BigDecimal version mismatch" unless BigDecimal::VERSION == "4.1.3"
+    abort "BigDecimal version mismatch" unless BigDecimal::VERSION == expected_dependencies.fetch("bigdecimal")
     abort "BigDecimal must load as the exact MRI ruby gem" unless bigdecimal_spec.platform.to_s == "ruby"
     abort "BigDecimal must not fall back to a default gem" if bigdecimal_spec.respond_to?(:default_gem?) && bigdecimal_spec.default_gem?
     bigdecimal_root = File.realpath(bigdecimal_spec.full_gem_path)

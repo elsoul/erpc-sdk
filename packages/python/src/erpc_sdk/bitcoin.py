@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
+from ._batch import _settled_batch
 from ._documented_rpc_methods import BitcoinExtendedMethods
 from ._service_rpc import require_method
 from .bitcoin_codec import (
@@ -35,7 +36,9 @@ def _pending(
         value = await transport.request(method, params, options, projector=projector)
         return value  # type: ignore[return-value]
 
-    return BitcoinPendingRequest(execute)
+    pending = BitcoinPendingRequest(execute)
+    pending._calls = ({"method": method},)
+    return pending
 
 
 class BitcoinRpcClient(BitcoinExtendedMethods):
@@ -60,7 +63,12 @@ class BitcoinRpcClient(BitcoinExtendedMethods):
     def batch(self, calls: Sequence[RpcBatchCall]) -> BitcoinPendingRequest[list[BitcoinJsonValue]]:
         """Send up to 100 calls in one HTTP request; results keep the call order."""
         batch = tuple(calls)
-        return BitcoinPendingRequest(lambda options: self._transport.batch(batch, options))
+        pending = BitcoinPendingRequest(lambda options: self._transport.batch(batch, options))
+        pending._calls = batch
+        pending._settle = lambda options: _settled_batch(self._transport)(
+            batch, options, settled=True
+        )
+        return pending
 
     def estimate_smart_fee(
         self,

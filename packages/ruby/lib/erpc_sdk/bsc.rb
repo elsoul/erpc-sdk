@@ -10,6 +10,8 @@ module ERPC
   BSC_RPC_METHODS = BscRpc::METHOD_RESULTS.keys.freeze
 
   class BscClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

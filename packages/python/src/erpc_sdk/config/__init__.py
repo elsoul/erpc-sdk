@@ -34,6 +34,7 @@ from ._endpoints import (
     normalize_endpoint,
     websocket_url,
 )
+from ._endpoints import _checked_headers as _checked_headers
 
 __all__ = [
     "DEFAULT_ACCOUNT_ENDPOINT",

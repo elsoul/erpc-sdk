@@ -170,11 +170,19 @@ Mismatched routing or ambiguous rounding is rejected with
 to resolve the mismatch. These observations do not establish that all current
 live quotes work or that any route settles.
 
+The local Ethereum EURC path currently accepts only a source swap that starts
+with `0x3f0bde25`, the function of the router in the reviewed response. The
+provider chooses the router, so a fresh public quote can still return
+`BRIDGE_LOCAL_PLAN_INVALID` when that router has another function.
+
 The local Solana EURC path currently accepts only the reviewed Whirlpool and
 Raydium account frames. A fresh public quote can still return
 `BRIDGE_LOCAL_PLAN_INVALID` when on-chain tick-array accounts move outside the
 reviewed tuple; retry alone is not guaranteed to resolve that bounded route
 limitation. Public probes are read-only and do not sign, submit, or move funds.
+
+On 2026-12-24, both EURC paths refused every quote that was tried, for these two
+reasons. Both USDC paths built an unsigned transaction.
 
 ## Quote
 
@@ -347,6 +355,19 @@ direct-USDC preparation cases, and a quote-bound Raydium CLMM plan whose
 populated-ALT local transaction is 860 bytes; its separate valid empty-ALT
 variant is rejected at the 1232-byte boundary. Its
 contract and digest projection are defined in [bridge-local-spec.md](./bridge-local-spec.md).
+
+The [check cases](./fixtures/mayan-swift-v2-check-cases.json) are for the checks of the
+bridge that the two fixtures above do not reach: when one of these checks goes away, a case
+gets another answer. A case takes the documents of a base, which pass as they are — the
+settings, the request, the signed quote, and the answers of the servers — and replaces
+parts of their text. It names the answer of the client, which is `success` or an error
+code, and the number of requests that the client sends before it. Most limits have two
+cases: the last value inside it passes, and the next one is refused. The tests of all
+five packages run every case; Go and Rust leave out the `untyped` ones, because their
+types cannot hold such a value. [`generate-bridge-check-cases.mjs`](./generate-bridge-check-cases.mjs)
+writes the file from the two fixtures above and from the changes in `bridge-check-cases/`.
+A new check of the bridge needs a case there. The parity capture does not include these
+cases.
 
 The new USDC evidence packet is
 [`evidence/mayan-swift-v2-usdc-2026-09-17.json`](./evidence/mayan-swift-v2-usdc-2026-09-17.json).

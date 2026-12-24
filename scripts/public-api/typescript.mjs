@@ -1,8 +1,8 @@
 // Prints the public API of a TypeScript package, one item per line.
 //
-// The types come from the built `dist/index.d.ts`, which holds what a user's compiler
-// sees and not how the sources are split. The values and the shape of the clients come
-// from the built module.
+// The types come from the built `dist/index.d.cts`, which holds what a user's compiler
+// sees and not how the sources are split. `index.d.ts` only exports them again. The values
+// and the shape of the clients come from the built module.
 //
 //   node scripts/public-api/typescript.mjs packages/typescript
 
@@ -22,8 +22,12 @@ const fail = (message) => {
 if (!['packages/typescript', 'packages/typescript-swqos'].includes(packageDirectory)) {
   fail('Name the package: packages/typescript or packages/typescript-swqos.')
 }
-const declarationFile = join(root, packageDirectory, 'dist/index.d.ts')
+const dist = join(root, packageDirectory, 'dist')
+const declarationFile = join(dist, 'index.d.cts')
 if (!existsSync(declarationFile)) fail(`${declarationFile} is missing. Build the package first.`)
+if (readFileSync(join(dist, 'index.d.ts'), 'utf8') !== "export * from './index.cjs'\n") {
+  fail('index.d.ts does not export the declarations of index.d.cts.')
+}
 
 /**
  * A weekly job rewrites the catalogs. Their names are public API, their content is not:
@@ -33,7 +37,7 @@ const CATALOG_DATA = /^(TOKEN_(CATALOG|CHAIN_IDS|ASSETS|DEPLOYMENTS|ALIASES|RANK
 
 const lines = new Set()
 const source = ts.createSourceFile(
-  'index.d.ts',
+  'index.d.cts',
   readFileSync(declarationFile, 'utf8'),
   ts.ScriptTarget.Latest,
   true,
@@ -64,10 +68,10 @@ for (const statement of source.statements) {
     const name = statement.name.text
     declarations.set(name, [...(declarations.get(name) ?? []), statement])
   } else if (!ts.isImportDeclaration(statement)) {
-    fail(`index.d.ts holds a statement this script does not know: ${statement.getText()}`)
+    fail(`index.d.cts holds a statement this script does not know: ${statement.getText()}`)
   }
 }
-if (exported.size === 0) fail('index.d.ts exports nothing.')
+if (exported.size === 0) fail('index.d.cts exports nothing.')
 
 /** The name a user writes for each declaration. */
 const paths = new Map()
@@ -235,14 +239,14 @@ const printDeclaration = (path, node, order) => {
       printList(path, node.type) || lines.add(`${path}: const ${text(node.type ?? node.initializer)}`)
     }
   } else {
-    fail(`index.d.ts holds a declaration this script does not know: ${node.getText()}`)
+    fail(`index.d.cts holds a declaration this script does not know: ${node.getText()}`)
   }
 }
 
 for (let index = 0; index < pending.length; index += 1) {
   const local = pending[index]
   const nodes = declarations.get(local)
-  if (!nodes) fail(`index.d.ts exports ${local} and does not declare it.`)
+  if (!nodes) fail(`index.d.cts exports ${local} and does not declare it.`)
   nodes.forEach((node, position) =>
     printDeclaration(
       paths.get(local), node, nodes.length > 1 ? ` [overload ${position + 1}]` : '',

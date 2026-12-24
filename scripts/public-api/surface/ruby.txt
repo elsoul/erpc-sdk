@@ -337,6 +337,7 @@ ERPC::AvalancheRpcNamespace#debug_trace_block_by_number(block, options = nil)
 ERPC::AvalancheRpcNamespace#debug_trace_call(transaction, block, options = nil)
 ERPC::AvalancheRpcNamespace#debug_trace_transaction(hash, options = nil)
 ERPC::AvalancheRpcNamespace#endpoint
+ERPC::AvalancheRpcNamespace#inspect
 ERPC::AvalancheRpcNamespace#raw(method, params = nil, decoder: nil)
 ERPC::AvalancheRpcNamespace#request(method, params = nil, decoder: nil)
 ERPC::AvalancheRpcNamespace.new(transport)
@@ -867,6 +868,7 @@ ERPC::Client#swap
 ERPC::Client#tron
 ERPC::Client#usage
 ERPC::Client.new -> ERPC::Client
+ERPC::Client.new(*config, **options)
 ERPC::Client.new(config, http_adapter: nil, websocket_factory: nil)
 ERPC::Client.new.account -> ERPC::AccountClient
 ERPC::Client.new.arbitrum -> ERPC::ArbitrumClient
@@ -1910,6 +1912,7 @@ ERPC::EthereumRpcNamespace#debug_trace_call(transaction, block, options = nil)
 ERPC::EthereumRpcNamespace#debug_trace_call_many(bundles, simulation_context = nil, options = nil)
 ERPC::EthereumRpcNamespace#debug_trace_transaction(hash, options = nil)
 ERPC::EthereumRpcNamespace#endpoint
+ERPC::EthereumRpcNamespace#inspect
 ERPC::EthereumRpcNamespace#raw(method, params = nil, decoder: nil)
 ERPC::EthereumRpcNamespace#request(method, params = nil, decoder: nil)
 ERPC::EthereumRpcNamespace#trace_block(block)
@@ -3172,8 +3175,10 @@ ERPC::NearWaitUntil::VALUES includes "INCLUDED_FINAL"
 ERPC::NearWaitUntil::VALUES includes "NONE"
 ERPC::NearWaitUntil::VALUES: Array
 ERPC::NetHttpAdapter class
+ERPC::NetHttpAdapter#close
 ERPC::NetHttpAdapter#request(headers:, method:, url:, body: nil, timeout: 30.0)
 ERPC::NetHttpAdapter#request_stream(body:, headers:, method:, url:, timeout: 30.0)
+ERPC::NetHttpAdapter.new(keep_open: [])
 ERPC::NormalizedRoute < Struct
 ERPC::NormalizedRoute class
 ERPC::NormalizedRoute#capability
@@ -3386,10 +3391,15 @@ ERPC::POLYGON_RPC_METHODS includes "web3_clientVersion"
 ERPC::POLYGON_RPC_METHODS includes "web3_sha3"
 ERPC::POLYGON_RPC_METHODS: Array
 ERPC::PendingRpcBatchRequest class
+ERPC::PendingRpcBatchRequest#inspect
 ERPC::PendingRpcBatchRequest#send
+ERPC::PendingRpcBatchRequest#send_settled
+ERPC::PendingRpcBatchRequest#to_s
 ERPC::PendingRpcBatchRequest.new(transport, calls)
 ERPC::PendingRpcRequest class
+ERPC::PendingRpcRequest#inspect
 ERPC::PendingRpcRequest#send
+ERPC::PendingRpcRequest#to_s
 ERPC::PendingRpcRequest.new(transport, method, params, decoder)
 ERPC::Polygon module
 ERPC::Polygon.create_client(transport)
@@ -3611,6 +3621,7 @@ ERPC::RpcEndpointConfig.new(http_url:, headers: {}, websocket_url: nil)
 ERPC::RpcNamespace class
 ERPC::RpcNamespace#batch(calls)
 ERPC::RpcNamespace#endpoint
+ERPC::RpcNamespace#inspect
 ERPC::RpcNamespace#raw(method, params = nil, decoder: nil)
 ERPC::RpcNamespace#request(method, params = nil, decoder: nil)
 ERPC::RpcNamespace.new(transport, methods, parameter_mode:, batch_policy: :any, method_prefix: nil)
@@ -3790,9 +3801,14 @@ ERPC::SolanaSubscriptions class
 ERPC::SolanaSubscriptions#account_subscribe(address, options = nil, listener: nil, &block)
 ERPC::SolanaSubscriptions#close
 ERPC::SolanaSubscriptions#endpoint
+ERPC::SolanaSubscriptions#logs_subscribe(filter, options = nil, listener: nil, &block)
 ERPC::SolanaSubscriptions#on_notification(listener = nil, &block)
+ERPC::SolanaSubscriptions#program_subscribe(program, options = nil, listener: nil, &block)
 ERPC::SolanaSubscriptions#raw(method, params = nil)
 ERPC::SolanaSubscriptions#raw_subscribe(subscribe_method, params, unsubscribe_method, listener: nil, &block)
+ERPC::SolanaSubscriptions#root_subscribe(listener: nil, &block)
+ERPC::SolanaSubscriptions#signature_subscribe(signature, options = nil, listener: nil, &block)
+ERPC::SolanaSubscriptions#slot_subscribe(listener: nil, &block)
 ERPC::SolanaSubscriptions#transaction_subscribe(filter, options = nil, listener: nil, &block)
 ERPC::SolanaSubscriptions.new(transport)
 ERPC::Soneium module
@@ -4942,6 +4958,7 @@ ERPC::TimeoutError < ERPC::Error
 ERPC::TimeoutError < ERPC::TransportError
 ERPC::TimeoutError < StandardError
 ERPC::TimeoutError class
+ERPC::TimeoutError#http_status
 ERPC::TimeoutError#reason
 ERPC::TimeoutError#reason is nil for Net::OpenTimeout: "ERPC request timed out after 30.0 seconds"
 ERPC::TimeoutError#reason is nil for Net::ReadTimeout: "ERPC request timed out after 30.0 seconds"
@@ -5081,6 +5098,7 @@ ERPC::Tokens::Solana: Hash
 ERPC::TransportError < ERPC::Error
 ERPC::TransportError < StandardError
 ERPC::TransportError class
+ERPC::TransportError#http_status
 ERPC::TransportError#reason
 ERPC::TransportError#reason is "closed" for EOFError: "Unable to reach ERPC: the connection was closed before the answer was complete"
 ERPC::TransportError#reason is "closed" for Errno::ECONNRESET: "Unable to reach ERPC: the connection was closed before the answer was complete"
@@ -5096,7 +5114,7 @@ ERPC::TransportError#reason is nil for Net::HTTPBadResponse: "Unable to reach ER
 ERPC::TransportError#reason is nil for Net::HTTPHeaderSyntaxError: "Unable to reach ERPC"
 ERPC::TransportError#reason is nil for Net::ProtocolError: "Unable to reach ERPC"
 ERPC::TransportError#reason is nil for Zlib::Error: "Unable to reach ERPC"
-ERPC::TransportError.new(message = nil, reason: nil)
+ERPC::TransportError.new(message = nil, http_status: nil, reason: nil)
 ERPC::Tron module
 ERPC::Tron.create_client(transport, http_transport = nil)
 ERPC::TronClient class
@@ -5262,6 +5280,7 @@ require "erpc_sdk/errors"
 require "erpc_sdk/evm_transport"
 require "erpc_sdk/exact_json"
 require "erpc_sdk/failure"
+require "erpc_sdk/http_connections"
 require "erpc_sdk/hyperliquid"
 require "erpc_sdk/kaia"
 require "erpc_sdk/monad"

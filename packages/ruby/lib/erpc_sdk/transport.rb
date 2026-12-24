@@ -8,6 +8,11 @@ require "thread"
 require "uri"
 require "zlib"
 
+require_relative "http_connections"
+require_relative "internal/lock"
+require_relative "internal/request_headers"
+require_relative "internal/time_limit"
+
 module ERPC
   # `headers` is optional: without it an HttpError has no `retry_after`.
   HttpResponse = Struct.new(:status, :body, :headers, keyword_init: true)
@@ -28,14 +33,20 @@ module ERPC
     # Without the last two options Net::HTTP sends a GET that failed a second
     # time, and returns an answer that is cut as if it were complete.
     def start(uri, timeout, &block)
-      Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
-                      read_timeout: timeout, write_timeout: timeout, max_retries: 0, ignore_eof: false, &block)
+      TimeLimit.run(nil) do
+        Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
+                        read_timeout: timeout, write_timeout: timeout, max_retries: 0, ignore_eof: false, &block)
+      end
     end
 
-    # Yields the pieces of the body and returns the answer.
-    def run(uri, request, timeout, &block)
+    # Yields the pieces of the body and returns the answer. The connection comes from
+    # `connections.start`. Without it, a new one serves this request alone.
+    def run(uri, request, timeout, connections = self, &block)
       answer = nil
-      start(uri, timeout) { |http| http.request(request) { |received| read(answer = received, &block) } }
+      connections.start(uri, timeout) do |http|
+        http.request(request) { |received| read(answer = received, &block) }
+        true
+      end
       answer
     rescue *HTTP_LIBRARY_ERRORS
       # A refusal is reported by its status, even if its text is cut.
@@ -60,12 +71,26 @@ module ERPC
   end
   private_constant :Exchange
 
+  # Opens a connection for each call. Only those to the scheme, host and port of a URL in
+  # `keep_open` stay open for later calls. A client names the hosts of ERPC there. Name your
+  # own node only if it keeps idle connections for more than 30 seconds: when it closes one in
+  # the moment of a call, the call fails with the reason `closed`, and is not sent again.
   class NetHttpAdapter
+    def initialize(keep_open: [])
+      @erpc_connections = HttpConnections.new(keep_open)
+    end
+
+    # Closes the idle connections. Later calls still work, and keep none.
+    def close
+      @erpc_connections&.close
+      nil
+    end
+
     def request(method:, url:, headers:, body: nil, timeout: DEFAULT_TIMEOUT)
       uri = URI.parse(url)
       request = build_request(method, uri, headers, body)
       text = String.new(encoding: Encoding::BINARY)
-      answer = Exchange.run(uri, request, timeout) { |piece| text << piece }
+      answer = Exchange.run(uri, request, timeout, erpc_connections) { |piece| text << piece }
       HttpResponse.new(status: answer.code.to_i, body: text, headers: answer.to_hash)
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
@@ -76,22 +101,31 @@ module ERPC
     # Execute a POST and yield the HTTP status plus an incremental body
     # enumerator while Net::HTTP still owns the open response. Consumers must
     # drain the enumerator inside the block; returning from the block closes
-    # the response and connection. This capability is intentionally additive;
+    # the response, and the connection too unless it is kept and the body was
+    # read to its end. This capability is intentionally additive;
     # request retains its released behavior.
     def request_stream(method:, url:, headers:, body:, timeout: DEFAULT_TIMEOUT)
       raise ArgumentError, "request_stream requires a block" unless block_given?
 
       uri = URI.parse(url)
       request = build_request(method, uri, headers, body)
-      result = nil
-      Exchange.start(uri, timeout) do |http|
+      result = refusal = nil
+      erpc_connections.start(uri, timeout) do |http|
+        complete = false
         http.request(request) do |response|
           chunks = Enumerator.new do |yielder|
             Exchange.read(response) { |chunk| yielder << chunk }
+            complete = true
           end
           result = yield(response.code.to_i, chunks, response.to_hash)
+        rescue StandardError => refusal
+          # Net::HTTP closes the connection when an error leaves this block.
+          raise unless complete
         end
+        complete
       end
+      raise refusal if refusal
+
       result
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
       raise TimeoutError, timeout, cause: nil
@@ -100,6 +134,11 @@ module ERPC
     end
 
     private
+
+    # A subclass may have an `initialize` that does not call this one, and `connections` of its own.
+    def erpc_connections
+      @erpc_connections || Exchange
+    end
 
     # Net::HTTP quotes a header value it refuses in its error message.
     def build_request(method, uri, headers, body)
@@ -114,6 +153,8 @@ module ERPC
   # JSON-RPC batches for a transport that has `max_batch_size` and the private
   # methods `ensure_configured`, `rpc_call`, `post`, `unwrap` and `raise_rpc`.
   module JsonRpcBatch
+    # The error of one call is raised, or given to the block, whose value then
+    # takes the place of the result of that call.
     def batch(calls)
       return [] if calls.empty?
       if calls.length > max_batch_size
@@ -153,6 +194,10 @@ module ERPC
         raise InvalidResponseError, "ERPC omitted a batch response" unless item
 
         unwrap(item, request["id"])
+      rescue Error => error
+        raise unless block_given?
+
+        yield error
       end
       raise InvalidResponseError, "ERPC returned an unexpected batch response id" unless by_id.empty?
 
@@ -188,7 +233,7 @@ module ERPC
       @unavailable_namespace = unavailable_namespace
       @public_endpoint = public_form(endpoint)
       @next_id = 0
-      @id_mutex = Mutex.new
+      @id_mutex = Lock.new
     end
 
     def endpoint
@@ -219,6 +264,11 @@ module ERPC
       raise NotConfiguredError, @unavailable_namespace
     end
 
+    # Whether a request has an RPC key of ERPC.
+    def rpc_key?
+      !@direct
+    end
+
     def next_id
       @id_mutex.synchronize { @next_id += 1 }
     end
@@ -244,7 +294,7 @@ module ERPC
         body: JSON.generate(body),
         timeout: @timeout
       )
-      raise Failure.answer(response, @redactions) unless response.status.between?(200, 299)
+      raise Failure.answer(response, @redactions, rpc_key: rpc_key?) unless response.status.between?(200, 299)
 
       yield response.body if block_given?
       decode(response.body)
@@ -260,7 +310,8 @@ module ERPC
       unless response.is_a?(Hash) && response["id"] == expected_id
         raise InvalidResponseError, "ERPC returned an unexpected response id"
       end
-      raise_rpc(response["error"]) if response.key?("error")
+      # Some nodes write a null error beside a result.
+      raise_rpc(response["error"]) unless response["error"].nil?
       raise InvalidResponseError, "ERPC returned an invalid response" unless response.key?("result")
 
       response["result"]
@@ -276,11 +327,7 @@ module ERPC
     end
 
     def protocol_headers
-      headers = @headers.dup
-      if @direct
-        headers.delete_if { |name, _| %w[accept content-type].include?(name.to_s.downcase) }
-      end
-      headers.merge("accept" => "application/json", "content-type" => "application/json")
+      RequestHeaders.merge(@headers, "accept" => "application/json", "content-type" => "application/json")
     end
   end
 
@@ -308,7 +355,9 @@ module ERPC
       response = @adapter.request(
         method: :get,
         url: url(path, query),
-        headers: @headers.merge("authorization" => "Bearer #{@credential}", "accept" => "application/json"),
+        headers: RequestHeaders.merge(
+          @headers, "authorization" => "Bearer #{@credential}", "accept" => "application/json"
+        ),
         timeout: @timeout
       )
       unless response.status.between?(200, 299)

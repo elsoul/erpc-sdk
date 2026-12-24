@@ -50,7 +50,7 @@ impl ErpcCloudClientConfig {
         }
     }
 
-    /// Overrides the Cloud API endpoint.
+    /// Overrides the Cloud API endpoint. The client sends the access token to this URL.
     #[must_use]
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
@@ -109,7 +109,9 @@ impl ErpcCloudClient {
         let access_token = access_token.trim().to_owned();
         if access_token.is_empty() {
             return Err(ErpcError::Config(
-                "access_token must not be empty".to_owned(),
+                "access_token must not be empty; create an API key at \
+                 https://dashboard.erpc.global/en/user/settings/api-keys"
+                    .to_owned(),
             ));
         }
         if timeout.is_zero() {

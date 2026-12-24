@@ -6,6 +6,7 @@ use erpc_sdk::{
     ErpcClient, ErpcClientConfig, ErpcCloudClient, ErpcCloudClientConfig, ErpcError,
     MonthlyApiKeyUsageParams, RpcEndpointConfig,
 };
+use futures_util::future::join_all;
 use serde_json::Value;
 use tokio_tungstenite::accept_async;
 
@@ -157,4 +158,23 @@ async fn a_subscription_without_an_answer_may_take_the_time_limit_of_the_client(
         matches!(error, Some(ErpcError::Timeout { timeout_ms: 500 })),
         "{error:?}"
     );
+}
+
+/// Only one of them at a time opens a connection.
+#[tokio::test]
+async fn calls_that_wait_for_a_connection_together_have_the_same_time_limit() {
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let config = ErpcClientConfig::new("test-secret")
+        .with_endpoint(format!("http://{}", silent.local_addr().unwrap()))
+        .with_timeout(Duration::from_secs(1));
+    let client = ErpcClient::new(config).unwrap();
+    let calls = join_all((0..4).map(|_| client.solana.subscriptions.slot_subscribe()));
+    let ended = tokio::time::timeout(Duration::from_millis(1500), calls).await;
+    for call in ended.expect("each call waited for the one before") {
+        let error = call.err();
+        assert!(
+            matches!(error, Some(ErpcError::Timeout { timeout_ms: 1000 })),
+            "{error:?}"
+        );
+    }
 }

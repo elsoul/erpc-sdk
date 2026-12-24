@@ -1,10 +1,13 @@
-use std::sync::Arc;
+use std::{fmt, iter::once, sync::Arc};
 
 use serde_json::Value;
 
 use crate::{
-    RequestOptions, Result, config::origin, documented::documented_rpc_client,
-    rpc::HttpJsonRpcTransport, service::ServiceParams,
+    RequestOptions, Result,
+    config::origin,
+    documented::documented_rpc_client,
+    rpc::{HttpJsonRpcTransport, print_unsent},
+    service::ServiceParams,
 };
 
 pub use crate::generated::documented_rpc_methods::TRON_RPC_METHODS;
@@ -107,6 +110,7 @@ tron_http_client! {
 }
 
 /// An inert TRON HTTP call. Network I/O begins only when `send` is awaited.
+#[must_use = "nothing is sent until you call `send`"]
 pub struct PendingTronHttpRequest {
     http: Arc<HttpJsonRpcTransport>,
     path: &'static str,
@@ -122,5 +126,11 @@ impl PendingTronHttpRequest {
     /// Sends with cancellation options.
     pub async fn send_with(self, options: RequestOptions) -> Result<Value> {
         self.http.post_path(self.path, &self.body, &options).await
+    }
+}
+
+impl fmt::Debug for PendingTronHttpRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        print_unsent(formatter, "PendingTronHttpRequest", once(self.path))
     }
 }

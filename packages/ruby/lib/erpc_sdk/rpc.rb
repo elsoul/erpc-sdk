@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require_relative "internal/name_hints"
+require_relative "rpc/requests"
+
 module ERPC
   SOLANA_RPC_METHODS = [
     "getAccountInfo",
@@ -236,30 +239,6 @@ module ERPC
   ].freeze
   private_constant :HEAVY_SOLANA_METHODS
 
-  class PendingRpcRequest
-    def initialize(transport, method, params, decoder)
-      @transport = transport
-      @method = method
-      @params = params
-      @decoder = decoder
-    end
-
-    def send
-      @decoder.call(@transport.request(@method, @params))
-    end
-  end
-
-  class PendingRpcBatchRequest
-    def initialize(transport, calls)
-      @transport = transport
-      @calls = calls.map(&:dup).freeze
-    end
-
-    def send
-      @transport.batch(@calls)
-    end
-  end
-
   class RpcNamespace
     def initialize(transport, methods, parameter_mode:, batch_policy: :any, method_prefix: nil)
       @transport = transport
@@ -274,12 +253,15 @@ module ERPC
       @transport.endpoint
     end
 
-    def request(method, params = nil, decoder: nil)
-      unless @wire_methods.key?(method)
-        raise ConfigError, "#{method.inspect} is not in this namespace; use raw for forward-compatible methods"
-      end
+    # Without the table of the methods, and without the path of the endpoint, which may hold a secret.
+    def inspect
+      "#<#{self.class} endpoint=#{URLs.origin(endpoint).inspect}>"
+    end
 
-      PendingRpcRequest.new(@transport, @wire_methods.fetch(method), params, decoder || ->(value) { value })
+    # Calls a method of this namespace by its wire name or its Ruby name.
+    def request(method, params = nil, decoder: nil)
+      wire = wire_name(method) || raise(unknown_method(method))
+      PendingRpcRequest.new(@transport, wire, params, decoder || ->(value) { value })
     end
 
     def raw(method, params = nil, decoder: nil)
@@ -289,11 +271,15 @@ module ERPC
     end
 
     def batch(calls)
+      if calls in nil | String | Symbol | UnsentRequest
+        raise ArgumentError, "write a batch as an array, as in [{ method: \"getSlot\", params: [] }], not as #{calls.class}"
+      end
       if @batch_policy == :unsupported && !calls.empty?
         raise BatchPolicyError, "This RPC namespace does not support batching"
       end
+      wire_calls = calls.map { |call| wire_call(call) }
       if @batch_policy == :solana_standard
-        methods = calls.map { |call| call[:method] || call["method"] }
+        methods = wire_calls.map { |call| call[:method] || call["method"] }
         has_heavy = methods.any? { |method| HEAVY_SOLANA_METHODS.include?(method) }
         has_standard = methods.any? { |method| !HEAVY_SOLANA_METHODS.include?(method) }
         if has_heavy && has_standard
@@ -301,11 +287,6 @@ module ERPC
         end
       end
 
-      wire_calls = if @wire_methods.any? { |method, wire| method != wire }
-                     calls.map { |call| wire_call(call) }
-                   else
-                     calls
-                   end
       PendingRpcBatchRequest.new(@transport, wire_calls)
     end
 
@@ -314,7 +295,12 @@ module ERPC
 
       string_name = name.to_s
       method = @wire_methods.key?(string_name) ? string_name : snake_case_names[string_name]
-      return super unless method
+      unless method
+        near = near_names(string_name)
+        return super if near.empty?
+
+        NameHints.no_method(self, name, arguments, near)
+      end
 
       params = if @parameter_mode == :positional
                  arguments
@@ -335,16 +321,37 @@ module ERPC
 
     private
 
+    # A name that is not in this namespace is sent as it is, but not where the wire names have a
+    # prefix that the caller leaves out.
     def wire_call(call)
-      method = call[:method] || call["method"]
-      unless @wire_methods.key?(method)
-        raise ConfigError, "#{method.inspect} is not in this namespace; use raw for forward-compatible methods"
+      # Any other object may be a call, also one that does not answer `respond_to?`.
+      if call in nil | String | Symbol | Array | UnsentRequest
+        raise ArgumentError, "write each call of a batch as { method: \"getSlot\", params: [] }, not as #{call.class}"
       end
+      return call unless call.is_a?(Hash)
 
-      mapped = { method: @wire_methods.fetch(method) }
-      mapped[:params] = call[:params] if call.key?(:params)
-      mapped[:params] = call["params"] if call.key?("params")
-      mapped
+      method = call[:method] || call["method"]
+      wire = wire_name(method)
+      raise unknown_method(method) if wire.nil? && @wire_methods.any? { |name, sent| name != sent }
+
+      wire.nil? || wire == method ? call : call.merge(method: wire)
+    end
+
+    # "getSlot" for "getSlot" and for "get_slot". Bitcoin writes a name as one word:
+    # "getblockcount" for "get_block_count".
+    def wire_name(name)
+      name = name.to_s
+      @wire_methods[name] || @wire_methods[snake_case_names[name]] || @wire_methods[name.delete("_")]
+    end
+
+    def unknown_method(name)
+      message = "#{name.inspect} is not in this namespace; use raw for forward-compatible methods"
+      ConfigError.new(message + NameHints.text(near_names(name.to_s)))
+    end
+
+    # In the form of the wrong name: wire names for "getSlto" and Ruby names for "get_slto".
+    def near_names(name)
+      NameHints.near(name, name.match?(/[A-Z]/) ? @wire_methods.keys : snake_case_names.keys)
     end
 
     # A client has about 30 namespaces and a program calls a few of them, so each

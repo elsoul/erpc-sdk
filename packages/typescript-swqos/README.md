@@ -106,13 +106,12 @@ import { createErpcClient } from '@elsoul/erpc-sdk'
 import { Swqos, SwqosIdentity, swqosConfirm } from '@elsoul/erpc-sdk-swqos'
 
 // The bytes of a transaction you signed elsewhere, here as base64.
-for (const name of ['SWQOS_SIGNED_TRANSACTION', 'ERPC_API_KEY']) {
-  if (!process.env[name]) {
-    console.error(`Set ${name} first; see the text above this example.`)
-    process.exit(1)
-  }
+const { SWQOS_SIGNED_TRANSACTION, ERPC_API_KEY } = process.env
+if (!SWQOS_SIGNED_TRANSACTION || !ERPC_API_KEY) {
+  console.error('Set SWQOS_SIGNED_TRANSACTION and ERPC_API_KEY first; see the text above.')
+  process.exit(1)
 }
-const signedTransaction = Buffer.from(process.env.SWQOS_SIGNED_TRANSACTION, 'base64')
+const signedTransaction = Buffer.from(SWQOS_SIGNED_TRANSACTION, 'base64')
 
 const swqos = await Swqos.connect({
   identity: SwqosIdentity.fromFile('~/.config/solana/erpc-swqos-identity.json'),
@@ -124,7 +123,7 @@ try {
   await sent.acknowledged() // whoever answered the connection received every byte
   console.log('acknowledged')
 
-  const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY })
+  const erpc = createErpcClient({ apiKey: ERPC_API_KEY })
   try {
     const landing = await swqosConfirm(erpc.solana, sent)
     console.log(landing) // switch on landing.kind, as below

@@ -116,11 +116,11 @@ async def _fetch_source_rpc(
     runtime: LocalRuntime,
     options: RequestOptions,
 ) -> _SourceRpcResult:
-    endpoint = _rpc_endpoint(runtime, route)
     result: _SourceRpcResult | None = None
     failure_code: BridgeErrorCode | None = None
     failure_status: int | None = None
     try:
+        endpoint = _rpc_endpoint(runtime, route)
         if route.source_chain_id == ETHEREUM_CHAIN_ID:
             chain_id = await _rpc_call(runtime, endpoint, "eth_chainId", [], options)
             if not isinstance(chain_id, str) or chain_id.lower() != "0x1":

@@ -8,28 +8,32 @@ use super::{
 };
 
 impl ErpcClientConfig {
-    /// Overrides the JSON-RPC endpoint.
+    /// Overrides the ERPC endpoint of Solana, Ethereum, and Bitcoin. The client sends the API key
+    /// to this URL: for your own node, use [`with_solana_rpc`](Self::with_solana_rpc),
+    /// [`with_ethereum_rpc`](Self::with_ethereum_rpc), or
+    /// [`with_bitcoin_rpc`](Self::with_bitcoin_rpc).
     #[must_use]
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self
     }
 
-    /// Overrides the Avalanche endpoint.
+    /// Overrides the Avalanche endpoint. The client sends the API key to this URL: for your own
+    /// C-Chain node, use [`with_avalanche_rpc`](Self::with_avalanche_rpc).
     #[must_use]
     pub fn with_avalanche_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.avalanche_endpoint = endpoint.into();
         self
     }
 
-    /// Overrides the account endpoint.
+    /// Overrides the account endpoint. The client sends the API key to this URL.
     #[must_use]
     pub fn with_account_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.account_endpoint = endpoint.into();
         self
     }
 
-    /// Overrides the user endpoint.
+    /// Overrides the user endpoint. The client sends the API key to this URL.
     #[must_use]
     pub fn with_user_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.user_endpoint = endpoint.into();
@@ -84,7 +88,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Base JSON-RPC endpoint.
+    /// Overrides the hosted Base JSON-RPC endpoint. The client sends the API key to this URL: for
+    /// your own node, use [`with_base_rpc`](Self::with_base_rpc).
     #[must_use]
     pub fn with_base_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.base_endpoint = endpoint.into();
@@ -98,7 +103,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Arbitrum One JSON-RPC endpoint.
+    /// Overrides the hosted Arbitrum One JSON-RPC endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_arbitrum_rpc`](Self::with_arbitrum_rpc).
     #[must_use]
     pub fn with_arbitrum_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.arbitrum_endpoint = endpoint.into();
@@ -112,7 +118,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Polygon `PoS` mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Polygon `PoS` mainnet JSON-RPC endpoint. The client sends the API key
+    /// to this URL: for your own node, use [`with_polygon_rpc`](Self::with_polygon_rpc).
     #[must_use]
     pub fn with_polygon_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.polygon_endpoint = endpoint.into();
@@ -126,7 +133,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted BNB Smart Chain mainnet JSON-RPC endpoint.
+    /// Overrides the hosted BNB Smart Chain mainnet JSON-RPC endpoint. The client sends the API
+    /// key to this URL: for your own node, use [`with_bsc_rpc`](Self::with_bsc_rpc).
     #[must_use]
     pub fn with_bsc_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.bsc_endpoint = endpoint.into();
@@ -140,7 +148,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted OP Mainnet JSON-RPC endpoint.
+    /// Overrides the hosted OP Mainnet JSON-RPC endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_optimism_rpc`](Self::with_optimism_rpc).
     #[must_use]
     pub fn with_optimism_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.optimism_endpoint = endpoint.into();
@@ -154,7 +163,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Kaia mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Kaia mainnet JSON-RPC endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_kaia_rpc`](Self::with_kaia_rpc).
     #[must_use]
     pub fn with_kaia_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.kaia_endpoint = endpoint.into();
@@ -168,7 +178,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Soneium mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Soneium mainnet JSON-RPC endpoint. The client sends the API key to
+    /// this URL: for your own node, use [`with_soneium_rpc`](Self::with_soneium_rpc).
     #[must_use]
     pub fn with_soneium_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.soneium_endpoint = endpoint.into();
@@ -182,7 +193,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Monad mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Monad mainnet JSON-RPC endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_monad_rpc`](Self::with_monad_rpc).
     #[must_use]
     pub fn with_monad_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.monad_endpoint = endpoint.into();
@@ -196,7 +208,9 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Hyperliquid `HyperEVM` mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Hyperliquid `HyperEVM` mainnet JSON-RPC endpoint. The client sends the
+    /// API key to this URL: for your own node, use
+    /// [`with_hyperliquid_rpc`](Self::with_hyperliquid_rpc).
     #[must_use]
     pub fn with_hyperliquid_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.hyperliquid_endpoint = endpoint.into();
@@ -210,7 +224,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Arc mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Arc mainnet JSON-RPC endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_arc_rpc`](Self::with_arc_rpc).
     #[must_use]
     pub fn with_arc_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.arc_endpoint = endpoint.into();
@@ -224,7 +239,9 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Robinhood Chain Public Mainnet JSON-RPC endpoint.
+    /// Overrides the hosted Robinhood Chain Public Mainnet JSON-RPC endpoint. The client sends the
+    /// API key to this URL: for your own node, use
+    /// [`with_robinhood_rpc`](Self::with_robinhood_rpc).
     #[must_use]
     pub fn with_robinhood_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.robinhood_endpoint = endpoint.into();
@@ -238,7 +255,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted NEAR endpoint.
+    /// Overrides the hosted NEAR endpoint. The client sends the API key to this URL: for your own
+    /// node, use [`with_near_rpc`](Self::with_near_rpc).
     #[must_use]
     pub fn with_near_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.near_endpoint = endpoint.into();
@@ -252,7 +270,9 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted TRON endpoint.
+    /// Overrides the hosted TRON endpoint. The client sends the API key to this URL: for your own
+    /// node, use [`with_tron_rpc`](Self::with_tron_rpc) and
+    /// [`with_tron_http`](Self::with_tron_http).
     #[must_use]
     pub fn with_tron_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.tron_endpoint = endpoint.into();
@@ -274,7 +294,8 @@ impl ErpcClientConfig {
         self
     }
 
-    /// Overrides the hosted Sui binary gRPC-Web endpoint.
+    /// Overrides the hosted Sui binary gRPC-Web endpoint. The client sends the API key to this
+    /// URL: for your own node, use [`with_sui_grpc_web`](Self::with_sui_grpc_web).
     #[must_use]
     pub fn with_sui_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.sui_endpoint = endpoint.into();

@@ -1,5 +1,5 @@
-// The arguments of `node scripts/verify-release.mjs` without a mode: the tag, the scope and the
-// expected version.
+// The arguments of `node scripts/verify-release.mjs` without a mode: the scope and the expected
+// version.
 
 import { fail, requireStableVersion, STABLE_VERSION } from './checks.mjs'
 import { RELEASE_SCOPES } from './constants.mjs'
@@ -12,15 +12,11 @@ const takeOptionValue = (arguments_, index, option) => {
   return value
 }
 
-/**
- * Parse the verifier's deliberately small CLI. The historical positional tag
- * remains an aggregate (all-language) check; split checks must use a scope.
- */
+/** Parse the verifier's deliberately small CLI. */
 export function parseReleaseArguments(arguments_ = []) {
   let scope = 'all'
   let scopeProvided = false
   let expectedVersion
-  let tag
   let positionalSeparator = false
 
   for (let index = 0; index < arguments_.length; index += 1) {
@@ -80,18 +76,8 @@ export function parseReleaseArguments(arguments_ = []) {
       continue
     }
 
-    if (tag !== undefined) fail('Only one aggregate release tag is allowed')
-    tag = argument
+    fail(`Unexpected verifier argument ${argument}`)
   }
 
-  if (tag !== undefined) {
-    if (scope !== 'all') {
-      fail('An aggregate release tag cannot be combined with a split scope')
-    }
-    if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag)) {
-      fail(`Release tag ${tag} must be a stable vX.Y.Z tag`)
-    }
-  }
-
-  return { expectedVersion, scope, tag }
+  return { expectedVersion, scope }
 }

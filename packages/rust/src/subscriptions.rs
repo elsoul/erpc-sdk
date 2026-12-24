@@ -1,23 +1,31 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, OnceLock},
-    time::Duration,
-};
+//! WebSocket JSON-RPC: the transport of a chain and its subscriptions.
 
-use futures_util::{SinkExt, StreamExt};
+mod connect;
+mod connection;
+mod early;
+mod inbox;
+mod routes;
+
+use std::{marker::PhantomData, pin::pin, sync::Arc, time::Duration};
+
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use self::{
+    connect::connect,
+    connection::{Call, Connection, connection_closed, lock},
+    inbox::{Inbox, stream_closed},
+    routes::Effect,
+};
 use crate::{
-    ErpcError, JsonRpcErrorObject, Result,
-    config::{hosted_redaction_secrets, origin},
-    error::{invalid_response, require_configured, rpc_error_with_secrets, timeout},
-    rpc::{decode_json, parse_json_rpc_id},
+    Result,
+    config::{hosted_redaction_secrets, login_headers, origin, public_endpoint},
+    error::{invalid_response, require_configured, timeout},
+    shared::limits::{Interrupted, limited},
 };
 
 /// JSON-RPC subscription identifier.
@@ -41,38 +49,46 @@ pub struct RpcNotification {
     pub params: Value,
 }
 
-type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value>>>>>;
+/// What the calls share until the program closes the client. The next calls get a new one.
+#[derive(Default)]
+struct Session {
+    /// The last one that was opened. It may be over.
+    connection: Mutex<Option<Arc<Connection>>>,
+    /// Cancelled by `close`. That ends the connection, and the calls that wait for one.
+    closed: CancellationToken,
+}
 
 pub(crate) struct WebSocketJsonRpcTransport {
     connection_url: Url,
+    /// For a URL with a user name or a password.
+    login: HeaderMap,
+    /// Whether the URL has an RPC key of ERPC.
+    has_rpc_key: bool,
     public_endpoint: String,
     redaction_secrets: Vec<String>,
     timeout: Duration,
-    next_id: std::sync::atomic::AtomicU64,
-    outbound: Mutex<Option<mpsc::UnboundedSender<Message>>>,
-    pending: PendingMap,
-    /// Made by the first use, because its buffer takes most of the time and the
-    /// memory of a transport.
-    notifications: OnceLock<broadcast::Sender<Arc<RpcNotification>>>,
+    session: std::sync::Mutex<Arc<Session>>,
     configured: bool,
     namespace: String,
+    /// `SolanaSubscriptions` and `EthereumSubscriptions` have never been `UnwindSafe`. To
+    /// become so would be a new promise.
+    not_unwind_safe: PhantomData<Box<dyn Send + Sync>>,
 }
 
 impl WebSocketJsonRpcTransport {
-    pub fn new(connection_url: Url, timeout: Duration) -> Self {
+    /// Of the headers of the caller, it uses only those that replace the login of the URL.
+    pub fn new(connection_url: Url, headers: &HeaderMap, timeout: Duration) -> Self {
         let credential = connection_url
             .query_pairs()
             .find_map(|(key, value)| (key == "api-key").then(|| value.into_owned()))
             .unwrap_or_default();
-        let redaction_secrets =
-            hosted_redaction_secrets(&credential, &connection_url, &HeaderMap::new());
-        Self::from_parts(
-            connection_url,
-            redaction_secrets,
-            timeout,
-            "subscriptions",
-            true,
-        )
+        let login = login_headers(&connection_url, headers);
+        let redaction_secrets = hosted_redaction_secrets(&credential, &connection_url, &login);
+        Self {
+            login,
+            has_rpc_key: true,
+            ..Self::new_direct(connection_url, redaction_secrets, timeout, "subscriptions")
+        }
     }
 
     pub(crate) fn new_direct(
@@ -101,25 +117,22 @@ impl WebSocketJsonRpcTransport {
         namespace: impl Into<String>,
         configured: bool,
     ) -> Self {
-        let mut public = connection_url.clone();
-        public.set_query(None);
-        public.set_fragment(None);
         let public_endpoint = if configured {
-            public.to_string()
+            public_endpoint(connection_url.clone()).into()
         } else {
             String::new()
         };
         Self {
             connection_url,
+            login: HeaderMap::new(),
+            has_rpc_key: false,
             public_endpoint,
             redaction_secrets,
             timeout,
-            next_id: std::sync::atomic::AtomicU64::new(1),
-            outbound: Mutex::new(None),
-            pending: Arc::new(Mutex::new(HashMap::new())),
-            notifications: OnceLock::new(),
+            session: std::sync::Mutex::default(),
             configured,
             namespace: namespace.into(),
+            not_unwind_safe: PhantomData,
         }
     }
 
@@ -133,247 +146,128 @@ impl WebSocketJsonRpcTransport {
         &self.public_endpoint
     }
 
-    async fn connect(&self) -> Result<mpsc::UnboundedSender<Message>> {
+    /// The open connection, or a new one. The time limit includes the wait for another call
+    /// that opens it.
+    async fn connection(&self) -> Result<Arc<Connection>> {
         require_configured(self.configured, &self.namespace)?;
-        let mut outbound = self.outbound.lock().await;
-        if let Some(sender) = outbound.as_ref() {
-            if !sender.is_closed() {
-                return Ok(sender.clone());
-            }
+        let session = Arc::clone(&lock(&self.session));
+        let opening = pin!(self.open(&session));
+        match limited(self.timeout, Some(&session.closed), opening).await {
+            Ok(result) => result,
+            Err(Interrupted::Aborted) => Err(connection_closed()),
+            Err(Interrupted::TimedOut(limit)) => Err(timeout(limit)),
         }
-        let connection =
-            tokio::time::timeout(self.timeout, connect_async(self.connection_url.as_str()))
-                .await
-                .map_err(|_| timeout(self.timeout))?
-                .map_err(|_| {
-                    ErpcError::Transport("Unable to connect to ERPC WebSocket".to_owned())
-                })?;
-        let (mut sink, mut stream) = connection.0.split();
-        let (sender, mut receiver) = mpsc::unbounded_channel();
-        *outbound = Some(sender.clone());
-
-        let pending_for_writer = Arc::clone(&self.pending);
-        tokio::spawn(async move {
-            while let Some(message) = receiver.recv().await {
-                if sink.send(message).await.is_err() {
-                    break;
-                }
-            }
-            let mut pending = pending_for_writer.lock().await;
-            for (_, response) in pending.drain() {
-                let _ = response.send(Err(ErpcError::Transport(
-                    "ERPC WebSocket connection closed".to_owned(),
-                )));
-            }
-        });
-
-        let pending_for_reader = Arc::clone(&self.pending);
-        let notifications = self.notifications().clone();
-        let redaction_secrets = self.redaction_secrets.clone();
-        tokio::spawn(async move {
-            while let Some(message) = stream.next().await {
-                let Ok(message) = message else { break };
-                let values = match &message {
-                    Message::Text(text) => decode_json(text),
-                    Message::Binary(bytes) => decode_json(&String::from_utf8_lossy(bytes)),
-                    Message::Close(_) => break,
-                    _ => continue,
-                };
-                let values = match values {
-                    Ok(Value::Array(values)) => values,
-                    Ok(value) => vec![value],
-                    Err(_) => continue,
-                };
-                for value in values {
-                    dispatch(
-                        value,
-                        &pending_for_reader,
-                        &notifications,
-                        &redaction_secrets,
-                    )
-                    .await;
-                }
-            }
-            let mut pending = pending_for_reader.lock().await;
-            for (_, response) in pending.drain() {
-                let _ = response.send(Err(ErpcError::Transport(
-                    "ERPC WebSocket connection closed".to_owned(),
-                )));
-            }
-        });
-        Ok(sender)
     }
 
-    pub async fn request<T: DeserializeOwned>(
+    async fn open(&self, session: &Session) -> Result<Arc<Connection>> {
+        let mut current = session.connection.lock().await;
+        if let Some(connection) = current.as_ref() {
+            if !connection.is_over() {
+                return Ok(Arc::clone(connection));
+            }
+        }
+        // Its state is large, and most calls find an open connection.
+        let connecting = connect(&self.connection_url, &self.login, self.has_rpc_key);
+        let socket = Box::pin(connecting).await?;
+        let connection = Arc::new(Connection::new(
+            socket,
+            session.closed.child_token(),
+            self.timeout,
+            self.redaction_secrets.clone(),
+        ));
+        *current = Some(Arc::clone(&connection));
+        Ok(connection)
+    }
+
+    pub async fn request<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        let connection = self.connection().await?;
+        let answered = connection.request(method, params, Effect::Nothing).await;
+        answered.map(|(answer, _)| answer)
+    }
+
+    /// Starts a subscription, whose identifier is `id` of the answer. The server ends it
+    /// with a notification that `is_last`.
+    pub async fn subscribe<T: DeserializeOwned>(
         &self,
         method: &str,
         params: Value,
-        cancellation: Option<&CancellationToken>,
-    ) -> Result<T> {
-        let sender = self.connect().await?;
-        let id = self
-            .next_id
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let request = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "method": method,
-            "params": params,
-        });
-        let text = serde_json::to_string(&request)
-            .map_err(|_| ErpcError::Config("RPC parameters could not be serialized".to_owned()))?;
-        let (response_sender, response_receiver) = oneshot::channel();
-        self.pending.lock().await.insert(id, response_sender);
-        if sender.send(Message::Text(text.into())).is_err() {
-            self.pending.lock().await.remove(&id);
-            return Err(ErpcError::Transport(
-                "Unable to send ERPC WebSocket request".to_owned(),
-            ));
-        }
-        let response = if let Some(cancellation) = cancellation {
-            tokio::select! {
-                () = cancellation.cancelled() => {
-                    self.pending.lock().await.remove(&id);
-                    return Err(ErpcError::Aborted);
-                }
-                response = tokio::time::timeout(self.timeout, response_receiver) => response,
-            }
-        } else {
-            tokio::time::timeout(self.timeout, response_receiver).await
-        };
-        let value = response
-            .map_err(|_| timeout(self.timeout))?
-            .map_err(|_| ErpcError::Transport("ERPC WebSocket connection closed".to_owned()))??;
-        serde_json::from_value(value)
-            .map_err(|_| invalid_response("ERPC returned an unexpected result shape"))
+        unsubscribe_method: &str,
+        id: impl FnOnce(T) -> SubscriptionId,
+        is_last: fn(&Value) -> bool,
+    ) -> Result<RpcSubscription> {
+        let connection = self.connection().await?;
+        let inbox = Inbox::new(is_last, unsubscribe_method);
+        let effect = Effect::Start(Arc::clone(&inbox));
+        let (answer, call) = connection.request(method, params, effect).await?;
+        Ok(RpcSubscription {
+            id: id(answer),
+            call,
+            inbox,
+            not_unwind_safe: PhantomData,
+        })
     }
 
-    fn notifications(&self) -> &broadcast::Sender<Arc<RpcNotification>> {
-        self.notifications.get_or_init(|| broadcast::channel(256).0)
-    }
-
-    pub fn subscribe_notifications(&self) -> broadcast::Receiver<Arc<RpcNotification>> {
-        self.notifications().subscribe()
-    }
-
+    /// Waits for nothing, because a call that the program keeps but does not look at may be
+    /// opening the connection. It is `async` like the public methods that call it.
+    #[allow(clippy::unused_async)]
     pub async fn close(&self) {
-        if let Some(sender) = self.outbound.lock().await.take() {
-            let _ = sender.send(Message::Close(None));
-        }
-    }
-}
-
-async fn dispatch(
-    value: Value,
-    pending: &PendingMap,
-    notifications: &broadcast::Sender<Arc<RpcNotification>>,
-    redaction_secrets: &[String],
-) {
-    let Value::Object(mut object) = value else {
-        return;
-    };
-    if object.contains_key("id") {
-        let Some(crate::JsonRpcId::Number(id)) = object
-            .get("id")
-            .and_then(|value| parse_json_rpc_id(value).ok())
-        else {
-            return;
-        };
-        let Some(response) = pending.lock().await.remove(&id) else {
-            return;
-        };
-        if let Some(error) = object.remove("error") {
-            let result = serde_json::from_value::<JsonRpcErrorObject>(error).map_or_else(
-                |_| Err(invalid_response("ERPC returned an invalid RPC error")),
-                |error| Err(rpc_error_with_secrets(error, redaction_secrets)),
-            );
-            let _ = response.send(result);
-        } else if let Some(result) = object.remove("result") {
-            let _ = response.send(Ok(result));
-        } else {
-            let _ = response.send(Err(invalid_response("ERPC returned an invalid response")));
-        }
-        return;
-    }
-    if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
-        return;
-    }
-    if let (Some(Value::String(method)), Some(params)) =
-        (object.remove("method"), object.remove("params"))
-    {
-        let _ = notifications.send(Arc::new(RpcNotification {
-            jsonrpc: "2.0".to_owned(),
-            method,
-            params,
-        }));
+        let session = std::mem::take(&mut *lock(&self.session));
+        session.closed.cancel();
     }
 }
 
 /// Active subscription with typed notification retrieval and idempotent unsubscribe.
+///
+/// It ends with [`unsubscribe`](Self::unsubscribe), when it is dropped, when its client is
+/// closed, and when the connection is lost. The client does not subscribe again by itself.
 pub struct RpcSubscription {
     /// Server subscription identifier.
     pub id: SubscriptionId,
-    transport: Arc<WebSocketJsonRpcTransport>,
-    unsubscribe_method: String,
-    receiver: Mutex<broadcast::Receiver<Arc<RpcNotification>>>,
-    closed: std::sync::atomic::AtomicBool,
+    /// Ends the subscription on the server when it is dropped. `RpcSubscription` itself cannot
+    /// have a `Drop`, because a program may move `id` out of it.
+    call: Call,
+    inbox: Arc<Inbox>,
+    /// This type has never been `UnwindSafe`. To become so would be a new promise.
+    not_unwind_safe: PhantomData<Box<dyn Send + Sync>>,
 }
 
 impl RpcSubscription {
-    pub(crate) fn new(
-        id: SubscriptionId,
-        transport: Arc<WebSocketJsonRpcTransport>,
-        unsubscribe_method: impl Into<String>,
-        receiver: broadcast::Receiver<Arc<RpcNotification>>,
-    ) -> Self {
-        Self {
-            id,
-            transport,
-            unsubscribe_method: unsubscribe_method.into(),
-            receiver: Mutex::new(receiver),
-            closed: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-
     /// Waits for the next matching notification and deserializes its `result`.
+    ///
+    /// When the subscription has ended, this returns the notifications that have arrived
+    /// before, and then an [`ErpcError::Transport`] at every call.
+    ///
+    /// A subscription keeps the last 256 notifications that were not read. When it had to
+    /// drop older ones, this returns an [`ErpcError::Transport`] once, whose
+    /// [`missed_notifications`] says how many. The subscription is still open then, and the
+    /// next call returns the oldest one that it has.
+    ///
+    /// [`ErpcError::Transport`]: crate::ErpcError::Transport
+    /// [`missed_notifications`]: crate::ErpcError::missed_notifications
     pub async fn next<T: DeserializeOwned>(&self) -> Result<T> {
-        loop {
-            let notification = self.receiver.lock().await.recv().await.map_err(|_| {
-                ErpcError::Transport("ERPC WebSocket notification stream closed".to_owned())
-            })?;
-            let Some(subscription) = notification.params.get("subscription") else {
-                continue;
-            };
-            let Ok(subscription) = serde_json::from_value::<SubscriptionId>(subscription.clone())
-            else {
-                continue;
-            };
-            if subscription != self.id {
-                continue;
-            }
-            let result = notification
-                .params
-                .get("result")
-                .cloned()
-                .ok_or_else(|| invalid_response("ERPC returned an invalid notification"))?;
-            return serde_json::from_value(result)
-                .map_err(|_| invalid_response("ERPC returned an unexpected result shape"));
-        }
+        self.try_next().await?.ok_or_else(stream_closed)
     }
 
-    /// Unsubscribes. Calls after a successful unsubscribe return `true`.
+    /// Does what [`next`](Self::next) does, and returns `None` when the subscription has ended
+    /// without a failure: after [`unsubscribe`](Self::unsubscribe), when its client was
+    /// closed, and after the result of
+    /// [`signature_subscribe`](crate::SolanaSubscriptions::signature_subscribe).
+    ///
+    /// It still returns an [`ErpcError::Transport`](crate::ErpcError::Transport) when it has
+    /// missed notifications, and when the connection was lost.
+    pub async fn try_next<T: DeserializeOwned>(&self) -> Result<Option<T>> {
+        let Some(result) = self.inbox.take().await? else {
+            return Ok(None);
+        };
+        serde_json::from_value(result)
+            .map(Some)
+            .map_err(|_| invalid_response("ERPC returned an unexpected result shape"))
+    }
+
+    /// Unsubscribes, which ends [`next`](Self::next). Returns `true` without a request when
+    /// the subscription has ended already.
     pub async fn unsubscribe(&self) -> Result<bool> {
-        if self.closed.load(std::sync::atomic::Ordering::Acquire) {
-            return Ok(true);
-        }
-        let result: bool = self
-            .transport
-            .request(&self.unsubscribe_method, serde_json::json!([self.id]), None)
-            .await?;
-        if result {
-            self.closed
-                .store(true, std::sync::atomic::Ordering::Release);
-        }
-        Ok(result)
+        let connection = &self.call.connection;
+        connection.unsubscribe(&self.id, &self.inbox).await
     }
 }

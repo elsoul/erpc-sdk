@@ -17,7 +17,7 @@ module ERPC
     nullable_json: ->(_result) { true }
   }.freeze
 
-  # The calls by wire name that every documented RPC client offers.
+  # The calls by name that every documented RPC client offers.
   class GenericRpc
     attr_reader :endpoint
 
@@ -30,7 +30,7 @@ module ERPC
       "#<#{self.class} endpoint=#{endpoint.inspect}>"
     end
 
-    # Calls a documented method by its wire name.
+    # Calls a documented method by its wire name or its Ruby name.
     def request(method, params = nil, decoder: nil)
       @namespace.request(method, params, decoder: decoder)
     end
@@ -44,13 +44,20 @@ module ERPC
     def batch(calls)
       @namespace.batch(calls)
     end
+
+    private
+
+    def wire_name(method)
+      @namespace.__send__(:wire_name, method)
+    end
   end
 
   # What the generated methods of a chain call: METHOD_RESULTS is the chain's own table.
   module CheckedRequests
-    # Calls a documented method by its wire name and rejects a result of the wrong JSON type.
+    # Calls a documented method by its wire name or its Ruby name, and rejects a result of the
+    # wrong JSON type.
     def request(method, params = nil, decoder: nil)
-      valid = RPC_RESULT_CHECKS[self.class::METHOD_RESULTS[method]]
+      valid = RPC_RESULT_CHECKS[self.class::METHOD_RESULTS[wire_name(method)]]
       return super if valid.nil?
 
       checked = lambda do |result|

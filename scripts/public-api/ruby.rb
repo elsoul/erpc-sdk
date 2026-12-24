@@ -19,12 +19,13 @@ GENERATED_VALUE = /\A(?:VERSION|\w+_CONTENT_DIGEST|\w+_AS_OF_DATE)\z/.freeze
 LONGEST_VALUE = 200 # A longer string is a JSON document.
 LONGEST_SIGNATURE = 160 # A longer signature is printed with one line per keyword.
 
-# Loads the gem with the dependencies its gemspec pins. `bundler/setup` is not used,
+# Loads the gem with the dependencies its gemspec accepts. `bundler/setup` is not used,
 # because it rewrites Gemfile.lock when the version of the gem has changed.
 def load_gem
   Bundler.configure
   specification = Gem::Specification.load(File.join(PACKAGE, "erpc-sdk.gemspec")) || raise("the gemspec is not valid")
-  specification.runtime_dependencies.each { |dependency| gem(dependency.name, dependency.requirement) }
+  # `bundle exec` brings its own `gem`, which reads a range only as text.
+  specification.runtime_dependencies.each { |dependency| gem(dependency.name, *dependency.requirement.as_list) }
   $LOAD_PATH.unshift(LIBRARY)
   require "erpc_sdk"
 end

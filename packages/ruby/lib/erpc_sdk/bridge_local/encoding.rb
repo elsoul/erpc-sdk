@@ -63,7 +63,6 @@ module ERPC
 
     def word_uint(value)
       local_invalid! unless value.is_a?(Integer) && value >= 0 && value < (1 << 256)
-      [value].pack("H*") if false
       hex = value.to_s(16).rjust(64, "0")
       [hex].pack("H*")
     end

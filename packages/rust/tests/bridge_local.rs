@@ -3,6 +3,7 @@
 use erpc_sdk::{
     BridgeErrorCode, MayanSwiftV2BridgeClient, MayanSwiftV2BridgeConfig,
     MayanSwiftV2LocalBuildConfig, MayanSwiftV2LocalBuildRequest, MayanSwiftV2LocalContext,
+    MayanSwiftV2LocalEvmCodeEvidence, MayanSwiftV2LocalEvmRpcEvidence,
     MayanSwiftV2LocalSourceSwapPlan, MayanSwiftV2Quote, RpcEndpointConfig,
 };
 use std::collections::HashMap;
@@ -246,4 +247,18 @@ async fn public_build_rejects_forged_56_byte_alt_metadata() {
         malformed_alt_build(data).await,
         BridgeErrorCode::SourceRpcInvalidResponse
     );
+}
+
+#[test]
+fn a_program_can_make_the_evidence_of_a_contract() {
+    let code = MayanSwiftV2LocalEvmCodeEvidence {
+        address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+        keccak256: "0x00".to_owned(),
+    };
+    let evidence = MayanSwiftV2LocalEvmRpcEvidence {
+        kind: "evm".to_owned(),
+        rpc_chain_id: "1".to_owned(),
+        code: vec![code.clone()],
+    };
+    assert_eq!(evidence.code, [code]);
 }

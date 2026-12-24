@@ -2,6 +2,7 @@ import { ErpcConfigError } from '../errors'
 import { SUI_RPC_V2_METHODS, type SuiRpcV2Methods } from '../generated/sui_rpc_v2'
 import { UINT64_MAX } from '../shared/encoding'
 import type { RpcSendOptions } from './types'
+import { printAsUnsent } from './unsent'
 import { decodeMessage, encodeMessage } from '../transport/sui-codec'
 import {
   decodeBalanceResponse,
@@ -69,6 +70,7 @@ export class PendingSuiGrpcWebRequest<TResult> {
     this.#method = method
     this.#body = body
     this.#decode = decode
+    printAsUnsent(this, 'PendingSuiGrpcWebRequest', [{ method }])
   }
 
   send(options?: RpcSendOptions): Promise<TResult> {

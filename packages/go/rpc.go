@@ -14,6 +14,13 @@ type BatchCall struct {
 	Params any
 }
 
+// BatchResult is what one call in a batch got: its result, or the error of that
+// call alone. A result can be JSON null.
+type BatchResult struct {
+	Value json.RawMessage
+	Err   error
+}
+
 type batchPolicy uint8
 
 const (
@@ -26,7 +33,9 @@ type rpcTransport interface {
 	diagnosticEndpoint() string
 	ensureConfigured() error
 	request(ctx context.Context, method string, params, result any) error
-	batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error)
+	// batch returns one result for each call. If settled is false, the first call
+	// that failed ends it with the error of that call.
+	batch(ctx context.Context, calls []BatchCall, settled bool) ([]BatchResult, error)
 }
 
 // RPCNamespace provides generic and batch JSON-RPC access.
@@ -51,10 +60,12 @@ func (n *RPCNamespace) ensureCreated() error {
 	return nil
 }
 
+// String shows the origin of the endpoint.
 func (n *RPCNamespace) String() string {
 	return fmt.Sprintf("RPCNamespace{Endpoint:%q}", printedOrigin(n.Endpoint()))
 }
 
+// GoString returns the text of String.
 func (n *RPCNamespace) GoString() string { return n.String() }
 
 // Request executes one JSON-RPC call and decodes its result into result.
@@ -71,8 +82,28 @@ func (n *RPCNamespace) Raw(ctx context.Context, method string, params any, resul
 }
 
 // Batch sends exactly one JSON-RPC batch and returns results in caller order.
-// The transport never silently splits a batch.
+// The transport never silently splits a batch. If a call fails, Batch returns only
+// the error of the first one that did; BatchSettled keeps every other result.
 func (n *RPCNamespace) Batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error) {
+	settled, err := n.sendBatch(ctx, calls, false)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]json.RawMessage, len(settled))
+	for i, result := range settled {
+		results[i] = result.Value
+	}
+	return results, nil
+}
+
+// BatchSettled sends the same request as Batch and returns what each call got, in
+// caller order. It returns an error only if the batch failed as a whole: the request
+// failed, or the answers do not belong to the calls.
+func (n *RPCNamespace) BatchSettled(ctx context.Context, calls []BatchCall) ([]BatchResult, error) {
+	return n.sendBatch(ctx, calls, true)
+}
+
+func (n *RPCNamespace) sendBatch(ctx context.Context, calls []BatchCall, settled bool) ([]BatchResult, error) {
 	if err := n.ensureCreated(); err != nil {
 		return nil, err
 	}
@@ -84,7 +115,7 @@ func (n *RPCNamespace) Batch(ctx context.Context, calls []BatchCall) ([]json.Raw
 			return nil, err
 		}
 	}
-	return n.transport.batch(ctx, calls)
+	return n.transport.batch(ctx, calls, settled)
 }
 
 // PendingRequest is an inert typed request. I/O starts when Send is called.

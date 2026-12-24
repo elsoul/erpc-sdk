@@ -15,10 +15,11 @@ import httpx
 
 from ._exact_json import encode_exact_json
 from ._failure import http_error, transport_error
-from ._http_request import _request_headers, _run_with_deadline
+from ._http_request import JSON_HEADERS, _ensure_open, _request_headers, _run_with_deadline
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
 from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS
 from .config import RpcEndpointConfig, direct_endpoint_redactions
+from .config._endpoints import _origin_url
 from .errors import (
     ErpcConfigError,
     ErpcHttpError,
@@ -49,11 +50,6 @@ def _validate_http_url(value: str) -> str:
     return value
 
 
-def _origin_root(value: str) -> str:
-    parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
-
-
 def _append_path(root: str, suffix: str) -> str:
     parsed = urlsplit(root)
     base = parsed.path.rstrip("/")
@@ -75,15 +71,6 @@ def _with_api_key(value: str, api_key: str | None) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(pairs), ""))
 
 
-def _bearer_headers(headers: Mapping[str, str], api_key: str) -> dict[str, str]:
-    """The caller's headers with the API key in place of their own authorization."""
-    values = {
-        name: value for name, value in dict(headers).items() if name.lower() != "authorization"
-    }
-    values["authorization"] = f"Bearer {api_key}"
-    return values
-
-
 async def _read_stream_text(
     response: httpx.Response,
     *,
@@ -92,7 +79,6 @@ async def _read_stream_text(
     chunks: list[bytes] = []
     byte_count = 0
     invalid = False
-    failure: ErpcTransportError | None = None
     try:
         async for chunk in response.aiter_bytes():
             next_count = byte_count + len(chunk)
@@ -105,10 +91,6 @@ async def _read_stream_text(
         invalid = True
     except UnicodeDecodeError:
         invalid = True
-    except httpx.HTTPError as error:
-        failure = transport_error(error)
-    if failure is not None:
-        raise failure
     if invalid:
         raise ErpcInvalidResponseError()
     body = b"".join(chunks)
@@ -142,6 +124,7 @@ async def _send_and_read(
     response: httpx.Response | None = None
     failure: ErpcHttpError | ErpcInvalidResponseError | ErpcTransportError
     try:
+        _ensure_open(http_client)
         request = httpx.Request("POST", url, headers=headers, content=body)
         response = await http_client.send(request, auth=None, follow_redirects=False, stream=True)
         return await read(response)
@@ -151,6 +134,8 @@ async def _send_and_read(
         failure = transport_error(error, unreachable)
     finally:
         await _close_response(response)
+    if isinstance(failure, ErpcTransportError):
+        _ensure_open(http_client)
     raise failure
 
 
@@ -162,13 +147,15 @@ async def _post_once(
     timeout: float,
     options: RequestOptions,
     redactions: Iterable[str],
+    *,
+    rpc_key: bool,
 ) -> str:
     """Send one JSON body, and return the text of the answer."""
     deadline = asyncio.get_running_loop().time() + timeout
 
     async def read(response: httpx.Response) -> str:
         if not response.is_success:
-            raise await http_error(response, redactions, deadline)
+            raise await http_error(response, redactions, deadline, rpc_key=rpc_key)
         return await _read_stream_text(
             response, max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
         )
@@ -202,22 +189,26 @@ class _ServiceTransport:
         self._target = ""
         self._request_headers = httpx.Headers()
         self._redactions: tuple[str, ...] = ()
+        self._sends_rpc_key = False
 
     @property
     def endpoint(self) -> str:
-        return _origin_root(self._target) if self._target else ""
+        return _origin_url(self._target) if self._target else ""
 
     def _use(
         self,
         target: str,
         headers: Mapping[str, str],
         redactions: tuple[str, ...],
-        content_type: str = "application/json",
+        own: Mapping[str, str] = JSON_HEADERS,
+        *,
+        rpc_key: bool = False,
     ) -> None:
-        """Set the one endpoint that every call goes to."""
+        """Set the one endpoint that every call goes to. ``own`` are the headers of the SDK."""
         self._target = target
         self._redactions = redactions
-        self._request_headers = _request_headers(headers, content_type=content_type)
+        self._sends_rpc_key = rpc_key
+        self._request_headers = _request_headers(headers, own)
 
     def _ensure_configured(self) -> None:
         if not self._target:
@@ -273,4 +264,5 @@ class _JsonRpcServiceTransport(_ServiceTransport):
             self._timeout,
             options,
             self._redactions,
+            rpc_key=self._sends_rpc_key,
         )

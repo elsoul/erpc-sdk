@@ -1,13 +1,13 @@
 import {
+  missingRpcKey,
   requireFetch,
-  resolveApiKey,
   resolveEndpoint,
+  resolveKey,
   resolveRpcEndpoint,
   resolveTimeout,
   websocketUrl,
   type ResolvedRpcEndpointConfig,
 } from '../config/endpoints'
-import { ErpcConfigError } from '../errors'
 import { HttpJsonRpcTransport, type HttpTransportConfig } from '../transport/http'
 import { WebSocketJsonRpcTransport } from '../transport/websocket'
 
@@ -83,6 +83,7 @@ export const connectWebSocket = (
     return new WebSocketJsonRpcTransport({
       ...shared,
       endpoint: websocketUrl(hosted, apiKey, path),
+      rpcKey: true,
     })
   }
   return new WebSocketJsonRpcTransport({
@@ -92,33 +93,42 @@ export const connectWebSocket = (
   })
 }
 
+/** Adds the `close` of `createErpcClient` to the client of one chain. */
+export const withClose = <TClient extends { readonly subscriptions: { close(): void } }>(
+  client: TClient,
+): TClient & { close(): void } =>
+  Object.assign(client, { close: () => client.subscriptions.close() })
+
 /** The settings of `createErpcClient` that a client for one chain takes too. */
 export interface ChainClientConfig {
   readonly apiKey?: string
   readonly fetch?: typeof globalThis.fetch
   readonly headers?: Readonly<Record<string, string>>
+  /** The limit for each call, in milliseconds. Without it, 30_000. */
   readonly timeoutMs?: number
+  /** The WebSocket class for subscriptions. Without it, that of the runtime. */
   readonly webSocket?: typeof globalThis.WebSocket
 }
 
 /**
  * Checks the settings of a client for one chain, in the order and with the words of
- * `createErpcClient`. `direct` and `hosted` are the name and the value of the setting
- * for the caller's own endpoint, and of the one for ERPC's.
+ * `createErpcClient`. `direct` and `hosted` name the settings for the caller's own endpoint
+ * and for ERPC's.
  */
-export const resolveChainConfig = (
-  config: ChainClientConfig,
-  direct: readonly [name: string, value: unknown],
-  hosted: readonly [name: string, value: string],
+export const resolveChainConfig = <TConfig extends ChainClientConfig>(
+  given: TConfig,
+  direct: string & keyof TConfig,
+  hosted: string & keyof TConfig,
+  defaultEndpoint: string,
 ) => {
-  const apiKey = resolveApiKey(config.apiKey)
-  const own = direct[1] === undefined
+  // A JavaScript program may pass no settings.
+  const config: Partial<TConfig> = given ?? {}
+  const apiKey = resolveKey(config.apiKey, 'apiKey')
+  const own = config[direct] === undefined
     ? undefined
-    : resolveRpcEndpoint(direct[1], direct[0])
-  if (apiKey === undefined && own === undefined) {
-    throw new ErpcConfigError('apiKey must not be empty')
-  }
-  const endpoint = resolveEndpoint(hosted[1], hosted[0])
+    : resolveRpcEndpoint(config[direct], direct)
+  if (apiKey === undefined && own === undefined) throw missingRpcKey(direct)
+  const endpoint = resolveEndpoint((config[hosted] ?? defaultEndpoint) as string, hosted)
   const timeoutMs = resolveTimeout(config.timeoutMs)
   const settings: ConnectionSettings = {
     fetch: requireFetch(config.fetch),

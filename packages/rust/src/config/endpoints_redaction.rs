@@ -6,6 +6,7 @@ use percent_encoding::percent_decode_str;
 use reqwest::header::HeaderMap;
 use url::Url;
 
+use super::endpoints_url::login_header;
 use crate::error::UNBOUNDED_VARIANT_LEN;
 
 /// What debug output shows of the headers.
@@ -40,6 +41,15 @@ pub(super) fn collect_path_values(url: &Url, secrets: &mut Vec<String>) {
     }
 }
 
+/// Adds the user name and the password, and the header in which they are sent.
+fn collect_login_values(url: &Url, secrets: &mut Vec<String>) {
+    if let Some(header) = login_header(url) {
+        add_header_redaction_secrets(secrets, "authorization", &header);
+        add_secret(secrets, url.username().into());
+        add_secret(secrets, url.password().unwrap_or_default().into());
+    }
+}
+
 /// Every header, query and path value of a caller-owned endpoint.
 pub(crate) fn redaction_secrets_for_endpoint(url: &Url, headers: &HeaderMap) -> Vec<String> {
     let mut secrets = redaction_secrets_for_headers(headers);
@@ -48,9 +58,9 @@ pub(crate) fn redaction_secrets_for_endpoint(url: &Url, headers: &HeaderMap) -> 
     secrets
 }
 
-/// What a hosted call sends: the API key, the values of the global headers and
-/// the path of a caller's own endpoint. The shorter path segments are the routes
-/// that the SDK adds, such as `bitcoin`.
+/// What a hosted call sends: the API key, the values of the global headers, and
+/// the user name, the password and the path of a caller's own endpoint. The shorter
+/// path segments are the routes that the SDK adds, such as `bitcoin`.
 pub(crate) fn hosted_redaction_secrets(
     api_key: &str,
     url: &Url,
@@ -59,6 +69,7 @@ pub(crate) fn hosted_redaction_secrets(
     let mut secrets = Vec::new();
     collect_path_values(url, &mut secrets);
     secrets.retain(|value| value.len() >= UNBOUNDED_VARIANT_LEN);
+    collect_login_values(url, &mut secrets);
     secrets.extend(redaction_secrets_for_headers(headers));
     if !api_key.is_empty() {
         secrets.push(api_key.to_owned());

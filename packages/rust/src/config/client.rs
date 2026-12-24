@@ -15,6 +15,10 @@ use super::{
 };
 
 /// Configuration used to create an [`crate::ErpcClient`].
+///
+/// The client sends the API key to `endpoint` and to the URL in every field that ends in
+/// `_endpoint`. Your own node belongs in `<chain>_rpc`, `tron_http`, or `sui_grpc_web`, which
+/// never receive the key.
 #[derive(Clone)]
 pub struct ErpcClientConfig {
     /// ERPC API key. It is held in memory and omitted from debug output.

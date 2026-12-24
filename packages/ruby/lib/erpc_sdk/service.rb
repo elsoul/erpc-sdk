@@ -4,7 +4,11 @@ require_relative "documented_rpc"
 
 module ERPC
   class PendingCall
-    def initialize(&block)
+    include UnsentRequest
+
+    def initialize(transport, method, &block)
+      @transport = transport
+      @method = method
       @block = block
     end
 
@@ -14,7 +18,8 @@ module ERPC
   end
 
   # Builds the requests of the generated Bitcoin, NEAR and TRON HTTP methods. A class
-  # includes this beside its generated module and defines `send_call(call, params)`.
+  # includes this beside its generated module, sets `@transport` and defines
+  # `send_call(call, params)`.
   module ServiceMethods
     # An omitted argument is left out, except where the node wants to be told
     # that the caller chose nothing.
@@ -26,7 +31,7 @@ module ERPC
     def invoke(name, *arguments)
       call = self.class::CALLS.fetch(name)
       params = call_params(call, arguments)
-      PendingCall.new do
+      PendingCall.new(@transport, call.fetch(:wire)) do
         result = send_call(call, params)
         unless RPC_RESULT_CHECKS.fetch(call.fetch(:result)).call(result)
           raise InvalidResponseError, "ERPC returned an invalid response"

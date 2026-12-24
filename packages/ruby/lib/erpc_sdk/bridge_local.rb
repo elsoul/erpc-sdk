@@ -4,5 +4,6 @@
 # first use.
 
 require_relative "bridge"
+require_relative "internal/time_limit"
 
 ERPC.const_get(:MayanSwiftV2BridgeLocal)

@@ -47,7 +47,7 @@ module ERPC
     end
 
     def local_with_deadline(deadline)
-      Timeout.timeout(local_remaining(deadline), Timeout::Error) { yield }
+      TimeLimit.run(local_remaining(deadline)) { yield }
     end
 
     def dispose_queued_local_responses(queue)
@@ -118,7 +118,7 @@ module ERPC
           next unless target.respond_to?(method)
 
           begin
-            Timeout.timeout(RESPONSE_DISPOSAL_TIMEOUT, Timeout::Error) { target.public_send(method) }
+            TimeLimit.run(RESPONSE_DISPOSAL_TIMEOUT) { target.public_send(method) }
             break
           rescue StandardError
             # Try the next best-effort disposal method within the fixed bound.

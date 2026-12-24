@@ -306,13 +306,17 @@ jobs:
         run: node --test scripts/release-typescript-swqos.test.mjs
       - name: Install the pinned Rust toolchain for catalog render checks
         run: |
-          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
-          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
-          # install once more.
-          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
-            rustup toolchain uninstall 1.85.0
-            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
-          fi
+          # On the runner, 1.85.0 can be there already, but only half. rustup then fails with
+          # "detected conflict: 'bin/cargo-clippy'", or it succeeds and the tools do not start,
+          # because librustc_driver is missing. So start each tool, and if that fails, remove
+          # the toolchain and install it once more.
+          install_rust() {
+            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt || return
+            for tool in rustc cargo rustfmt cargo-clippy; do
+              rustup run 1.85.0 "$tool" --version || return
+            done
+          }
+          install_rust || { rustup toolchain uninstall 1.85.0; install_rust; }
           rustup default 1.85.0
       - name: Install the pinned Go toolchain for catalog render checks
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -452,13 +456,17 @@ jobs:
           persist-credentials: false
       - name: Install the minimum supported Rust toolchain
         run: |
-          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
-          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
-          # install once more.
-          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
-            rustup toolchain uninstall 1.85.0
-            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
-          fi
+          # On the runner, 1.85.0 can be there already, but only half. rustup then fails with
+          # "detected conflict: 'bin/cargo-clippy'", or it succeeds and the tools do not start,
+          # because librustc_driver is missing. So start each tool, and if that fails, remove
+          # the toolchain and install it once more.
+          install_rust() {
+            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt || return
+            for tool in rustc cargo rustfmt cargo-clippy; do
+              rustup run 1.85.0 "$tool" --version || return
+            done
+          }
+          install_rust || { rustup toolchain uninstall 1.85.0; install_rust; }
           rustup default 1.85.0
       - name: Check addon formatting
         working-directory: packages/typescript-swqos
@@ -506,13 +514,17 @@ jobs:
           persist-credentials: false
       - name: Install the minimum supported Rust toolchain
         run: |
-          # A half-installed 1.85.0 (cause not yet confirmed) made rustup fail
-          # with "detected conflict: 'bin/cargo-clippy'". Remove it and
-          # install once more.
-          if ! rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt; then
-            rustup toolchain uninstall 1.85.0
-            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt
-          fi
+          # On the runner, 1.85.0 can be there already, but only half. rustup then fails with
+          # "detected conflict: 'bin/cargo-clippy'", or it succeeds and the tools do not start,
+          # because librustc_driver is missing. So start each tool, and if that fails, remove
+          # the toolchain and install it once more.
+          install_rust() {
+            rustup toolchain install 1.85.0 --profile minimal --component clippy,rustfmt || return
+            for tool in rustc cargo rustfmt cargo-clippy; do
+              rustup run 1.85.0 "$tool" --version || return
+            done
+          }
+          install_rust || { rustup toolchain uninstall 1.85.0; install_rust; }
           rustup default 1.85.0
       - name: Verify release identities
         run: node scripts/verify-release.mjs --scope rust
@@ -622,6 +634,29 @@ jobs:
         run: python -m mypy src
       - name: Test
         run: python -m pytest
+      - name: Test HTTP, WebSocket, and logs with the oldest dependencies
+        run: |
+          set -euo pipefail
+          # The packages of the steps above, but with the lower bounds in pyproject.toml.
+          OLDEST_PYTHON_VENV="$RUNNER_TEMP/oldest-python-venv"
+          rm -rf "$OLDEST_PYTHON_VENV"
+          python -m venv --system-site-packages "$OLDEST_PYTHON_VENV"
+          "$OLDEST_PYTHON_VENV/bin/python" -m pip install --disable-pip-version-check httpx==0.27 websockets==13
+          "$OLDEST_PYTHON_VENV/bin/python" -m pytest \
+            tests/test_bridge_http.py \
+            tests/test_client.py \
+            tests/test_failure.py \
+            tests/test_header_names.py \
+            tests/test_log_privacy.py \
+            tests/test_rest.py \
+            tests/test_service_rpc.py \
+            tests/test_solana_subscriptions.py \
+            tests/test_subscription_order.py \
+            tests/test_subscription_routes.py \
+            tests/test_subscriptions.py \
+            tests/test_transports.py \
+            tests/test_url_password.py \
+            tests/test_websocket_failure.py
       - name: Compare the public API with its record
         working-directory: .
         run: node scripts/public-api/check.mjs --language python
@@ -988,8 +1023,10 @@ jobs:
           base64_spec = Gem.loaded_specs.fetch("base64")
           digest_spec = Gem.loaded_specs.fetch("digest-keccak")
           abort "SDK version mismatch" unless ERPC::VERSION == ENV.fetch("EXPECTED_SDK_VERSION")
-          abort "base64 version mismatch" unless base64_spec.version == Gem::Version.new("0.2.0")
-          abort "digest-keccak version mismatch" unless digest_spec.version == Gem::Version.new("0.0.7")
+          [base64_spec, digest_spec].each do |spec|
+            dependency = sdk_spec.runtime_dependencies.find { |item| item.name == spec.name }
+            abort "#{spec.name} version mismatch" unless dependency&.requirement&.satisfied_by?(spec.version)
+          end
 
           [sdk_spec, base64_spec, digest_spec].each do |spec|
             unless beneath_gem_home.call(spec.full_gem_path)

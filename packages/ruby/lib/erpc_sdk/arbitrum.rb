@@ -10,6 +10,8 @@ module ERPC
   ARBITRUM_RPC_METHODS = ArbitrumRpc::METHOD_RESULTS.keys.freeze
 
   class ArbitrumClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

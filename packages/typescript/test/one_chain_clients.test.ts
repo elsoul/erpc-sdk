@@ -11,6 +11,7 @@ import {
 } from '../src'
 
 type Call = { readonly id: unknown }
+type Closable = { close(): void }
 
 /** Records what a client sends: every HTTP request, and every WebSocket with its messages. */
 const recorder = () => {
@@ -105,7 +106,7 @@ describe('clients for one chain', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('creates a Solana client that sends what the whole client sends', async () => {
-    expectTypeOf(createErpcSolanaClient).returns.toEqualTypeOf<TypedErpcClient['solana']>()
+    expectTypeOf(createErpcSolanaClient).returns.toEqualTypeOf<TypedErpcClient['solana'] & Closable>()
     const calls = (client: TypedErpcClient['solana']) => [
       client.rpc.getSlot({ commitment: 'confirmed' }),
       client.das.getAsset({ id: 'asset' }),
@@ -124,7 +125,7 @@ describe('clients for one chain', () => {
   })
 
   it('creates an Ethereum client that sends what the whole client sends', async () => {
-    expectTypeOf(createErpcEthereumClient).returns.toEqualTypeOf<TypedErpcClient['ethereum']>()
+    expectTypeOf(createErpcEthereumClient).returns.toEqualTypeOf<TypedErpcClient['ethereum'] & Closable>()
     const calls = (client: TypedErpcClient['ethereum']) => [
       client.rpc.eth_getBalance('0xowner', 'latest'),
       () => client.subscriptions.subscribe('newHeads', () => {}),
@@ -142,7 +143,7 @@ describe('clients for one chain', () => {
   })
 
   it('creates an Avalanche client that sends what the whole client sends', async () => {
-    expectTypeOf(createErpcAvalancheClient).returns.toEqualTypeOf<TypedErpcClient['avalanche']>()
+    expectTypeOf(createErpcAvalancheClient).returns.toEqualTypeOf<TypedErpcClient['avalanche'] & Closable>()
     const calls = (client: TypedErpcClient['avalanche']) => [
       client.rpc.eth_blockNumber(),
       client.pChain.getHeight(),
@@ -192,7 +193,9 @@ describe('clients for one chain', () => {
         const config = wrong as unknown as ErpcClientConfig
         const refusal = error(create, config)
         expect(refusal).toMatch(/^ErpcConfigError: /u)
-        expect(refusal).toBe(error(createTypedErpcClient, config))
+        // For a missing key, the whole client names the setting for Solana.
+        expect(refusal.replace(`such as ${direct}`, 'such as solanaRpc'))
+          .toBe(error(createTypedErpcClient, config))
       }
     }
   })
@@ -245,6 +248,20 @@ describe('clients for one chain', () => {
       await expect(call.send()).rejects.toBeInstanceOf(ErpcTimeoutError)
     }
   }, 2_000)
+
+  it('ends the connection of a client with close', async () => {
+    const config = { apiKey: 'key', ...recorder().settings }
+    const solana = createErpcSolanaClient(config)
+    const ethereum = createErpcEthereumClient(config)
+    const avalanche = createErpcAvalancheClient(config)
+    const running = [
+      await solana.subscriptions.slotSubscribe(() => {}),
+      await ethereum.subscriptions.subscribe('newHeads', () => {}),
+      await avalanche.subscriptions.subscribe('newHeads', () => {}),
+    ]
+    for (const client of [solana, ethereum, avalanche]) client.close()
+    await Promise.all(running.map(({ closed }) => closed))
+  })
 
   it('names the subscriptions that have no endpoint', async () => {
     const solana = createErpcSolanaClient({ solanaRpc: HTTP_ONLY })

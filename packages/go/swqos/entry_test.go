@@ -257,8 +257,10 @@ func (e *fakeEntry) closedCount() int {
 	return e.closed
 }
 
-// seenServerNames returns the TLS server names the clients asked for.
+// seenServerNames returns the TLS server names the clients asked for. The entry can
+// record the first one a moment after Connect has returned.
 func (e *fakeEntry) seenServerNames() []string {
+	waitUntil(2*time.Second, func() bool { return e.connectionCount() > 0 })
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return slices.Clone(e.serverNames)

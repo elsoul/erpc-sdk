@@ -7,7 +7,9 @@ from collections.abc import Callable, Sequence
 from functools import cache as _cache
 from typing import Generic, Literal, TypeVar, cast
 
-from .errors import ErpcBatchPolicyError, ErpcConfigError
+from ._batch import _settled_batch
+from ._unsent import _unsent
+from .errors import ErpcBatchPolicyError, ErpcConfigError, ErpcError
 from .transport import HttpJsonRpcTransport
 from .types import (
     DEFAULT_REQUEST_OPTIONS,
@@ -256,6 +258,9 @@ class PendingRpcRequest(Generic[T]):
         self._params = params
         self._decoder = decoder
 
+    def __repr__(self) -> str:
+        return _unsent(self, [{"method": self._method}])
+
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
         value = await self._transport.request(self._method, self._params, options)
         return self._decoder(value)
@@ -268,8 +273,21 @@ class PendingRpcBatchRequest:
         self._transport = transport
         self._calls = tuple(calls)
 
+    def __repr__(self) -> str:
+        return _unsent(self, self._calls)
+
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> list[JsonValue]:
+        """Return the value of each call, or raise the error of the first that failed."""
         return await self._transport.batch(self._calls, options)
+
+    async def send_settled(
+        self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS
+    ) -> list[JsonValue | ErpcError]:
+        """Send the same batch and return, for each call, its value or its ``ErpcError``.
+
+        It raises only when the whole batch fails, for example with an HTTP error.
+        """
+        return list(await _settled_batch(self._transport)(self._calls, options))
 
 
 BatchPolicy = Literal["any", "solana-standard", "unsupported"]

@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
-require "timeout"
 require "uri"
 
+require_relative "internal/name_hints"
+require_relative "internal/time_limit"
+require_relative "internal/unsent_request"
 require_relative "sui_codec"
 
 module ERPC
@@ -91,8 +93,6 @@ module ERPC
       raise ConfigError, "timeout must be positive", cause: nil unless @timeout.positive?
       @adapter = adapter
       @namespace = namespace.to_s.freeze
-      @mutex = Mutex.new
-      @next_id = 0
       @direct = !direct_endpoint.nil?
       if direct_endpoint
         config = direct_endpoint.is_a?(SuiGrpcWebEndpointConfig) ? direct_endpoint : SuiGrpcWebEndpointConfig.new(base_url: direct_endpoint.http_url, headers: direct_endpoint.headers)
@@ -130,13 +130,13 @@ module ERPC
       target = join(path)
       result = nil
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @timeout
-      Timeout.timeout(@timeout) do
+      TimeLimit.run(@timeout) do
         yielded = false
         @adapter.request_stream(method: :post, url: target, headers: request_headers, body: payload, timeout: @timeout) do |status, chunks, response_headers|
           yielded = true
           unless status.to_i == 200
             time_left = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
-            raise Failure.http(status, chunks, response_headers, @redactions, time_left: time_left)
+            raise Failure.http(status, chunks, response_headers, @redactions, time_left: time_left, rpc_key: !@direct)
           end
           content_types = Array(response_headers && (response_headers["content-type"] || response_headers["Content-Type"])).flatten
           raise InvalidResponseError.new("ERPC returned an invalid Sui response"), cause: nil unless content_types.length == 1 && content_types.first.to_s == SUI_GRPC_WEB_CONTENT_TYPE
@@ -174,16 +174,9 @@ module ERPC
     end
 
     def request_headers
-      values = @headers.dup
-      unless @direct
-        values.delete_if { |key, _| key.to_s.casecmp?("authorization") }
-        values["authorization"] = "Bearer #{@api_key}"
-      end
-      values.delete_if { |key, _| %w[accept content-type x-grpc-web].include?(key.to_s.downcase) }
-      values["accept"] = SUI_GRPC_WEB_CONTENT_TYPE
-      values["content-type"] = SUI_GRPC_WEB_CONTENT_TYPE
-      values["x-grpc-web"] = "1"
-      values
+      own = { "accept" => SUI_GRPC_WEB_CONTENT_TYPE, "content-type" => SUI_GRPC_WEB_CONTENT_TYPE, "x-grpc-web" => "1" }
+      own["authorization"] = "Bearer #{@api_key}" unless @direct
+      RequestHeaders.merge(@headers, own)
     end
 
     def safe_header_names
@@ -192,7 +185,14 @@ module ERPC
   end
 
   class SuiGrpcWebPendingRequest
-    def initialize(&block); @block = block; end
+    include UnsentRequest
+
+    def initialize(transport, method, &block)
+      @transport = transport
+      @method = method
+      @block = block
+    end
+
     def send; @block.call; end
   end
 
@@ -211,15 +211,15 @@ module ERPC
     end
 
     def get_service_info
-      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[0], SuiProto.service_info_request, SuiProto.method(:parse_service_info)) }
+      pending(SUI_GRPC_WEB_METHODS[0], SuiProto.method(:parse_service_info)) { SuiProto.service_info_request }
     end
 
     def get_object(object_id, version = nil)
-      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[1], SuiProto.object_request(object_id, version), SuiProto.method(:parse_object_response)) }
+      pending(SUI_GRPC_WEB_METHODS[1], SuiProto.method(:parse_object_response)) { SuiProto.object_request(object_id, version) }
     end
 
     def get_balance(owner, coin_type)
-      SuiGrpcWebPendingRequest.new { @transport.request(SUI_GRPC_WEB_METHODS[2], SuiProto.balance_request(owner, coin_type), SuiProto.method(:parse_balance_response)) }
+      pending(SUI_GRPC_WEB_METHODS[2], SuiProto.method(:parse_balance_response)) { SuiProto.balance_request(owner, coin_type) }
     end
 
     private
@@ -227,13 +227,18 @@ module ERPC
     def invoke(name, request)
       path, request_message, response_message = SuiRpcV2::CALLS.fetch(name)
       body = SuiProto.frame(SuiCodec.encode_message(request_message, request))
-      SuiGrpcWebPendingRequest.new do
-        @transport.request(path, body, ->(payload) { SuiCodec.decode_message(response_message, payload) })
-      end
+      pending(path, ->(payload) { SuiCodec.decode_message(response_message, payload) }) { body }
+    end
+
+    # The block makes the body when the request is sent.
+    def pending(path, decode)
+      SuiGrpcWebPendingRequest.new(@transport, path) { @transport.request(path, yield, decode) }
     end
   end
 
   class SuiClient
+    include ChainClient
+
     attr_reader :grpc
     def initialize(transport); @grpc = SuiGrpcWebClient.new(transport); freeze; end
   end

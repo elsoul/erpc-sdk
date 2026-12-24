@@ -1,9 +1,30 @@
-import { ErpcHttpError, ErpcTransportError, redactJsonRpcError, type ErpcTransportReason } from '../errors'
+import {
+  ErpcHttpError,
+  ErpcJsonRpcError,
+  ErpcTransportError,
+  redactJsonRpcError,
+  type ErpcTransportReason,
+} from '../errors'
+import type { JsonRpcErrorObject } from '../rpc/types'
+import { isRecord } from '../shared/values'
 
 /** What a request sent that must not appear in an error. */
 export interface SentSecrets {
   readonly credential?: string | undefined
   readonly variants: readonly string[]
+}
+
+/** Throws the error of a JSON-RPC answer, if it has one. */
+export const throwRpcError = (
+  answer: unknown,
+  { credential, variants }: SentSecrets,
+): void => {
+  const error = isRecord(answer) ? answer.error : undefined
+  if (!isRecord(error)) return
+  if (typeof error.code !== 'number' || typeof error.message !== 'string') return
+  throw new ErpcJsonRpcError(
+    redactJsonRpcError(error as unknown as JsonRpcErrorObject, credential, variants),
+  )
 }
 
 const BODY_LIMIT = 65_536
@@ -67,15 +88,20 @@ const readReason = async (
 }
 
 /** Describes an answer whose status is not a success. */
-export const httpError = async (response: Response, secrets: SentSecrets): Promise<ErpcHttpError> => {
+export const httpError = async (
+  response: Response,
+  secrets: SentSecrets,
+  withRpcKey = Boolean(secrets.credential),
+): Promise<ErpcHttpError> => {
   const { headers, status } = response
   // Browsers hide the status of a redirect that is not followed: it reads as 0.
   if (status === 0) return new ErpcHttpError(status, 'ERPC answered with a redirect, which is not followed')
   const reason = await readReason(response, secrets)
   const retryAfter = headers?.get('retry-after') ?? ''
+  const message = `ERPC request failed with HTTP ${status}${reason === undefined ? '' : `: ${reason}`}`
   return new ErpcHttpError(
     status,
-    reason === undefined ? undefined : `ERPC request failed with HTTP ${status}: ${reason}`,
+    status === 401 && withRpcKey ? `${message.replace(/\.$/u, '')}; check the RPC key` : message,
     {
       ...(reason === undefined ? {} : { reason }),
       ...(/^\d{1,9}$/u.test(retryAfter) ? { retryAfterMs: Number(retryAfter) * 1_000 } : {}),
@@ -108,12 +134,16 @@ const errorCodes = (error: unknown, depth = 0): readonly string[] => {
 
 /**
  * Only the reason is kept. The error of `fetch` may name the request URL or a
- * header, which can hold a credential.
+ * header, which can hold a credential. `hint` is for an error without a known reason.
  */
-export const transportError = (error: unknown, message = 'Unable to reach ERPC'): ErpcTransportError => {
+export const transportError = (
+  error: unknown,
+  message = 'Unable to reach ERPC',
+  hint = '',
+): ErpcTransportError => {
   const codes = errorCodes(error)
   const known = REASONS.find(([, pattern]) => codes.some((code) => pattern.test(code)))
   return known === undefined
-    ? new ErpcTransportError(message)
+    ? new ErpcTransportError(message + hint)
     : new ErpcTransportError(`${message}: ${known[2]}`, { reason: known[0] })
 }

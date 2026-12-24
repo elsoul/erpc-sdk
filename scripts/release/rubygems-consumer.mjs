@@ -4,7 +4,7 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { sep } from 'node:path'
 
-import { ARCHIVE_SHA256, fail, sha256Hex } from './checks.mjs'
+import { ARCHIVE_SHA256, fail, isGemVersion, sha256Hex } from './checks.mjs'
 
 const rubyRequireRunSuccess = (result, stage) => {
   if (!result || result.exitCode !== 0) fail(`rubygems-observe-${stage}-failed`)
@@ -89,8 +89,9 @@ under = lambda do |path, allowed_root|
 end
 abort 'Ruby interpreter mismatch' unless RUBY_VERSION.start_with?("#{expected_runtime}.")
 sdk = Gem::Specification.find_by_name('erpc-sdk', expected_version)
-base64 = Gem::Specification.find_by_name('base64', '0.2.0')
-keccak = Gem::Specification.find_by_name('digest-keccak', '0.0.7')
+accepted = sdk.runtime_dependencies.to_h { |dependency| [dependency.name, dependency.requirement] }
+base64 = Gem::Specification.find_by_name('base64', accepted.fetch('base64'))
+keccak = Gem::Specification.find_by_name('digest-keccak', accepted.fetch('digest-keccak'))
 sdk_root = canonical_root.call(sdk.full_gem_path, 'SDK')
 base64_root = canonical_root.call(base64.full_gem_path, 'base64')
 keccak_root = canonical_root.call(keccak.full_gem_path, 'digest-keccak')
@@ -107,8 +108,8 @@ loaded_base64 = Gem.loaded_specs.fetch('base64')
 loaded_keccak = Gem.loaded_specs.fetch('digest-keccak')
 abort 'wrong SDK version' unless ERPC::VERSION == expected_version
 abort 'loaded SDK version/origin is invalid' unless loaded.version.to_s == expected_version && under_root.call(File.realpath(loaded.full_gem_path))
-abort 'loaded base64 version/origin is invalid' unless loaded_base64.version.to_s == '0.2.0' && under_root.call(File.realpath(loaded_base64.full_gem_path))
-abort 'loaded digest-keccak version/origin is invalid' unless loaded_keccak.version.to_s == '0.0.7' && under_root.call(File.realpath(loaded_keccak.full_gem_path))
+abort 'loaded base64 version/origin is invalid' unless loaded_base64.version == base64.version && under_root.call(File.realpath(loaded_base64.full_gem_path))
+abort 'loaded digest-keccak version/origin is invalid' unless loaded_keccak.version == keccak.version && under_root.call(File.realpath(loaded_keccak.full_gem_path))
 sdk_features = $LOADED_FEATURES.grep(/(?:^|\/)erpc_sdk\.rb\z/).map { |path| canonical.call(path, 'SDK entrypoint') }
 base64_features = $LOADED_FEATURES.grep(/(?:^|\/)base64\.rb\z/).map { |path| canonical.call(path, 'base64 entrypoint') }
 keccak_features = $LOADED_FEATURES.grep(/(?:^|\/)digest\/keccak(?:\/[^\/]+)?\.(?:rb|bundle|so|dylib|dll)\z/).map { |path| canonical.call(path, 'digest-keccak entrypoint') }
@@ -166,7 +167,7 @@ export const rubyConsumerProof = async (result, runtime, version, gemHome) => {
   let proof
   try { proof = JSON.parse(String(result.stdout).trim()) } catch { fail(`rubygems-observe-${runtime}-consumer-json-invalid`) }
   if (typeof proof?.ruby !== 'string' || !proof.ruby.startsWith(`${runtime}.`)) fail(`rubygems-observe-${runtime}-interpreter-mismatch`)
-  if (proof.sdkVersion !== version || proof.base64Version !== '0.2.0' || proof.digestKeccakVersion !== '0.0.7') fail(`rubygems-observe-${runtime}-dependency-version-mismatch`)
+  if (proof.sdkVersion !== version || !isGemVersion(proof.base64Version) || !isGemVersion(proof.digestKeccakVersion)) fail(`rubygems-observe-${runtime}-dependency-version-mismatch`)
   const roots = {
     sdk: await rubyPathWithin(proof.roots?.sdk, gemHome, `${runtime} SDK root`),
     base64: await rubyPathWithin(proof.roots?.base64, gemHome, `${runtime} base64 root`),

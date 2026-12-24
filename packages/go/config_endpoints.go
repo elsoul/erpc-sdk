@@ -167,6 +167,7 @@ func unavailableEndpoint(namespace string) *url.URL {
 	return &url.URL{Scheme: "https", Host: "unconfigured.invalid", Path: "/" + safeNamespace}
 }
 
+// String shows the origins of the URLs and the names of the headers.
 func (endpoint RPCEndpointConfig) String() string {
 	webSocket := ""
 	if strings.TrimSpace(endpoint.WebSocketURL) != "" {
@@ -176,6 +177,7 @@ func (endpoint RPCEndpointConfig) String() string {
 		publicOriginEndpoint(endpoint.HTTPURL), webSocket, headerNames(endpoint.Headers))
 }
 
+// GoString returns the text of String.
 func (endpoint RPCEndpointConfig) GoString() string { return endpoint.String() }
 
 // Format writes the text of String for every fmt verb.

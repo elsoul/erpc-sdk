@@ -216,16 +216,14 @@ class ErpcClient:
                     client=client,
                 )
             )
-        self._closed = False
 
     async def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        await self.solana.subscriptions.close()
-        await self.ethereum.subscriptions.close()
-        await self.base.subscriptions.close()
-        await self.avalanche.subscriptions.close()
+        chains = (self.solana, self.ethereum, self.base, self.avalanche)
+        # While one connection closes, the listeners of the others would still be called.
+        for chain in chains:
+            chain.subscriptions._closings += 1
+        for chain in chains:
+            await chain.subscriptions.close()
         await self._bitcoin_transport.close()
         await self._near_transport.close()
         await self._sui_transport.close()

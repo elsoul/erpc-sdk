@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "fixtureKind": "batch-settled-cases",
+  "description": "What a batch returns when each call keeps its own result. `call` in a response is the position of the call that it answers: the test writes the request id of that call. `settled` has one entry per call, in the order of the calls. `failure` is the error of the whole batch. A case with `apiKey` sets that key and the server's URL as `endpoint`, where the client sends the key and hides it in errors; the other cases set the server as the caller's own Solana node. Without `settled`, `send` and the settled way fail with the same error; with it, `send` fails with the first error in `settled`, or returns the values when there is none.",
+  "calls": [
+    { "method": "getSlot", "params": [] },
+    { "method": "getBalance", "params": ["11111111111111111111111111111111"] },
+    { "method": "getBlockHeight", "params": [] }
+  ],
+  "cases": [
+    {
+      "caseId": "every-call-succeeds-in-another-order",
+      "response": [
+        { "call": 2, "result": 30 },
+        { "call": 0, "result": 10 },
+        { "call": 1, "result": { "context": { "slot": 10 }, "value": 20 } }
+      ],
+      "settled": [
+        { "value": 10 },
+        { "value": { "context": { "slot": 10 }, "value": 20 } },
+        { "value": 30 }
+      ]
+    },
+    {
+      "caseId": "one-call-fails-and-the-others-stay",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1, "error": { "code": -32602, "message": "Invalid param: WrongSize" } },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [
+        { "value": 10 },
+        { "error": { "kind": "json-rpc", "code": -32602, "message": "Invalid param: WrongSize" } },
+        { "value": 30 }
+      ]
+    },
+    {
+      "caseId": "every-call-fails-on-its-own",
+      "response": [
+        { "call": 0, "error": { "code": -32005, "message": "Node is behind", "data": { "numSlotsBehind": 42 } } },
+        { "call": 1, "error": { "code": -32602, "message": "Invalid param: WrongSize" } },
+        { "call": 2, "error": { "code": -32601, "message": "Method not found" } }
+      ],
+      "settled": [
+        { "error": { "kind": "json-rpc", "code": -32005, "message": "Node is behind", "data": { "numSlotsBehind": 42 } } },
+        { "error": { "kind": "json-rpc", "code": -32602, "message": "Invalid param: WrongSize" } },
+        { "error": { "kind": "json-rpc", "code": -32601, "message": "Method not found" } }
+      ]
+    },
+    {
+      "caseId": "a-null-result-is-a-value",
+      "response": [
+        { "call": 0, "result": null },
+        { "call": 1, "result": 20 },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [{ "value": null }, { "value": 20 }, { "value": 30 }]
+    },
+    {
+      "caseId": "a-call-without-an-answer-fails-alone",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [{ "value": 10 }, { "error": { "kind": "invalid-response" } }, { "value": 30 }]
+    },
+    {
+      "caseId": "an-answer-without-a-result-or-an-error-fails-alone",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1 },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [{ "value": 10 }, { "error": { "kind": "invalid-response" } }, { "value": 30 }]
+    },
+    {
+      "caseId": "an-error-that-is-not-one-fails-alone",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1, "error": { "message": "no code" } },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [{ "value": 10 }, { "error": { "kind": "invalid-response" } }, { "value": 30 }]
+    },
+    {
+      "caseId": "the-key-in-an-error-is-hidden",
+      "apiKey": "fixture-api-key",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1, "error": { "code": -32000, "message": "refused fixture-api-key", "data": { "url": "https://node.example.test/?api-key=fixture-api-key" } } },
+        { "call": 2, "result": 30 }
+      ],
+      "settled": [{ "value": 10 }, { "error": { "kind": "json-rpc", "code": -32000, "hidden": "fixture-api-key" } }, { "value": 30 }]
+    },
+    {
+      "caseId": "one-error-for-the-whole-batch",
+      "body": { "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "Batch is too large" } },
+      "failure": { "kind": "json-rpc", "code": -32600, "message": "Batch is too large" }
+    },
+    {
+      "caseId": "an-answer-that-is-not-a-list",
+      "body": { "jsonrpc": "2.0", "id": 1, "result": 10 },
+      "failure": { "kind": "invalid-response" }
+    },
+    {
+      "caseId": "two-answers-to-one-call",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 0, "result": 11 },
+        { "call": 1, "result": 20 },
+        { "call": 2, "result": 30 }
+      ],
+      "failure": { "kind": "invalid-response" }
+    },
+    {
+      "caseId": "an-answer-to-an-unknown-call",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1, "result": 20 },
+        { "call": 2, "result": 30 },
+        { "id": 987654321, "result": 40 }
+      ],
+      "failure": { "kind": "invalid-response" }
+    },
+    {
+      "caseId": "an-error-that-names-no-call",
+      "response": [
+        { "call": 0, "result": 10 },
+        { "call": 1, "result": 20 },
+        { "id": null, "error": { "code": -32600, "message": "Invalid Request" } }
+      ],
+      "failure": { "kind": "invalid-response" }
+    },
+    {
+      "caseId": "http-refuses-the-batch",
+      "status": 429,
+      "body": { "error": "Too many requests" },
+      "failure": { "kind": "http", "status": 429 }
+    }
+  ]
+}

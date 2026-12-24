@@ -10,6 +10,8 @@ module ERPC
   SONEIUM_RPC_METHODS = SoneiumRpc::METHOD_RESULTS.keys.freeze
 
   class SoneiumClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

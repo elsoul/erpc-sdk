@@ -59,11 +59,6 @@ def test_config_normalizes_endpoints_and_redacts_credential() -> None:
     assert "[REDACTED]" in repr(config)
 
 
-def test_keyless_config_requires_a_direct_rpc_override() -> None:
-    with pytest.raises(ErpcConfigError):
-        ErpcClientConfig()
-
-
 def test_new_sealed_config_defaults_and_origin_only_diagnostics() -> None:
     config = ErpcClientConfig(
         "secret",

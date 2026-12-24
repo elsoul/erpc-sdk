@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises'
 export const STABLE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
 const COMMIT_SHA = /^[0-9a-f]{40}$/
 export const ARCHIVE_SHA256 = /^[0-9a-f]{64}$/
+// The gem says which versions of its dependencies it accepts. The script that loads the gem compares them.
+export const isGemVersion = value => typeof value === 'string' && /^\d+(?:\.\d+)+$/.test(value)
 
 export const fail = message => {
   throw new Error(message)

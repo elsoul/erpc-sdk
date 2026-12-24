@@ -1,6 +1,7 @@
 //! Replays the shared bridge fixtures and writes the native bridge parity snapshot.
 
 mod cases;
+mod check_cases;
 mod frozen;
 mod server;
 

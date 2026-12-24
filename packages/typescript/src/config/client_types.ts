@@ -64,8 +64,13 @@ export interface ErpcClientConfig {
   readonly soneiumEndpoint?: string
   readonly soneiumRpc?: SoneiumRpcEndpointConfig
   readonly solanaRpc?: RpcEndpointConfig
+  /** The limit for each call, in milliseconds. Without it, 30_000. */
   readonly timeoutMs?: number
   readonly userEndpoint?: string
+  /**
+   * The WebSocket class for subscriptions. Without it, that of the runtime. That of the `ws`
+   * package works too, but its types need a cast.
+   */
   readonly webSocket?: typeof globalThis.WebSocket
 }
 

@@ -250,25 +250,24 @@ impl EthereumSubscriptions {
     ) -> Result<RpcSubscription> {
         let mut params = vec![Value::String(subscription.to_owned())];
         params.extend(options);
-        let receiver = self.transport.subscribe_notifications();
-        let id: String = self
-            .transport
-            .request("eth_subscribe", Value::Array(params), None)
-            .await?;
-        Ok(RpcSubscription::new(
-            SubscriptionId::String(id),
-            Arc::clone(&self.transport),
-            "eth_unsubscribe",
-            receiver,
-        ))
+        let params = Value::Array(params);
+        self.transport
+            .subscribe(
+                "eth_subscribe",
+                params,
+                "eth_unsubscribe",
+                SubscriptionId::String,
+                |_| false,
+            )
+            .await
     }
 
     /// Sends an arbitrary request on the subscription connection.
     pub async fn raw<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
-        self.transport.request(method, params, None).await
+        self.transport.request(method, params).await
     }
 
-    /// Closes the WebSocket connection.
+    /// Closes the WebSocket connection. The next call opens a new one.
     pub async fn close(&self) {
         self.transport.close().await;
     }

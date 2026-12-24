@@ -5,6 +5,7 @@ mod das;
 mod history;
 mod leaders;
 mod namespace;
+mod notifications;
 mod rpc;
 mod subscriptions;
 
@@ -29,6 +30,10 @@ pub use history::{
 pub use leaders::{
     LeaderSlot, LeaderSlotsResult, PingMeasurement, SolanaLeaderClient, ValidatorInformation,
     ValidatorsInformationOptions, ValidatorsInformationResult,
+};
+pub use notifications::{
+    SolanaAccount, SolanaKeyedAccount, SolanaLogsFilter, SolanaSignatureResult,
+    SolanaSlotNotification, SolanaTransactionLogs,
 };
 pub use rpc::{
     PriorityFeeEstimate, SolanaCommitment, SolanaContext, SolanaContextResult, SolanaEncoding,

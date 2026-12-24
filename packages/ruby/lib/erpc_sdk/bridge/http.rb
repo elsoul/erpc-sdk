@@ -46,11 +46,11 @@ module ERPC
       if aliases.key?(:timeout_seconds)
         timeout = aliases.delete(:timeout_seconds)
       end
-      if aliases.key?(:timeout_ms)
-        timeout = aliases.delete(:timeout_ms).to_f / 1000.0
-      end
-      if aliases.key?(:timeoutMs)
-        timeout = aliases.delete(:timeoutMs).to_f / 1000.0
+      %i[timeout_ms timeoutMs].each do |name|
+        next unless aliases.key?(name)
+
+        milliseconds = aliases.delete(name)
+        timeout = milliseconds.respond_to?(:to_f) ? milliseconds.to_f / 1000.0 : milliseconds
       end
       if aliases.key?(:httpAdapter)
         http_adapter = aliases.delete(:httpAdapter)

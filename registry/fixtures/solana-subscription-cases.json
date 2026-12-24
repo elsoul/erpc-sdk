@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "fixtureKind": "solana-subscription-cases",
+  "description": "What each named Solana subscription sends, and what it gives to the program. `call` has the arguments of the program, `params` the parameters on the wire, `notifications` the values that the server sends, and `delivered` how many of them the program receives. After `ends`, the server has ended the subscription: the program sees its end, and unsubscribing sends nothing.",
+  "cases": [
+    {
+      "caseId": "slot",
+      "subscribe": "slotSubscribe",
+      "unsubscribe": "slotUnsubscribe",
+      "call": {},
+      "params": [],
+      "notifications": [
+        { "parent": 388000000, "root": 387999968, "slot": 388000001 },
+        { "parent": 388000001, "root": 387999969, "slot": 388000002 }
+      ],
+      "delivered": 2
+    },
+    {
+      "caseId": "root",
+      "subscribe": "rootSubscribe",
+      "unsubscribe": "rootUnsubscribe",
+      "call": {},
+      "params": [],
+      "notifications": [387999968, 387999969],
+      "delivered": 2
+    },
+    {
+      "caseId": "logs-of-every-transaction",
+      "subscribe": "logsSubscribe",
+      "unsubscribe": "logsUnsubscribe",
+      "call": { "filter": "all" },
+      "params": ["all"],
+      "notifications": [
+        {
+          "context": { "slot": 388000001 },
+          "value": {
+            "signature": "1111111111111111111111111111111111111111111111111111111111111111",
+            "err": null,
+            "logs": ["Program 11111111111111111111111111111111 invoke [1]", "Program 11111111111111111111111111111111 success"]
+          }
+        }
+      ],
+      "delivered": 1
+    },
+    {
+      "caseId": "logs-that-mention-an-address",
+      "subscribe": "logsSubscribe",
+      "unsubscribe": "logsUnsubscribe",
+      "call": { "filter": { "mentions": ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"] }, "options": { "commitment": "processed" } },
+      "params": [{ "mentions": ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"] }, { "commitment": "processed" }],
+      "notifications": [
+        {
+          "context": { "slot": 388000001 },
+          "value": {
+            "signature": "1111111111111111111111111111111111111111111111111111111111111111",
+            "err": { "InstructionError": [2, { "Custom": 6001 }] },
+            "logs": ["Program log: Error: SlippageToleranceExceeded"]
+          }
+        }
+      ],
+      "delivered": 1
+    },
+    {
+      "caseId": "accounts-of-a-program",
+      "subscribe": "programSubscribe",
+      "unsubscribe": "programUnsubscribe",
+      "call": {
+        "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "options": { "encoding": "base64", "commitment": "confirmed", "filters": [{ "dataSize": 165 }] }
+      },
+      "params": [
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        { "encoding": "base64", "commitment": "confirmed", "filters": [{ "dataSize": 165 }] }
+      ],
+      "notifications": [
+        {
+          "context": { "slot": 388000001 },
+          "value": {
+            "pubkey": "So11111111111111111111111111111111111111112",
+            "account": {
+              "lamports": 2039280,
+              "data": ["", "base64"],
+              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "executable": false,
+              "rentEpoch": 18446744073709551615,
+              "space": 165
+            }
+          }
+        }
+      ],
+      "delivered": 1
+    },
+    {
+      "caseId": "signature-ends-after-its-result",
+      "subscribe": "signatureSubscribe",
+      "unsubscribe": "signatureUnsubscribe",
+      "call": { "signature": "1111111111111111111111111111111111111111111111111111111111111111", "options": { "commitment": "confirmed" } },
+      "params": ["1111111111111111111111111111111111111111111111111111111111111111", { "commitment": "confirmed" }],
+      "notifications": [{ "context": { "slot": 388000001 }, "value": { "err": null } }],
+      "delivered": 1,
+      "ends": true
+    },
+    {
+      "caseId": "signature-is-received-first",
+      "subscribe": "signatureSubscribe",
+      "unsubscribe": "signatureUnsubscribe",
+      "call": {
+        "signature": "1111111111111111111111111111111111111111111111111111111111111111",
+        "options": { "commitment": "confirmed", "enableReceivedNotification": true }
+      },
+      "params": [
+        "1111111111111111111111111111111111111111111111111111111111111111",
+        { "commitment": "confirmed", "enableReceivedNotification": true }
+      ],
+      "notifications": [
+        { "context": { "slot": 388000001 }, "value": "receivedSignature" },
+        { "context": { "slot": 388000003 }, "value": { "err": { "InstructionError": [0, "ProgramFailedToComplete"] } } }
+      ],
+      "delivered": 2,
+      "ends": true
+    }
+  ]
+}

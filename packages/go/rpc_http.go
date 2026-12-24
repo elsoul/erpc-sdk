@@ -73,12 +73,15 @@ func hostedRedactions(apiKey string, headers http.Header, endpoint *url.URL) hid
 }
 
 // hostedRedactionVariants lists the spellings of the API key, of the caller's
-// global header values, and of the path of a caller's own endpoint. The shorter
-// path segments are the routes that the SDK adds, such as "bitcoin".
+// global header values, and of the user name, the password, and the path of a
+// caller's own endpoint. The shorter path segments are the routes that the SDK
+// adds, such as "bitcoin".
 func hostedRedactionVariants(apiKey string, headers http.Header, endpoint *url.URL) []string {
 	values := make(map[string]struct{})
-	for _, variant := range append(credentialVariants(apiKey), directRedactionVariants(nil, nil, headers)...) {
-		values[variant] = struct{}{}
+	for _, variants := range [][]string{credentialVariants(apiKey), directRedactionVariants(nil, nil, headers), loginVariants(endpoint)} {
+		for _, variant := range variants {
+			values[variant] = struct{}{}
+		}
 	}
 	for _, segment := range directRedactionVariants(endpoint, nil, nil) {
 		if len(segment) >= unboundedVariantLength {
@@ -136,7 +139,35 @@ func batchRequests(calls []BatchCall, limit int, nextID func() uint64) ([]wireRe
 	return requests, nil
 }
 
-func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error) {
+// batchResults takes the answer to each call out of answers, in caller order. The
+// first call that failed ends the batch, unless settled keeps its error in place.
+func batchResults[K comparable, A any](
+	requests []wireRequest,
+	answers map[K]A,
+	key func(id uint64) K,
+	read func(answer A, id uint64) (json.RawMessage, error),
+	settled bool,
+) ([]BatchResult, error) {
+	results := make([]BatchResult, len(requests))
+	for i, request := range requests {
+		id := key(request.ID)
+		if answer, exists := answers[id]; exists {
+			results[i].Value, results[i].Err = read(answer, request.ID)
+		} else {
+			results[i].Err = sdkError(ErrorInvalidResponse, "ERPC omitted a batch response")
+		}
+		if err := results[i].Err; err != nil && !settled {
+			return nil, err
+		}
+		delete(answers, id)
+	}
+	if len(answers) != 0 {
+		return nil, sdkError(ErrorInvalidResponse, "ERPC returned an unexpected batch response id")
+	}
+	return results, nil
+}
+
+func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall, settled bool) ([]BatchResult, error) {
 	if err := t.ensureConfigured(); err != nil {
 		return nil, err
 	}
@@ -145,20 +176,15 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 		return nil, err
 	}
 	if len(requests) == 0 {
-		return []json.RawMessage{}, nil
+		return []BatchResult{}, nil
 	}
 	var body json.RawMessage
 	if err := t.post(ctx, t.endpointFor(""), requests, &body); err != nil {
 		return nil, err
 	}
-	var responses []wireResponse
-	if json.Unmarshal(body, &responses) != nil {
-		// A node may answer a whole batch with one error object.
-		var response struct{ Error *rpcErrorObject }
-		if json.Unmarshal(body, &response) != nil || response.Error == nil {
-			return nil, malformedJSON()
-		}
-		return nil, t.rpcError(response.Error)
+	responses, err := t.batchResponses(body, settled)
+	if err != nil {
+		return nil, err
 	}
 	byID := make(map[uint64]wireResponse, len(responses))
 	for _, response := range responses {
@@ -167,26 +193,42 @@ func (t *httpRPCTransport) batch(ctx context.Context, calls []BatchCall) ([]json
 		}
 		byID[response.ID] = response
 	}
-	results := make([]json.RawMessage, len(requests))
-	for i, request := range requests {
-		id := request.ID
-		response, exists := byID[id]
-		if !exists {
-			return nil, sdkError(ErrorInvalidResponse, "ERPC omitted a batch response")
-		}
-		if response.Error != nil {
-			return nil, t.rpcError(response.Error)
-		}
-		if response.Result == nil {
-			return nil, sdkError(ErrorInvalidResponse, "ERPC returned an invalid batch item")
-		}
-		results[i] = response.Result
-		delete(byID, id)
+	return batchResults(requests, byID, func(id uint64) uint64 { return id }, t.batchResult, settled)
+}
+
+// batchResponses reads the list of answers. An answer with a field of the wrong type
+// fails the batch, unless settled reduces it to its id, which fails its call alone.
+func (t *httpRPCTransport) batchResponses(body json.RawMessage, settled bool) ([]wireResponse, error) {
+	var responses []wireResponse
+	if json.Unmarshal(body, &responses) == nil && (responses != nil || !settled) {
+		return responses, nil
 	}
-	if len(byID) != 0 {
-		return nil, sdkError(ErrorInvalidResponse, "ERPC returned an unexpected batch response id")
+	var items []json.RawMessage
+	if settled && json.Unmarshal(body, &items) == nil && items != nil {
+		responses = make([]wireResponse, len(items))
+		for i, item := range items {
+			if json.Unmarshal(item, &responses[i]) != nil {
+				responses[i] = wireResponse{ID: responses[i].ID}
+			}
+		}
+		return responses, nil
 	}
-	return results, nil
+	// A node may answer a whole batch with one error object.
+	var response struct{ Error *rpcErrorObject }
+	if json.Unmarshal(body, &response) != nil || response.Error == nil {
+		return nil, malformedJSON()
+	}
+	return nil, t.rpcError(response.Error)
+}
+
+func (t *httpRPCTransport) batchResult(response wireResponse, _ uint64) (json.RawMessage, error) {
+	if response.Error != nil {
+		return nil, t.rpcError(response.Error)
+	}
+	if response.Result == nil {
+		return nil, sdkError(ErrorInvalidResponse, "ERPC returned an invalid batch item")
+	}
+	return response.Result, nil
 }
 
 // endpointFor sends a native Avalanche method, which has a dot in its name, to
@@ -219,9 +261,9 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 		return sdkError(ErrorConfig, "unable to create RPC request")
 	}
 	request.Header = t.headers.get().Clone()
-	request.Header.Set("Content-Type", "application/json")
+	setHeader(request.Header, "Content-Type", "application/json")
 	if t.direct {
-		request.Header.Set("Accept", "application/json")
+		setHeader(request.Header, "Accept", "application/json")
 	}
 	response, err := t.client.Do(request)
 	if err != nil {
@@ -232,7 +274,7 @@ func (t *httpRPCTransport) post(ctx context.Context, endpoint *url.URL, body, de
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return httpError(requestContext, response, t.redactionVariants.get())
+		return httpError(requestContext, response, t.redactionVariants.get(), !t.direct)
 	}
 	return decodeResponse(requestContext, response.Body, destination)
 }

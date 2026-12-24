@@ -46,10 +46,16 @@ def _direct_url(value: object, *, websocket: bool) -> str:
     return value
 
 
+def _without_userinfo(url: str) -> str:
+    """Drop the user name and the password: only the request needs them."""
+    parsed = urlsplit(url)
+    return urlunsplit(parsed._replace(netloc=parsed.netloc.rpartition("@")[2]))
+
+
 def _origin_url(value: str) -> str:
     """Return only the origin: a path can hold a credential as well as a query."""
-    parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc.rpartition("@")[2], "/", "", ""))
+    parsed = urlsplit(_without_userinfo(value))
+    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
 
 
 def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
@@ -76,7 +82,7 @@ def direct_endpoint_redactions(endpoint: RpcEndpointConfig) -> tuple[str, ...]:
 def hosted_redactions(
     api_key: str | None, headers: Mapping[str, str], endpoint: str
 ) -> tuple[str, ...]:
-    """Collect the API key, the global header values and the endpoint path for the same use.
+    """Collect the API key, the global header values and the parts of the URL for the same use.
 
     The shorter path segments are the routes that the SDK adds, such as "bitcoin".
     """
@@ -87,15 +93,31 @@ def hosted_redactions(
         for value in (component, unquote(component))
         if len(value) >= UNBOUNDED_VARIANT_LENGTH
     )
-    return tuple(dict.fromkeys((*keys, *header_redactions(headers), *path)))
+    return tuple(
+        dict.fromkeys((*keys, *header_redactions(headers), *_userinfo_redactions(endpoint), *path))
+    )
+
+
+def _userinfo_redactions(endpoint: str) -> list[str]:
+    """Collect the user name and the password of a URL, and the header value that holds both.
+
+    The HTTP client decodes the percent escapes, and the WebSocket client sends them as written.
+    """
+    written = urlsplit(endpoint).netloc.rpartition("@")[0].partition(":")[::2]
+    values: list[str] = []
+    for name, password in (written, tuple(map(unquote, written))):
+        sent = base64.b64encode(f"{name}:{password}".encode()).decode()
+        values += [name, password, sent]
+    return values if any(written) else []
 
 
 def header_redactions(headers: Mapping[str, str]) -> list[str]:
     """Collect header values, and the credentials inside an authorization header."""
     values: list[str] = []
     for name, value in headers.items():
-        if value:
-            # The HTTP client sends the value without the spaces around it.
+        # What is not text is refused where the headers are sent.
+        if value and isinstance(name, str) and isinstance(value, str):
+            # The spaces around a value are not sent.
             values.append(value.strip())
             scheme, _, credential = " ".join(value.split(None, 1)).partition(" ")
             if credential and (

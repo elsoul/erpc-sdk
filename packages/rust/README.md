@@ -84,8 +84,15 @@ use erpc_sdk::{ErpcClient, ErpcClientConfig};
 use serde_json::json;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let api_key = std::env::var("ERPC_API_KEY")?;
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let api_key = std::env::var("ERPC_API_KEY").map_err(|_| "set ERPC_API_KEY to your RPC key")?;
     let erpc = ErpcClient::new(ErpcClientConfig::new(api_key))?;
 
     let slot = erpc.solana.rpc.get_slot(json!([]))?.send().await?;
@@ -100,12 +107,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+Print an error with `{error}`, as here. From 0.19.0 on, it says
+`ERPC request failed with HTTP 401; check the key for this endpoint` for a wrong key. A `main`
+that returns the error prints only `Error: Http { status: 401 }`.
+
 A Solana slot is a `u64`. A number from an EVM chain is a hex `String`:
 `u64::from_str_radix(&chain_id[2..], 16)` reads it. A NEAR amount is a `String` in yoctoNEAR,
 where `5000000000000000000000000` is 5 NEAR.
 
 RPC helpers return an inert `PendingRpcRequest`. Network I/O starts when `send()` is
-awaited. A Solana or EVM method that can take arguments takes them as one JSON array, and
+awaited. From 0.19.0 on, the compiler warns about a request that is never sent, and `{:?}`
+prints the method of a request without its URL, key, and arguments.
+
+A Solana or EVM method that can take arguments takes them as one JSON array, and
 `json!([])` leaves them all out. A tuple, an array, or a vector works too; named
 indexed-asset methods accept serializable structs or JSON objects. The wire method names
 remain unchanged.
@@ -134,11 +148,15 @@ async fn read_two_families() -> erpc_sdk::Result<()> {
 With the client from the quick start, put your base58 account addresses in
 `addresses` and fetch them in one request.
 
-```rust
+```rust,no_run
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient, addresses: Vec<String>) -> erpc_sdk::Result<()> {
 let accounts = erpc.solana.rpc.get_multiple_accounts(serde_json::json!([
     addresses, { "encoding": "base64", "commitment": "confirmed" }
 ]))?.send().await?;
 println!("slot {}: {}", accounts.context.slot, accounts.value);
+# Ok(())
+# }
 ```
 
 The result preserves address order, including a null entry for a missing
@@ -424,7 +442,8 @@ cargo run --example swqos_quickstart --features swqos -- london --endpoint "$ERP
 ## Errors and timeouts
 
 A call fails when the timeout has passed. It is 30 seconds unless you set another with
-`with_timeout`.
+`with_timeout`. To give one call less time, use
+`tokio::time::timeout(Duration::from_secs(2), request.send())`.
 
 ```rust,no_run
 use erpc_sdk::{ErpcClient, ErpcClientConfig, ErpcError};
@@ -446,16 +465,24 @@ match erpc.solana.rpc.get_slot(json!([]))?.send().await {
 # }
 ```
 
+- **HTTP 400:** usually the chain does not serve the method. Do not repeat the call: check
+  the name in the
+  [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md), and then
+  the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
   that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has credits and a verified payment method. The same cause can have a
-  different status on another chain.
-- **WebSocket:** a subscription that cannot connect fails with `ErpcError::Transport`. Its
-  message does not say why, also when the key is wrong. To check the key, make an HTTP call
-  with it, such as `get_slot`.
+  and that your account has tokens left and a verified payment method. The same cause can
+  have a different status on another chain.
+- **WebSocket:** a subscription that cannot connect fails with `ErpcError::Transport`. From
+  0.19.0 on, its message has the HTTP status when the endpoint refused the connection, such
+  as `HTTP 401` for a wrong key, and the reason when there was no answer. `http_status()`,
+  also new in 0.19.0, returns that status, and the one of an `ErpcError::Http`.
 - **Quotes and swaps:** these return `SwapQuoteError` and `SwapExecutionError`, not
-  `ErpcError`. `code()` says what is wrong, and `upstream()` has the `ErpcError` when a request
-  failed.
+  `ErpcError`. `code_string()` says what is wrong, such as `SWAP_UNSUPPORTED_CHAIN`. It is
+  `None` when a request failed, and then `upstream()` has the `ErpcError`. To compare codes in
+  your program, use `code()`. A swap can also fail because of its quote. Then `code()` is
+  `None`, and `quote_code()` has the code. A pool or a token that swaps do not support is an
+  exception: `code()` is `UnsupportedExecution`.
 
 [Error handling](https://github.com/elsoul/erpc-sdk#error-handling) explains the errors and
 says when a request may have arrived.
@@ -553,7 +580,9 @@ For Solana transaction-version options and response handling, see the
 
 The crate has the method names of each chain, such as `SOLANA_RPC_METHODS` and
 `BASE_RPC_METHODS`, so `BASE_RPC_METHODS.contains(&"eth_getLogs")` says whether Base has a
-method.
+method. The lists have the wire names: look for `getSlot`, not for `get_slot`. Ethereum and
+Avalanche C-Chain have two lists each, so look in both: `ETHEREUM_RPC_METHODS`, and
+`ETHEREUM_EXTRA_RPC_METHODS` or `AVALANCHE_EXTRA_RPC_METHODS`.
 [Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
 has the names of the lists and links to what a call costs.
 
@@ -567,12 +596,16 @@ snake_case convenience methods with named parameters, while Index calls use
 explicit chain/container paths. Override the base URL with
 `ErpcClientConfig::with_avalanche_endpoint` when needed.
 
-```rust
+```rust,no_run
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient, transaction_id: &str) -> erpc_sdk::Result<()> {
 let p_height = erpc.avalanche.p_chain.get_height().send().await?;
 let indexed_tx = erpc.avalanche.index.x_chain_transactions
     .get_container_by_id(serde_json::json!({"id": transaction_id}))?
     .send()
     .await?;
+# Ok(())
+# }
 ```
 
 ## Base and other EVM chains
@@ -894,29 +927,45 @@ A call in a batch has the wire name of the method (`getSlot`, not `get_slot`) an
 parameters. The SDK sends the batch as one request and returns the results in the order of
 the calls, each as a `serde_json::Value`.
 
-If one call fails, the whole batch fails with the error of the first call that failed.
-You do not get the other answers, and the error does not say which call it was. When you
-also need the other answers, send separate calls:
+If one call fails, `send` returns the error of the first call that failed. You do not get
+the other answers, and the error does not say which call it was. `send_settled` (introduced
+in 0.19.0) sends the same request and returns the value or the error of each call:
 
 ```rust,no_run
+use erpc_sdk::RpcBatchCall;
 use serde_json::json;
 # use erpc_sdk::ErpcClient;
-# async fn example(erpc: &ErpcClient) -> erpc_sdk::Result<()> {
+# async fn example(erpc: &ErpcClient, address: &str) -> erpc_sdk::Result<()> {
 
-let (slot, height) = tokio::join!(
-    erpc.solana.rpc.get_slot(json!([]))?.send(),
-    erpc.solana.rpc.get_block_height(json!([]))?.send(),
-);
-# let _ = (slot, height);
+let results = erpc.solana.rpc.batch(vec![
+    RpcBatchCall::new("getSlot", json!([]))?,
+    RpcBatchCall::new("getBalance", json!([address]))?,
+])?.send_settled().await?;
+
+for (method, result) in ["getSlot", "getBalance"].iter().zip(results) {
+    match result {
+        Ok(value) => println!("{method}: {value}"),
+        Err(error) => eprintln!("{method} failed: {error}"),
+    }
+}
 # Ok(())
 # }
 ```
 
+An error in the list is `ErpcError::JsonRpc` when the node refused that call, and
+`ErpcError::InvalidResponse` when the answer has no result for it. `send_settled` itself
+fails only when the request as a whole fails, for example with an HTTP error or a timeout.
+
 Solana, Ethereum, Avalanche, and Base accept at most 256 calls and the other chains 100.
-The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch that
-mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a batch
-in a namespace without batches, such as `erpc.solana.leaders`. It does not check the method
-names in a batch.
+The SDK refuses a larger batch before it sends anything. It also refuses a Solana batch
+that mixes an indexed method, such as `getProgramAccounts`, with a standard one, and a
+batch in a namespace without batches, such as `erpc.solana.leaders`. It does not check the
+method names in a batch.
+
+A call with wrong arguments fails alone on every chain. A method that does not exist fails
+alone on Solana, Ethereum, Avalanche, and Base. On the other chains, ERPC refuses the whole
+batch with HTTP 400. It also does so on Ethereum, Avalanche, and Base for a few methods that
+it does not serve, such as `eth_sign` on Ethereum.
 
 ## Subscriptions
 
@@ -933,33 +982,100 @@ heads.unsubscribe().await?;
 # }
 ```
 
-Solana has `account_subscribe` and `transaction_subscribe`. For any other Solana
-subscription, call `raw_subscribe` with the names of its two methods:
+Until `unsubscribe` or `close`, notifications keep arriving even when your program does not read
+them. On Ethereum, Avalanche, and Base, each one counts as usage. From 0.19.0 on, dropping the
+subscription ends it as well.
+
+On Solana, these methods and the types of their notifications are new in 0.19.0:
+
+| `erpc.solana.subscriptions` | Notification |
+| --- | --- |
+| `slot_subscribe()` | `SolanaSlotNotification` |
+| `root_subscribe()` | `u64` |
+| `logs_subscribe(filter, options)` | `SolanaContextResult<SolanaTransactionLogs>` |
+| `program_subscribe(program, options)` | `SolanaContextResult<SolanaKeyedAccount>` |
+| `signature_subscribe(signature, options)` | `SolanaContextResult<SolanaSignatureResult>` |
 
 ```rust,no_run
-use serde_json::{json, Value};
+use erpc_sdk::{SolanaContextResult, SolanaLogsFilter, SolanaTransactionLogs};
+use serde_json::json;
 # use erpc_sdk::ErpcClient;
-# async fn example(erpc: &ErpcClient) -> erpc_sdk::Result<()> {
+# async fn example(erpc: &ErpcClient, address: String) -> erpc_sdk::Result<()> {
 
-let slots = erpc.solana.subscriptions
-    .raw_subscribe("slotSubscribe", json!([]), "slotUnsubscribe")
+let filter = SolanaLogsFilter::Mentions(vec![address]); // or SolanaLogsFilter::All
+let logs = erpc.solana.subscriptions
+    .logs_subscribe(filter, Some(json!({"commitment": "confirmed"})))
     .await?;
-let update: Value = slots.next().await?;
-println!("{update}"); // {"parent":434500001,"root":434499970,"slot":434500002}
-slots.unsubscribe().await?;
+loop {
+    match logs.try_next::<SolanaContextResult<SolanaTransactionLogs>>().await {
+        Ok(Some(update)) => println!("{} {:?}", update.value.signature, update.value.err),
+        Ok(None) => break,
+        // The program was too slow. The subscription is still open.
+        Err(error) if error.missed_notifications().is_some() => eprintln!("{error}"),
+        Err(error) => return Err(error),
+    }
+}
 # Ok(())
 # }
 ```
 
-- `next` keeps waiting after `unsubscribe`, after `close`, and when the connection is lost.
-  It does not return an error then. Put a time limit on it, for example with
-  `tokio::time::timeout`, which needs the `time` feature of `tokio`. When the time passes,
-  the connection may be lost: call `erpc.close().await` first, and then subscribe again.
-  `close` ends the other subscriptions of the client too, so start those again as well.
-- The subscriptions of one connection share a buffer of 256 notifications. When your program
-  reads too slowly, `next` returns `ErpcError::Transport` with the message
-  `ERPC WebSocket notification stream closed`. The subscription is still open: some
-  notifications are lost, and the next `next` returns a later one.
+`program_subscribe` takes the filters of `getProgramAccounts` in its options:
+
+```rust,no_run
+use erpc_sdk::{SolanaContextResult, SolanaKeyedAccount};
+use serde_json::json;
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient, program: &str) -> erpc_sdk::Result<()> {
+
+let options = json!({"encoding": "base64", "filters": [{"dataSize": 165}]});
+let accounts = erpc.solana.subscriptions.program_subscribe(program, Some(options)).await?;
+let update = accounts.next::<SolanaContextResult<SolanaKeyedAccount>>().await?;
+println!("{} {}", update.value.pubkey, update.value.account.lamports);
+# Ok(())
+# }
+```
+
+`signature_subscribe` waits for the result of one transaction, and ends with it. Set a time
+limit, because a transaction that is never processed has no result:
+
+```rust,no_run
+use erpc_sdk::{SolanaContextResult, SolanaSignatureResult};
+use std::time::Duration;
+# use erpc_sdk::ErpcClient;
+# async fn example(erpc: &ErpcClient, signature: &str) -> erpc_sdk::Result<()> {
+
+let results = erpc.solana.subscriptions.signature_subscribe(signature, None).await?;
+let result = results.next::<SolanaContextResult<SolanaSignatureResult>>();
+match tokio::time::timeout(Duration::from_secs(60), result).await {
+    Ok(result) => println!("{:?}", result?.value), // Processed { err: None }
+    Err(_) => {
+        println!("No result in a minute");
+        results.unsubscribe().await?;
+    }
+}
+# Ok(())
+# }
+```
+
+`account_subscribe` and `transaction_subscribe` take a type of your own. For any other Solana
+subscription, call `raw_subscribe` with the names of its two methods, such as
+`raw_subscribe("slotsUpdatesSubscribe", json!([]), "slotsUpdatesUnsubscribe")`.
+
+When a subscription has ended, `next` and `try_next` first return the notifications that have
+arrived. Then `try_next`, which is new in 0.19.0, returns `None` after `unsubscribe`, after
+`close`, and after the result of `signature_subscribe`. When the connection was lost, it
+returns `ErpcError::Transport` with the message `ERPC WebSocket notification stream closed`.
+From 0.19.0 on, `next` returns that error in all of these cases. Before, it waited forever.
+The client does not subscribe again by itself.
+
+You can still use a client after `close`: it sends HTTP calls as before, and the next
+subscription opens a new connection.
+
+From 0.19.0 on, each subscription keeps the last 256 notifications that your program has not
+read. When it had to drop older ones, both return `ErpcError::Transport` once, with the message
+`ERPC WebSocket subscription missed 44 of its notifications`. The `missed_notifications()` of
+this error returns `Some(44)`, and that of every other error `None`. The subscription is still
+open then, and the next call returns the oldest one that it has.
 
 Dropping an HTTP request cancels its future; an explicit
 `CancellationToken` can also be supplied through `RequestOptions`.
@@ -1059,9 +1175,12 @@ block snapshot and decimal output.
 
 The two pools are `pools::ethereum::UNISWAP_V2_USDC_WETH` and
 `pools::avalanche_c::LFJ_LEGACY_WAVAX_USDC`. The other pools of the catalog are for lookup
-only. `DEX_CHAIN_IDS` has the chains of the catalog. On any other chain, such as Base, a
-quote fails with the code `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the token
-`tokens::ethereum::ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
+only. `DEX_CHAIN_IDS` has the chains of the catalog, not the chains with quotes: a quote on
+Solana fails with the code `SWAP_UNSUPPORTED_ADAPTER`. On a chain that the catalog does not
+have, such as Base, it fails with `SWAP_UNSUPPORTED_CHAIN`. To quote ETH, pass WETH: the
+token `tokens::ethereum::ETH` fails with `SWAP_UNSUPPORTED_TOKEN_STANDARD`.
+`SWAP_INVALID_ARGUMENT` means that an ID is malformed, that `amount_in` is not a positive
+whole number in base units, or that a freshness limit is too high.
 
 ```rust,no_run
 use erpc_sdk::{
@@ -1280,6 +1399,11 @@ authorize; service API keys and RPC headers authenticate services and are not
 signer keys. See the [root wallets and signing guidance](https://github.com/elsoul/erpc-sdk/blob/main/README.md#wallets-and-signing)
 and the [TypeScript example](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/signing-and-broadcast.md) for signer and broadcast responsibility.
 
+The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
+the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
+directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
+USDC builds worked in both directions.
+
 Quotes preserve the provider's signed JSON object, including unknown fields and
 numeric lexemes, for the builder. Build output is structurally checked and
 marked as locally unverified for quote signatures, transaction semantics, and
@@ -1292,8 +1416,9 @@ caller.
 - The HTTP and WebSocket libraries write their own log records. Leave the targets
   `tungstenite::handshake::client` at `trace` and `reqwest::async_impl::client` at
   `debug` off, because those records can hold request URLs and headers.
-- API keys and access tokens are redacted from configuration debug output,
-  public endpoints, transport errors, and JSON-RPC error data.
+- API keys, access tokens, and from 0.19.0 on also the user name and the password of an
+  endpoint URL are redacted from configuration debug output, public endpoints, transport
+  errors, and JSON-RPC error data.
 - State-changing calls, including transaction submission, are never retried
   automatically.
 - REST and JSON-RPC server boundaries remain explicit.

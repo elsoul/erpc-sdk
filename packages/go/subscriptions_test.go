@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -82,13 +84,141 @@ func TestWebSocketSubscriptionLifecycle(t *testing.T) {
 	}
 }
 
-func TestNotificationsOfAnUnreadSubscriptionStayBounded(t *testing.T) {
-	transport := &webSocketTransport{orphans: map[string][]json.RawMessage{}}
-	for range 2 * subscriptionBuffer {
-		transport.dispatch(json.RawMessage(`{"method":"slotNotification","params":{"subscription":7,"result":1}}`))
+func TestAnAnswerToUnsubscribeCountsAlsoIfTheProgramDoesNotWaitForIt(t *testing.T) {
+	for name, answer := range map[string]string{
+		"true": `"result":true`, "false": `"result":false`, "an error": `"error":{"code":-32000,"message":"busy"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			node := newSubscriptionNode(t)
+			client, ctx := node.client(t)
+			subscription := slotSubscription(t, ctx, client)
+			short, giveUp := context.WithCancel(ctx)
+			returned := make(chan struct{})
+			node.mu.Lock()
+			node.answers = map[string]string{"slotUnsubscribe": answer}
+			node.before = func(string) { giveUp(); <-returned }
+			node.mu.Unlock()
+			if ok, err := subscription.Unsubscribe(short); ok || err != context.Canceled {
+				t.Errorf("Unsubscribe = %v, %v", ok, err)
+			}
+			close(returned)
+			if name != "true" {
+				node.send(1, "7")
+				expectNotification(t, ctx, subscription, 7)
+			} else if err := subscription.Next(ctx, new(any)); !errors.Is(err, io.EOF) {
+				t.Errorf("Next = %v", err)
+			}
+			transport := client.Solana.Subscriptions.transport
+			transport.mu.Lock()
+			defer transport.mu.Unlock()
+			if stay := len(transport.pending) + transport.starting; stay != 0 {
+				t.Errorf("%d requests stay after their answers", stay)
+			}
+		})
 	}
-	if held := len(transport.orphans["7"]); held != subscriptionBuffer {
-		t.Fatalf("held %d notifications", held)
+}
+
+func TestAnEqualSubscriptionEndsAlsoIfTheProgramDoesNotWaitForTheAnswerToUnsubscribe(t *testing.T) {
+	node := newSubscriptionNode(t)
+	client, ctx := node.client(t)
+	first := slotSubscription(t, ctx, client)
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	node.mu.Lock()
+	node.before = func(method string) {
+		if method == "slotSubscribe" { // The second one waits for its answer.
+			if ok, err := first.Unsubscribe(ended); ok || err != context.Canceled {
+				t.Errorf("Unsubscribe = %v, %v", ok, err)
+			}
+		}
+	}
+	node.mu.Unlock()
+	second := slotSubscription(t, ctx, client)
+	expectEnd(t, ctx, node, second)
+	expectEnd(t, ctx, node, first)
+	if !errors.Is(first.Next(ctx, new(any)), io.EOF) || errors.Is(second.Next(ctx, new(any)), io.EOF) {
+		t.Error("only the first one has a normal end")
+	}
+}
+
+func TestUnsubscribeSendsNothingToTheNextConnection(t *testing.T) {
+	node := newSubscriptionNode(t)
+	client, ctx := node.client(t)
+	old := slotSubscription(t, ctx, client)
+	node.drop()
+	node.awaitDisconnect(client)
+	// This is what Unsubscribe does if the connection ends just before it sends the request.
+	expectNoRequest := func(connections int) {
+		t.Helper()
+		var ok bool
+		err := client.Solana.Subscriptions.transport.send(ctx, "slotUnsubscribe", []any{1}, &ok, wsPending{ends: old.feed})
+		if _, opened := node.received(); err != errSubscriptionEnded || opened != connections {
+			t.Errorf("the answer = %v, %v, with %d connections", ok, err, opened)
+		}
+	}
+	expectNoRequest(1)
+	next := slotSubscription(t, ctx, client)
+	if string(next.ID) != string(old.ID) {
+		t.Fatalf("IDs = %s, %s", old.ID, next.ID)
+	}
+	expectNoRequest(2)
+	node.send(1, "7")
+	expectNotification(t, ctx, next, 7)
+	if requests, _ := node.received(); !slices.Equal(requests, []string{"slotSubscribe []", "slotSubscribe []"}) {
+		t.Errorf("requests = %q", requests)
+	}
+}
+
+func TestASubscriptionGetsNothingFromTheConnectionBefore(t *testing.T) {
+	node := newSubscriptionNode(t)
+	client, ctx := node.client(t)
+	transport := client.Solana.Subscriptions.transport
+	old := slotSubscription(t, ctx, client)
+	closed := transport.conn
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// A closed connection can still hold notifications that arrived before.
+	late := func(string) {
+		transport.dispatch(closed, json.RawMessage(`{"method":"slotNotification","params":{"subscription":1,"result":5}}`))
+	}
+	node.mu.Lock()
+	node.before = late
+	node.mu.Unlock()
+	next := slotSubscription(t, ctx, client)
+	late("")
+	if string(next.ID) != string(old.ID) {
+		t.Fatalf("IDs = %s, %s", old.ID, next.ID)
+	}
+	node.send(1, "7")
+	expectNotification(t, ctx, next, 7)
+}
+
+func TestNotificationsOfAnUnreadSubscriptionStayBounded(t *testing.T) {
+	notification := json.RawMessage(`{"method":"slotNotification","params":{"subscription":7,"result":1}}`)
+	for name, forget := range map[string]func(*webSocketTransport){
+		"only an unsubscribe waits": func(t *webSocketTransport) {
+			t.forget(1)
+			t.dispatch(nil, notification)
+			t.pending[2] = wsPending{ends: &subscriptionFeed{}}
+		},
+		"no connection": func(t *webSocketTransport) { t.connectionClosed(t.conn) },
+	} {
+		transport := &webSocketTransport{starting: 1, pending: map[uint64]wsPending{
+			1: {starts: &subscriptionFeed{}, reply: make(chan wsResult)},
+		}}
+		for range 2*earlyBuffer + 1 {
+			transport.dispatch(nil, notification)
+		}
+		if held := transport.early; len(held) != earlyBuffer/2+1 || held[0].number != transport.arrived-earlyBuffer/2 {
+			t.Errorf("held %d notifications from number %d", len(held), held[0].number)
+		}
+		forget(transport)
+		held := len(transport.early)
+		transport.dispatch(nil, notification)
+		if held += len(transport.early); held != 0 {
+			t.Errorf("%s: held %d notifications", name, held)
+		}
 	}
 }
 

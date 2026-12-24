@@ -48,7 +48,7 @@ func (t *documentedTransport) request(ctx context.Context, method string, params
 	return nil
 }
 
-func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall) ([]json.RawMessage, error) {
+func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall, settled bool) ([]BatchResult, error) {
 	if err := t.ensureConfigured(); err != nil {
 		return nil, err
 	}
@@ -56,16 +56,15 @@ func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall) ([]j
 	if err != nil {
 		return nil, err
 	}
-	results := make([]json.RawMessage, len(requests))
 	if len(requests) == 0 {
-		return results, nil
+		return []BatchResult{}, nil
 	}
 	body, err := t.post(ctx, requests)
 	if err != nil {
 		return nil, err
 	}
 	var responses []map[string]json.RawMessage
-	if json.Unmarshal(body, &responses) != nil {
+	if json.Unmarshal(body, &responses) != nil || settled && responses == nil {
 		return nil, t.batchError(body)
 	}
 	byID := make(map[string]map[string]json.RawMessage, len(responses))
@@ -76,21 +75,8 @@ func (t *documentedTransport) batch(ctx context.Context, calls []BatchCall) ([]j
 		}
 		byID[id] = response
 	}
-	for i, request := range requests {
-		id := strconv.FormatUint(request.ID, 10)
-		response, exists := byID[id]
-		if !exists {
-			return nil, sdkError(ErrorInvalidResponse, "ERPC omitted a batch response")
-		}
-		if results[i], err = t.result(response, request.ID); err != nil {
-			return nil, err
-		}
-		delete(byID, id)
-	}
-	if len(byID) != 0 {
-		return nil, sdkError(ErrorInvalidResponse, "ERPC returned an unexpected batch response id")
-	}
-	return results, nil
+	key := func(id uint64) string { return strconv.FormatUint(id, 10) }
+	return batchResults(requests, byID, key, t.result, settled)
 }
 
 func (t *documentedTransport) post(ctx context.Context, request any) ([]byte, error) {

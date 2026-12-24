@@ -41,8 +41,8 @@ func (t *restTransport) getJSON(ctx context.Context, path string, query url.Valu
 		return sdkError(ErrorConfig, "unable to create REST request")
 	}
 	request.Header = t.headers.get().Clone()
-	request.Header.Set("Authorization", "Bearer "+t.token.get())
-	request.Header.Set("Accept", "application/json")
+	setHeader(request.Header, "Authorization", "Bearer "+t.token.get())
+	setHeader(request.Header, "Accept", "application/json")
 	response, err := t.client.Do(request)
 	if err != nil {
 		if requestContext.Err() != nil {
@@ -52,7 +52,7 @@ func (t *restTransport) getJSON(ctx context.Context, path string, query url.Valu
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return httpError(requestContext, response, hostedRedactionVariants(t.token.get(), t.headers.get(), t.endpoint.get()))
+		return httpError(requestContext, response, hostedRedactionVariants(t.token.get(), t.headers.get(), t.endpoint.get()), false)
 	}
 	return decodeResponse(requestContext, response.Body, result)
 }

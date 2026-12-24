@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     ErpcError, JsonRpcErrorObject, Result,
-    config::endpoint_with_path,
+    config::{endpoint_with_path, public_endpoint},
     error::{interrupted, invalid_response, require_configured, rpc_error_with_secrets, transport},
     shared::limits::limited,
 };
@@ -30,10 +30,7 @@ impl HttpJsonRpcTransport {
     #[must_use]
     pub fn endpoint(&self) -> String {
         if self.configured {
-            let mut endpoint = self.endpoint.clone();
-            endpoint.set_query(None);
-            endpoint.set_fragment(None);
-            endpoint.to_string()
+            public_endpoint(self.endpoint.clone()).into()
         } else {
             String::new()
         }
@@ -87,9 +84,31 @@ impl HttpJsonRpcTransport {
         calls: &[RpcBatchCall],
         options: &RequestOptions,
     ) -> Result<Vec<Value>> {
+        // Collecting stops at the first call that failed.
+        self.send_batch(calls, options, |results| results.collect())
+            .await
+    }
+
+    /// Sends the same batch, and keeps the error of a call in its place.
+    pub(super) async fn batch_settled(
+        &self,
+        calls: &[RpcBatchCall],
+        options: &RequestOptions,
+    ) -> Result<Vec<Result<Value>>> {
+        self.send_batch(calls, options, |results| Ok(results.collect()))
+            .await
+    }
+
+    /// Sends one batch, and gives `collect` the result of each call in caller order.
+    async fn send_batch<T>(
+        &self,
+        calls: &[RpcBatchCall],
+        options: &RequestOptions,
+        collect: fn(&mut dyn Iterator<Item = Result<Value>>) -> Result<T>,
+    ) -> Result<T> {
         self.ensure_configured()?;
         if calls.is_empty() {
-            return Ok(Vec::new());
+            return collect(&mut std::iter::empty());
         }
         if calls.len() > self.max_batch_size {
             return Err(invalid_response(format!(
@@ -130,15 +149,12 @@ impl HttpJsonRpcTransport {
                 return Err(invalid_response("ERPC returned a duplicate batch id"));
             }
         }
-        let results = requests
-            .iter()
-            .map(|request| {
-                let response = by_id.remove(&request.id).ok_or_else(|| {
-                    invalid_response(format!("ERPC omitted batch response id {}", request.id))
-                })?;
-                decode_result(self.take_result(response, &request.id)?)
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let results = collect(&mut requests.iter().map(|request| {
+            let response = by_id.remove(&request.id).ok_or_else(|| {
+                invalid_response(format!("ERPC omitted batch response id {}", request.id))
+            })?;
+            decode_result(self.take_result(response, &request.id)?)
+        }))?;
         if !by_id.is_empty() {
             return Err(invalid_response(
                 "ERPC returned an unexpected batch response id",
@@ -184,8 +200,6 @@ impl HttpJsonRpcTransport {
                 .client
                 .post(url)
                 .headers(self.headers.clone())
-                .header(reqwest::header::ACCEPT, "application/json")
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .json(body)
                 .send()
                 .await

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
+from ._batch import _settled_batch
 from ._documented_rpc_methods import NearExtendedMethods
 from ._near_values import (
     _additional,
@@ -248,12 +249,7 @@ class NearRpcClient(NearExtendedMethods):
     ) -> NearPendingRequest[NearJsonValue]:
         """Call any method and return the JSON result unchecked."""
         require_method(method)
-
-        async def execute(options: RequestOptions) -> NearJsonValue:
-            wire = [] if params is None else params
-            return as_near_json(await self._transport.request(method, wire, options))
-
-        return NearPendingRequest(execute)
+        return self._pending(method, [] if params is None else params, as_near_json)
 
     def batch(self, calls: Sequence[RpcBatchCall]) -> NearPendingRequest[list[NearJsonValue]]:
         """Send up to 100 calls in one HTTP request; results keep the call order."""
@@ -262,21 +258,19 @@ class NearRpcClient(NearExtendedMethods):
         async def execute(options: RequestOptions) -> list[NearJsonValue]:
             return [as_near_json(item) for item in await self._transport.batch(batch, options)]
 
-        return NearPendingRequest(execute)
+        pending = NearPendingRequest(execute)
+        pending._calls = batch
+        pending._settle = lambda options: _settled_batch(self._transport)(
+            batch, options, settled=True
+        )
+        return pending
 
     def status(self) -> NearPendingRequest[Any]:
-        async def execute(options: RequestOptions) -> NearStatus:
-            return NearStatus.from_value(await self._transport.request("status", [], options))
-
-        return NearPendingRequest(execute)
+        return self._pending("status", [], NearStatus.from_value)
 
     def block(self, reference: NearBlockReference) -> NearPendingRequest[Any]:
         params = reference_params(NearBlockReference, reference)
-
-        async def execute(options: RequestOptions) -> NearBlockView:
-            return NearBlockView.from_value(await self._transport.request("block", params, options))
-
-        return NearPendingRequest(execute)
+        return self._pending("block", params, NearBlockView.from_value)
 
     def view_account(
         self, account_id: str, reference: NearBlockReference
@@ -288,13 +282,7 @@ class NearRpcClient(NearExtendedMethods):
             "account_id": account_id,
         }
         params.update(reference_params(NearBlockReference, reference))
-
-        async def execute(options: RequestOptions) -> NearAccountView:
-            return NearAccountView.from_value(
-                await self._transport.request("query", params, options)
-            )
-
-        return NearPendingRequest(execute)
+        return self._pending("query", params, NearAccountView.from_value)
 
 
 @dataclass(frozen=True, slots=True)

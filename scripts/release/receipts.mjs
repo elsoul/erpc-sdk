@@ -4,6 +4,7 @@
 import {
   canonicalJson,
   fail,
+  isGemVersion,
   releaseSetKeys,
   releaseSetMemberSet,
   releaseSetObject,
@@ -131,7 +132,7 @@ export const releaseSetValidateReceipt = (receipt, filename, { plan, preparation
     releaseSetMemberSet(receipt.archive.members, expected.files, 'RubyGems receipt archive')
     for (const runtime of ['ruby31', 'ruby34']) {
       const proof = receipt.consumers?.[runtime]
-      if (proof?.exitCode !== 0 || proof.base64Version !== '0.2.0' || proof.digestKeccakVersion !== '0.0.7' || !Array.isArray(proof.nativeExtensionFiles) || proof.nativeExtensionFiles.length === 0) fail(`RubyGems receipt ${runtime} consumer proof is incomplete`)
+      if (proof?.exitCode !== 0 || !isGemVersion(proof.base64Version) || !isGemVersion(proof.digestKeccakVersion) || !Array.isArray(proof.nativeExtensionFiles) || proof.nativeExtensionFiles.length === 0) fail(`RubyGems receipt ${runtime} consumer proof is incomplete`)
     }
   } else if (filename === 'rust-proof.json') {
     releaseSetKeys(receipt, ['schemaVersion', 'kind', 'state', 'complete', 'repository', 'repositoryId', 'planSha256', 'preparation', 'observer', 'auth', 'observedAt', 'registry', 'mode', 'version', 'metadata', 'download', 'archive'], 'Rust receipt')

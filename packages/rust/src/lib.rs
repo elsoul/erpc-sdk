@@ -1,6 +1,11 @@
 //! Async Rust client for ERPC JSON-RPC, subscriptions, account, usage, and
 //! Cloud APIs.
 
+#![warn(unused_crate_dependencies)]
+
+// The crate depends on it only to hold back its version. See `Cargo.toml`.
+use yoke_derive as _;
+
 mod account;
 mod arbitrum;
 mod arc;
@@ -66,11 +71,11 @@ pub use bridge::{
 };
 pub use bridge_local::{
     MayanSwiftV2LocalBuild, MayanSwiftV2LocalBuildRequest, MayanSwiftV2LocalBuildValidation,
-    MayanSwiftV2LocalConstruction, MayanSwiftV2LocalContext, MayanSwiftV2LocalEvmRpcEvidence,
-    MayanSwiftV2LocalSolanaRpcEvidence, MayanSwiftV2LocalSolanaRpcLookupTableEvidence,
-    MayanSwiftV2LocalSourceRpcEvidence, MayanSwiftV2LocalSourceSwapInstruction,
-    MayanSwiftV2LocalSourceSwapInstructionAccount, MayanSwiftV2LocalSourceSwapPlan,
-    MayanSwiftV2SourceSwapPlan,
+    MayanSwiftV2LocalConstruction, MayanSwiftV2LocalContext, MayanSwiftV2LocalEvmCodeEvidence,
+    MayanSwiftV2LocalEvmRpcEvidence, MayanSwiftV2LocalSolanaRpcEvidence,
+    MayanSwiftV2LocalSolanaRpcLookupTableEvidence, MayanSwiftV2LocalSourceRpcEvidence,
+    MayanSwiftV2LocalSourceSwapInstruction, MayanSwiftV2LocalSourceSwapInstructionAccount,
+    MayanSwiftV2LocalSourceSwapPlan, MayanSwiftV2SourceSwapPlan,
 };
 pub use bsc::{BSC_RPC_METHODS, BscClient, BscRpcClient};
 pub use client::ErpcClient;
@@ -131,11 +136,12 @@ pub use solana::{
     NumericFilter, PingMeasurement, PriorityFeeEstimate, ProgramStatsBucket, ProgramStatsOptions,
     SOLANA_ANALYTICS_METHODS, SOLANA_DAS_METHODS, SOLANA_ENHANCED_SUBSCRIPTION_METHODS,
     SOLANA_HISTORY_METHODS, SOLANA_LEADER_METHODS, SOLANA_RPC_METHODS, SlotStatsOptions,
-    SlotStatsRow, SolanaAnalyticsClient, SolanaClient, SolanaCommitment, SolanaContext,
-    SolanaContextResult, SolanaDasClient, SolanaEncoding, SolanaHistoryClient, SolanaLeaderClient,
-    SolanaRpcClient, SolanaSubscriptions, TopProgramRow, TopProgramsOptions, TpsBucket,
-    TpsTimeseriesOptions, ValidatorInformation, ValidatorsInformationOptions,
-    ValidatorsInformationResult,
+    SlotStatsRow, SolanaAccount, SolanaAnalyticsClient, SolanaClient, SolanaCommitment,
+    SolanaContext, SolanaContextResult, SolanaDasClient, SolanaEncoding, SolanaHistoryClient,
+    SolanaKeyedAccount, SolanaLeaderClient, SolanaLogsFilter, SolanaRpcClient,
+    SolanaSignatureResult, SolanaSlotNotification, SolanaSubscriptions, SolanaTransactionLogs,
+    TopProgramRow, TopProgramsOptions, TpsBucket, TpsTimeseriesOptions, ValidatorInformation,
+    ValidatorsInformationOptions, ValidatorsInformationResult,
 };
 pub use soneium::{SONEIUM_RPC_METHODS, SoneiumClient, SoneiumRpcClient};
 pub use subscriptions::{RpcNotification, RpcSubscription, SubscriptionId};
@@ -174,3 +180,8 @@ pub use usage::{
     MonthlyApiKeyChainUsage, MonthlyApiKeyMethodUsage, MonthlyApiKeyUsage, MonthlyApiKeyUsageEntry,
     MonthlyApiKeyUsageParams, UsageClient,
 };
+
+// The examples of the README are tests too. Some of them need the feature.
+#[cfg(all(doctest, feature = "swqos"))]
+#[doc = include_str!("../README.md")]
+struct Readme;

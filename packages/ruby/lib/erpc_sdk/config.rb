@@ -42,7 +42,27 @@ module ERPC
   DEFAULT_TRON_ENDPOINT = generated_public_default("client-tron-rpc", "https://tron.erpc.global")
   DEFAULT_NEAR_ENDPOINT = generated_public_default("client-near-rpc", "https://near.erpc.global")
   DEFAULT_SUI_ENDPOINT = generated_public_default("client-sui-grpc", "https://sui.erpc.global")
+
+  # Every host of ERPC above. A client keeps its connections to them open.
+  DEFAULT_ENDPOINTS = constants(false).grep(/\ADEFAULT_(\w+_)?ENDPOINT\z/).map { |name| URI.parse(const_get(name)).freeze }.freeze
+  private_constant :DEFAULT_ENDPOINTS
+
   DEFAULT_TIMEOUT = 30.0
+
+  RPC_KEY_HELP = "create an RPC key at https://dashboard.erpc.global/en/user/settings/rpc-keys, " \
+                 "or set the endpoint of your own node, such as solana_rpc"
+  ACCESS_TOKEN_HELP = "create an API key at https://dashboard.erpc.global/en/user/settings/api-keys"
+
+  # What can never be a configuration. Any other object may be one, also one that does not answer
+  # `respond_to?`, and also an extension of Hash, as the settings of Rails are.
+  NO_CONFIG = lambda do |value|
+    case value
+    in nil | String then true
+    in Hash then value.instance_of?(Hash)
+    else false
+    end
+  end
+  private_constant :RPC_KEY_HELP, :ACCESS_TOKEN_HELP, :NO_CONFIG
 
   module URLs
     module_function
@@ -253,7 +273,7 @@ module ERPC
                    raise ConfigError, "api_key must be a string"
                  end
       @api_key = nil if @api_key&.empty?
-      raise ConfigError, "api_key must not be empty" if @api_key.nil? && direct_endpoints.compact.empty?
+      raise ConfigError, "api_key must not be empty; #{RPC_KEY_HELP}" if @api_key.nil? && direct_endpoints.compact.empty?
       raise ConfigError, "timeout must be positive" unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive?
 
       @endpoint = URLs.normalize_endpoint(endpoint)
@@ -334,7 +354,9 @@ module ERPC
 
     def initialize(access_token:, endpoint: DEFAULT_USER_ENDPOINT, headers: {}, timeout: DEFAULT_TIMEOUT)
       @access_token = access_token.to_s.strip
-      raise ConfigError, "access_token must not be empty" if @access_token.empty?
+      if @access_token.empty?
+        raise ConfigError, "access_token must not be empty; #{ACCESS_TOKEN_HELP}"
+      end
       raise ConfigError, "timeout must be positive" unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive?
 
       @endpoint = URLs.normalize_endpoint(endpoint, local_http_only: true)

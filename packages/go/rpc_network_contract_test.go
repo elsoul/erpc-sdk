@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	approvedRPCNetworkContractDigest = "013ea6bc9ded723dc8aa775f1b7c567a27b436fb344f80af8b5808148dd72d2b"
-	approvedGoProjectionBytes        = 119191
-	approvedGoProjectionSHA256       = "394ee0e0e5403b1acb8fd5a75d4989b6d75f12275ff123099858308138864b8c"
+	approvedRPCNetworkContractDigest = "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4"
+	approvedGoProjectionBytes        = 119192
+	approvedGoProjectionSHA256       = "d6ae66d236b17b949dd88568ad5322ae8303546ce85dbce227670111d2a059f8"
 )
 
 func TestGeneratedGoProjectionHasApprovedIdentity(t *testing.T) {
@@ -2401,7 +2401,7 @@ func goRunNativeCase(t *testing.T, fixture goNativeFixture, entry map[string]any
 	defer server.Close()
 	localURL, _ := url.Parse(server.URL)
 	transport := goCaptureRoundTripper{localURL: localURL, state: state, base: http.DefaultTransport}
-	timeout := 5 * time.Second
+	timeout := time.Minute // The large answers take seconds with the race detector on a busy machine.
 	if state.schedule != nil {
 		timeout = time.Duration(goInt(state.schedule["timeoutMs"])) * time.Millisecond
 	}

@@ -1,13 +1,14 @@
 // One endpoint: the settings of a caller's own, and the checks of its URL and headers.
 
 import { ErpcConfigError } from '../errors'
-import { isRecord } from '../shared/values'
+import { headerEntries, isRecord } from '../shared/values'
 import { wrapFetch } from '../transport/fetch'
 import { DEFAULT_TIMEOUT_MS } from './defaults'
 
 export interface RpcEndpointConfig {
   readonly headers?: Readonly<Record<string, string>>
   readonly httpUrl: string
+  /** Subscriptions on this chain need it. */
   readonly webSocketUrl?: string
 }
 
@@ -80,7 +81,7 @@ const directHeaders = (
     throw new ErpcConfigError(`${namespace} headers must be string values`)
   }
   const result: Record<string, string> = {}
-  for (const [name, header] of Object.entries(value)) {
+  for (const [name, header] of headerEntries(value)) {
     if (typeof header !== 'string') {
       throw new ErpcConfigError(`${namespace} headers must be string values`)
     }
@@ -112,17 +113,34 @@ export const resolveRpcEndpoint = (
   }
 }
 
-export const resolveApiKey = (value: unknown): string | undefined => {
+export const resolveKey = (
+  value: unknown,
+  name: 'accessToken' | 'apiKey',
+): string | undefined => {
   if (value === undefined) return undefined
-  if (typeof value !== 'string') throw new ErpcConfigError('apiKey must be a string')
+  if (typeof value !== 'string') throw new ErpcConfigError(`${name} must be a string`)
   return value.trim() || undefined
 }
+
+/**
+ * The error of a client that has neither a key nor an endpoint of the caller. `ownNode` is
+ * a setting for such an endpoint.
+ */
+export const missingRpcKey = (ownNode: string): ErpcConfigError => new ErpcConfigError(
+  `apiKey must not be empty; create an RPC key at https://dashboard.erpc.global/en/user/settings/rpc-keys, or set the endpoint of your own node, such as ${ownNode}`,
+)
 
 export const resolveTimeout = (value: number | undefined): number => {
   const timeoutMs = value ?? DEFAULT_TIMEOUT_MS
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) return timeoutMs
   throw new ErpcConfigError('timeoutMs must be a positive finite number')
 }
+
+/** What a client shows of `endpoint`: the host, and the path unless `originOnly`. */
+export const publicEndpoint = (
+  { host, pathname, protocol }: URL,
+  originOnly = true,
+): string => `${protocol}//${host}${originOnly ? '/' : pathname}`
 
 /** Whether `endpoint` uses HTTPS, or HTTP to this machine. */
 export const isHttpsOrLocal = (endpoint: URL): boolean =>

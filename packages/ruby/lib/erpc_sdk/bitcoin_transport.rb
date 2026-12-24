@@ -2,13 +2,13 @@
 
 require "json"
 require "net/http"
-require "timeout"
 require "uri"
 
 require_relative "bitcoin_codec"
 require_relative "config"
 require_relative "errors"
 require_relative "generated/documented_rpc_methods"
+require_relative "internal/time_limit"
 require_relative "transport"
 
 module ERPC
@@ -55,7 +55,7 @@ module ERPC
       @timeout = timeout.to_f
       @adapter = adapter
       @namespace = namespace.to_s.freeze
-      @id_mutex = Mutex.new
+      @id_mutex = Lock.new
       @next_id = 0
       @direct = !direct_endpoint.nil?
 
@@ -78,9 +78,7 @@ module ERPC
       elsif @api_key
         root = endpoint || default_hosted_target
         @target = hosted_target(root)
-        @headers = headers.to_h.dup
-        @headers.delete_if { |name, _| name.to_s.casecmp?("authorization") }
-        @headers["authorization"] = "Bearer #{@api_key}"
+        @headers = RequestHeaders.merge(headers.to_h, "authorization" => "Bearer #{@api_key}")
         @redactions = Redaction.hosted_variants(@api_key, headers.to_h, root)
         @available = true
       else
@@ -183,11 +181,7 @@ module ERPC
     end
 
     def request_headers
-      values = @headers.dup
-      values.delete_if { |name, _| %w[accept content-type].include?(name.to_s.downcase) }
-      values["accept"] = "application/json"
-      values["content-type"] = "application/json"
-      values
+      RequestHeaders.merge(@headers, "accept" => "application/json", "content-type" => "application/json")
     end
 
     def next_id
@@ -205,7 +199,7 @@ module ERPC
       close_resource = nil
       timeout_value = [remaining(deadline), 0.001].max
 
-      Timeout.timeout(timeout_value) do
+      TimeLimit.run(timeout_value) do
         result = @adapter.request_stream(
           method: :post,
           url: @target,
@@ -215,7 +209,7 @@ module ERPC
         ) do |status, chunks, response_headers|
           consumed = true
           unless status.to_i.between?(200, 299)
-            raise Failure.http(status, chunks, response_headers, @redactions, time_left: remaining(deadline))
+            raise Failure.http(status, chunks, response_headers, @redactions, time_left: remaining(deadline), rpc_key: !@direct)
           end
 
           encoded = non_identity_content_encoding?(response_headers)
@@ -229,7 +223,7 @@ module ERPC
         unless consumed
           status, chunks, close_resource = unpack_stream_response(result)
           unless status.to_i.between?(200, 299)
-            raise Failure.http(status, chunks, nil, @redactions, time_left: remaining(deadline))
+            raise Failure.http(status, chunks, nil, @redactions, time_left: remaining(deadline), rpc_key: !@direct)
           end
 
           text = read_chunks(chunks, deadline).first

@@ -20,7 +20,6 @@ import { OUTPUTS as DEX_GENERATED_OUTPUTS } from "./generate-dex-catalog.mjs";
 import { OUTPUTS as RANKING_GENERATED_OUTPUTS } from "./generate-token-rankings.mjs";
 import { computeDigest, validateCatalog } from "./token-catalog.mjs";
 import { computeDigest as computeRankingDigest, validateRankingArtifact } from "./token-rankings.mjs";
-import { verifyPublicCompatibility } from "./verify-public-compatibility.mjs";
 import { normalizeRubyLockVersion, replaceRubyLockVersion, rubyLockVersion } from "./ruby-lockfile.mjs";
 
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -91,11 +90,6 @@ export const STATUS = Object.freeze({
   INVALID_INPUT: "INVALID_INPUT",
 });
 export const STATUS_CODES = STATUS;
-
-// Public data compatibility is a separate gate from version preparation.  It
-// is re-exported here for release tooling that already depends on this module;
-// preparation itself remains a read-only version/changelog operation.
-export { verifyPublicCompatibility };
 
 const TAG_PREFIXES = Object.freeze({ root: "v", go: "packages/go/v" });
 const STABLE_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;

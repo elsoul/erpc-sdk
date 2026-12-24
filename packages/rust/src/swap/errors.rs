@@ -7,9 +7,11 @@ use crate::ErpcError;
 /// Fixed domain error codes for exact-input quote validation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SwapQuoteErrorCode {
-    /// The request shape, identifiers, amount, or freshness values are invalid.
+    /// An identifier is empty or has a wrong character, `amount_in` is not a positive whole
+    /// number of base units, or a freshness limit is above its maximum.
     InvalidArgument,
-    /// The requested chain is not represented by the DEX catalog.
+    /// The requested chain is not represented by the DEX catalog. Only the form of `chain_id`
+    /// is checked before this.
     UnsupportedChain,
     /// The requested pool identifier is unknown.
     UnknownPool,
@@ -96,13 +98,17 @@ impl SwapQuoteErrorCode {
     const fn message(self) -> &'static str {
         match self {
             Self::InvalidArgument => "Swap request is invalid",
-            Self::UnsupportedChain => "Swap chain is unsupported",
+            Self::UnsupportedChain => {
+                "Swap chain is unsupported; quotes work on Ethereum and Avalanche C-Chain"
+            }
             Self::UnknownPool => "Swap pool is unknown",
             Self::ChainMismatch => "Swap chain does not match the selected records",
             Self::InvalidPoolState => "Swap pool state is invalid",
             Self::UnknownToken => "Swap token is unknown",
             Self::TokenNotActive => "Swap token is not active",
-            Self::UnsupportedTokenStandard => "Swap token standard is unsupported",
+            Self::UnsupportedTokenStandard => {
+                "Swap token standard is unsupported; pass WETH for ETH, and WAVAX for AVAX"
+            }
             Self::UnsupportedToken => "Swap token is unsupported for the selected pool",
             Self::PoolTokenMismatch => "Swap pool tokens do not match the request",
             Self::UnsupportedAdapter => "Swap adapter is unsupported",

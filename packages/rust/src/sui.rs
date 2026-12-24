@@ -1,11 +1,11 @@
 //! Sui gRPC-Web client with a bounded public surface.
 
-use std::{marker::PhantomData, sync::Arc};
+use std::{fmt, iter::once, marker::PhantomData, sync::Arc};
 
 use crate::{
     ErpcError, Result,
     generated::sui_rpc_v2,
-    rpc::RequestOptions,
+    rpc::{RequestOptions, print_unsent},
     sui_grpc_web,
     sui_measure::{Measured, Refusal, measure},
 };
@@ -83,8 +83,8 @@ impl SuiClient {
 /// Sui gRPC-Web client.
 ///
 /// `get_service_info`, `get_object` and `get_balance` return a short summary.
-/// Every other method takes one request message of
-/// [`sui_rpc_v2`](crate::sui_rpc_v2) and returns the whole response message.
+/// Every other method takes one request message of [`sui_rpc_v2`] and returns the
+/// whole response message.
 /// When the server refuses such a call, the error is [`ErpcError::JsonRpc`]
 /// with the gRPC status number as its code.
 ///
@@ -265,6 +265,7 @@ macro_rules! sui_message_methods {
 pub(crate) use sui_message_methods;
 
 /// An inert, typed Sui gRPC-Web request.
+#[must_use = "nothing is sent until you call `send`"]
 pub struct PendingSuiGrpcWebRequest<T> {
     transport: Arc<sui_grpc_web::SuiGrpcWebTransport>,
     method: &'static str,
@@ -286,6 +287,12 @@ impl<T> PendingSuiGrpcWebRequest<T> {
             .execute(self.method, &self.body, &options)
             .await?;
         (self.decoder)(&bytes)
+    }
+}
+
+impl<T> fmt::Debug for PendingSuiGrpcWebRequest<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        print_unsent(formatter, "PendingSuiGrpcWebRequest", once(self.method))
     }
 }
 

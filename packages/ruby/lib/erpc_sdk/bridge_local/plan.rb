@@ -30,7 +30,7 @@ module ERPC
       simulation_error = raw.fetch("simulationError", :__bridge_missing__)
       local_invalid! if simulation_error != :__bridge_missing__ && !simulation_error.nil?
       separate_swap = raw.fetch("separateSwapTx", :__bridge_missing__)
-      local_invalid! if separate_swap != :__bridge_missing__ && separate_swap != false
+      local_invalid! if separate_swap != :__bridge_missing__ && ![false, nil].include?(separate_swap)
       jito = raw.fetch("jito", :__bridge_missing__)
       local_invalid! if jito != :__bridge_missing__ && ![false, nil].include?(jito)
       compute = compute_value.map { |item| instruction_from_raw(item) }
@@ -44,7 +44,7 @@ module ERPC
       priority_fee = raw.fetch("prioritizationFeeLamports", :__bridge_missing__)
       local_invalid! if priority_fee != :__bridge_missing__ && (!priority_fee.is_a?(Integer) || priority_fee.negative?)
       compute_limit = raw.fetch("computeUnitLimit", :__bridge_missing__)
-      local_invalid! if compute_limit != :__bridge_missing__ && (!compute_limit.is_a?(Integer) || compute_limit > 1_400_000)
+      local_invalid! if compute_limit != :__bridge_missing__ && (!compute_limit.is_a?(Integer) || !compute_limit.between?(0, 1_400_000))
       { "kind" => "solana-jupiter-v6", "instructions" => compute + setup + [swap], "addressLookupTableAddresses" => provider_alts, "rawResponseSha256" => "", "rawProviderSourceSwapJson" => "" }
     end
 

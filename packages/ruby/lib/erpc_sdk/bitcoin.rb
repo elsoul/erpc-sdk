@@ -83,7 +83,7 @@ module ERPC
     private
 
     def pending(method, params, projector: nil)
-      PendingCall.new { @transport.request(method, params, projector: projector) }
+      PendingCall.new(@transport, method) { @transport.request(method, params, projector: projector) }
     end
 
     def send_call(call, params)
@@ -95,6 +95,8 @@ module ERPC
   BITCOIN_RPC_METHODS = BitcoinRpc::METHODS
 
   class BitcoinClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

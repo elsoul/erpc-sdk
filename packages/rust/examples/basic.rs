@@ -3,8 +3,15 @@
 use erpc_sdk::{ErpcClient, ErpcClientConfig};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let api_key = std::env::var("ERPC_API_KEY")?;
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let api_key = std::env::var("ERPC_API_KEY").map_err(|_| "set ERPC_API_KEY to your RPC key")?;
     let erpc = ErpcClient::new(ErpcClientConfig::new(api_key))?;
 
     let slot = erpc

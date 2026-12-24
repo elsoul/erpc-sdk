@@ -25,9 +25,17 @@ class FailureTest < Minitest::Test
     end
   end
 
+  # An adapter of a caller, which returns a stream and does not take a block.
+  class ReturningAdapter < Adapter
+    def request_stream(**)
+      ERPC::HttpStreamResponse.new(status: @status, body: @chunks.each)
+    end
+  end
+
   CALLS = {
     solana: ->(client) { client.solana.rpc.get_slot.send },
-    evm: ->(client) { client.ethereum.rpc.eth_block_number.send },
+    ethereum: ->(client) { client.ethereum.rpc.eth_block_number.send },
+    arbitrum: ->(client) { client.arbitrum.rpc.eth_block_number.send },
     bitcoin: ->(client) { client.bitcoin.rpc.get_block_count.send },
     near: ->(client) { client.near.rpc.status.send },
     tron: ->(client) { client.tron.wallet.get_now_block.send },
@@ -49,6 +57,29 @@ class FailureTest < Minitest::Test
       assert_equal [429, 3, "Unauthorized API KEY [REDACTED]"], [error.status, error.retry_after, error.reason], name
       assert_equal "ERPC returned HTTP status 429: Unauthorized API KEY [REDACTED]", error.message, name
     end
+  end
+
+  def test_http_401_says_to_check_an_rpc_key_of_erpc
+    refusal = Adapter.new(401, nil, '{"error":"Unauthorized."}')
+    node = ERPC::RpcEndpointConfig.new(http_url: "https://node.example")
+    own = ERPC::Client.new(
+      ERPC::ClientConfig.new(solana_rpc: node, ethereum_rpc: node, arbitrum_rpc: node, bitcoin_rpc: node, near_rpc: node,
+                             tron_http: node, sui_grpc_web: ERPC::SuiGrpcWebEndpointConfig.new(base_url: "https://node.example")),
+      http_adapter: refusal
+    )
+    same = "ERPC returned HTTP status 401: Unauthorized."
+    CALLS.each do |name, call|
+      error = failure(call, refusal)
+      assert_equal [401, "Unauthorized."], [error.status, error.reason], name
+      # The REST API takes an account key, and a caller's own node has its own credentials.
+      next assert_equal(same, error.message) if name == :rest
+
+      assert_equal "ERPC returned HTTP status 401: Unauthorized; check the RPC key", error.message, name
+      assert_equal same, assert_raises(ERPC::HttpError) { call.call(own) }.message, name
+    end
+    returned = failure(CALLS.fetch(:bitcoin), ReturningAdapter.new(401, nil))
+    assert_equal "ERPC returned HTTP status 401; check the RPC key", returned.message
+    assert_equal "ERPC returned HTTP status 403", failure(CALLS.fetch(:solana), Adapter.new(403, nil)).message
   end
 
   def test_the_reason_is_read_from_the_forms_the_endpoints_use
@@ -110,8 +141,8 @@ class FailureTest < Minitest::Test
       end
     end
     url = "http://127.0.0.1:#{server.addr[1]}"
-    config = ERPC::ClientConfig.new(api_key: KEY, endpoint: url, near_endpoint: url, tron_endpoint: url,
-                                    sui_endpoint: url, user_endpoint: url)
+    config = ERPC::ClientConfig.new(api_key: KEY, endpoint: url, arbitrum_endpoint: url, near_endpoint: url,
+                                    tron_endpoint: url, sui_endpoint: url, user_endpoint: url)
     yield(ERPC::Client.new(config), requests, url)
   ensure
     peer&.kill
@@ -148,6 +179,56 @@ class FailureTest < Minitest::Test
 
   def bridge_answer(url)
     ERPC::MayanBridgeHttpAdapter.new(1000).request(method: :get, url: url, headers: {})
+  end
+
+  # Subscribes with a server that writes one answer, or closes the connection at once.
+  def websocket_failure(answer, own: false, scheme: "http")
+    server = TCPServer.new("127.0.0.1", 0)
+    peer = Thread.new do
+      connection = server.accept
+      connection.readpartial(4096) && connection.write(answer) && connection.read if answer
+    rescue Errno::ECONNRESET # closed before the whole answer was read
+    ensure
+      connection&.close
+    end
+    url = "#{scheme}://127.0.0.1:#{server.addr[1]}"
+    node = ERPC::RpcEndpointConfig.new(http_url: url, websocket_url: url.sub("http", "ws"))
+    client = ERPC::Client.new(own ? ERPC::ClientConfig.new(solana_rpc: node) : ERPC::ClientConfig.new(api_key: KEY, endpoint: url))
+    @websocket_error = error = assert_raises(ERPC::TransportError) { client.solana.subscriptions.account_subscribe("address") }
+    assert peer.join(5), "the connection is still open"
+    assert_nil error.cause
+    [error.message, error.reason]
+  ensure
+    peer&.kill
+    server&.close
+  end
+
+  def test_a_refused_websocket_gives_its_status_and_not_the_text_of_the_endpoint
+    refused = "ERPC rejected the WebSocket upgrade"
+    unauthorized = "HTTP/1.1 401 #{KEY}\r\nX-Key: #{KEY}\r\n\r\n{\"error\":\"#{KEY}\"}"
+    assert_equal ["#{refused}: HTTP 401; check the RPC key", nil], websocket_failure(unauthorized)
+    assert_equal ["#{refused}: HTTP 401", nil], websocket_failure(unauthorized, own: true)
+    assert_equal ["#{refused}: HTTP 403", nil], websocket_failure("HTTP/1.1 403 Forbidden\r\n\r\n")
+    assert_equal [refused, nil], websocket_failure("SSH-2.0-#{KEY} 401\r\n\r\n")
+  end
+
+  def test_the_status_of_a_refused_websocket_is_a_number
+    { "HTTP/1.1 401 No\r\n\r\n" => 401, "HTTP/1.1 302 Found\r\n\r\n" => 302, "SSH-2.0 401\r\n\r\n" => nil, nil => nil }.each do |answer, status|
+      [false, true].each do |own|
+        websocket_failure(answer, own: own)
+        assert_equal [answer, status], [answer, @websocket_error.http_status]
+      end
+    end
+    assert_nil ERPC::TimeoutError.new(1).http_status
+  end
+
+  def test_a_websocket_without_an_answer_gives_the_reason
+    assert_equal ["ERPC WebSocket connection closed", "closed"], websocket_failure(nil)
+    not_tls = ["Unable to reach ERPC WebSocket: the TLS connection failed", "tls"]
+    assert_equal not_tls, websocket_failure("HTTP/1.1 400 Bad Request\r\n\r\n", scheme: "https")
+    port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
+    error = assert_raises(ERPC::TransportError) { ERPC::WebSocketConnection.new("ws://127.0.0.1:#{port}/", 5) }
+    assert_equal ["Unable to reach ERPC WebSocket: the connection was refused", "refused"], [error.message, error.reason]
   end
 
   def test_a_failed_connection_is_named_without_the_text_of_its_cause

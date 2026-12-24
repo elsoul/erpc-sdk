@@ -82,10 +82,15 @@ func quoteRequestBody(request MayanSwiftV2QuoteRequest, facts bridgeDirection) s
 		strconv.Quote(facts.sourceTokenAddress), strconv.Quote(facts.sourceName), strconv.Quote(facts.destinationTokenAddress), strconv.Quote(facts.destinationName), strconv.Quote(request.AmountIn), request.SlippageBps)
 }
 
+// QuoteExactInput returns the quotes of the provider for an exact amount of the source token.
+// If there is none, the error has the code BridgeQuoteUnavailable.
 func (c *MayanSwiftV2BridgeClient) QuoteExactInput(ctx context.Context, request MayanSwiftV2QuoteRequest) ([]MayanSwiftV2Quote, error) {
 	facts, err := validateBridgeQuoteRequest(request)
 	if err != nil {
 		return nil, err
+	}
+	if !c.isReady() {
+		return nil, bridgeError(BridgeInvalidArgument)
 	}
 	body := quoteRequestBody(request, facts)
 	response, err := c.providerJSON(ctx, endpointPath(c.config.get().builderEndpoint, "/quote"), http.MethodPost, body, false, bridgeQuoteOperation)

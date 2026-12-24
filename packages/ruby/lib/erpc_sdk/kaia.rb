@@ -10,6 +10,8 @@ module ERPC
   KAIA_RPC_METHODS = KaiaRpc::METHOD_RESULTS.keys.freeze
 
   class KaiaClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

@@ -201,9 +201,10 @@ transactionSubscribe
 transactionUnsubscribe
 ```
 
-For another Solana subscription, call `rawSubscribe` with the names of its two
-methods. The "Subscriptions" section of each package guide has an example with
-`slotSubscribe`.
+From 0.19.0 on, five more subscriptions have a method of their own: `logsSubscribe`,
+`programSubscribe`, `rootSubscribe`, `signatureSubscribe`, and `slotSubscribe`. For
+any other, such as `slotsUpdatesSubscribe`, call `rawSubscribe` with the names of its
+two methods. The "Subscriptions" section of each package guide has examples.
 
 ### Ethereum JSON-RPC
 
@@ -432,7 +433,8 @@ kaia_syncing
 
 Every namespace also has `request`, `raw` and `batch`. A batch holds at most 100
 calls, or 256 on Base, and is sent as one HTTP request. A larger one is refused
-before anything is sent.
+before anything is sent. From 0.19.0 on, a batch can return the value or the error of
+each call. The guide of each package has an example.
 
 - Omitted trailing arguments are left out. An optional argument skipped in the
   middle is sent as `null`, so the ones after it keep their position.

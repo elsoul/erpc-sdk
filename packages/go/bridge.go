@@ -28,6 +28,7 @@ func NewMayanSwiftV2BridgeClient(config MayanSwiftV2BridgeConfig) (*MayanSwiftV2
 	return &MayanSwiftV2BridgeClient{config: hide(normalized), clock: func() int64 { return time.Now().Unix() }}, nil
 }
 
+// String shows the origins of the two endpoints.
 func (c *MayanSwiftV2BridgeClient) String() string {
 	if c == nil {
 		return "MayanSwiftV2BridgeClient{}"
@@ -35,6 +36,7 @@ func (c *MayanSwiftV2BridgeClient) String() string {
 	return fmt.Sprintf("MayanSwiftV2BridgeClient{BuilderEndpoint:%q ExplorerEndpoint:%q}", c1OriginRoot(c.config.get().builderEndpoint), c1OriginRoot(c.config.get().explorerEndpoint))
 }
 
+// GoString returns the text of String.
 func (c *MayanSwiftV2BridgeClient) GoString() string { return c.String() }
 
 // BuilderEndpoint returns the configured endpoint without credentials.
@@ -66,11 +68,14 @@ func (c *MayanSwiftV2BridgeClient) PrepareSourceSwap(ctx context.Context, contex
 // BuildLocalUnsigned constructs an unsigned source-chain transaction using
 // only the configured source RPC and the supplied local source-swap plan.
 func (c *MayanSwiftV2BridgeClient) BuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuildRequest) (MayanSwiftV2LocalBuild, error) {
-	return localBuildLocalUnsigned(ctx, request, c.localRuntime(), c.clock)
+	return localBuildLocalUnsigned(ctx, request, c.localRuntime())
 }
 
+// isReady tells whether NewMayanSwiftV2BridgeClient made the client.
+func (c *MayanSwiftV2BridgeClient) isReady() bool { return c != nil && c.clock != nil }
+
 func (c *MayanSwiftV2BridgeClient) localRuntime() *mayanSwiftV2LocalRuntime {
-	if c == nil {
+	if !c.isReady() {
 		return nil
 	}
 	return &mayanSwiftV2LocalRuntime{client: c, clock: c.clock}

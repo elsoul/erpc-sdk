@@ -29,9 +29,10 @@ Gem::Specification.new do |spec|
   end
   spec.require_paths = ["lib"]
 
-  spec.add_runtime_dependency "base64", "= 0.2.0"
-  spec.add_runtime_dependency "bigdecimal", "= 4.1.3"
-  spec.add_runtime_dependency "digest-keccak", "= 0.0.7"
+  # The lowest versions of base64 and bigdecimal are the ones that Ruby 3.1 brings.
+  spec.add_runtime_dependency "base64", ">= 0.1.1", "< 1"
+  spec.add_runtime_dependency "bigdecimal", ">= 3.1.1", "< 5"
+  spec.add_runtime_dependency "digest-keccak", "~> 0.0.7"
 
   spec.add_development_dependency "minitest", ">= 5.18", "< 6"
   spec.add_development_dependency "rake", ">= 13", "< 14"

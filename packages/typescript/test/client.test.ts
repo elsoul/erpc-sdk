@@ -437,7 +437,7 @@ describe('ERPC client', () => {
     await client.avalanche.avax
       .getAtomicTxStatus({ txID: 'tx-id' })
       .send()
-    await client.avalanche.xChain.getHeight().send()
+    await client.avalanche.xChain.request('getHeight').send()
     await client.avalanche.pChain.getCurrentValidators({}).send()
     await client.avalanche.proposerVm.getCurrentEpoch().send()
     await client.avalanche.info.upgrades().send()

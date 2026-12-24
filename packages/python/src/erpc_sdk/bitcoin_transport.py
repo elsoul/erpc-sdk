@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 from urllib.parse import urlsplit
 
 import httpx
 
+from ._batch import _values_or_raise
 from ._http_post import (
     _append_path,
-    _bearer_headers,
     _JsonRpcServiceTransport,
     _validate_http_url,
     _with_api_key,
 )
-from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
+from ._http_request import JSON_HEADERS
+from ._service_rpc import Argument, PendingBatchableRequest, send_batch, service_params
+from ._service_rpc import PendingServiceRequest as PendingServiceRequest
 from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS as BITCOIN_RESPONSE_LIMITS
 from .bitcoin_codec import (
     BitcoinJsonValue,
@@ -29,7 +31,7 @@ from .bitcoin_codec import (
 from .config import RpcEndpointConfig, hosted_redactions
 from .config import direct_endpoint_redactions as direct_endpoint_redactions
 from .errors import ErpcAbortedError as ErpcAbortedError
-from .errors import ErpcConfigError
+from .errors import ErpcConfigError, ErpcError
 from .errors import ErpcHttpError as ErpcHttpError
 from .errors import ErpcInvalidResponseError as ErpcInvalidResponseError
 from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
@@ -141,8 +143,10 @@ class BitcoinHttpTransport(_JsonRpcServiceTransport):
                 target = _append_path(root, hosted_path)
             self._use(
                 _with_api_key(target, None),
-                _bearer_headers(headers or {}, self._api_key),
+                headers or {},
                 hosted_redactions(self._api_key, headers or {}, root),
+                JSON_HEADERS | {"authorization": f"Bearer {self._api_key}"},
+                rpc_key=True,
             )
 
     @property
@@ -180,6 +184,11 @@ class BitcoinHttpTransport(_JsonRpcServiceTransport):
         calls: Sequence[RpcBatchCall],
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> list[BitcoinJsonValue]:
+        return _values_or_raise(await self._batch_results(calls, options, settled=False))
+
+    async def _batch_results(
+        self, calls: Sequence[RpcBatchCall], options: RequestOptions, *, settled: bool
+    ) -> Iterator[BitcoinJsonValue | ErpcError]:
         self._ensure_configured()
         return await send_batch(
             calls,
@@ -191,13 +200,14 @@ class BitcoinHttpTransport(_JsonRpcServiceTransport):
             unwrap=lambda response, request_id: unwrap_bitcoin_response(
                 response, request_id, redactions=self._redactions
             ),
+            settled=settled,
         )
 
     async def _post(self, body: object, options: RequestOptions) -> object:
         return parse_bitcoin_response(await self._post_text(body, options))
 
 
-class BitcoinPendingRequest(PendingServiceRequest[T]):
+class BitcoinPendingRequest(PendingBatchableRequest[T]):
     """An inert Bitcoin request; network I/O begins only when ``send`` is awaited."""
 
     __slots__ = ()
@@ -227,7 +237,9 @@ class BitcoinServiceMethods:
             value = await self._transport.request(method, params, options, projector=projector)
             return cast(T, value)
 
-        return BitcoinPendingRequest(execute)
+        pending = BitcoinPendingRequest(execute)
+        pending._calls = ({"method": method},)
+        return pending
 
 
 __all__ = [

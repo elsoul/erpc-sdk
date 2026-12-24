@@ -45,62 +45,47 @@ const isKnownChain = (value: unknown): value is string =>
 const isOpaqueId = (value: string): boolean =>
   /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value)
 
+const assertKnownFields = (
+  value: Readonly<Record<string, unknown>>,
+  known: readonly string[],
+  parent?: string,
+): void => {
+  const field = Object.keys(value).find((key) => !known.includes(key))
+  if (field === undefined) return
+  // A key that does not look like a name may be a value in the wrong place, such as a URL.
+  const names = /^[A-Za-z_]\w{0,63}$/u.test(field) ? [parent, field] : [parent]
+  swapFail('SWAP_INVALID_ARGUMENT', names.filter(Boolean).join('.') || undefined)
+}
+
 function assertRequestShape(
   request: unknown,
 ): asserts request is ExactInputQuoteRequest {
   if (!isRecord(request)) swapFail('SWAP_INVALID_ARGUMENT')
-  const allowed = new Set([
-    'chainId',
-    'poolDefinitionId',
-    'inputTokenDeploymentId',
-    'outputTokenDeploymentId',
-    'amountIn',
-    'freshness',
-  ])
-  if (Object.keys(request).some((key) => !allowed.has(key))) {
-    swapFail('SWAP_INVALID_ARGUMENT')
-  }
+  const ids = ['poolDefinitionId', 'inputTokenDeploymentId', 'outputTokenDeploymentId']
+  assertKnownFields(request, ['chainId', ...ids, 'amountIn', 'freshness'])
 
-  for (const key of [
-    'chainId',
-    'poolDefinitionId',
-    'inputTokenDeploymentId',
-    'outputTokenDeploymentId',
-    'amountIn',
-  ] as const) {
-    const value = request[key]
-    if (
-      typeof value !== 'string' ||
-      value.length === 0 ||
-      value.trim() !== value
-    ) {
-      swapFail('SWAP_INVALID_ARGUMENT')
-    }
+  const { chainId } = request
+  if (typeof chainId !== 'string' || chainId.length === 0 || chainId.trim() !== chainId) {
+    swapFail('SWAP_INVALID_ARGUMENT', 'chainId')
   }
+  // Before the pool, because the catalog has none that a caller could name on such a chain.
+  if (!isKnownChain(chainId)) swapFail('SWAP_UNSUPPORTED_CHAIN')
 
-  for (const key of [
-    'poolDefinitionId',
-    'inputTokenDeploymentId',
-    'outputTokenDeploymentId',
-  ] as const) {
+  for (const key of ids) {
     const value = request[key]
-    if (typeof value !== 'string' || !isOpaqueId(value)) {
-      swapFail('SWAP_INVALID_ARGUMENT')
-    }
+    if (typeof value !== 'string' || !isOpaqueId(value)) swapFail('SWAP_INVALID_ARGUMENT', key)
   }
 }
 
 const normalizeFreshness = (value: unknown): NormalizedFreshness => {
   if (value === undefined) return DEFAULT_FRESHNESS
-  if (!isRecord(value)) swapFail('SWAP_INVALID_ARGUMENT')
+  if (!isRecord(value)) swapFail('SWAP_INVALID_ARGUMENT', 'freshness')
   const keys = [
     'maxBlockAgeSeconds',
     'maxBlockLag',
     'maxClockSkewSeconds',
   ] as const
-  if (Object.keys(value).some((key) => !keys.includes(key as (typeof keys)[number]))) {
-    swapFail('SWAP_INVALID_ARGUMENT')
-  }
+  assertKnownFields(value, keys, 'freshness')
   const ranges = {
     maxBlockAgeSeconds: [0, 86400],
     maxBlockLag: [0, 1024],
@@ -122,35 +107,26 @@ const normalizeFreshness = (value: unknown): NormalizedFreshness => {
       current < minimum ||
       current > maximum
     ) {
-      swapFail('SWAP_INVALID_ARGUMENT')
+      swapFail('SWAP_INVALID_ARGUMENT', `freshness.${key}`)
     }
     result[key] = current
   }
   return Object.freeze(result)
 }
 
-const parseAmountIn = (value: string): bigint => {
-  if (!UINT256_DECIMAL.test(value) || value.length > 78) {
-    swapFail('SWAP_INVALID_ARGUMENT')
+const parseAmountIn = (value: unknown): bigint => {
+  if (typeof value === 'string' && value.length <= 78 && UINT256_DECIMAL.test(value)) {
+    const amount = BigInt(value)
+    if (amount <= UINT256_MAX) return amount
   }
-  let parsed: bigint
-  try {
-    parsed = BigInt(value)
-  } catch {
-    swapFail('SWAP_INVALID_ARGUMENT')
-  }
-  if (parsed <= 0n || parsed > UINT256_MAX) {
-    swapFail('SWAP_INVALID_ARGUMENT')
-  }
-  return parsed
+  return swapFail('SWAP_INVALID_ARGUMENT', 'amountIn')
 }
 
 export const normalizeQuoteRequest = (request: unknown): NormalizedRequest => {
   assertRequestShape(request)
-  const freshness = normalizeFreshness(request.freshness)
   const amountIn = parseAmountIn(request.amountIn)
+  const freshness = normalizeFreshness(request.freshness)
 
-  if (!isKnownChain(request.chainId)) swapFail('SWAP_UNSUPPORTED_CHAIN')
   const pool = getPoolDefinition(request.poolDefinitionId)
   if (!pool) swapFail('SWAP_UNKNOWN_POOL')
   if (pool.chainId !== request.chainId) swapFail('SWAP_CHAIN_MISMATCH')

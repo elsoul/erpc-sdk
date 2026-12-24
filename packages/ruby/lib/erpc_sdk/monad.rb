@@ -10,6 +10,8 @@ module ERPC
   MONAD_RPC_METHODS = MonadRpc::METHOD_RESULTS.keys.freeze
 
   class MonadClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

@@ -10,8 +10,6 @@ on:
         options:
           - prepare
           - publish
-          - observe
-          - finalize
       release_set_plan_json:
         description: Reviewed schema2 release-set plan JSON for a matching prepare rerun
         required: false
@@ -21,11 +19,6 @@ on:
         description: Schema2 release-set plan template JSON for prepare
         required: false
         default: ''
-        type: string
-      release_set_plan_file:
-        description: Reviewed schema2 release-set plan path in the exact checkout
-        required: false
-        default: .release-set/plan.json
         type: string
       release_set_plan_sha256:
         description: Reviewed schema2 plan SHA-256
@@ -254,7 +247,7 @@ jobs:
           name: release-set-bundle-${{ inputs.expected_commit }}
           path: ${{ runner.temp }}/release-set-bundle
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Serialize binding with allocated bundle ID
         env:
           PLAN_FILE: ${{ runner.temp }}/release-set-bundle/release-set-plan.json
@@ -279,7 +272,7 @@ jobs:
           name: release-set-binding-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-binding.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
 
   release-set-publish:
     name: Validate schema2 publish handoff
@@ -899,7 +892,7 @@ jobs:
           name: release-set-rust-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-receipts/rust-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload tag receipt with exact lineage name
         id: tag_receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -907,7 +900,7 @@ jobs:
           name: release-set-tag-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-receipts/tag-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload Go receipt with exact lineage name
         id: go_receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -915,7 +908,7 @@ jobs:
           name: release-set-go-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-receipts/go-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload immutable receipt-only snapshot
         id: receipt_snapshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -923,7 +916,7 @@ jobs:
           name: release-set-proof-receipts-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-receipts
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Bind all actual receipt and snapshot artifact IDs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1039,7 +1032,7 @@ jobs:
           name: release-set-proof-manifest-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-finalizer/release-set-proof-manifest.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
 
       - name: Build exact Release asset descriptor from prepared bytes
         env:
@@ -1393,83 +1386,7 @@ jobs:
           name: release-set-github-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-finalizer/github-proof.json
           if-no-files-found: error
-          retention-days: 365
-
-  release-set-observe:
-    name: Observe schema2 package, tag, Go, and receipt proofs
-    if: ${{ inputs.release_set_mode == 'observe' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Check out exact reviewed source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          ref: ${{ inputs.expected_commit }}
-          persist-credentials: false
-      - name: Install pinned Node runtime
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Validate receipt assembly inputs
-        env:
-          RELEASE_SET_PLAN_FILE: ${{ inputs.release_set_plan_file }}
-          RELEASE_SET_PLAN_SHA256: ${{ inputs.release_set_plan_sha256 }}
-        run: |
-          set -euo pipefail
-          test -f "$RELEASE_SET_PLAN_FILE"
-          node scripts/verify-release.mjs --release-set-validate
-          printf '%s\n' 'release-set-observe=authenticated-run-artifact-zip-and-public-byte-proof'
-      - name: Run the authenticated full-A GitHub observer when the protected FD is present
-        if: ${{ env.RELEASE_SET_GITHUB_READ_TOKEN_FD != '' }}
-        env:
-          RELEASE_SET_PLAN_FILE: ${{ inputs.release_set_plan_file }}
-          RELEASE_SET_PLAN_SHA256: ${{ inputs.release_set_plan_sha256 }}
-          RELEASE_SET_GITHUB_READ_TOKEN_FD: ${{ env.RELEASE_SET_GITHUB_READ_TOKEN_FD }}
-        run: node scripts/verify-release.mjs --release-set-github-observe
-      - name: Upload immutable receipt snapshot handoff
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-set-proof-receipts-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-set-proof-receipts
-          if-no-files-found: error
-          retention-days: 365
-
-  release-set-finalize:
-    name: Finalize schema2 GitHub Release
-    if: ${{ inputs.release_set_mode == 'finalize' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Check out exact reviewed source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          ref: ${{ inputs.expected_commit }}
-          persist-credentials: false
-      - name: Install pinned Node runtime
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Validate final numeric Release state before mutation
-        env:
-          RELEASE_SET_PLAN_FILE: ${{ inputs.release_set_plan_file }}
-          RELEASE_SET_PLAN_SHA256: ${{ inputs.release_set_plan_sha256 }}
-        run: |
-          set -euo pipefail
-          test -f "$RELEASE_SET_PLAN_FILE"
-          node scripts/verify-release.mjs --release-set-validate
-          printf '%s\n' 'release-set-finalize=tags-go-snapshot-draft-assets-patch-anonymous-proof'
-          printf '%s\n' 'release-set-upload-policy=one-attempt-then-observe'
-          printf '%s\n' 'release-set-latest=explicitly-observed make_latest:false'
+          retention-days: 90
 
   release-set-publish-npm:
     name: Publish or reuse schema2 npm artifact
@@ -1692,7 +1609,7 @@ jobs:
           name: release-set-npm-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-npm-publication
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload successful npm receipt
         if: steps.observe_npm.outcome == 'success'
         id: npm_receipt_artifact
@@ -1701,7 +1618,7 @@ jobs:
           name: release-set-npm-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-npm-receipt/npm-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Retain npm receipt artifact allocation
         if: always()
         run: printf 'release_set_npm_receipt_artifact_id=%s\n' '${{ steps.npm_receipt_artifact.outputs.artifact-id }}' >> "$GITHUB_STEP_SUMMARY"
@@ -1991,7 +1908,7 @@ jobs:
           name: release-set-pypi-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-pypi-publication
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload successful PyPI receipt
         if: steps.observe_pypi.outcome == 'success'
         id: pypi_receipt_artifact
@@ -2000,7 +1917,7 @@ jobs:
           name: release-set-pypi-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-pypi-receipt/pypi-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Retain PyPI receipt artifact allocation
         if: always()
         run: printf 'release_set_pypi_receipt_artifact_id=%s\n' '${{ steps.pypi_receipt_artifact.outputs.artifact-id }}' >> "$GITHUB_STEP_SUMMARY"
@@ -2170,7 +2087,7 @@ jobs:
           name: release-set-rubygems-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-rubygems-publication
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Upload successful RubyGems receipt
         if: steps.observe_rubygems.outcome == 'success'
         id: rubygems_receipt_artifact
@@ -2179,7 +2096,7 @@ jobs:
           name: release-set-rubygems-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-set-rubygems-receipt/rubygems-proof.json
           if-no-files-found: error
-          retention-days: 365
+          retention-days: 90
       - name: Retain RubyGems receipt artifact allocation
         if: always()
         run: printf 'release_set_rubygems_receipt_artifact_id=%s\n' '${{ steps.rubygems_receipt_artifact.outputs.artifact-id }}' >> "$GITHUB_STEP_SUMMARY"

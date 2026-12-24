@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Generic, TypeAlias, TypeVar, cast
 
+from ._batch import _value_or_error
 from ._documented_rpc import _json_argument
 from ._rpc_network_contract_data import RPC_NETWORK_CONTRACT as _RPC_NETWORK_CONTRACT
-from .errors import ErpcConfigError, ErpcInvalidResponseError
+from ._unsent import _unsent
+from .errors import ErpcConfigError, ErpcError, ErpcInvalidResponseError
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions, RpcBatchCall
 
 T = TypeVar("T")
+Item = TypeVar("Item")
 
 # The wire name and the documented type of one parameter, with the caller's value.
 Argument: TypeAlias = tuple[str, str, object]
@@ -23,13 +26,41 @@ _OMITTED = object()
 class PendingServiceRequest(Generic[T]):
     """An inert request; network I/O begins only when ``send`` is awaited."""
 
-    __slots__ = ("_callback",)
+    __slots__ = ("_callback", "_calls")
 
     def __init__(self, callback: Callable[[RequestOptions], Awaitable[T]]) -> None:
         self._callback = callback
+        # Only for `repr`. The client that makes the request sets it.
+        self._calls: Sequence[RpcBatchCall] = ()
+
+    def __repr__(self) -> str:
+        return _unsent(self, self._calls)
 
     async def send(self, options: RequestOptions = DEFAULT_REQUEST_OPTIONS) -> T:
         return await self._callback(options)
+
+
+class PendingBatchableRequest(PendingServiceRequest[T]):
+    """A request of a client that also has ``batch``."""
+
+    __slots__ = ("_settle",)
+
+    def __init__(self, callback: Callable[[RequestOptions], Awaitable[T]]) -> None:
+        super().__init__(callback)
+        # Set by ``batch``. A request of one call has nothing to settle.
+        self._settle: Callable[[RequestOptions], Awaitable[Iterable[Any]]] | None = None
+
+    async def send_settled(
+        self: PendingBatchableRequest[list[Item]],
+        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
+    ) -> list[Item | ErpcError]:
+        """Send a batch and return, for each call, its value or its ``ErpcError``.
+
+        It raises only when the whole batch fails, for example with an HTTP error.
+        """
+        if self._settle is None:
+            raise ErpcConfigError("Only a batch has settled results; use send for one call")
+        return list(await self._settle(options))
 
 
 def documented_wire_operations(client_contract_id: str) -> tuple[str, ...]:
@@ -108,13 +139,16 @@ async def send_batch(
     id_matches: Callable[[object, int], bool],
     raise_error: Callable[[object], None],
     unwrap: Callable[[object, int], T],
-) -> list[T]:
-    """Send every call in one request and return the results in call order.
+    settled: bool,
+) -> Iterator[T | ErpcError]:
+    """Send every call in one request and give the result of each, in call order.
 
     ``raise_error`` raises the JSON-RPC error of a batch the server refused as a whole.
+    Unless ``settled``, an answer without one result for every call is refused before
+    any of them is read.
     """
     if not calls:
-        return []
+        return iter(())
     if len(calls) > limit:
         raise ErpcInvalidResponseError(f"A batch may contain at most {limit} calls")
     requests: list[dict[str, object]] = []
@@ -132,15 +166,25 @@ async def send_batch(
     if not isinstance(responses, list):
         raise_error(responses)
         raise ErpcInvalidResponseError("ERPC returned a non-array batch response")
-    if len(responses) != len(requests):
+    if not settled and len(responses) != len(requests):
         raise ErpcInvalidResponseError("ERPC returned an incomplete batch response")
-    results: list[T] = []
-    for request in requests:
-        request_id = cast(int, request["id"])
-        matches = [response for response in responses if id_matches(response, request_id)]
-        if len(matches) != 1:
-            raise ErpcInvalidResponseError(
+
+    def results() -> Iterator[T | ErpcError]:
+        answered = 0
+        for request in requests:
+            request_id = cast(int, request["id"])
+            matches = [response for response in responses if id_matches(response, request_id)]
+            answered += len(matches)
+            if len(matches) == 1:
+                yield _value_or_error(unwrap, matches[0], request_id)
+                continue
+            error = ErpcInvalidResponseError(
                 f"ERPC did not answer batch request id {request_id} exactly once"
             )
-        results.append(unwrap(matches[0], request_id))
-    return results
+            if matches:
+                raise error
+            yield error
+        if answered != len(responses):
+            raise ErpcInvalidResponseError("ERPC returned an unexpected batch response id")
+
+    return results()

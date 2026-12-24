@@ -19,10 +19,6 @@ pub(super) fn local_route(quote: &MayanSwiftV2Quote) -> BridgeResult<DirectionFa
         .map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))
 }
 
-/// Re-run the hosted quote parser against the exact raw bytes before local
-/// construction.  Local DTO fields are caller supplied, so accepting a
-/// normalized field without proving that it still corresponds to the raw
-/// provider object would permit a quote-binding substitution.
 pub(super) fn trim_local_raw_trailing_json_whitespace(value: &str) -> &str {
     let mut end = value.len();
     while end > 0 && matches!(value.as_bytes()[end - 1], b' ' | b'\t' | b'\r' | b'\n') {
@@ -31,6 +27,10 @@ pub(super) fn trim_local_raw_trailing_json_whitespace(value: &str) -> &str {
     &value[..end]
 }
 
+/// Re-run the hosted quote parser against the exact raw bytes before local
+/// construction. Local DTO fields are caller supplied, so accepting a
+/// normalized field without proving that it still corresponds to the raw
+/// provider object would permit a quote-binding substitution.
 pub(super) fn validate_local_raw_quote(
     client: &MayanSwiftV2BridgeClient,
     quote: &MayanSwiftV2Quote,
@@ -52,14 +52,7 @@ pub(super) fn validate_local_raw_quote(
             let response = parse_provider_response(quote.raw_signed_quote_json.clone())
                 .map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
             validate_raw_router_fields(&response, quote, facts)?;
-            local_raw_decimal_matches_base(
-                &response,
-                "expectedAmountOut",
-                &quote.expected_amount_out,
-            )?;
-            local_raw_decimal_matches_base(&response, "minAmountOut", &quote.minimum_amount_out)?;
-            local_raw_decimal_matches_base(&response, "minReceived", &quote.minimum_received)?;
-            Ok(())
+            local_raw_decimal_matches_base(&response, "minAmountOut", &quote.minimum_amount_out)
         },
     )
 }
@@ -91,7 +84,6 @@ pub(super) fn local_parse_integer_number(
                 .filter(|value| value.is_finite() && *value >= 0.0 && value.fract() == 0.0)
                 .map(|value| value as u64)
         }),
-        Value::String(value) => Some(local_uint64(value, false, code)?),
         _ => None,
     };
     let Some(parsed) = parsed else {

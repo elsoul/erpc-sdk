@@ -1,130 +1,23 @@
 import { createRpcNamespace, type RpcNamespace } from './rpc/client'
 import type { EthereumSubscriptionSchema } from './rpc/ethereum'
+import type { SolanaContextual } from './rpc/solana_results'
+import type { SolanaConfig, SolanaEncoding } from './rpc/solana_rpc'
+import type {
+  SolanaLogsFilter,
+  SolanaLogsNotification,
+  SolanaProgramNotification,
+  SolanaSignatureNotification,
+  SolanaSlotNotification,
+  SolanaSubscriptionOptions,
+} from './rpc/solana_subscriptions'
 import type { RpcMethodSpec } from './rpc/types'
+import { isRecord } from './shared/values'
 import {
-  WebSocketJsonRpcTransport,
-  type RpcNotification,
-  type RpcNotificationListener,
-} from './transport/websocket'
-
-export type SubscriptionId = number | string
-export type SubscriptionListener<TResult> = (result: TResult) => void
-
-interface NotificationParams {
-  readonly result: unknown
-  readonly subscription: SubscriptionId
-}
-
-const notificationParams = (
-  notification: RpcNotification,
-): NotificationParams | null => {
-  if (typeof notification.params !== 'object' || notification.params === null) {
-    return null
-  }
-  const params = notification.params as Record<string, unknown>
-  if (
-    (typeof params.subscription !== 'number' &&
-      typeof params.subscription !== 'string') ||
-    !('result' in params)
-  ) {
-    return null
-  }
-  return {
-    subscription: params.subscription,
-    result: params.result,
-  }
-}
-
-export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
-  readonly id: TId
-  /**
-   * Resolves when the subscription ends: after `unsubscribe`, after `close`, or
-   * when the connection is lost. Its listener is not called again.
-   */
-  readonly closed: Promise<void>
-  readonly #unsubscribe: () => Promise<boolean>
-  #closed = false
-  #end = () => {}
-
-  constructor(
-    id: TId,
-    unsubscribe: () => Promise<boolean>,
-    closed?: Promise<void>,
-  ) {
-    this.id = id
-    this.closed = closed ?? new Promise((resolve) => { this.#end = resolve })
-    this.#unsubscribe = unsubscribe
-  }
-
-  async unsubscribe(): Promise<boolean> {
-    if (this.#closed) return true
-    const result = await this.#unsubscribe()
-    if (result) {
-      this.#closed = true
-      this.#end()
-    }
-    return result
-  }
-}
-
-/** Subscribes, and calls `listener` for each notification with the id of the answer. */
-const subscribe = async <TId extends SubscriptionId, TResult>(
-  transport: WebSocketJsonRpcTransport,
-  method: string,
-  params: readonly unknown[],
-  unsubscribeMethod: string,
-  listener: SubscriptionListener<TResult>,
-): Promise<RpcSubscription<TId>> => {
-  let id: TId | undefined
-  const deliver = (notification: RpcNotification) => {
-    const value = notificationParams(notification)
-    if (value && value.subscription === id) listener(value.result as TResult)
-  }
-  let ended = false
-  let resolveClosed = () => {}
-  const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
-  // The server may send the first notifications together with its answer.
-  let early: RpcNotification[] | undefined = []
-  const end = () => {
-    ended = true
-    // Held notifications come first.
-    if (!early) resolveClosed()
-  }
-  const removeListener = transport.onNotification((notification) => {
-    if (early) early.push(notification)
-    else deliver(notification)
-  }, end)
-
-  try {
-    id = await transport.request<TId>(method, params)
-  } catch (error) {
-    removeListener()
-    throw error
-  }
-
-  if (early.length === 0 && !ended) early = undefined
-  // The caller has its subscription before the listener runs.
-  else {
-    setTimeout(() => {
-      const held = early ?? []
-      early = undefined
-      // A listener error rejects one promise, and does not stop the next notification.
-      if (!transport.closed) held.forEach(async (notification) => deliver(notification))
-      if (ended) end()
-    }, 0)
-  }
-
-  return new RpcSubscription(id, async () => {
-    // The next connection may use this id for another subscription.
-    if (ended) return true
-    const result = await transport.request<boolean>(unsubscribeMethod, [id])
-    if (result) {
-      removeListener()
-      end()
-    }
-    return result
-  }, closed)
-}
+  subscribe,
+  type RpcSubscription,
+  type SubscriptionListener,
+} from './transport/subscription'
+import type { RpcNotificationListener, WebSocketJsonRpcTransport } from './transport/websocket'
 
 export class EthereumSubscriptions {
   readonly rpc: RpcNamespace<EthereumSubscriptionSchema>
@@ -210,19 +103,76 @@ export class SolanaSubscriptions {
     return this.#transport.onNotification(listener)
   }
 
+  /**
+   * Calls `listener` for each change of the account at `address`. The notification is
+   * `unknown` until you name its type: `SolanaAccountNotification`, or one of your own.
+   */
   accountSubscribe<TResult = unknown>(
     address: string,
     listener: SubscriptionListener<TResult>,
     options?: Readonly<Record<string, unknown>>,
   ): Promise<RpcSubscription<number>> {
-    const params = options === undefined ? [address] : [address, options]
-    return subscribe<number, TResult>(
-      this.#transport,
-      'accountSubscribe',
-      params,
-      'accountUnsubscribe',
-      listener,
+    return this.#subscribe('account', [address], listener, options)
+  }
+
+  /** Calls `listener` for each transaction that `filter` selects, with its logs. */
+  logsSubscribe(
+    filter: SolanaLogsFilter,
+    listener: SubscriptionListener<SolanaLogsNotification>,
+    options?: SolanaSubscriptionOptions,
+  ): Promise<RpcSubscription<number>> {
+    return this.#subscribe('logs', [filter], listener, options)
+  }
+
+  /** Calls `listener` for each change of an account that `program` owns. */
+  programSubscribe(
+    program: string,
+    listener: SubscriptionListener<SolanaProgramNotification>,
+    options?: SolanaSubscriptionOptions & {
+      readonly encoding?: SolanaEncoding
+      readonly filters?: readonly SolanaConfig[]
+    },
+  ): Promise<RpcSubscription<number>> {
+    return this.#subscribe('program', [program], listener, options)
+  }
+
+  /** Calls `listener` with the number of each new root slot. */
+  rootSubscribe(listener: SubscriptionListener<number>): Promise<RpcSubscription<number>> {
+    return this.#subscribe('root', [], listener)
+  }
+
+  /**
+   * Calls `listener` once, with the result of the transaction, and then the subscription
+   * ends. With `enableReceivedNotification`, a notification whose `value` is
+   * `receivedSignature` may come first.
+   */
+  signatureSubscribe(
+    signature: string,
+    listener: SubscriptionListener<SolanaSignatureNotification>,
+    options?: SolanaSubscriptionOptions & { readonly enableReceivedNotification?: false },
+  ): Promise<RpcSubscription<number>>
+  signatureSubscribe(
+    signature: string,
+    listener: SubscriptionListener<
+      SolanaSignatureNotification | SolanaContextual<'receivedSignature'>
+    >,
+    options?: SolanaSubscriptionOptions,
+  ): Promise<RpcSubscription<number>>
+  signatureSubscribe(
+    signature: string,
+    listener: SubscriptionListener<SolanaSignatureNotification>,
+    options?: SolanaSubscriptionOptions,
+  ): Promise<RpcSubscription<number>> {
+    return this.#subscribe('signature', [signature], listener, options, ({ value }) =>
+      isRecord(value),
     )
+  }
+
+  /** Calls `listener` for each slot that the node processes. */
+  slotSubscribe(
+    listener: SubscriptionListener<SolanaSlotNotification>,
+  ): Promise<RpcSubscription<number>> {
+    return this.#subscribe('slot', [], listener)
   }
 
   transactionSubscribe<TResult = unknown>(
@@ -230,14 +180,7 @@ export class SolanaSubscriptions {
     listener: SubscriptionListener<TResult>,
     options?: Readonly<Record<string, unknown>>,
   ): Promise<RpcSubscription<number>> {
-    const params = options === undefined ? [filter] : [filter, options]
-    return subscribe<number, TResult>(
-      this.#transport,
-      'transactionSubscribe',
-      params,
-      'transactionUnsubscribe',
-      listener,
-    )
+    return this.#subscribe('transaction', [filter], listener, options)
   }
 
   async rawSubscribe<TResult = unknown>(
@@ -252,6 +195,23 @@ export class SolanaSubscriptions {
       params,
       unsubscribeMethod,
       listener,
+    )
+  }
+
+  #subscribe<TResult>(
+    name: string,
+    params: readonly unknown[],
+    listener: SubscriptionListener<TResult>,
+    options?: SolanaConfig,
+    isLast?: (result: TResult) => boolean,
+  ): Promise<RpcSubscription<number>> {
+    return subscribe(
+      this.#transport,
+      `${name}Subscribe`,
+      options === undefined ? params : [...params, options],
+      `${name}Unsubscribe`,
+      listener,
+      isLast,
     )
   }
 }

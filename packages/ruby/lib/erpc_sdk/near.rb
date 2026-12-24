@@ -52,7 +52,7 @@ module ERPC
     private
 
     def typed(view, method, params)
-      PendingCall.new do
+      PendingCall.new(@transport, method) do
         view.from(
           @transport.request(method, params) { |text| NearTokenScanner.known_integer_tokens!(text, method) }
         )
@@ -73,6 +73,8 @@ module ERPC
   NEAR_RPC_METHODS = NearRpc::METHODS
 
   class NearClient
+    include ChainClient
+
     attr_reader :rpc
 
     def initialize(transport)

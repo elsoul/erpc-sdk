@@ -187,6 +187,8 @@ func validateBuildResponse(response bridgeProviderResponse, quote MayanSwiftV2Qu
 	}, nil
 }
 
+// BuildUnsigned asks the provider for the unsigned transaction of a quote, and checks its
+// structure. The caller signs and sends it.
 func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request MayanSwiftV2BuildRequest) (MayanSwiftV2Build, error) {
 	quote := cloneBridgeQuote(request.Quote)
 	quote, facts, err := validateNormalizedBridgeQuote(quote, BridgeQuoteMismatch)
@@ -214,6 +216,9 @@ func (c *MayanSwiftV2BridgeClient) BuildUnsigned(ctx context.Context, request Ma
 			return MayanSwiftV2Build{}, refundErr
 		}
 		refund = &normalizedRefund
+	}
+	if !c.isReady() {
+		return MayanSwiftV2Build{}, bridgeError(BridgeInvalidArgument)
 	}
 	if c.config.get().builderAPIKey == "" && !c.config.get().allowBuild {
 		return MayanSwiftV2Build{}, bridgeError(BridgeProviderAuthRequired)

@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+// MonthlyAPIKeyMethodUsage is how often one method was called in a month, and what that cost
+// in credits.
 type MonthlyAPIKeyMethodUsage struct {
 	Count      float64 `json:"count"`
 	CreditCost float64 `json:"creditCost"`
@@ -14,6 +16,7 @@ type MonthlyAPIKeyMethodUsage struct {
 	UpdatedAt  *string `json:"updatedAt"`
 }
 
+// MonthlyAPIKeyChainUsage is the use of one chain in a month, by method.
 type MonthlyAPIKeyChainUsage struct {
 	Chain     string                     `json:"chain"`
 	Count     float64                    `json:"count"`
@@ -33,6 +36,7 @@ type MonthlyAPIKeyUsageEntry struct {
 	UpdatedAt    *string                   `json:"updatedAt"`
 }
 
+// MonthlyAPIKeyUsage is the use of the API keys of an account in a month, by key and by chain.
 type MonthlyAPIKeyUsage struct {
 	APIKeys          []MonthlyAPIKeyUsageEntry `json:"apiKeys"`
 	Chains           []MonthlyAPIKeyChainUsage `json:"chains"`
@@ -44,6 +48,7 @@ type MonthlyAPIKeyUsage struct {
 	YearMonth        string                    `json:"yearMonth"`
 }
 
+// UsageClient reads how much the API keys of an account were used.
 type UsageClient struct{ transport *restTransport }
 
 // isYearMonth accepts YYYY-MM.
@@ -58,7 +63,7 @@ func (c *UsageClient) GetMonthlyAPIKeyUsage(ctx context.Context, yearMonth strin
 	query := url.Values{}
 	if yearMonth != "" {
 		if !isYearMonth(yearMonth) {
-			return MonthlyAPIKeyUsage{}, sdkError(ErrorConfig, "year_month must use YYYY-MM format")
+			return MonthlyAPIKeyUsage{}, sdkError(ErrorConfig, "yearMonth must use YYYY-MM format")
 		}
 		query.Set("yearMonth", yearMonth)
 	}

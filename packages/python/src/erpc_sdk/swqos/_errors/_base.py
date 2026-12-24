@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from ...errors import _reduce_error
+
 # The most characters of entry-supplied text an error carries.
 _PEER_TEXT_MAX_CHARS = 256
 
@@ -51,6 +53,8 @@ class SwqosError(Exception):
 
     def __init__(self) -> None:
         super().__init__(f"{self._describe()}. {self.next_step()}{self._entry_detail()}")
+
+    __reduce__ = _reduce_error
 
     def _describe(self) -> str:
         raise NotImplementedError

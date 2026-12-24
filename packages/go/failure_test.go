@@ -26,6 +26,10 @@ func failureOf(t *testing.T, err error) *Error {
 
 const failureTestKey = "erpc-test-credential"
 
+// noListener is an endpoint where nothing listens. The port of a closed server is not one,
+// because another test can get it.
+const noListener = "http://127.0.0.1:1"
+
 // callsOf returns one call for each transport.
 func callsOf(t *testing.T, server *httptest.Server, timeout time.Duration) map[string]func() error {
 	t.Helper()
@@ -56,6 +60,17 @@ func callsWith(t *testing.T, config Config) map[string]func() error {
 	}
 }
 
+// callsOfOwnNode returns the same calls to a caller's own node.
+func callsOfOwnNode(t *testing.T, node RPCEndpointConfig) map[string]func() error {
+	t.Helper()
+	calls := callsWith(t, Config{
+		SolanaRPC: &node, EthereumRPC: &node, BitcoinRPC: &node, NearRPC: &node, TronHTTP: &node,
+		SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: node.HTTPURL, Headers: node.Headers},
+	})
+	delete(calls, "rest") // it always asks ERPC
+	return calls
+}
+
 func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "3")
@@ -76,18 +91,54 @@ func TestAnHTTPRefusalGivesItsReasonAndTheTimeToWait(t *testing.T) {
 func TestARefusalOfACallersOwnNodeHidesTheCredentialsOfItsURLAndHeaders(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, `{"message":"refused path-secret, query-secret and header-secret"}`)
+		fmt.Fprint(w, `{"message":"refused path-secret, query-secret, header-secret and two=cookie-secret"}`)
 	}))
 	defer server.Close()
-	node := &RPCEndpointConfig{HTTPURL: server.URL + "/path-secret?key=query-secret", Headers: http.Header{"X-Node": {"header-secret"}}}
-	calls := callsWith(t, Config{
-		SolanaRPC: node, EthereumRPC: node, BitcoinRPC: node, NearRPC: node, TronHTTP: node,
-		SuiGRPCWeb: &SuiGRPCWebEndpointConfig{BaseURL: node.HTTPURL, Headers: node.Headers},
-	})
-	delete(calls, "rest") // it always asks ERPC
-	for name, call := range calls {
-		if failure := failureOf(t, call()); failure.Reason != "refused [REDACTED], [REDACTED] and [REDACTED]" {
+	for name, call := range callsOfOwnNode(t, RPCEndpointConfig{
+		HTTPURL: server.URL + "/path-secret?key=query-secret",
+		Headers: http.Header{"X-Node": {"header-secret"}, "Cookie": {"one=cookie-secret", "two=cookie-secret"}},
+	}) {
+		if failure := failureOf(t, call()); failure.Reason != "refused [REDACTED], [REDACTED], [REDACTED] and [REDACTED]" {
 			t.Errorf("%s: error = %#v", name, failure)
+		}
+	}
+}
+
+func TestHTTP401SaysToCheckAnRPCKeyOfERPC(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"error":"Unauthorized."}`)
+	}))
+	defer server.Close()
+	check := func(name string, err error, want string) {
+		t.Helper()
+		if failure := failureOf(t, err); failure.Error() != want || failure.Kind != ErrorHTTP || failure.Reason != "Unauthorized." {
+			t.Errorf("%s: error = %q, %#v", name, failure, failure)
+		}
+	}
+	const same = "erpc: request failed: Unauthorized. (HTTP 401)"
+	for name, call := range callsOf(t, server, 0) {
+		want := "erpc: request failed: Unauthorized; check the RPC key (HTTP 401)"
+		if name == "rest" { // it takes an account key
+			want = same
+		}
+		check(name, call(), want)
+	}
+	for name, call := range callsOfOwnNode(t, RPCEndpointConfig{HTTPURL: server.URL}) {
+		check("own "+name, call(), same)
+	}
+}
+
+func TestTheErrorForAMissingKeySaysWhereToCreateIt(t *testing.T) {
+	const settings = "https://dashboard.erpc.global/en/user/settings"
+	_, rpcError := NewClient(Config{APIKey: " "})
+	_, cloudError := NewCloudClient(CloudConfig{AccessToken: " "})
+	for want, err := range map[string]error{
+		"APIKey must not be empty; create an RPC key at " + settings + "/rpc-keys, or set the endpoint of your own node, such as SolanaRPC": rpcError,
+		"AccessToken must not be empty; create an API key at " + settings + "/api-keys":                                                     cloudError,
+	} {
+		if failure := failureOf(t, err); failure.Kind != ErrorConfig || failure.Message != want {
+			t.Errorf("error = %s: %q", failure.Kind, failure.Message)
 		}
 	}
 }
@@ -121,7 +172,7 @@ func TestTheReasonIsReadFromTheFormsTheEndpointsUse(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		recorder.WriteHeader(http.StatusBadGateway)
 		recorder.WriteString(body)
-		failure := failureOf(t, httpError(context.Background(), recorder.Result(), nil))
+		failure := failureOf(t, httpError(context.Background(), recorder.Result(), nil, true))
 		if failure.Reason != reason || failure.Status != http.StatusBadGateway || failure.RetryAfter != 0 {
 			t.Errorf("%.40s: error = %#v", body, failure)
 		}
@@ -252,6 +303,7 @@ func TestAFailedConnectionIsNamedWithoutTheTextOfItsCause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer listener.Close()
 	plain := httptest.NewServer(http.NotFoundHandler())
 	defer plain.Close()
 	go func() {
@@ -284,8 +336,7 @@ func TestAFailedConnectionIsNamedWithoutTheTextOfItsCause(t *testing.T) {
 	if got := reason(strings.Replace(plain.URL, "http:", "https:", 1)+"/"+secret, nil); got != "tls" {
 		t.Errorf("plain server: reason = %q", got)
 	}
-	_ = listener.Close()
-	if got := reason(endpoint, nil); got != "refused" {
+	if got := reason(noListener+"/"+secret, nil); got != "refused" {
 		t.Errorf("no listener: reason = %q", got)
 	}
 	for want, cause := range map[string]error{

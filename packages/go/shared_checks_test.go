@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/big"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,11 +252,25 @@ func TestHeaderChecksAndCopies(t *testing.T) {
 	}
 	original := http.Header{"X-Key": {"one"}}
 	cloned := cloneHeaders(original)
-	cloned.Set("X-Key", "two")
+	cloned["X-Key"][0] = "two"
 	cloned.Add("X-Other", "three")
 	cloneHeaders(nil).Set("X-Key", "two")
 	if len(original) != 1 || original.Get("X-Key") != "one" {
 		t.Errorf("a change of the copy reached the original: %v", original)
+	}
+	spellings := http.Header{
+		"x-only": {"1", "2"}, "X-BOTH": {"0"}, "X-Both": {"3"}, "x-both": {"0"}, "x-SOME": {"0"}, "x-some": {"4"},
+		"X-None": nil, "x-none": {"5"}, "X-Blank": {""}, "x-blank": {"6"}, "X-LAST": {"7"}, "x-last": nil, "Cookie": nil,
+		"User-Agent": nil, "accept-encoding": {"identity"},
+	}
+	want := http.Header{
+		"x-only": {"1", "2"}, "X-Both": {"3"}, "x-some": {"4"}, "x-none": {"5"}, "x-blank": {"6"}, "X-LAST": {"7"}, "Cookie": nil,
+		"User-Agent": nil, "accept-encoding": {"identity"}, // net/http gives these two a meaning.
+	}
+	for range 100 { // A map has no order.
+		if got := cloneHeaders(spellings); !reflect.DeepEqual(got, want) {
+			t.Fatalf("headers = %v, want %v", got, want)
+		}
 	}
 }
 

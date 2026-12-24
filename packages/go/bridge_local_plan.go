@@ -67,7 +67,7 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 	if value, present := bridgeObjectValue(root, "simulationError"); present && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
-	if value, present := bridgeObjectValue(root, "separateSwapTx"); present && value != false {
+	if value, present := bridgeObjectValue(root, "separateSwapTx"); present && value != false && value != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 	}
 	if value, present := bridgeObjectValue(root, "jito"); present && value != false && value != nil {

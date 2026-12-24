@@ -1,11 +1,10 @@
 import {
-  directRedactionVariants,
-  hostedRedactionVariants,
   ErpcAbortedError,
   ErpcHttpError,
   ErpcInvalidResponseError,
   ErpcNotConfiguredError,
   ErpcTimeoutError,
+  requestVariants,
 } from '../errors'
 import { BITCOIN_BATCH_LIMIT } from '../generated/documented_rpc_methods'
 import {
@@ -17,13 +16,18 @@ import {
   type BitcoinJsonValue,
   type BitcoinRedactionConfig,
 } from '../rpc/bitcoin_codec'
-import type { JsonRpcParams, RpcBatchCall, RpcSendOptions } from '../rpc/types'
-import { endpointWithPath } from '../config/endpoints'
+import type {
+  JsonRpcParams,
+  RpcBatchCall,
+  RpcSendOptions,
+  RpcTransportOptions,
+} from '../rpc/types'
+import { endpointWithPath, publicEndpoint } from '../config/endpoints'
 import { BITCOIN_HOSTED_PATH } from '../generated/rpc_network_contract'
 import { sendBatch } from './batch'
 import { httpError, transportError } from './failure'
 import { endpointHeaders, wrapFetch } from './fetch'
-import { requestJson } from './request_json'
+import { requestIds, requestJson } from './request_json'
 import { controlledSignal } from './signal'
 
 export interface BitcoinHttpTransportConfig {
@@ -117,7 +121,7 @@ export class BitcoinHttpTransport {
   readonly #timeoutMs: number
   readonly #unavailableNamespace: string | undefined
   readonly #redactionVariants: readonly string[]
-  #nextId = 1
+  readonly #id = requestIds()
 
   constructor(config: BitcoinHttpTransportConfig) {
     this.#apiKey = config.apiKey ?? ''
@@ -132,16 +136,11 @@ export class BitcoinHttpTransport {
       : endpointWithPath(config.endpoint, BITCOIN_HOSTED_PATH)
     if (!this.#direct) this.#requestEndpoint.searchParams.delete('api-key')
 
-    const diagnostic = new URL(this.#requestEndpoint)
-    diagnostic.pathname = '/'
-    diagnostic.search = ''
-    diagnostic.hash = ''
     this.endpoint = config.unavailableNamespace === undefined
-      ? diagnostic.toString()
+      ? publicEndpoint(this.#requestEndpoint)
       : ''
-    this.#redactionVariants = this.#direct
-      ? directRedactionVariants(this.#requestEndpoint, this.#headers)
-      : hostedRedactionVariants(this.#requestEndpoint, this.#headers)
+    this.#redactionVariants =
+      requestVariants(this.#direct, this.#requestEndpoint, this.#headers)
   }
 
   async request<TResult extends BitcoinJsonValue>(
@@ -168,22 +167,16 @@ export class BitcoinHttpTransport {
 
   async batch(
     calls: readonly RpcBatchCall[],
-    options: RpcSendOptions = {},
+    options: RpcTransportOptions = {},
   ): Promise<readonly BitcoinJsonValue[]> {
     this.#ensureConfigured()
     const redaction = this.#redaction()
-    return sendBatch<BitcoinJsonValue>(calls, BITCOIN_BATCH_LIMIT, () => this.#id(), {
+    return sendBatch<BitcoinJsonValue>(calls, BITCOIN_BATCH_LIMIT, this.#id, {
       post: (requests) => this.#post(requests, options),
       idMatches: bitcoinResponseIdMatches,
       throwError: (response) => throwBitcoinRpcError(response, redaction),
       unwrap: (response, id) => unwrapBitcoinRpcResponse(response, id, redaction),
-    })
-  }
-
-  #id(): number {
-    const id = this.#nextId
-    this.#nextId = id >= Number.MAX_SAFE_INTEGER ? 1 : id + 1
-    return id
+    }, options)
   }
 
   #redaction(): BitcoinRedactionConfig {

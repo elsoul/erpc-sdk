@@ -26,6 +26,14 @@ class ErpcErrorCode(StrEnum):
     TRANSPORT = "ERPC_TRANSPORT"
 
 
+def _reduce_error(error: BaseException) -> tuple[object, ...]:
+    """Let `pickle` rebuild an error from its text and its fields.
+
+    By default it passes the text to the class, which takes other arguments.
+    """
+    return type(error).__new__, (type(error), *error.args), error.__dict__
+
+
 class ErpcError(Exception):
     """Base class for all SDK errors."""
 
@@ -35,8 +43,12 @@ class ErpcError(Exception):
         super().__init__(message)
         self.code = code
 
+    __reduce__ = _reduce_error
+
 
 class ErpcConfigError(ErpcError):
+    """A setting or an argument is not valid. No request was sent."""
+
     def __init__(self, message: str) -> None:
         super().__init__(ErpcErrorCode.CONFIG, message)
 
@@ -55,14 +67,19 @@ class ErpcNotConfiguredError(ErpcError):
 
 
 class ErpcTransportError(ErpcError):
-    """No answer arrived.
+    """No answer arrived, or the program has closed the client.
 
     `reason` is "dns", "refused", "unreachable", "closed", "tls", or None when it
-    is not known. After "dns" and "refused" the request was not sent. After
-    "closed" the endpoint may have received it.
+    is not known, or when the program has closed the client. After "dns" and "refused"
+    the request was not sent. After "closed" the endpoint may have received it, and also
+    when the program closed the client while the request waited for its answer.
+
+    `http_status` is the HTTP status of an endpoint that refused a WebSocket, such as 401
+    for a wrong key. It is None for every other error.
     """
 
     reason: str | None
+    http_status: int | None = None
 
     def __init__(self, message: str = "Unable to reach ERPC", *, reason: str | None = None) -> None:
         self.reason = reason

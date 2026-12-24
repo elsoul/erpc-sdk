@@ -8,11 +8,12 @@ import {
   SOLANA_CHAIN_ID,
   SOLANA_JUPITER_V6,
 } from '../bridge/request'
+import { objectEntry } from '../bridge/strict_json'
 import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
 import { EVM_ADDRESS, HEX_BYTES, UINT64_MAX } from '../shared/encoding'
 import { getTokenDeployment } from '../token_catalog'
 import { uint64 } from './address'
-import { hexToBytes, parseJsonObject } from './encoding'
+import { hexToBytes, parseJsonNode, parseJsonObject } from './encoding'
 import { MAX_ROUTER_CALLDATA_BYTES, PLAIN_DECIMAL } from './types'
 
 const routeForQuote = (quote: MayanSwiftV2Quote): BridgeCapability => {
@@ -66,33 +67,44 @@ export const validateLocalRoute = (quote: MayanSwiftV2Quote): BridgeCapability =
   ) throw new Error('quote')
   const raw = parseJsonObject(quote.rawSignedQuoteJson)
   if (raw.swiftWrapAndLock !== undefined && raw.swiftWrapAndLock !== false) throw new Error('quote')
+  // An order here brings no gas along and pays no fee to a third party, so a quote must say so.
+  for (const key of ['gasDrop', 'referrerBps', 'protocolBps']) {
+    if (raw[key] !== 0 && raw[key] !== '0') throw new Error('quote')
+  }
   if (!sourceIsUsdc(route) && route.sourceChainId === ETHEREUM_CHAIN_ID) {
     if (
       raw.evmSwapRouterAddress !== undefined &&
       !rawAddressEquals(raw.evmSwapRouterAddress, quote.sourceSwap.routerAddress ?? '')
     ) throw new Error('quote')
-    if (raw.evmSwapRouterCalldata !== undefined && (
-      typeof raw.evmSwapRouterCalldata !== 'string' ||
-      !HEX_BYTES.test(raw.evmSwapRouterCalldata) ||
-      raw.evmSwapRouterCalldata === '0x' ||
-      hexToBytes(raw.evmSwapRouterCalldata).length > MAX_ROUTER_CALLDATA_BYTES
+    const calldata = raw.evmSwapRouterCalldata ?? undefined
+    if (calldata !== undefined && (
+      typeof calldata !== 'string' ||
+      !HEX_BYTES.test(calldata) ||
+      calldata === '0x' ||
+      hexToBytes(calldata).length > MAX_ROUTER_CALLDATA_BYTES
     )) throw new Error('quote')
   }
   const mode = raw.swiftAuctionMode
   if (mode !== 2 && mode !== 3) throw new Error('quote')
   if (mode !== (sourceIsUsdc(route) ? 3 : 2)) throw new Error('quote')
   if (mode === 3 && (raw.expectedAmountOutBaseUnits !== raw.minAmountOutBaseUnits || raw.minAmountOutBaseUnits !== raw.minReceivedBaseUnits)) throw new Error('quote')
-  const forbidden = ['customPayload', 'memoHex', 'referrer', 'referrerAddress', 'swiftRefundAddress', 'permit', 'approval', 'approvalBatch', 'separateSwapTx', 'jito', 'extraInstructions']
+  priorityFeeOf(raw)
+  if (Object.hasOwn(raw, 'memoHex')) throw new Error('quote')
+  const forbidden = ['customPayload', 'referrer', 'referrerAddress', 'swiftRefundAddress', 'permit', 'approval', 'approvalBatch', 'separateSwapTx', 'jito', 'extraInstructions']
   for (const key of forbidden) if (Object.hasOwn(raw, key) && raw[key] !== null && raw[key] !== false && raw[key] !== '') throw new Error('quote')
   return route
 }
 
+/** What the quote asks for each compute unit on Solana, and the caller pays. */
+export const priorityFeeOf = ({ suggestedPriorityFee: fee = 0 }: Record<string, unknown>): number => {
+  if (typeof fee !== 'number' || !Number.isInteger(fee) || fee < 0 || fee > 100_000) throw new Error('quote')
+  return fee
+}
+
 export const extractRawNumberLexeme = (raw: string, key: string): string => {
-  const expression = new RegExp(`"${key}"\\s*:\\s*([^,}\\s]+)`, 'gu')
-  const matches = [...raw.matchAll(expression)]
-  const match = matches[0]
-  if (matches.length !== 1 || match === undefined || match[1] === undefined) throw new Error('number')
-  return match[1]
+  const lexeme = objectEntry(parseJsonNode(raw), key)?.rawNumber
+  if (lexeme === undefined) throw new Error('number')
+  return lexeme
 }
 
 interface ExactDecimal {

@@ -47,11 +47,13 @@ type MayanSwiftV2LocalBuildConfig struct {
 	SolanaRPC          *RPCEndpointConfig `json:"solanaRpc,omitempty"`
 }
 
+// String shows the origins of the endpoints and the names of the headers.
 func (c MayanSwiftV2LocalBuildConfig) String() string {
 	return fmt.Sprintf("MayanSwiftV2LocalBuildConfig{SourceSwapEndpoint:%q, EthereumRPC:%s, SolanaRPC:%s}",
 		printedOrigin(c.SourceSwapEndpoint), c1RPCEndpointString(c.EthereumRPC), c1RPCEndpointString(c.SolanaRPC))
 }
 
+// GoString returns the text of String.
 func (c MayanSwiftV2LocalBuildConfig) GoString() string { return c.String() }
 
 // Format writes the text of String for every fmt verb.
@@ -68,12 +70,14 @@ type MayanSwiftV2LocalContext struct {
 	OrderNonce         string            `json:"orderNonce"`
 }
 
+// MayanSwiftV2LocalSourceSwapInstructionAccount is an account that a Solana instruction uses.
 type MayanSwiftV2LocalSourceSwapInstructionAccount struct {
 	Pubkey     string `json:"pubkey"`
 	IsSigner   bool   `json:"isSigner"`
 	IsWritable bool   `json:"isWritable"`
 }
 
+// MayanSwiftV2LocalSourceSwapInstruction is a Solana instruction of a source swap.
 type MayanSwiftV2LocalSourceSwapInstruction struct {
 	ProgramID  string                                          `json:"programId"`
 	Accounts   []MayanSwiftV2LocalSourceSwapInstructionAccount `json:"accounts"`
@@ -92,10 +96,14 @@ type MayanSwiftV2LocalSourceSwapPlan struct {
 	RawProviderSourceSwapJSON   string                                   `json:"rawProviderSourceSwapJson,omitempty"`
 }
 
+// MayanSwiftV2LocalSourceSwapNone is the form of MayanSwiftV2LocalSourceSwapPlan for USDC,
+// which needs no source swap.
 type MayanSwiftV2LocalSourceSwapNone struct {
 	Kind string `json:"kind"`
 }
 
+// MayanSwiftV2LocalSourceSwapEVMRouter is the form of MayanSwiftV2LocalSourceSwapPlan for a
+// swap on Ethereum.
 type MayanSwiftV2LocalSourceSwapEVMRouter struct {
 	Kind                      string `json:"kind"`
 	RouterAddress             string `json:"routerAddress"`
@@ -109,6 +117,8 @@ type MayanSwiftV2LocalSourceSwapEVMRouter struct {
 // API names.
 type MayanSwiftV2LocalSourceSwapEvmRouter = MayanSwiftV2LocalSourceSwapEVMRouter
 
+// MayanSwiftV2LocalSourceSwapSolanaJupiter is the form of MayanSwiftV2LocalSourceSwapPlan for
+// a swap on Solana.
 type MayanSwiftV2LocalSourceSwapSolanaJupiter struct {
 	Kind                        string                                   `json:"kind"`
 	Instructions                []MayanSwiftV2LocalSourceSwapInstruction `json:"instructions"`
@@ -117,6 +127,8 @@ type MayanSwiftV2LocalSourceSwapSolanaJupiter struct {
 	RawProviderSourceSwapJSON   string                                   `json:"rawProviderSourceSwapJson"`
 }
 
+// MayanSwiftV2SourceSwapPlan is the plan that PrepareSourceSwap makes for one order, and that
+// BuildLocalUnsigned takes.
 type MayanSwiftV2SourceSwapPlan struct {
 	PlanKind                     string                          `json:"planKind"`
 	ProviderID                   string                          `json:"providerId"`
@@ -137,6 +149,8 @@ type MayanSwiftV2SourceSwapPlan struct {
 	PlanHash                     string                          `json:"planHash"`
 }
 
+// MayanSwiftV2LocalBuildRequest is an order with its plan. Give it the values that
+// PrepareSourceSwap got.
 type MayanSwiftV2LocalBuildRequest struct {
 	Quote              MayanSwiftV2Quote          `json:"quote"`
 	SwapperAddress     string                     `json:"swapperAddress"`
@@ -145,6 +159,8 @@ type MayanSwiftV2LocalBuildRequest struct {
 	SourceSwapPlan     MayanSwiftV2SourceSwapPlan `json:"sourceSwapPlan"`
 }
 
+// MayanSwiftV2LocalEVMCodeEvidence is the hash of the code that the source RPC returned for a
+// contract.
 type MayanSwiftV2LocalEVMCodeEvidence struct {
 	Address   string `json:"address"`
 	Keccak256 string `json:"keccak256"`
@@ -172,15 +188,21 @@ type MayanSwiftV2LocalSourceRPCEvidence struct {
 // Go wire representation remains one nullable-field envelope.
 type MayanSwiftV2LocalEvmRpcEvidence = MayanSwiftV2LocalSourceRPCEvidence
 
+// MayanSwiftV2LocalSolanaRpcEvidence is another name of MayanSwiftV2LocalSourceRPCEvidence.
 type MayanSwiftV2LocalSolanaRpcEvidence = MayanSwiftV2LocalSourceRPCEvidence
 
+// MayanSwiftV2LocalSourceRpcEvidence is another name of MayanSwiftV2LocalSourceRPCEvidence.
 type MayanSwiftV2LocalSourceRpcEvidence = MayanSwiftV2LocalSourceRPCEvidence
 
+// MayanSwiftV2LocalLookupTableEvidence is the hash of the data that the source RPC returned
+// for an address lookup table.
 type MayanSwiftV2LocalLookupTableEvidence struct {
 	Address    string `json:"address"`
 	DataSHA256 string `json:"dataSha256"`
 }
 
+// MayanSwiftV2LocalConstruction says how a MayanSwiftV2LocalBuild was made, and what the
+// source RPC returned for it.
 type MayanSwiftV2LocalConstruction struct {
 	Mode                      string                             `json:"mode"`
 	ReferenceCommit           string                             `json:"referenceCommit"`
@@ -191,6 +213,7 @@ type MayanSwiftV2LocalConstruction struct {
 	SourceRPCEvidence         MayanSwiftV2LocalSourceRPCEvidence `json:"sourceRpcEvidence"`
 }
 
+// MayanSwiftV2LocalBuildValidation says what BuildLocalUnsigned checked, and what it did not.
 type MayanSwiftV2LocalBuildValidation struct {
 	Level                              string `json:"level"`
 	QuoteSignatureLocallyVerified      bool   `json:"quoteSignatureLocallyVerified"`
@@ -199,6 +222,8 @@ type MayanSwiftV2LocalBuildValidation struct {
 	SettlementLocallyVerified          bool   `json:"settlementLocallyVerified"`
 }
 
+// MayanSwiftV2LocalBuild is the unsigned transaction that BuildLocalUnsigned made, and how it
+// was made. The caller signs and sends it.
 type MayanSwiftV2LocalBuild struct {
 	BuildKind          string                           `json:"buildKind"`
 	ProviderID         string                           `json:"providerId"`

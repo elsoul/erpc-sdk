@@ -276,7 +276,8 @@ impl<'a> StrictJsonParser<'a> {
         let raw = self.source[start..self.index].to_owned();
         let value = serde_json::from_str::<Value>(&raw)
             .map_err(|_| bridge_error(BridgeErrorCode::ProviderInvalidResponse))?;
-        if !value.is_number() {
+        // Also refuses a number that is too large, such as 1e400.
+        if value.as_f64().is_none() {
             return Err(bridge_error(BridgeErrorCode::ProviderInvalidResponse));
         }
         Ok(JsonNode {

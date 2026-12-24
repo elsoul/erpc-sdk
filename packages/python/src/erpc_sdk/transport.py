@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Iterable, Mapping, Sequence
-from typing import TypeVar, cast
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from typing import TypeGuard, TypeVar, cast
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from ._batch import _value_or_error, _values_or_raise
 from ._http_request import (
     _direct_request,
     _hosted_request,
@@ -16,10 +17,12 @@ from ._http_request import (
     _response_json,
     _send_once,
 )
-from .config import endpoint_with_path, hosted_redactions
+from .config import _checked_headers, endpoint_with_path, hosted_redactions
+from .config._endpoints import _without_userinfo
 from .errors import ErpcAbortedError as ErpcAbortedError
 from .errors import ErpcConfigError as ErpcConfigError
 from .errors import (
+    ErpcError,
     ErpcInvalidResponseError,
     ErpcJsonRpcError,
     ErpcNotConfiguredError,
@@ -42,7 +45,7 @@ T = TypeVar("T")
 QueryValue = bool | float | int | Sequence[str] | str | None
 
 
-def _valid_id(value: object) -> bool:
+def _valid_id(value: object) -> TypeGuard[JsonRpcId]:
     return (isinstance(value, int) and not isinstance(value, bool)) or isinstance(value, str)
 
 
@@ -69,7 +72,8 @@ class HttpJsonRpcTransport:
         self._evm_endpoint = (
             endpoint if evm_path is None else endpoint_with_path(endpoint, evm_path)
         )
-        self._headers = dict(headers)
+        # The headers of a direct target are checked with its settings.
+        self._headers = dict(headers) if direct else _checked_headers(headers, "HTTP")
         self._timeout = timeout
         self._client = client
         self._max_batch_size = max_batch_size
@@ -83,7 +87,8 @@ class HttpJsonRpcTransport:
     @property
     def endpoint(self) -> str:
         """Return the public endpoint without credentials."""
-        return strip_url_query(self._endpoint) if self._direct else self._endpoint
+        url = _without_userinfo(self._endpoint)
+        return strip_url_query(url) if self._direct else url
 
     @property
     def max_batch_size(self) -> int:
@@ -115,8 +120,17 @@ class HttpJsonRpcTransport:
         calls: Sequence[RpcBatchCall],
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> list[JsonValue]:
+        return _values_or_raise(await self._batch_results(calls, options))
+
+    async def _batch_results(
+        self, calls: Sequence[RpcBatchCall], options: RequestOptions
+    ) -> Iterator[JsonValue | ErpcError]:
+        """Send one batch and give the result of each call, in the order of the calls.
+
+        The iterator raises when the answer as a whole is wrong.
+        """
         if not calls:
-            return []
+            return iter(())
         if len(calls) > self._max_batch_size:
             raise ErpcInvalidResponseError(
                 f"A batch may contain at most {self._max_batch_size} calls"
@@ -131,7 +145,11 @@ class HttpJsonRpcTransport:
             if "params" in call:
                 item["params"] = call["params"]
             requests.append(item)
-        response = await self._post(self._evm_endpoint, requests, options)
+        return self._read_batch(requests, await self._post(self._evm_endpoint, requests, options))
+
+    def _read_batch(
+        self, requests: Sequence[Mapping[str, object]], response: object
+    ) -> Iterator[JsonValue | ErpcError]:
         if not isinstance(response, list):
             if isinstance(response, dict) and isinstance(response.get("error"), dict):
                 self._raise_rpc(cast(dict[str, object], response["error"]))
@@ -144,16 +162,15 @@ class HttpJsonRpcTransport:
             if item_id in by_id:
                 raise ErpcInvalidResponseError("ERPC returned a duplicate batch id")
             by_id[item_id] = response_item
-        results: list[JsonValue] = []
         for request in requests:
             request_id = cast(JsonRpcId, request["id"])
             response_item = by_id.pop(request_id, None)
             if response_item is None:
-                raise ErpcInvalidResponseError(f"ERPC omitted batch response id {request_id}")
-            results.append(self._unwrap(response_item, request_id))
+                yield ErpcInvalidResponseError(f"ERPC omitted batch response id {request_id}")
+            else:
+                yield _value_or_error(self._unwrap, response_item, request_id)
         if by_id:
             raise ErpcInvalidResponseError("ERPC returned an unexpected batch response id")
-        return results
 
     async def _post(self, endpoint: str, body: object, options: RequestOptions) -> object:
         if self._direct:
@@ -168,6 +185,7 @@ class HttpJsonRpcTransport:
                 endpoint,
                 params={"api-key": self._api_key},
                 headers=self._headers,
+                own={"content-type": "application/json"},
                 json=body,
             )
         return _response_json(
@@ -178,14 +196,15 @@ class HttpJsonRpcTransport:
                 options,
                 redactions=self._redactions,
                 direct=self._direct,
+                rpc_key=not self._direct,
             )
         )
 
     def _unwrap(self, response: object, expected_id: JsonRpcId) -> JsonValue:
         if not isinstance(response, dict) or response.get("id") != expected_id:
             raise ErpcInvalidResponseError("ERPC returned an unexpected response id")
-        if "error" in response:
-            error = response["error"]
+        error = response.get("error")
+        if error is not None:
             if not isinstance(error, dict):
                 raise ErpcInvalidResponseError("ERPC returned an invalid RPC error")
             self._raise_rpc(cast(dict[str, object], error))
@@ -230,14 +249,12 @@ class UnavailableHttpJsonRpcTransport(HttpJsonRpcTransport):
         del method, params, options
         raise ErpcNotConfiguredError(self._namespace)
 
-    async def batch(
-        self,
-        calls: Sequence[RpcBatchCall],
-        options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
-    ) -> list[JsonValue]:
+    async def _batch_results(
+        self, calls: Sequence[RpcBatchCall], options: RequestOptions
+    ) -> Iterator[JsonValue | ErpcError]:
         del options
         if not calls:
-            return []
+            return iter(())
         if len(calls) > self._max_batch_size:
             raise ErpcInvalidResponseError(
                 f"A batch may contain at most {self._max_batch_size} calls"
@@ -259,13 +276,14 @@ class RestTransport:
     ) -> None:
         self._credential = credential
         self._endpoint = endpoint
-        self._headers = dict(headers)
+        self._headers = _checked_headers(headers, "HTTP")
         self._timeout = timeout
         self._client = client
+        self._redactions = hosted_redactions(credential, headers, endpoint)
 
     @property
     def endpoint(self) -> str:
-        return self._endpoint
+        return _without_userinfo(self._endpoint)
 
     def url(self, path: str) -> str:
         return endpoint_with_path(self._endpoint, path)
@@ -296,18 +314,15 @@ class RestTransport:
             "GET",
             self.url(path),
             params=self.query(query),
-            headers={
-                **self._headers,
-                "authorization": f"Bearer {self._credential}",
-                "accept": "application/json",
-            },
+            headers=self._headers,
+            own={"authorization": f"Bearer {self._credential}", "accept": "application/json"},
         )
         response = await _send_once(
             self._client,
             request,
             self._timeout,
             options,
-            redactions=hosted_redactions(self._credential, self._headers, self._endpoint),
+            redactions=self._redactions,
         )
         return cast(JsonValue, _response_json(response))
 
@@ -338,5 +353,5 @@ class UnavailableRestTransport(RestTransport):
 
 def strip_url_query(url: str) -> str:
     """Return a URL safe for public display."""
-    parsed = urlsplit(url)
+    parsed = urlsplit(_without_userinfo(url))
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))

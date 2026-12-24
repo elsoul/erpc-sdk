@@ -60,13 +60,9 @@ func localRPCRequest(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, con
 	if err != nil {
 		return nil, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Content-Type", "application/json")
-	for name, values := range config.Headers {
-		for _, value := range values {
-			request.Header.Add(name, value)
-		}
-	}
+	request.Header = cloneHeaders(config.Headers)
+	setHeader(request.Header, "Accept", "application/json")
+	setHeader(request.Header, "Content-Type", "application/json")
 	response, err := localSend(ctx, runtime.client.config.get().httpClient, request, BridgeSourceRPCTransport)
 	if err != nil {
 		return nil, err

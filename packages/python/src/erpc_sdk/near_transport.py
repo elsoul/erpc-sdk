@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from decimal import Decimal, InvalidOperation
 from typing import TypeAlias, TypeVar, cast
 
 import httpx
 
+from ._batch import _values_or_raise
 from ._exact_json import parse_exact_json
 from ._http_post import _JsonRpcServiceTransport, _validate_http_url, _with_api_key
-from ._service_rpc import Argument, PendingServiceRequest, send_batch, service_params
+from ._service_rpc import Argument, PendingBatchableRequest, send_batch, service_params
+from ._service_rpc import PendingServiceRequest as PendingServiceRequest
 from .config import RpcEndpointConfig, hosted_redactions
 from .config import direct_endpoint_redactions as direct_endpoint_redactions
 from .errors import ErpcConfigError as ErpcConfigError
-from .errors import ErpcInvalidResponseError, ErpcJsonRpcError, redact_text, redact_value
+from .errors import (
+    ErpcError,
+    ErpcInvalidResponseError,
+    ErpcJsonRpcError,
+    redact_text,
+    redact_value,
+)
 from .errors import ErpcNotConfiguredError as ErpcNotConfiguredError
 from .near_references import NEAR_SELECTORS
 from .types import DEFAULT_REQUEST_OPTIONS, RequestOptions, RpcBatchCall
@@ -131,8 +140,9 @@ class NearHttpTransport(_JsonRpcServiceTransport):
             target = _with_api_key(root, self._api_key)
             self._use(
                 target,
-                dict(headers or {}),
+                headers or {},
                 hosted_redactions(self._api_key, headers or {}, target),
+                rpc_key=True,
             )
 
     async def request(
@@ -153,6 +163,11 @@ class NearHttpTransport(_JsonRpcServiceTransport):
         calls: Sequence[RpcBatchCall],
         options: RequestOptions = DEFAULT_REQUEST_OPTIONS,
     ) -> list[object]:
+        return _values_or_raise(await self._batch_results(calls, options, settled=False))
+
+    async def _batch_results(
+        self, calls: Sequence[RpcBatchCall], options: RequestOptions, *, settled: bool
+    ) -> Iterator[object | ErpcError]:
         self._ensure_configured()
         return await send_batch(
             calls,
@@ -161,7 +176,8 @@ class NearHttpTransport(_JsonRpcServiceTransport):
             post=lambda requests: self._post(requests, options),
             id_matches=_response_id_matches,
             raise_error=self._raise_error,
-            unwrap=self._unwrap,
+            unwrap=self._unwrap_json if settled else self._unwrap,
+            settled=settled,
         )
 
     async def _post(self, body: object, options: RequestOptions) -> object:
@@ -193,19 +209,33 @@ class NearHttpTransport(_JsonRpcServiceTransport):
             raise ErpcInvalidResponseError()
         return response["result"]
 
+    def _unwrap_json(self, response: object, expected_id: int) -> NearJsonValue:
+        return as_near_json(self._unwrap(response, expected_id))
 
-def as_near_json(value: object) -> NearJsonValue:
-    """Turn a parsed result into plain lists and dictionaries with exact numbers."""
+
+def _read_nested(read: Callable[[object], T], value: object) -> T:
+    """Read a result with a function that calls itself for each level of it."""
+    with suppress(RecursionError):
+        return read(value)
+    raise ErpcInvalidResponseError("ERPC returned malformed JSON")
+
+
+def _plain_json(value: object) -> NearJsonValue:
     if isinstance(value, _NearIntegerToken):
         return _ordinary_integer_token(value)
     if isinstance(value, list):
-        return [as_near_json(item) for item in value]
+        return [_plain_json(item) for item in value]
     if isinstance(value, dict):
-        return {key: as_near_json(item) for key, item in value.items()}
+        return {key: _plain_json(item) for key, item in value.items()}
     return cast(NearJsonValue, value)
 
 
-class NearPendingRequest(PendingServiceRequest[T]):
+def as_near_json(value: object) -> NearJsonValue:
+    """Turn a parsed result into plain lists and dictionaries with exact numbers."""
+    return _read_nested(_plain_json, value)
+
+
+class NearPendingRequest(PendingBatchableRequest[T]):
     """An inert NEAR request; network I/O begins only when ``send`` is awaited."""
 
     __slots__ = ()
@@ -233,11 +263,20 @@ class NearServiceMethods:
         fixed: Mapping[str, str] | None = None,
     ) -> NearPendingRequest[T]:
         params = service_params(arguments, named=named, fixed=fixed, selectors=NEAR_SELECTORS)
+        return self._pending(method, params, decoder)
 
+    def _pending(
+        self,
+        method: str,
+        params: Sequence[object] | Mapping[str, object],
+        decoder: Callable[[object], T],
+    ) -> NearPendingRequest[T]:
         async def execute(options: RequestOptions) -> T:
             return decoder(await self._transport.request(method, params, options))
 
-        return NearPendingRequest(execute)
+        pending = NearPendingRequest(execute)
+        pending._calls = ({"method": method},)
+        return pending
 
 
 __all__ = ["NearHttpTransport"]

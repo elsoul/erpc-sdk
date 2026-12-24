@@ -17,6 +17,7 @@ module ERPC
       @queue = queue
       @unsubscribe = unsubscribe
       @closed = false
+      @wait_for_block = nil
     end
 
     def each
@@ -31,7 +32,7 @@ module ERPC
     def next(timeout: nil)
       raise StopIteration if @closed && @queue.empty?
 
-      value = timeout.nil? ? @queue.pop : Timeout.timeout(timeout) { @queue.pop }
+      value = timeout.nil? ? @queue.pop : TimeLimit.run(timeout) { @queue.pop }
       return value unless value.is_a?(SubscriptionEnd)
 
       @queue << value
@@ -42,18 +43,29 @@ module ERPC
       raise TimeoutError, timeout, cause: nil
     end
 
+    # Ends this subscription, and no other one that has the same id. After that its block does not run
+    # any more, except when this is called in the block itself.
     def unsubscribe
-      return true if @closed
+      result = @closed || @unsubscribe.call
+      return result unless result
 
-      result = @unsubscribe.call
-      @closed = true if result
+      @closed = true
+      @wait_for_block&.call
       result
     end
+
+    private
+
+    attr_writer :wait_for_block
   end
 
   class SubscriptionsBase
     def initialize(transport)
       @transport = transport
+      # For each connection and id, the blocks that end the open subscriptions with them, by their queue.
+      # A Solana node gives equal subscriptions of one connection the same id, also when they belong to
+      # several of these objects.
+      @mutex, @open = own_transport? ? transport.__send__(:subscriptions) : [Lock.new, {}]
     end
 
     def endpoint
@@ -74,49 +86,147 @@ module ERPC
 
     private
 
-    def subscribe_to(subscribe_method, params, unsubscribe_method, listener)
+    # False with a transport of the caller.
+    def own_transport?
+      @transport.instance_of?(WebSocketJsonRpcTransport)
+    end
+
+    # The connection of the message that is read now. On the next one, an id may mean another
+    # subscription. A transport of the caller does not tell, so with one of those it is nil.
+    def present_connection
+      @transport.__send__(:connection) if own_transport?
+    end
+
+    # A transport of the caller does not tell its own.
+    def time_limit
+      own_transport? ? @transport.__send__(:timeout) : DEFAULT_TIMEOUT
+    end
+
+    def id?(value)
+      value.is_a?(Integer) || value.is_a?(String)
+    end
+
+    def request_end(connection, method, id, &on_result)
+      return @transport.request(method, [id], &on_result) unless connection
+
+      @transport.__send__(:request_on, connection, method, [id], &on_result)
+    end
+
+    # After a notification for which +last+ is true, the server has ended the subscription.
+    def subscribe_to(subscribe_method, params, unsubscribe_method, listener, last: nil)
       queue = Queue.new
       subscription_id = nil
-      ended = false
-      mutex = Mutex.new
-      removers = []
-      finish = lambda do |lost|
-        next if mutex.synchronize { ended.tap { ended = true } }
-
+      connection = nil
+      place = nil
+      leaving = false
+      ended = nil
+      # What gets the answer. The routes know the call by it.
+      answered = nil
+      block_runs = BlockRuns.new
+      routes = own_transport? ? @transport.__send__(:routes) : NotificationRoutes.new
+      removers = [-> { routes.remove(answered) }]
+      # Without +lost+, the server has ended it, maybe together with an equal one. A program that did not
+      # ask for that hears of it as of a lost connection.
+      finish = lambda do |lost = nil|
+        @mutex.synchronize do
+          lost = !leaving if lost.nil?
+          equal = @open.fetch(place, {})
+          equal.delete(queue)
+          @open.delete(place) if equal.empty?
+          queue << (ended = SubscriptionEnd.new(lost)) unless ended
+        end
         removers.each(&:call)
-        queue << SubscriptionEnd.new(lost)
       end
-      removers << @transport.on_notification do |notification|
-        raw_params = notification["params"]
-        next unless raw_params.is_a?(Hash) && raw_params["subscription"] == subscription_id && raw_params.key?("result")
+      receive = lambda do |result|
+        block_runs.run do
+          # Another thread may have ended it in this moment.
+          next unless @mutex.synchronize { queue << result unless ended }
 
-        result = raw_params["result"]
-        queue << result
-        listener&.call(result)
+          finish.call(false) if last&.call(result)
+          listener&.call(result)
+        end
+      end
+      # Returns a Proc that delivers what has arrived before the answer.
+      start = lambda do |id|
+        connection = present_connection
+        place = [connection.object_id, id]
+        @mutex.synchronize { (@open[place] ||= {})[queue] = finish unless ended }
+        subscription_id = id
+        leave = -> { @transport.__send__(:end_on_server, connection, unsubscribe_method, id) } if connection && id?(id)
+        early = routes.add(answered, connection, id, leave, &receive)
+        # The program may have stopped waiting in this moment.
+        removers.each(&:call) if ended
+        lambda do
+          early.each do |result|
+            receive.call(result)
+          rescue StandardError
+            next
+          end
+        end
+      end
+      answered = proc do |result|
+        removers << @transport.on_end(&finish)
+        start.call(result)
+      end
+      # The server may send notifications before its answer.
+      routes.keep_for(answered)
+      # A transport of the caller gives each subscription all notifications.
+      unless own_transport?
+        removers << @transport.on_notification do |notification|
+          routes.blocks_for(nil, notification).each { |block| block.call(notification) }
+        end
       end
       # The notifications that follow the answer may be read before this thread wakes up.
-      subscription_id = @transport.request(subscribe_method, params) do |result|
-        removers << @transport.on_end(&finish)
-        subscription_id = result
-      end
-      unless subscription_id.is_a?(Integer) || subscription_id.is_a?(String)
-        raise InvalidResponseError, "ERPC returned an invalid subscription id"
-      end
+      id = @transport.request(subscribe_method, params, &answered)
+      raise InvalidResponseError, "ERPC returned an invalid subscription id" unless id?(id)
+
+      # A transport of the caller may not call the block.
+      start.call(id).call unless subscription_id
+      # Its last notification, +close+ or the end of an equal one may come before the answer to a request
+      # to unsubscribe.
+      over = -> { !ended.nil? && !ended.lost }
       unsubscribe = lambda do
-        # The next connection may use this id for another subscription.
-        next true if ended
+        # One request ends all equal ones, so only the last one sends it, and after its end none does.
+        # This is one step, so that of two threads the second one sends it.
+        is_last = @mutex.synchronize do
+          leaving = true
+          equal = @open.fetch(place, {})
+          equal.delete(queue) if equal.size > 1
+          equal.key?(queue)
+        end
+        unless is_last
+          # The program may give up the other one in this moment, and then this is the last one.
+          routes.remove(answered, unwanted: true)
+          finish.call(false)
+          next true
+        end
 
         # The connection may end before this thread wakes up.
-        result = @transport.request(unsubscribe_method, [subscription_id]) { |value| finish.call(false) if value == true }
+        result = request_end(connection, unsubscribe_method, subscription_id) do |value|
+          # Also the equal ones that started while the request was on its way. They would wait for ever.
+          @mutex.synchronize { @open.fetch(place, {}).values }.each(&:call) if value == true
+        end
         raise InvalidResponseError, "ERPC returned an invalid unsubscribe result" unless [true, false].include?(result)
 
         finish.call(false) if result
-        result
+        result || over.call
+      rescue Error
+        raise unless over.call
+
+        true
       end
-      subscription = RpcSubscription.new(subscription_id, queue, unsubscribe)
+      subscription = RpcSubscription.new(subscription_id, queue, unsubscribe).tap do |started|
+        started.__send__(:wait_for_block=, -> { block_runs.wait(time_limit) })
+      end
     ensure
-      # Also when the caller interrupts the wait, for example with Timeout.timeout.
-      removers&.each(&:call) unless subscription
+      # Also when the caller interrupts the wait, for example with Timeout.timeout. A second interruption
+      # waits for this.
+      unless subscription
+        Thread.handle_interrupt(TimeLimit::ALL_LATER) do
+          routes&.remove(answered, unwanted: true)
+          finish&.call(false)
+        end
+      end
     end
   end
 
@@ -132,16 +242,46 @@ module ERPC
   end
 
   class SolanaSubscriptions < SubscriptionsBase
+    # A transaction has been processed when "err" is there. A "value" of
+    # "receivedSignature" comes before that.
+    SIGNATURE_RESULT = ->(result) { result.is_a?(Hash) && result["value"].is_a?(Hash) && result["value"].key?("err") }
+    private_constant :SIGNATURE_RESULT
+
     def account_subscribe(address, options = nil, listener: nil, &block)
-      params = [address]
-      params << options unless options.nil?
-      numeric_subscribe("accountSubscribe", params, "accountUnsubscribe", listener || block)
+      numeric_subscribe("accountSubscribe", with_options(address, options), "accountUnsubscribe", listener || block)
     end
 
     def transaction_subscribe(filter, options = nil, listener: nil, &block)
-      params = [filter]
-      params << options unless options.nil?
-      numeric_subscribe("transactionSubscribe", params, "transactionUnsubscribe", listener || block)
+      numeric_subscribe("transactionSubscribe", with_options(filter, options), "transactionUnsubscribe", listener || block)
+    end
+
+    # Gives {"context", "value" => {"pubkey", "account"}} for each changed account of the program.
+    def program_subscribe(program, options = nil, listener: nil, &block)
+      numeric_subscribe("programSubscribe", with_options(program, options), "programUnsubscribe", listener || block)
+    end
+
+    # Gives {"context", "value" => {"signature", "err", "logs"}} for each transaction. The filter
+    # is "all", "allWithVotes", or { mentions: [address] }.
+    def logs_subscribe(filter, options = nil, listener: nil, &block)
+      numeric_subscribe("logsSubscribe", with_options(filter, options), "logsUnsubscribe", listener || block)
+    end
+
+    # Gives {"context", "value" => {"err"}} once, and then the subscription ends. "err" is nil
+    # when the transaction succeeded. With the option enableReceivedNotification, a "value"
+    # of "receivedSignature" may come first.
+    def signature_subscribe(signature, options = nil, listener: nil, &block)
+      params = with_options(signature, options)
+      numeric_subscribe("signatureSubscribe", params, "signatureUnsubscribe", listener || block, last: SIGNATURE_RESULT)
+    end
+
+    # Gives {"slot", "parent", "root"} for each slot.
+    def slot_subscribe(listener: nil, &block)
+      numeric_subscribe("slotSubscribe", [], "slotUnsubscribe", listener || block)
+    end
+
+    # Gives the number of each new root slot.
+    def root_subscribe(listener: nil, &block)
+      numeric_subscribe("rootSubscribe", [], "rootUnsubscribe", listener || block)
     end
 
     def raw_subscribe(subscribe_method, params, unsubscribe_method, listener: nil, &block)
@@ -150,8 +290,12 @@ module ERPC
 
     private
 
-    def numeric_subscribe(subscribe_method, params, unsubscribe_method, listener)
-      result = subscribe_to(subscribe_method, params, unsubscribe_method, listener)
+    def with_options(target, options)
+      options.nil? ? [target] : [target, options]
+    end
+
+    def numeric_subscribe(subscribe_method, params, unsubscribe_method, listener, last: nil)
+      result = subscribe_to(subscribe_method, params, unsubscribe_method, listener, last: last)
       unless result.id.is_a?(Integer)
         result.unsubscribe
         raise InvalidResponseError, "ERPC returned an invalid subscription id"

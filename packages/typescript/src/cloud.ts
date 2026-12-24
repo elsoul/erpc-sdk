@@ -10,6 +10,7 @@ import {
   isHttpsOrLocal,
   normalizeLegacyEndpoint,
   requireFetch,
+  resolveKey,
   resolveTimeout,
 } from './config/endpoints'
 
@@ -44,17 +45,21 @@ const cloudEndpoint = (value?: string): URL => {
 export const createErpcCloudClient = (
   config: ErpcCloudClientConfig,
 ): ErpcCloudClient => {
-  const accessToken = config.accessToken.trim()
-  if (!accessToken) {
-    throw new ErpcConfigError('accessToken must not be empty')
+  // A JavaScript program may pass no settings.
+  const given: Partial<ErpcCloudClientConfig> = config ?? {}
+  const accessToken = resolveKey(given.accessToken, 'accessToken')
+  if (accessToken === undefined) {
+    throw new ErpcConfigError(
+      'accessToken must not be empty; create an API key at https://dashboard.erpc.global/en/user/settings/api-keys',
+    )
   }
-  const timeoutMs = resolveTimeout(config.timeoutMs)
+  const timeoutMs = resolveTimeout(given.timeoutMs)
 
   const transport = new RestTransport({
     apiKey: accessToken,
-    endpoint: cloudEndpoint(config.endpoint),
-    fetch: requireFetch(config.fetch),
-    headers: config.headers ?? {},
+    endpoint: cloudEndpoint(given.endpoint),
+    fetch: requireFetch(given.fetch),
+    headers: given.headers ?? {},
     timeoutMs,
   })
 

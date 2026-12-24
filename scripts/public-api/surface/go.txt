@@ -5,6 +5,7 @@ erpc.ArbitrumClient type struct, comparable, only exported fields {RPC}
 erpc.ArbitrumClient.RPC field *erpc.ArbitrumRPCClient
 erpc.ArbitrumRPCClient type struct, comparable, has unexported fields
 erpc.ArbitrumRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.ArbitrumRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.ArbitrumRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.ArbitrumRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.ArbitrumRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -78,6 +79,7 @@ erpc.ArcClient type struct, comparable, only exported fields {RPC}
 erpc.ArcClient.RPC field *erpc.ArcRPCClient
 erpc.ArcRPCClient type struct, comparable, has unexported fields
 erpc.ArcRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.ArcRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.ArcRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.ArcRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.ArcRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -220,6 +222,7 @@ erpc.AvalancheProposerVMMethods contains "proposervm.getProposedHeight"
 erpc.AvalancheProposerVMMethods var []string
 erpc.AvalancheRPCNamespace type struct, not comparable, has unexported fields
 erpc.AvalancheRPCNamespace.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on *T
+erpc.AvalancheRPCNamespace.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on *T
 erpc.AvalancheRPCNamespace.Endpoint method() string on T and *T
 erpc.AvalancheRPCNamespace.GoString method() string on T and *T
 erpc.AvalancheRPCNamespace.RPCNamespace field *erpc.RPCNamespace, embedded
@@ -261,6 +264,7 @@ erpc.BaseClient.RPC field *erpc.BaseRPCClient
 erpc.BaseClient.Subscriptions field *erpc.EthereumSubscriptions
 erpc.BaseRPCClient type struct, comparable, has unexported fields
 erpc.BaseRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.BaseRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.BaseRPCClient.Endpoint method() string on T and *T
 erpc.BaseRPCClient.EthAccounts method(context.Context) ([]string, error) on T and *T
 erpc.BaseRPCClient.EthBaseFee method(context.Context) (string, error) on T and *T
@@ -365,10 +369,14 @@ erpc.BaseRPCMethods var []string
 erpc.BatchCall type struct, comparable, only exported fields {Method, Params}
 erpc.BatchCall.Method field string
 erpc.BatchCall.Params field any
+erpc.BatchResult type struct, not comparable, only exported fields {Value, Err}
+erpc.BatchResult.Err field error
+erpc.BatchResult.Value field json.RawMessage
 erpc.BitcoinClient type struct, comparable, only exported fields {RPC}
 erpc.BitcoinClient.RPC field *erpc.BitcoinRPCClient
 erpc.BitcoinRPCClient type struct, not comparable, has unexported fields
 erpc.BitcoinRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.BitcoinRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.BitcoinRPCClient.DecodeRawTransaction method(context.Context, string, ...any) (any, error) on T and *T
 erpc.BitcoinRPCClient.DecodeScript method(context.Context, string) (any, error) on T and *T
 erpc.BitcoinRPCClient.Endpoint method() string on *T
@@ -463,6 +471,7 @@ erpc.BscClient type struct, comparable, only exported fields {RPC}
 erpc.BscClient.RPC field *erpc.BscRPCClient
 erpc.BscRPCClient type struct, comparable, has unexported fields
 erpc.BscRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.BscRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.BscRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.BscRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.BscRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -722,6 +731,7 @@ erpc.Error type struct, not comparable, only exported fields {Kind, Message, Sta
 erpc.Error.Code field int
 erpc.Error.Data field json.RawMessage
 erpc.Error.Error method() string on *T
+erpc.Error.Is method(error) bool on *T
 erpc.Error.Kind field erpc.ErrorKind
 erpc.Error.Message field string
 erpc.Error.Namespace field string
@@ -760,6 +770,7 @@ erpc.EthereumExtraRPCMethods contains "trace_transaction"
 erpc.EthereumExtraRPCMethods var []string
 erpc.EthereumRPCClient type struct, comparable, has unexported fields
 erpc.EthereumRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.EthereumRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.EthereumRPCClient.BlockNumber method(context.Context) (string, error) on *T
 erpc.EthereumRPCClient.Call method(context.Context, any, string) (string, error) on *T
 erpc.EthereumRPCClient.ChainID method(context.Context) (string, error) on *T
@@ -969,6 +980,7 @@ erpc.HyperliquidClient type struct, comparable, only exported fields {RPC}
 erpc.HyperliquidClient.RPC field *erpc.HyperliquidRPCClient
 erpc.HyperliquidRPCClient type struct, comparable, has unexported fields
 erpc.HyperliquidRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.HyperliquidRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.HyperliquidRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.HyperliquidRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.HyperliquidRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1048,6 +1060,7 @@ erpc.KaiaClient type struct, comparable, only exported fields {RPC}
 erpc.KaiaClient.RPC field *erpc.KaiaRPCClient
 erpc.KaiaRPCClient type struct, comparable, has unexported fields
 erpc.KaiaRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.KaiaRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.KaiaRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.KaiaRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.KaiaRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1402,6 +1415,7 @@ erpc.MonadClient type struct, comparable, only exported fields {RPC}
 erpc.MonadClient.RPC field *erpc.MonadRPCClient
 erpc.MonadRPCClient type struct, comparable, has unexported fields
 erpc.MonadRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.MonadRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.MonadRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.MonadRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.MonadRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1559,6 +1573,7 @@ erpc.NearNodeVersion.Version field string
 erpc.NearOptimistic const erpc.NearFinality = "optimistic"
 erpc.NearRPCClient type struct, not comparable, has unexported fields
 erpc.NearRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.NearRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.NearRPCClient.Block method(context.Context, erpc.NearBlockReference) (erpc.NearBlockView, error) on *T
 erpc.NearRPCClient.BroadcastTxAsync method(context.Context, string) (string, error) on T and *T
 erpc.NearRPCClient.BroadcastTxCommit method(context.Context, string) (any, error) on T and *T
@@ -1647,6 +1662,7 @@ erpc.OptimismClient type struct, comparable, only exported fields {RPC}
 erpc.OptimismClient.RPC field *erpc.OptimismRPCClient
 erpc.OptimismRPCClient type struct, comparable, has unexported fields
 erpc.OptimismRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.OptimismRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.OptimismRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.OptimismRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.OptimismRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1730,6 +1746,7 @@ erpc.PolygonClient type struct, comparable, only exported fields {RPC}
 erpc.PolygonClient.RPC field *erpc.PolygonRPCClient
 erpc.PolygonRPCClient type struct, comparable, has unexported fields
 erpc.PolygonRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.PolygonRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.PolygonRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.PolygonRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.PolygonRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1851,6 +1868,7 @@ erpc.RPCEndpointConfig.String method() string on T and *T
 erpc.RPCEndpointConfig.WebSocketURL field string
 erpc.RPCNamespace type struct, comparable, has unexported fields
 erpc.RPCNamespace.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on *T
+erpc.RPCNamespace.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on *T
 erpc.RPCNamespace.Endpoint method() string on *T
 erpc.RPCNamespace.GoString method() string on *T
 erpc.RPCNamespace.Raw method(context.Context, string, any, any) error on *T
@@ -1860,6 +1878,7 @@ erpc.RobinhoodClient type struct, comparable, only exported fields {RPC}
 erpc.RobinhoodClient.RPC field *erpc.RobinhoodRPCClient
 erpc.RobinhoodRPCClient type struct, comparable, has unexported fields
 erpc.RobinhoodRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.RobinhoodRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.RobinhoodRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.RobinhoodRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.RobinhoodRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -1952,6 +1971,13 @@ erpc.SWAP_UNSUPPORTED_EXECUTION const erpc.SwapExecutionErrorCode = "SWAP_UNSUPP
 erpc.SWAP_UNSUPPORTED_TOKEN const erpc.SwapQuoteErrorCode = "SWAP_UNSUPPORTED_TOKEN"
 erpc.SWAP_UNSUPPORTED_TOKEN_STANDARD const erpc.SwapQuoteErrorCode = "SWAP_UNSUPPORTED_TOKEN_STANDARD"
 erpc.SimulateExactInputSwapResult alias = erpc.ExactInputSwapSimulation
+erpc.SolanaAccount type struct, not comparable, only exported fields {Lamports, Owner, Data, Executable, RentEpoch, Space}
+erpc.SolanaAccount.Data field json.RawMessage `json:"data"`
+erpc.SolanaAccount.Executable field bool `json:"executable"`
+erpc.SolanaAccount.Lamports field uint64 `json:"lamports"`
+erpc.SolanaAccount.Owner field string `json:"owner"`
+erpc.SolanaAccount.RentEpoch field uint64 `json:"rentEpoch"`
+erpc.SolanaAccount.Space field uint64 `json:"space"`
 erpc.SolanaAnalyticsMethods contains "jetEpochSummary"
 erpc.SolanaAnalyticsMethods contains "jetProgramStats"
 erpc.SolanaAnalyticsMethods contains "jetSlotStats"
@@ -1994,11 +2020,15 @@ erpc.SolanaEnhancedSubscriptionMethods var []string
 erpc.SolanaHistoryMethods contains "getTransactionsForAddress"
 erpc.SolanaHistoryMethods contains "getTransfersByAddress"
 erpc.SolanaHistoryMethods var []string
+erpc.SolanaKeyedAccount type struct, not comparable, only exported fields {Pubkey, Account}
+erpc.SolanaKeyedAccount.Account field erpc.SolanaAccount `json:"account"`
+erpc.SolanaKeyedAccount.Pubkey field string `json:"pubkey"`
 erpc.SolanaLeaderMethods contains "getLeaderSlots"
 erpc.SolanaLeaderMethods contains "getValidatorsInformation"
 erpc.SolanaLeaderMethods var []string
 erpc.SolanaRPCClient type struct, comparable, only exported fields {RPCNamespace}
 erpc.SolanaRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.SolanaRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.SolanaRPCClient.Endpoint method() string on T and *T
 erpc.SolanaRPCClient.GetAccountInfo method(context.Context, string, ...any) (erpc.SolanaContextResult[json.RawMessage], error) on *T
 erpc.SolanaRPCClient.GetBalance method(context.Context, string, ...any) (erpc.SolanaContextResult[uint64], error) on *T
@@ -2116,16 +2146,34 @@ erpc.SolanaRPCMethods contains "requestAirdrop"
 erpc.SolanaRPCMethods contains "sendTransaction"
 erpc.SolanaRPCMethods contains "simulateTransaction"
 erpc.SolanaRPCMethods var []string
+erpc.SolanaSignatureResult type struct, comparable, only exported fields {Received, Err}
+erpc.SolanaSignatureResult.Err field any
+erpc.SolanaSignatureResult.Received field bool
+erpc.SolanaSignatureResult.UnmarshalJSON method([]uint8) error on *T
+erpc.SolanaSlotNotification type struct, comparable, only exported fields {Slot, Parent, Root}
+erpc.SolanaSlotNotification.Parent field uint64 `json:"parent"`
+erpc.SolanaSlotNotification.Root field uint64 `json:"root"`
+erpc.SolanaSlotNotification.Slot field uint64 `json:"slot"`
 erpc.SolanaSubscriptions type struct, comparable, has unexported fields
 erpc.SolanaSubscriptions.AccountSubscribe method(context.Context, string, ...any) (*erpc.Subscription, error) on *T
 erpc.SolanaSubscriptions.Endpoint method() string on *T
+erpc.SolanaSubscriptions.LogsSubscribe method(context.Context, any, ...any) (*erpc.Subscription, error) on *T
+erpc.SolanaSubscriptions.ProgramSubscribe method(context.Context, string, ...any) (*erpc.Subscription, error) on *T
 erpc.SolanaSubscriptions.Raw method(context.Context, string, any, any) error on *T
 erpc.SolanaSubscriptions.RawSubscribe method(context.Context, string, any, string) (*erpc.Subscription, error) on *T
+erpc.SolanaSubscriptions.RootSubscribe method(context.Context) (*erpc.Subscription, error) on *T
+erpc.SolanaSubscriptions.SignatureSubscribe method(context.Context, string, ...any) (*erpc.Subscription, error) on *T
+erpc.SolanaSubscriptions.SlotSubscribe method(context.Context) (*erpc.Subscription, error) on *T
 erpc.SolanaSubscriptions.TransactionSubscribe method(context.Context, any, ...any) (*erpc.Subscription, error) on *T
+erpc.SolanaTransactionLogs type struct, not comparable, only exported fields {Signature, Err, Logs}
+erpc.SolanaTransactionLogs.Err field any `json:"err"`
+erpc.SolanaTransactionLogs.Logs field []string `json:"logs"`
+erpc.SolanaTransactionLogs.Signature field string `json:"signature"`
 erpc.SoneiumClient type struct, comparable, only exported fields {RPC}
 erpc.SoneiumClient.RPC field *erpc.SoneiumRPCClient
 erpc.SoneiumRPCClient type struct, comparable, has unexported fields
 erpc.SoneiumRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.SoneiumRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.SoneiumRPCClient.DebugTraceBlockByHash method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.SoneiumRPCClient.DebugTraceBlockByNumber method(context.Context, string, ...any) (json.RawMessage, error) on T and *T
 erpc.SoneiumRPCClient.DebugTraceCall method(context.Context, any, string, ...any) (json.RawMessage, error) on T and *T
@@ -2449,6 +2497,7 @@ erpc.TronClient.Wallet field *erpc.TronWalletClient
 erpc.TronClient.WalletSolidity field *erpc.TronWalletSolidityClient
 erpc.TronRPCClient type struct, comparable, has unexported fields
 erpc.TronRPCClient.Batch method(context.Context, []erpc.BatchCall) ([]json.RawMessage, error) on T and *T
+erpc.TronRPCClient.BatchSettled method(context.Context, []erpc.BatchCall) ([]erpc.BatchResult, error) on T and *T
 erpc.TronRPCClient.Endpoint method() string on T and *T
 erpc.TronRPCClient.EthBlockNumber method(context.Context) (string, error) on T and *T
 erpc.TronRPCClient.EthCall method(context.Context, ...any) (string, error) on T and *T

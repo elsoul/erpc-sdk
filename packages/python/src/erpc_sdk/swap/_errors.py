@@ -5,6 +5,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final, NoReturn, TypeAlias
 
+from ..errors import _reduce_error
+
 
 class SwapQuoteErrorCode(StrEnum):
     """Stable machine-readable errors produced by local quote validation."""
@@ -62,6 +64,12 @@ SWAP_QUOTE_ERROR_MESSAGES: Final[dict[SwapQuoteErrorCode, str]] = {
     SwapQuoteErrorCode.ARITHMETIC: "Swap arithmetic overflowed or produced an invalid result",
 }
 
+# What to pass instead. Only the text of an error has it.
+_ADVICE: Final[dict[SwapQuoteErrorCode, str]] = {
+    SwapQuoteErrorCode.UNSUPPORTED_CHAIN: "; quotes work on Ethereum and Avalanche C-Chain",
+    SwapQuoteErrorCode.UNSUPPORTED_TOKEN_STANDARD: "; pass WETH for ETH, and WAVAX for AVAX",
+}
+
 
 class SwapQuoteError(Exception):
     """A deterministic quote-domain error.
@@ -75,7 +83,9 @@ class SwapQuoteError(Exception):
 
     def __init__(self, code: SwapQuoteErrorCode) -> None:
         self.code = code
-        super().__init__(SWAP_QUOTE_ERROR_MESSAGES[code])
+        super().__init__(SWAP_QUOTE_ERROR_MESSAGES[code] + _ADVICE.get(code, ""))
+
+    __reduce__ = _reduce_error
 
 
 class SwapExecutionErrorCode(StrEnum):
@@ -125,12 +135,21 @@ class SwapExecutionError(Exception):
         self.code = code
         super().__init__(SWAP_EXECUTION_ERROR_MESSAGES[code])
 
+    __reduce__ = _reduce_error
+
 
 _SwapErrorCode: TypeAlias = SwapQuoteErrorCode | SwapExecutionErrorCode
 
 
-def _fail(code: _SwapErrorCode) -> NoReturn:
-    """Raise the error that the code belongs to."""
+def _fail(code: _SwapErrorCode, field: str | None = None) -> NoReturn:
+    """Raise the error that the code belongs to.
+
+    ``field`` is the one field of a quote request that is wrong. The text names it, but never
+    has its value.
+    """
     if isinstance(code, SwapQuoteErrorCode):
-        raise SwapQuoteError(code)
+        error = SwapQuoteError(code)
+        if field is not None:
+            error.args = (f"{error}: {field}",)
+        raise error
     raise SwapExecutionError(code)

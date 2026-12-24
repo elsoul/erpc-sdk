@@ -1,6 +1,6 @@
 //! A namespace of methods, and the requests it creates.
 
-use std::{marker::PhantomData, sync::Arc};
+use std::{fmt, iter::once, marker::PhantomData, sync::Arc};
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -8,10 +8,12 @@ use serde_json::Value;
 use super::{
     transport::HttpJsonRpcTransport,
     types::{RequestOptions, RpcBatchCall, to_params},
+    unsent::print_unsent,
 };
 use crate::{ErpcError, Result, config::origin};
 
 /// An inert typed request. Network I/O begins only when `send` is awaited.
+#[must_use = "nothing is sent until you call `send`"]
 pub struct PendingRpcRequest<T> {
     transport: Arc<HttpJsonRpcTransport>,
     method: String,
@@ -33,14 +35,22 @@ impl<T: DeserializeOwned> PendingRpcRequest<T> {
     }
 }
 
+impl<T> fmt::Debug for PendingRpcRequest<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        print_unsent(formatter, "PendingRpcRequest", once(self.method.as_str()))
+    }
+}
+
 /// An inert batch request that preserves one caller batch on the wire.
+#[must_use = "nothing is sent until you call `send`"]
 pub struct PendingRpcBatchRequest {
     transport: Arc<HttpJsonRpcTransport>,
     calls: Vec<RpcBatchCall>,
 }
 
 impl PendingRpcBatchRequest {
-    /// Sends with default options.
+    /// Sends with default options, and returns the value of each call or the error
+    /// of the first call that failed.
     pub async fn send(self) -> Result<Vec<Value>> {
         self.send_with(RequestOptions::default()).await
     }
@@ -48,6 +58,26 @@ impl PendingRpcBatchRequest {
     /// Sends with cancellation options.
     pub async fn send_with(self, options: RequestOptions) -> Result<Vec<Value>> {
         self.transport.batch(&self.calls, &options).await
+    }
+
+    /// Sends the same request with default options, and returns the value or the
+    /// error of each call, in the order of the calls.
+    ///
+    /// The batch itself fails only as a whole, for example with an HTTP error.
+    pub async fn send_settled(self) -> Result<Vec<Result<Value>>> {
+        self.send_settled_with(RequestOptions::default()).await
+    }
+
+    /// [`send_settled`](Self::send_settled) with cancellation options.
+    pub async fn send_settled_with(self, options: RequestOptions) -> Result<Vec<Result<Value>>> {
+        self.transport.batch_settled(&self.calls, &options).await
+    }
+}
+
+impl fmt::Debug for PendingRpcBatchRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let methods = self.calls.iter().map(|call| call.method.as_str());
+        print_unsent(formatter, "PendingRpcBatchRequest", methods)
     }
 }
 

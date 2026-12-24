@@ -76,12 +76,12 @@ class MayanSwiftV2BridgeClient:
     ) -> str:
         if options.cancel_event is not None and options.cancel_event.is_set():
             _fail(BridgeErrorCode.ABORTED)
-        headers: dict[str, str] = {"accept": "application/json"}
+        own: dict[str, str] = {"accept": "application/json"}
         if body is not None:
-            headers["content-type"] = "application/json"
+            own["content-type"] = "application/json"
         if include_builder_key and self._config.builder_api_key is not None:
-            headers["x-api-key"] = self._config.builder_api_key
-        request = _build_request(method, endpoint, headers, body)
+            own["x-api-key"] = self._config.builder_api_key
+        request = _build_request(method, endpoint, {}, own, body)
         if request is None:
             _fail(BridgeErrorCode.PROVIDER_TRANSPORT)
 

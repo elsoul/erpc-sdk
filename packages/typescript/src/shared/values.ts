@@ -3,6 +3,18 @@
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/**
+ * The names and the values of a caller's headers. The types ask for a record. A JavaScript
+ * program may pass what `fetch` takes, such as a `Headers` object.
+ */
+export const headerEntries = <TValue>(
+  headers: Readonly<Record<string, TValue>>,
+): Iterable<readonly [name: string, value: TValue]> => {
+  const pairs = headers as unknown as Iterable<readonly [string, TValue]>
+  // A text has an iterator too.
+  return typeof headers === 'object' && pairs[Symbol.iterator] ? pairs : Object.entries(headers)
+}
+
 /** `value` when it is an object, or else null. An array counts as an object here. */
 export const objectValue = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null
