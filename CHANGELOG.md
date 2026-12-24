@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.19.0
+## 0.19.0 — 2026-12-24
 
 - The five packages move from 0.18.1 to 0.19.0, and so does the Node.js addon
   `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. Every public name and default value
