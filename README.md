@@ -30,7 +30,7 @@ your own RPC endpoints, with explicit requests and language-specific APIs.
 For TypeScript or JavaScript on Node.js 20 or later:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.18.0
+npm install @elsoul/erpc-sdk@0.18.1
 ```
 
 Set `ERPC_API_KEY` in your environment to an RPC key. Create it in the dashboard under
@@ -68,18 +68,18 @@ the first call in each language, and links to the method list and the guides.
 
 ## Choose your language
 
-These commands select version `0.18.0`. Each guide includes
+These commands select version `0.18.1`. Each guide includes
 installation, configuration, examples, and that package's exact API surface.
 
 | Language | Install | Guide |
 | --- | --- | --- |
-| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.18.0` | [TypeScript guide](packages/typescript/README.md) |
-| Rust | `cargo add erpc-sdk@0.18.0` | [Rust guide](packages/rust/README.md) |
-| Python | `python -m pip install erpc-sdk==0.18.0` | [Python guide](packages/python/README.md) |
-| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.18.0` | [Go guide](packages/go/README.md) |
-| Ruby | `gem install erpc-sdk -v 0.18.0` | [Ruby guide](packages/ruby/README.md) |
+| TypeScript / JavaScript | `npm install @elsoul/erpc-sdk@0.18.1` | [TypeScript guide](packages/typescript/README.md) |
+| Rust | `cargo add erpc-sdk@0.18.1` | [Rust guide](packages/rust/README.md) |
+| Python | `python -m pip install erpc-sdk==0.18.1` | [Python guide](packages/python/README.md) |
+| Go | `go get github.com/elsoul/erpc-sdk/packages/go@v0.18.1` | [Go guide](packages/go/README.md) |
+| Ruby | `gem install erpc-sdk -v 0.18.1` | [Ruby guide](packages/ruby/README.md) |
 
-Minimum runtimes for 0.18.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
+Minimum runtimes for 0.18.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26,
 and Ruby 3.1. The package badges link to the registries. For Solana accounts, see the
 [Agave v4.5 guide to direct reads, batching and indexed discovery](docs/METHODS.md#solana-account-reads-on-agave-v45). See the
 [release details](#packages) for the recorded five-language publication history.
@@ -135,9 +135,9 @@ Merging a change does not publish a package. Releases follow the reviewed
 <details>
 <summary>Complete usage guide and API examples</summary>
 
-The five packages are published at `0.18.0` (2026-12-23; see the
-[changelog](CHANGELOG.md#0180--2026-12-23) and the
-[GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.0)).
+The five packages are published at `0.18.1` (2026-12-24; see the
+[changelog](CHANGELOG.md#0181--2026-12-24) and the
+[GitHub release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.1)).
 
 All five packages cover the same 18 chain families. Solana, Ethereum, and Avalanche
 also have the catalog and service APIs described in the package guides. The full
@@ -149,14 +149,14 @@ features with their own limits, described below.
 
 | Language | Package | Published version | Status |
 | --- | --- | --- | --- |
-| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.18.0` | Published |
-| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.18.0` | Published |
-| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.18.0` | Published |
-| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.18.0` | Published |
-| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.18.0` | Published |
+| TypeScript | [`@elsoul/erpc-sdk`](https://www.npmjs.com/package/@elsoul/erpc-sdk) | `0.18.1` | Published |
+| Rust | [`erpc-sdk`](https://crates.io/crates/erpc-sdk) | `0.18.1` | Published |
+| Python | [`erpc-sdk`](https://pypi.org/project/erpc-sdk/) | `0.18.1` | Published |
+| Go | [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go) | `v0.18.1` | Published |
+| Ruby | [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk) | `0.18.1` | Published |
 
 The package links and live badges point to registry or module status. The four
-non-Rust packages and the Rust crate are published at `0.18.0`. The Rust crate
+non-Rust packages and the Rust crate are published at `0.18.1`. The Rust crate
 has its own API surface.
 
 ## Install
@@ -164,53 +164,52 @@ has its own API surface.
 TypeScript:
 
 ```bash
-npm install @elsoul/erpc-sdk@0.18.0
-# or: pnpm add @elsoul/erpc-sdk@0.18.0
-# or: yarn add @elsoul/erpc-sdk@0.18.0
-# or: bun add @elsoul/erpc-sdk@0.18.0
+npm install @elsoul/erpc-sdk@0.18.1
+# or: pnpm add @elsoul/erpc-sdk@0.18.1
+# or: yarn add @elsoul/erpc-sdk@0.18.1
+# or: bun add @elsoul/erpc-sdk@0.18.1
 ```
 
 The TypeScript package includes ESM, CommonJS, and TypeScript declarations. It uses
-`@noble/hashes`, and `lossless-json@4.3.4` for its bounded numeric JSON path. Version
-`0.18.0` also uses `@noble/curves`.
+`@noble/hashes`, and `lossless-json@4.3.4` for its bounded numeric JSON path.
 
 Rust:
 
 ```bash
-cargo add erpc-sdk@0.18.0 serde_json
+cargo add erpc-sdk@0.18.1 serde_json
 cargo add tokio --features macros,rt-multi-thread
 ```
 
 Python:
 
 ```bash
-python -m pip install erpc-sdk==0.18.0
+python -m pip install erpc-sdk==0.18.1
 ```
 
 Go:
 
 ```bash
-go get github.com/elsoul/erpc-sdk/packages/go@v0.18.0
+go get github.com/elsoul/erpc-sdk/packages/go@v0.18.1
 ```
 
 Ruby:
 
 ```bash
-gem install erpc-sdk -v 0.18.0
+gem install erpc-sdk -v 0.18.1
 ```
 
 See the package guides for [TypeScript](packages/typescript/README.md),
 [Rust](packages/rust/README.md), [Python](packages/python/README.md),
 [Go](packages/go/README.md), and [Ruby](packages/ruby/README.md). Minimum
-versions for 0.18.0 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
+versions for 0.18.1 are Node.js 20, Rust 1.85, Python 3.11, Go 1.26, and Ruby 3.1.
 
 ## Availability
 
 The matrix below combines the version history with concrete user-visible scope.
 Published entries remain package-specific; the Rust column describes
-the published `0.18.0` crate.
+the published `0.18.1` crate.
 
-| Capability/history | Published non-Rust `0.18.0` packages | Rust `0.18.0` published crate |
+| Capability/history | Published non-Rust `0.18.1` packages | Rust `0.18.1` published crate |
 | --- | --- | --- |
 | Offline token, DEX, pool, and ranking catalogs | Bounded catalogs are published; exact exports remain package-specific | Local catalog and ranking reads are included in the crate |
 | Reviewed EVM exact-input quotes | Published API history covers Ethereum Uniswap V2 and Avalanche LFJ legacy; confirm the exact package surface | Preserves the reviewed tuples with configured-RPC reads and local calculation |
@@ -1222,14 +1221,14 @@ publishes a package. See the
 ## License
 
 The repository's original SDK source remains under [MIT](LICENSE). The
-published Rust `0.18.0` package uses `MIT AND Apache-2.0`: original Rust SDK
+published Rust `0.18.1` package uses `MIT AND Apache-2.0`: original Rust SDK
 source is covered by [`packages/rust/LICENSE`](packages/rust/LICENSE), while
 the adapted Sui projection and the `swqos` feature's adapted Agave certificate layout carry
 [`packages/rust/LICENSES/Apache-2.0.txt`](packages/rust/LICENSES/Apache-2.0.txt)
 and the provenance recorded in
 [`packages/rust/THIRD_PARTY_NOTICES.md`](packages/rust/THIRD_PARTY_NOTICES.md).
 
-The four published non-Rust `0.18.0` packages use the aggregate expression
+The four published non-Rust `0.18.1` packages use the aggregate expression
 `MIT AND Apache-2.0 AND BSD-3-Clause` for the original SDK, the adapted
 Mysten Sui schema projection, and Google's Timestamp projection. In the Go
 and Python packages, the adapted Agave client certificate layout of the
@@ -1241,7 +1240,7 @@ component notices and exact license texts are included in:
 - [Go third-party notices](packages/go/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/go/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/go/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 - [Ruby third-party notices](packages/ruby/THIRD_PARTY_NOTICES.md), [Apache-2.0 text](packages/ruby/LICENSES/Apache-2.0.txt), and [Google BSD-3-Clause text](packages/ruby/LICENSES/BSD-3-Clause-Google-Protobuf.txt)
 
-The five artifacts are publicly available at `0.18.0`. These notices
+The five artifacts are publicly available at `0.18.1`. These notices
 describe source and component provenance; they do not certify legal compliance
 or CE conformity.
 

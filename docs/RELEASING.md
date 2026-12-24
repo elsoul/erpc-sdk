@@ -19,20 +19,18 @@ Package links:
 - Go: [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go)
 - RubyGems: [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk)
 
-## 0.18.0 release
+## 0.18.1 release
 
-0.18.0 was published on 2026-12-23 from commit `bd6432a`:
+0.18.1 was published on 2026-12-24 from commit `17f1402`:
 
 1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51326658797).
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51617141641).
 2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51328197436),
-   with the tags `non-rust-v0.18.0` and `packages/go/v0.18.0` and this
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.0).
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51618344002),
+   with the tags `non-rust-v0.18.1` and `packages/go/v0.18.1` and this
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.1).
 3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51328204489).
-
-Every publish run passed the first time.
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51618349254).
 
 ## Publish the next version
 
@@ -166,7 +164,8 @@ may start together with that of the Rust crate, and its publish run together wit
 ### After the last run
 
 A documentation change names the published version in the root README, adds the date to
-the changelog, and puts the new release in the place of "0.18.0 release" above.
+the changelog, puts the new release in the place of "0.18.1 release" above, and brings the
+examples in [verify-release.md](verify-release.md) to the new version.
 
 Save a copy of `release-set-plan.json` from the prepare run. The next release starts from
 it, GitHub deletes the artifact after 90 days, and no file of the GitHub Release contains
@@ -185,6 +184,18 @@ the plan.
   `proxy.golang.org` for the new Go version before its tag existed, and the proxy remembers
   "not found" for up to about 30 minutes. Do not ask it for a version before the publish
   run ends. Wait until the proxy answers 200, then dispatch a new publish run.
+- **Another change reaches `main` before the last run ends.** The next run refuses to
+  start. While only the Rust crate is public, and the change touches neither
+  `packages/rust` nor a Cargo file, start again from the validation run at the new commit,
+  and give the plan the commit of the crate in `rust.sourceCommit`. After npm or PyPI has
+  the package, publish a new patch version: the certificate of the package names the old
+  commit.
+- **The last job refuses the files of the draft GitHub Release**, with `existing public
+  receipt differs from the original manifest` or `existing dynamic proof assets require an
+  authenticated original manifest or checkpoint`. An earlier run stopped while it uploaded
+  them. Delete `release-set-proof-manifest.json` from the draft and, if `npm-proof.json` is
+  not there, the other `*-proof.json` files. Delete a file that is empty because its upload
+  was cut. Then dispatch a new publish run, which uploads what is missing.
 - **A registry refuses the credential.** Repair the trusted publisher or the environment,
   then dispatch a new run.
 - **The published source is wrong.** Publish a new patch version. A version on a registry

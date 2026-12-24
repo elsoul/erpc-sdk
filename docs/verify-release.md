@@ -5,14 +5,14 @@ SHA-256 digests that the release recorded, and it only reads public files. A mat
 digest shows that the bytes and the record agree. It is not, by itself, independent
 authenticity, legal compliance, or a signature over every package.
 
-The examples use version `0.18.0`, published on 2026-12-23. Put the version you use in
+The examples use version `0.18.1`, published on 2026-12-24. Put the version you use in
 its place.
 
 ## Identify the release
 
 The TypeScript, Python, Ruby and Go packages of one version share a GitHub Release with
 the tag `non-rust-v<version>`, for example
-[`non-rust-v0.18.0`](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.0).
+[`non-rust-v0.18.1`](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.1).
 Its `tag-proof.json` records the commit of that tag and of the Go module tag
 `packages/go/v<version>`. Since 0.11.0 such a release has these 13 files. Only
 `non-rust-v0.14.1` has none.
@@ -46,7 +46,7 @@ that the manifest names this proof, and that the proof names this package. They 
 install or run SDK code, and they do not contact a blockchain RPC endpoint.
 
 ```bash
-version=0.18.0
+version=0.18.1
 release_url="https://github.com/elsoul/erpc-sdk/releases/download/non-rust-v$version"
 mkdir "erpc-sdk-$version-check"
 cd "erpc-sdk-$version-check"
@@ -105,7 +105,7 @@ identify workflow ZIPs and snapshots. Use the fields in the table above.
   An npm receipt is not a signature for every file of the release.
 - The PyPI receipt has one record for the wheel and one for the sdist. Each has the
   SHA-256 of its file and a `provenanceUrl`, such as the
-  [provenance of the 0.18.0 wheel](https://pypi.org/integrity/erpc-sdk/0.18.0/erpc_sdk-0.18.0-py3-none-any.whl/provenance).
+  [provenance of the 0.18.1 wheel](https://pypi.org/integrity/erpc-sdk/0.18.1/erpc_sdk-0.18.1-py3-none-any.whl/provenance).
 - The RubyGems and Rust receipts record what the registry served and the digest of the
   archive. The Go and tag receipts record the module, its file list and the tags. They do
   not add a Go archive to the release or a signature over every package.
