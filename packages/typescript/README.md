@@ -7,13 +7,13 @@ data, leader and validator data, analytics, subscriptions, and account
 information. The [method reference](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md)
 lists the methods of each chain. You can also point a chain at your own node.
 
-This guide describes version `0.18.0`.
+This guide describes version `0.18.1`.
 
 ## Install
 
 ```bash
-npm install @elsoul/erpc-sdk@0.18.0
-# or: pnpm add @elsoul/erpc-sdk@0.18.0
+npm install @elsoul/erpc-sdk@0.18.1
+# or: pnpm add @elsoul/erpc-sdk@0.18.1
 ```
 
 The package includes its ESM, CommonJS, and TypeScript declarations. Node.js 20

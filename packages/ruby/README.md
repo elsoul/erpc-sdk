@@ -6,7 +6,7 @@ TRON, and Sui. It also has indexed data, analytics, WebSocket subscriptions,
 account usage, and scoped Cloud reads.
 
 ```bash
-gem install erpc-sdk -v 0.18.0
+gem install erpc-sdk -v 0.18.1
 ```
 
 Ruby 3.1 or newer is required. Local Mayan unsigned construction uses the
@@ -14,7 +14,7 @@ approved native `digest-keccak` 0.0.7 runtime dependency. On Ruby 3.4 or newer i
 loaded with the first `prepare_source_swap` or `build_local_unsigned`, and a missing or
 broken copy raises `LoadError` there.
 
-This guide describes version `0.18.0`.
+This guide describes version `0.18.1`.
 
 ## Quick start
 

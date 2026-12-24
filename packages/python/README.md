@@ -6,10 +6,10 @@ Sui. It also has indexed assets, history, leader and analytics RPC, WebSocket
 subscriptions, account usage, and scoped Cloud reads.
 
 ```bash
-python -m pip install erpc-sdk==0.18.0
+python -m pip install erpc-sdk==0.18.1
 ```
 
-Python 3.11 or newer is required. This guide describes version `0.18.0`.
+Python 3.11 or newer is required. This guide describes version `0.18.1`.
 
 ## Quick start
 

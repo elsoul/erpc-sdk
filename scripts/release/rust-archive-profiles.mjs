@@ -279,6 +279,7 @@ export const RUST_ARCHIVE_PROFILES = Object.freeze({
   '0.16.1': RUST_0150_ARCHIVE_PROFILE,
   '0.17.0': RUST_0150_ARCHIVE_PROFILE,
   '0.18.0': RUST_0150_ARCHIVE_PROFILE,
+  '0.18.1': RUST_0150_ARCHIVE_PROFILE,
 })
 
 export const rustArchiveProfile = version => {
