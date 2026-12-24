@@ -10,8 +10,9 @@
 
 - Ruby: a client keeps its connections to the endpoints of ERPC open and uses them again, on
   every chain. Until now every call opened a connection and a TLS session. From a server
-  near the endpoint, a call to Solana or Ethereum takes 5 to 7 ms instead of 23 ms. Every
-  other host, such as your own node, still gets a connection for each call.
+  near the endpoint, a call to Solana or Ethereum takes 5 to 7 ms instead of 23 ms. The
+  connections to a host that you set as `endpoint` stay open, too. Every other host, such as
+  your own node, still gets a connection for each call.
   `ERPC::NetHttpAdapter.new(keep_open: [...])` names the hosts to keep. `close` ends the idle
   connections, and the adapter has a `close` of its own.
 - TypeScript, Python, and Ruby: the time for a notification no longer grows with the number
@@ -319,7 +320,7 @@
   and the EVM chains other than Ethereum and Avalanche, and with every service when your
   program had a `Timeout.timeout` of the same length around the call.
 
-## 0.18.1
+## 0.18.1 — 2026-12-24
 
 - The five packages move from 0.18.0 to 0.18.1, and so does the Node.js addon
   `@elsoul/erpc-sdk-swqos` with the Rust crate it wraps. The five packages do the same
