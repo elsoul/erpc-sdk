@@ -19,18 +19,21 @@ Package links:
 - Go: [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go)
 - RubyGems: [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk)
 
-## 0.18.1 release
+## 0.19.0 release
 
-0.18.1 was published on 2026-12-24 from commit `17f1402`:
+0.19.0 was published on 2026-12-24 from commit `3e55bce`:
 
 1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51617141641).
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51631521386).
 2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51618344002),
-   with the tags `non-rust-v0.18.1` and `packages/go/v0.18.1` and this
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.18.1).
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51632883230),
+   with the tags `non-rust-v0.19.0` and `packages/go/v0.19.0` and this
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.19.0).
 3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51618349254).
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51632887939).
+   Its read-back failed, because npm did not serve the provenance yet.
+   [Another run](https://github.com/elsoul/erpc-sdk/actions/runs/51634052484) with the
+   same inputs skipped the upload and passed the read-back.
 
 ## Publish the next version
 
@@ -164,7 +167,7 @@ may start together with that of the Rust crate, and its publish run together wit
 ### After the last run
 
 A documentation change names the published version in the root README, adds the date to
-the changelog, puts the new release in the place of "0.18.1 release" above, and brings the
+the changelog, puts the new release in the place of "0.19.0 release" above, and brings the
 examples in [verify-release.md](verify-release.md) to the new version.
 
 Save a copy of `release-set-plan.json` from the prepare run. The next release starts from
@@ -186,16 +189,19 @@ the plan.
   run ends. Wait until the proxy answers 200, then dispatch a new publish run.
 - **Another change reaches `main` before the last run ends.** The next run refuses to
   start. While only the Rust crate is public, and the change touches neither
-  `packages/rust` nor a Cargo file, start again from the validation run at the new commit,
-  and give the plan the commit of the crate in `rust.sourceCommit`. After npm or PyPI has
-  the package, publish a new patch version: the certificate of the package names the old
-  commit.
+  `packages/rust` nor a Cargo file, start again from the validation run at the new commit.
+  Give the plan the commit, the SHA-256, and the size of the public crate in
+  `rust.sourceCommit`, `rust.sha256`, and `rust.reuse`, and do not publish the crate again.
+  The new validation run builds an archive with another SHA-256, and only the last job
+  compares the plan with crates.io, when the other packages are already public. After npm
+  or PyPI has the package, publish a new patch version: the certificate of the package
+  names the old commit.
 - **The last job refuses the files of the draft GitHub Release**, with `existing public
   receipt differs from the original manifest` or `existing dynamic proof assets require an
   authenticated original manifest or checkpoint`. An earlier run stopped while it uploaded
-  them. Delete `release-set-proof-manifest.json` from the draft and, if `npm-proof.json` is
-  not there, the other `*-proof.json` files. Delete a file that is empty because its upload
-  was cut. Then dispatch a new publish run, which uploads what is missing.
+  them. First delete each file that is empty because its upload was cut. Then delete
+  `release-set-proof-manifest.json` from the draft and, if `npm-proof.json` is not there,
+  the other `*-proof.json` files. Dispatch a new publish run, which uploads what is missing.
 - **A registry refuses the credential.** Repair the trusted publisher or the environment,
   then dispatch a new run.
 - **The published source is wrong.** Publish a new patch version. A version on a registry
