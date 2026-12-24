@@ -144,8 +144,8 @@ gh workflow run release.yml --repo elsoul/erpc-sdk --ref main \
 
 The publish run:
 
-1. checks both artifacts against their IDs, the commit and the plan, and asks every
-   registry for the version;
+1. checks both artifacts against their IDs, the commit and the plan, and asks npm, PyPI
+   and RubyGems for the version;
 2. publishes to npm, PyPI and RubyGems in three protected jobs. Each job asks its registry
    again, sends only what is missing, once, and stops if other bytes are public. It then
    downloads the public files, compares them with the plan, and installs the package in an
@@ -197,11 +197,13 @@ the plan.
   or PyPI has the package, publish a new patch version: the certificate of the package
   names the old commit.
 - **The last job refuses the files of the draft GitHub Release**, with `existing public
-  receipt differs from the original manifest` or `existing dynamic proof assets require an
-  authenticated original manifest or checkpoint`. An earlier run stopped while it uploaded
-  them. First delete each file that is empty because its upload was cut. Then delete
-  `release-set-proof-manifest.json` from the draft and, if `npm-proof.json` is not there,
-  the other `*-proof.json` files. Dispatch a new publish run, which uploads what is missing.
+  receipt differs from the original manifest`, `existing public receipt differs from
+  authenticated checkpoint`, `existing dynamic proof assets require an authenticated
+  original manifest or checkpoint`, or, when `npm-proof.json` is empty, `Unexpected end of
+  JSON input`. An earlier run stopped while it uploaded them. First delete each file that
+  is empty because its upload was cut. Then delete `release-set-proof-manifest.json` from
+  the draft and, if `npm-proof.json` is not there, the other `*-proof.json` files.
+  Dispatch a new publish run, which uploads what is missing.
 - **A registry refuses the credential.** Repair the trusted publisher or the environment,
   then dispatch a new run.
 - **The published source is wrong.** Publish a new patch version. A version on a registry
