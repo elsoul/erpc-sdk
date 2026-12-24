@@ -28,7 +28,8 @@ array. Pass `json!([])` to leave them all out. A method that never takes any, su
 ## Find a method and its cost
 
 Each package has lists of the wire names, so a program can check whether a chain has a
-method. The TRON HTTP API has no such list:
+method. Look for the wire name, such as `getSlot`, and not for the name in your language,
+such as `get_slot`. The TRON HTTP API has no such list:
 
 | Chain | TypeScript, Rust, Python, Ruby (in `ERPC::`) | Go |
 | --- | --- | --- |
@@ -39,13 +40,15 @@ method. The TRON HTTP API has no such list:
 | Base, the other EVM chains, Bitcoin, NEAR, TRON | `BASE_RPC_METHODS`, `BITCOIN_RPC_METHODS`, and so on | `BaseRPCMethods`, `BitcoinRPCMethods`, and so on |
 | Sui | `SUI_GRPC_WEB_METHODS` | `SuiGRPCWebMethods` |
 
-A call uses tokens of your plan, and the number depends on the method. These pages list the
-tokens of each method: [Solana](https://erpc.global/llms.txt) (under "Solana Mainnet on
-Edge"), [Ethereum](https://erpc.global/en/doc/ethereum-rpc/general/#usage-metering),
+A call uses tokens of your plan, and the number depends on the chain and the method. The FAQ
+lists the tokens per call of every chain under
+[How many tokens does each method consume?](https://erpc.global/en/faq/how-to-start/general/#q-how-many-tokens-does-each-method-consume)
+Three chains also have a page that lists the tokens by method name:
+[Ethereum](https://erpc.global/en/doc/ethereum-rpc/general/#usage-metering),
 [Avalanche](https://erpc.global/en/doc/avalanche-rpc/general/#usage-metering), and
-[Base](https://erpc.global/en/doc/base-rpc/general/#usage-metering). For the other chains,
-the [API Usage](https://dashboard.erpc.global/en/user/api-usage) page of the dashboard shows
-what your calls used.
+[Base](https://erpc.global/en/doc/base-rpc/general/#usage-metering). No package has these
+numbers. The [API Usage](https://dashboard.erpc.global/en/user/api-usage) page of the
+dashboard shows what your calls used. It shows each token as one credit.
 
 ## Solana account reads on Agave v4.5
 
@@ -269,9 +272,6 @@ between two reads. A node drops a filter that nobody reads for some minutes. If 
 read fails with `filter not found`, create the filter again and read the logs since
 your last read with `eth_getLogs`.
 
-The ERPC endpoint does not serve `eth_submitWork`. On your own node you can still
-call it.
-
 `0.15.0` adds 18 debug and trace methods, which are in `ETHEREUM_EXTRA_RPC_METHODS`:
 
 ```text
@@ -295,6 +295,10 @@ trace_replayTransaction
 trace_transaction
 ```
 
+The ERPC endpoint does not serve two of the 71 methods: `debug_traceBlock` and
+`eth_submitWork`. On your own node you can still call them. To trace a block, use
+`debug_traceBlockByHash` or `debug_traceBlockByNumber`.
+
 The `trace_*` methods belong to particular execution clients. A node that lacks one answers with a JSON-RPC error.
 
 WebSocket methods (`erpc.ethereum.subscriptions`, 2):
@@ -312,11 +316,16 @@ chains.
 
 Base (`erpc.base.rpc`) exposes 47 of the 53 methods in `ETHEREUM_RPC_METHODS`. The
 six it leaves out are `eth_newPendingTransactionFilter`, `eth_submitWork` and the
-four `txpool_*` methods. `erpc.base.subscriptions` (`erpc.base.subscriptions()` in
-Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
+four `txpool_*` methods. ERPC refuses all six with HTTP 400. Base nodes have more
+methods than the 47, such as `optimism_syncStatus`. `raw` can call them, except
+`eth_mining`, which ERPC also refuses. `erpc.base.subscriptions`
+(`erpc.base.subscriptions()` in Rust) exposes `eth_subscribe` and `eth_unsubscribe`.
 
 The ten chains below combine these groups. A chain leaves out a method that its
-ERPC endpoint does not serve. On your own node, `raw` can still call it.
+ERPC endpoint does not serve, and ERPC refuses such a method with HTTP 400. On your
+own node, `raw` can still call it. The one exception is `txpool_content` on Polygon.
+ERPC serves it, and `raw` can call it, but the call fails with HTTP 502 when the
+answer is over 8 MiB.
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |
@@ -616,7 +625,7 @@ Sui (`erpc.sui.grpc`, 19 paths) speaks gRPC-Web with protobuf messages:
 - `getServiceInfo`, `getObject` and `getBalance` take plain arguments and return
   a short summary. Every other method takes one request message and returns the
   whole response message, for example
-  `erpc.sui.grpc.getTransaction({ digest, readMask: { paths: ['effects'] } })`.
+  `erpc.sui.grpc.getTransaction({ digest, readMask: { paths: ['effects'] } }).send()`.
   `getObjectWithReadMask` is the same for `GetObject`.
 - The request and response types follow the public
   [Sui RPC v2 schema](https://github.com/MystenLabs/sui-apis). Each package
@@ -684,6 +693,9 @@ avm.getTxStatus
 avm.getUTXOs
 avm.issueTx
 ```
+
+The ERPC endpoint does not serve `avm.buildGenesis`. On your own node you can still
+call it.
 
 P-Chain API (`erpc.avalanche.pChain`, 26):
 
