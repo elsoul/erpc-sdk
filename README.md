@@ -838,7 +838,7 @@ end
 | `erpc.account` | ERPC token balance |
 | `erpc.usage` | Masked monthly API-key usage; [needs an account key](#monthly-api-key-usage) |
 | `cloud.catalog` | Provider-neutral Cloud capabilities |
-| `cloud.credit` | Read-only credit and burn-rate snapshot |
+| `cloud.credit` | Read-only credit snapshot |
 | `cloud.resources` | Credential-free Cloud resource inventory |
 
 See [method availability](docs/METHODS.md) for the complete supported catalog
@@ -986,9 +986,7 @@ routes of `cloud.catalog`, `cloud.credit`, and `cloud.resources` yet, so those c
 Cloud resource responses deliberately exclude usernames, passwords, hosts, and
 internal product or subscription identifiers. The Cloud OAuth and resource
 routes are enabled as a coordinated server rollout; see the roadmap for rollout
-status. Catalog entries omit prices and availability that the service cannot
-verify. Credit snapshots use integer cents and include their quote validity
-window. The CLI owns interactive Device Authorization and keychain storage.
+status. The CLI owns interactive Device Authorization and keychain storage.
 
 ## Batch requests
 
@@ -1094,9 +1092,10 @@ HTTP 400 usually means that the chain does not serve the method. Do not repeat t
 check the name in the [method list](docs/METHODS.md), and then the arguments.
 
 HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account.
-Check that the key is an RPC key and has not expired, that it allows your IP address and
-origin, and that your account has tokens left and a verified payment method. The same cause can
-have a different status, and other words in `reason`, on another chain.
+Check in the [dashboard](https://dashboard.erpc.global) that the key is an RPC key and has not
+expired, that it allows your IP address and origin, and that your account is active and has
+tokens left. The same cause can have a different status, and other words in `reason`, on
+another chain.
 
 When no answer arrives, the call fails with `ErpcTransportError`. From 0.17.0
 on, its `reason` is `dns`, `refused`, `unreachable`, `closed`, or `tls`, and it is

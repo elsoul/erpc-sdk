@@ -19,11 +19,11 @@ npm install @elsoul/erpc-sdk-swqos
 
 Node.js 20 or later, on one of the [platforms](#supported-platforms) below. The
 package carries its ESM, CommonJS, and TypeScript declarations (for both module
-systems). You also need an ERPC SWQoS Premium subscription (the contract and
-the price are in the [SWQoS Premium
-guide](https://erpc.global/en/doc/rpc/swqos-premium/); you subscribe in the
-[dashboard](https://dashboard.erpc.global/en/user/swqos)) and the Solana CLI
-(`solana-keygen`; [install it](https://docs.anza.xyz/cli/install)).
+systems). You also need ERPC SWQoS Premium (the [SWQoS Premium
+guide](https://erpc.global/en/doc/rpc/swqos-premium/) describes it, and you
+start it in the [dashboard](https://dashboard.erpc.global/en/user/swqos)) and
+the Solana CLI (`solana-keygen`; [install
+it](https://docs.anza.xyz/cli/install)).
 
 ## Create and register an identity
 
@@ -37,16 +37,10 @@ solana-keygen pubkey ~/.config/solana/erpc-swqos-identity.json
 ```
 
 Sign in to the dashboard at <https://dashboard.erpc.global/en/user/swqos>,
-choose a region, enter the public key, and confirm the hourly contract. Each
-contract covers one region, so the examples below use Frankfurt; use the region
-you registered. The hourly price is shown before you confirm and listed at
-<https://erpc.global/en/price/>. It is paid from your ERPC Credit balance, and a
-contract starts only when the balance covers one hour of all your hourly
-billing, including this contract. If the balance runs out, the contract ends
-and does not resume when you top up. If the key is not accepted for
-registration, the contract ends without a refund of the credit already paid.
-Closing the connection does not end the contract; see [End the contract when
-you finish](#end-the-contract-when-you-finish). The full terms are in the
+choose a region, enter the public key, and confirm the contract. Each contract
+covers one region, so the examples below use Frankfurt; use the region you
+registered. Closing the connection does not end the contract; see [End the
+contract when you finish](#end-the-contract-when-you-finish). The terms are in the
 [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
 
 Registration takes about 30 seconds to reach the entries. Until the key is
@@ -226,10 +220,9 @@ and add one tip.
 
 ## End the contract when you finish
 
-Close the connection with `await swqos.close()`, then end the hourly contract
-with **Cancel now** in the dashboard. Closing the connection or your program
-does not end the contract, and hourly billing continues until you end it. Each
-hour is billed in advance, and unused minutes are not refunded.
+Close the connection with `await swqos.close()`, then end the contract in the
+dashboard. The [guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
+says where. Closing the connection or your program does not end it.
 
 ## Pass the identity through the environment
 

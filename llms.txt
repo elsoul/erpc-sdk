@@ -16,7 +16,7 @@ This file is for an AI agent that writes code with ERPC SDK. To change the SDK i
 - No package takes a wallet's private key. Sign with the user's own wallet library and pass the signed transaction.
 - When a call fails on an EVM chain, NEAR, or Bitcoin, branch on the reason inside the data of the JSON-RPC error, not on the words of its message. The data can be missing or a string, and then there is no reason. In that case, read the code and the message. "JSON-RPC errors" below names them in each language.
 - In TypeScript, WebSocket subscriptions need Node.js 22 or later, or a `webSocket` class in the configuration.
-- On the Free plan, every chain except Solana, Ethereum, and Avalanche allows one request per 10 seconds for each account, counted together, and no batches. The extended Solana methods, such as those under `das`, also allow one request per 10 seconds. WebSocket on Base needs a paid plan.
+- Some accounts are limited to one request per 10 seconds on every chain except Solana, Ethereum, and Avalanche, counted together, without batches. For them the extended Solana methods, such as those under `das`, also allow one request per 10 seconds, and Base has no WebSocket. [ERPC llms.txt](https://erpc.global/llms.txt) says which limits an account has.
 - In TypeScript, use `sendExact()` instead of `send()` when an integer in a Solana, EVM, or TRON JSON-RPC result can be over 2^53 - 1. Bitcoin, NEAR, Sui, and the TRON HTTP API keep every digit with `send()`.
 - In TypeScript, a program that reads only Solana, Ethereum, or Avalanche and must stay small can use `createErpcSolanaClient`, `createErpcEthereumClient`, or `createErpcAvalancheClient`, from 0.18.0 on. Each takes the settings of `createErpcClient` for that chain and returns the chain, so the call is `solana.rpc.getSlot().send()`. A bundler then leaves out the other chains.
 - Call only methods in the method list. `raw` sends a method that has no typed call. The packages export the names as lists, such as `SOLANA_RPC_METHODS` (`SolanaRPCMethods` in Go). The lists have wire names, so look for `getSlot` and not for `get_slot`.
@@ -112,7 +112,7 @@ An HTTP refusal has a status, and from 0.17.0 on what the endpoint said and how 
 
 The reason and the time to wait can be missing, so check them before you use them, and choose a wait of your own. In Go they are then empty and zero. A timeout has its own error, without a reason. The timeout is 30 seconds unless you set `timeoutMs` in TypeScript, `timeout` in seconds in Python and Ruby, `Timeout` in Go, or `with_timeout` in Rust.
 
-HTTP 400 usually means that the chain does not serve the method. HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account: the key is not an RPC key, it has expired, its IP or origin restriction is not met, or the account has no tokens left or no verified payment method. The same cause can have a different status, and other words in the reason, on another chain. From 0.19.0 on, a WebSocket that cannot connect gives these reasons too, and when ERPC refused it, the error has the HTTP status, such as 401 for a wrong key. In TypeScript, the WebSocket class of Node.js and of browsers hides both, so check the key with an HTTP call there. Quotes, swaps, and bridges have errors of their own, such as `SwapQuoteError`, which only in Ruby are subclasses of the common error class.
+HTTP 400 usually means that the chain does not serve the method. HTTP 401, 402, or 403 means that ERPC refused the call because of the key or the account: the key is not an RPC key, it has expired, its IP or origin restriction is not met, or the account is not active or has no tokens left. The user can check this in the dashboard, https://dashboard.erpc.global. The same cause can have a different status, and other words in the reason, on another chain. From 0.19.0 on, a WebSocket that cannot connect gives these reasons too, and when ERPC refused it, the error has the HTTP status, such as 401 for a wrong key. In TypeScript, the WebSocket class of Node.js and of browsers hides both, so check the key with an HTTP call there. Quotes, swaps, and bridges have errors of their own, such as `SwapQuoteError`, which only in Ruby are subclasses of the common error class.
 
 - **TypeScript:** `ErpcHttpError` has `status`, `reason`, and `retryAfterMs`. `ErpcTransportError` has `reason`, and from 0.19.0 on `httpStatus` for a refused WebSocket.
 - **Rust:** `ErpcError::Http { status }` has only the status. The message of `ErpcError::Transport` says the reason in words. From 0.19.0 on, `error.http_status()` returns the status of both, and `None` when there is none.
@@ -123,7 +123,6 @@ HTTP 400 usually means that the chain does not serve the method. HTTP 401, 402, 
 ## Methods
 
 - [Method list](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/docs/METHODS.md): every method of every chain, with batch limits and exceptions
-- [Tokens per call](https://erpc.global/en/faq/how-to-start/general.md): what a call costs on each chain, under "How many tokens does each method consume?". No package has these numbers
 
 ## Guides
 

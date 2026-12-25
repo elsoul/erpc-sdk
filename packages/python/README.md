@@ -200,9 +200,10 @@ async with ErpcClient(ErpcClientConfig(os.environ["ERPC_API_KEY"], timeout=10)) 
   name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md), and
   then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
-  that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has tokens left and a verified payment method. The same cause can have
-  a different status, and other words in `reason`, on another chain.
+  in the [dashboard](https://dashboard.erpc.global) that the key is an RPC key and has not
+  expired, that it allows your IP address and origin, and that your account is active and has
+  tokens left. The same cause can have a different status, and other words in `reason`,
+  on another chain.
 - **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError`. From
   0.19.0 on, its `http_status` is the HTTP status when the endpoint refused the connection,
   such as 401 for a wrong key. When there was no answer, `http_status` is `None`, and `reason`
@@ -493,8 +494,8 @@ The package exports the method names of each chain, such as `SOLANA_RPC_METHODS`
 The lists have the wire names: look for `getSlot`, not for `get_slot`. Ethereum and Avalanche
 C-Chain have two lists each, so look in both: `ETHEREUM_RPC_METHODS`, and
 `ETHEREUM_EXTRA_RPC_METHODS` or `AVALANCHE_EXTRA_RPC_METHODS`.
-[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
-has the names of the lists and links to what a call costs.
+[Find a method](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method)
+has the names of the lists.
 
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,
@@ -684,16 +685,10 @@ and `from_env` read the `solana-keygen` JSON. Pass it with `identity=...`;
 ### 3. Register the public key
 
 Sign in to the dashboard at <https://dashboard.erpc.global/en/user/swqos>,
-choose a region, enter the public key, and confirm the hourly contract. Each
-contract covers one region, so the examples below use London; use the region
-you registered. The hourly price is shown before you confirm and listed at
-<https://erpc.global/en/price/>. It is paid from your ERPC Credit balance, and a
-contract starts only when the balance covers one hour of all your hourly
-billing, including this contract. If the balance runs out, the contract ends
-and does not resume when you top up. If the key is not accepted for
-registration, the contract ends without a refund of the credit already paid.
-Closing the connection does not end the contract; see step 6. The full terms are in the
-[SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
+choose a region, enter the public key, and confirm the contract. Each contract
+covers one region, so the examples below use London; use the region you
+registered. Closing the connection does not end the contract; see step 6.
+The terms are in the [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
 Registration takes about 30 seconds to reach the entries.
 
 ### 4. Check the connection
@@ -908,10 +903,9 @@ and add one tip.
 ### 6. End the contract when you finish
 
 Close the connection with `await swqos.close()` (or leave the `async with`
-block), then end the hourly contract with **Cancel now** in the dashboard.
-Closing the connection or your program does not end the contract, and hourly
-billing continues until you end it. Each hour is billed in advance, and unused
-minutes are not refunded.
+block), then end the contract in the dashboard. The
+[guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
+says where. Closing the connection or your program does not end it.
 
 ### Regions and `Swqos.connect` options
 
