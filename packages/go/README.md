@@ -328,8 +328,8 @@ if err := heads.Next(ctx, &header); err != nil {
 _, err = heads.Unsubscribe(ctx)
 ```
 
-Until `Unsubscribe` or `client.Close`, notifications keep arriving even when your program does
-not read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+End a subscription that you no longer need. Until `Unsubscribe` or `client.Close`,
+notifications keep arriving even when your program does not read them.
 
 On Solana, `Next` decodes a notification into the type of its subscription. These methods
 and types are new in `v0.19.0`:
@@ -1058,7 +1058,7 @@ add one tip.
 
 Close the connection with `client.Close()` (the examples above defer it), then
 end the contract in the dashboard. The [guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
-says where. Closing the connection or your program does not end it.
+says where. Closing the connection or your program does not end the contract.
 
 ### Errors
 

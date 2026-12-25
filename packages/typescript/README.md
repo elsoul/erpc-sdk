@@ -764,8 +764,8 @@ erpc.close()
 after it. So does a new subscription, which opens a new connection: call `close` again when
 you no longer need it.
 
-Until `unsubscribe` or `close`, notifications keep arriving even when your program does not
-read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+End a subscription that you no longer need. Until `unsubscribe` or `close`, notifications
+keep arriving even when your program does not read them.
 
 Subscriptions need Node.js 22 or later, or a WebSocket class in the `webSocket` setting, such
 as that of the `ws` package. The class of `ws` works as it is, but its types name events of

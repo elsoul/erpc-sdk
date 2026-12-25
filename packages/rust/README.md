@@ -362,7 +362,7 @@ advance as the first instruction and add one tip.
 
 Close the connection with `swqos.close().await`, then end the contract in the
 dashboard. The [guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
-says where. Closing the connection or your program does not end it.
+says where. Closing the connection or your program does not end the contract.
 
 ### What to know
 
@@ -975,9 +975,9 @@ heads.unsubscribe().await?;
 # }
 ```
 
-Until `unsubscribe` or `close`, notifications keep arriving even when your program does not read
-them. On Ethereum, Avalanche, and Base, each one counts as usage. From 0.19.0 on, dropping the
-subscription ends it as well.
+End a subscription that you no longer need. Until `unsubscribe` or `close`, notifications keep
+arriving even when your program does not read them. From 0.19.0 on, dropping the subscription
+ends it as well.
 
 On Solana, these methods and the types of their notifications are new in 0.19.0:
 

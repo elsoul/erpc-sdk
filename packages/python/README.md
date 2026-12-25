@@ -572,8 +572,8 @@ A subscription ends with its connection, and the client does not subscribe again
 itself. The iteration raises `ErpcTransportError` when the connection is lost, and
 ends normally after `unsubscribe` or `close`.
 
-Until `unsubscribe` or `close`, notifications keep arriving even when your program does
-not read them. On Ethereum, Avalanche, and Base, each one counts as usage.
+End a subscription that you no longer need. Until `unsubscribe` or `close`, notifications
+keep arriving even when your program does not read them.
 
 Solana has `account_subscribe` and `transaction_subscribe`, and from 0.19.0 on
 `program_subscribe`, `logs_subscribe`, `signature_subscribe`, `slot_subscribe`, and
@@ -905,7 +905,7 @@ and add one tip.
 Close the connection with `await swqos.close()` (or leave the `async with`
 block), then end the contract in the dashboard. The
 [guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
-says where. Closing the connection or your program does not end it.
+says where. Closing the connection or your program does not end the contract.
 
 ### Regions and `Swqos.connect` options
 
