@@ -215,7 +215,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "erpc-sdk"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "bytes",
  "curve25519-dalek",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "erpc-sdk-swqos-node"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "erpc-sdk",
  "napi",

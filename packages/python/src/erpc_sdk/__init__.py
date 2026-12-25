@@ -52,7 +52,7 @@ else:
     def __dir__() -> list[str]:
         return sorted({*globals(), *_exports.HOMES} - {"TYPE_CHECKING"})
 
-__version__ = "0.19.0"
+__version__ = "0.20.0"
 
 __all__ = [
     "AVALANCHE_AVAX_METHODS",

@@ -2,7 +2,7 @@
 
 Async Rust client for ERPC.
 
-This guide describes version `0.19.0` of the
+This guide describes version `0.20.0` of the
 [`erpc-sdk`](https://crates.io/crates/erpc-sdk) crate. The API
 covers 18 chain families: Solana, Ethereum, Avalanche, Bitcoin, Base, Arbitrum
 One, Polygon PoS, BNB Smart Chain, OP Mainnet, Kaia, Soneium, Monad,
@@ -22,7 +22,7 @@ same endpoint and method limitations described below.
 
 ```toml
 [dependencies]
-erpc-sdk = "0.19.0"
+erpc-sdk = "0.20.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

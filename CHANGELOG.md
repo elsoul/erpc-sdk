@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.20.0
+
 - Ruby: a thread that calls again at once, after the WebSocket could not be opened or after
   `Timeout.timeout` has ended the call, no longer keeps other threads waiting. They get the error
   of the attempt that they wait for, or connect in the order in which they have called. Until now
@@ -32,7 +34,10 @@
   (Chainlink on Ethereum, Pyth on Solana) by the slippage of the quote and one percent. A
   transaction from Solana fails as a whole when the wallet would hold less after it than
   expected. To set the least USDC yourself, pass `minimumSourceUsdcAmount` to the build. In Rust,
-  call `build_local_unsigned_with_minimum`.
+  call `build_local_unsigned_with_minimum`. An EURC order from Ethereum must be on chain within
+  about five minutes after it was prepared. An EURC order that nobody fills comes back as USDC.
+  The build reads more from your node than before: `getMultipleAccounts` with a `dataSlice` on
+  Solana, and `eth_call` on Ethereum.
 - Bridge: when a local step refuses and you can do something about it, the error says why, for
   example `minimum-too-low` or `insufficient-balance`: `reason` in TypeScript, Python, and Ruby,
   `reason()` in Rust, and `Reason` in Go. The message ends with it. The error codes stay the
