@@ -5,7 +5,7 @@ const apiKey = process.env.ERPC_API_KEY
 if (!apiKey) throw new Error('ERPC_API_KEY is required')
 
 // Some accounts are limited to one request per 10 seconds on these chains, counted together.
-// Without this limit, set this to 0.
+// https://erpc.global/llms.txt says which. Without this limit, set this to 0.
 const PAUSE_MS = 10_000
 const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
 

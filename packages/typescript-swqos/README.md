@@ -222,7 +222,7 @@ and add one tip.
 
 Close the connection with `await swqos.close()`, then end the contract in the
 dashboard. The [guide](https://erpc.global/en/doc/rpc/swqos-premium/#end-the-contract-when-you-finish)
-says where. Closing the connection or your program does not end it.
+says where. Closing the connection or your program does not end the contract.
 
 ## Pass the identity through the environment
 

@@ -25,7 +25,7 @@ class GivenUpSubscriptionsTest < Minitest::Test
     end
   end
 
-  # ERPC counts each notification that the server sends, also when the program gets none of them.
+  # Until the client ends it, the server keeps sending notifications that the program never gets.
   def test_the_server_ends_a_subscription_whose_answer_comes_too_late
     open = @subscriptions.slot_subscribe
     [

@@ -144,4 +144,4 @@ HTTP 400 usually means that the chain does not serve the method. HTTP 401, 402, 
 ## Optional
 
 - [Changelog](https://raw.githubusercontent.com/elsoul/erpc-sdk/main/CHANGELOG.md): what each version added and changed
-- [ERPC llms.txt](https://erpc.global/llms.txt): plans, limits, streams, and the other ERPC products
+- [ERPC llms.txt](https://erpc.global/llms.txt): limits, streams, and the other ERPC products

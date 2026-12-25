@@ -672,9 +672,9 @@ For any other Solana subscription, call `raw_subscribe` with the names of its tw
 such as `raw_subscribe("slotsUpdatesSubscribe", [], "slotsUpdatesUnsubscribe")`.
 
 Subscriptions use a lazy persistent WebSocket connection. `unsubscribe` is
-idempotent, and `close` closes all network subscription transports. Until `unsubscribe`
-or `close`, notifications keep arriving even when your program does not read them. On
-Ethereum, Avalanche, and Base, each one counts as usage.
+idempotent, and `close` closes all network subscription transports. End a subscription that
+you no longer need: until `unsubscribe` or `close`, notifications keep arriving even when your
+program does not read them.
 
 A block given to `subscribe` runs on the thread that reads the connection, and may run
 before `subscribe` returns. It does not run any more when `unsubscribe` has returned.
