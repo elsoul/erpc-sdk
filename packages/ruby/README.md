@@ -6,7 +6,7 @@ TRON, and Sui. It also has indexed data, analytics, WebSocket subscriptions,
 account usage, and scoped Cloud reads.
 
 ```bash
-gem install erpc-sdk -v 0.19.0
+gem install erpc-sdk -v 0.20.0
 ```
 
 Ruby 3.1 or newer is required. From 0.19.0 on, the gem takes a range of versions of
@@ -15,7 +15,7 @@ unsigned construction uses the native gem `digest-keccak`. From 0.18.1 on, Ruby 
 newer loads it with the first `prepare_source_swap` or `build_local_unsigned`, and a
 missing or broken copy raises `LoadError` there.
 
-This guide describes version `0.19.0`.
+This guide describes version `0.20.0`.
 
 ## Quick start
 

@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 
 export const REPOSITORY_ROOT = resolve(new URL('../../', import.meta.url).pathname)
 export const RELEASE_SCOPES = Object.freeze(['all', 'rust', 'non-rust'])
-export const CURRENT_RUST_VERSION = '0.19.0'
+export const CURRENT_RUST_VERSION = '0.20.0'
 export const CRATE_NAME = 'erpc-sdk'
 export const EXPECTED_REPOSITORY = 'elsoul/erpc-sdk'
 export const EXPECTED_REPOSITORY_ID = '1429568627'
