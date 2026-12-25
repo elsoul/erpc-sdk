@@ -177,9 +177,10 @@ parameter, and the node may ignore it.
   name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md), and
   then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
-  that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has tokens left and a verified payment method. The same cause can
-  have a different status, and other words in `reason`, on another chain.
+  in the [dashboard](https://dashboard.erpc.global) that the key is an RPC key and has not
+  expired, that it allows your IP address and origin, and that your account is active and has
+  tokens left. The same cause can have a different status, and other words in `reason`,
+  on another chain.
 - **WebSocket:** a subscription that cannot connect fails with `ERPC::TransportError`. From
   0.19.0 on, its `http_status` is the HTTP status when the endpoint refused the connection,
   such as 401 for a wrong key. When there was no answer, `http_status` is `nil` and `reason`
@@ -568,8 +569,8 @@ Base has a method. The lists have the wire names: look for `eth_getLogs`, not fo
 `eth_get_logs`. Ethereum and Avalanche C-Chain have two lists each, so look in both:
 `ERPC::ETHEREUM_RPC_METHODS`, and `ERPC::ETHEREUM_EXTRA_RPC_METHODS` or
 `ERPC::AVALANCHE_EXTRA_RPC_METHODS`.
-[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
-has the names of the lists and links to what a call costs.
+[Find a method](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method)
+has the names of the lists.
 
 `avalanche_endpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently. C-Chain calls use the HTTP route `/ava/ext/bc/C/rpc`,

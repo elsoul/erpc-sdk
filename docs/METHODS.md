@@ -25,7 +25,7 @@ In Rust, a Solana or EVM method that can take arguments takes them as one JSON
 array. Pass `json!([])` to leave them all out. A method that never takes any, such as
 `eth_block_number()`, has no parameter and needs no `?`.
 
-## Find a method and its cost
+## Find a method
 
 Each package has lists of the wire names, so a program can check whether a chain has a
 method. Look for the wire name, such as `getSlot`, and not for the name in your language,
@@ -39,16 +39,6 @@ such as `get_slot`. The TRON HTTP API has no such list:
 | Avalanche X-Chain, P-Chain, and the other native APIs | `AVALANCHE_X_CHAIN_METHODS`, `AVALANCHE_P_CHAIN_METHODS`, `AVALANCHE_AVAX_METHODS`, `AVALANCHE_INDEX_METHODS`, `AVALANCHE_INFO_METHODS`, `AVALANCHE_PROPOSER_VM_METHODS` | `AvalancheXChainMethods` and so on |
 | Base, the other EVM chains, Bitcoin, NEAR, TRON | `BASE_RPC_METHODS`, `BITCOIN_RPC_METHODS`, and so on | `BaseRPCMethods`, `BitcoinRPCMethods`, and so on |
 | Sui | `SUI_GRPC_WEB_METHODS` | `SuiGRPCWebMethods` |
-
-A call uses tokens of your plan, and the number depends on the chain and the method. The FAQ
-lists the tokens per call of every chain under
-[How many tokens does each method consume?](https://erpc.global/en/faq/how-to-start/general/#q-how-many-tokens-does-each-method-consume)
-Three chains also have a page that lists the tokens by method name:
-[Ethereum](https://erpc.global/en/doc/ethereum-rpc/general/#usage-metering),
-[Avalanche](https://erpc.global/en/doc/avalanche-rpc/general/#usage-metering), and
-[Base](https://erpc.global/en/doc/base-rpc/general/#usage-metering). No package has these
-numbers. The [API Usage](https://dashboard.erpc.global/en/user/api-usage) page of the
-dashboard shows what your calls used. It shows each token as one credit.
 
 ## Solana account reads on Agave v4.5
 

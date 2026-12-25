@@ -7,12 +7,11 @@
 //! ([`SwqosIdentity`]) is a connection credential that never signs a
 //! transaction.
 //!
-//! Register the identity's public key with an hourly contract for each region
-//! you use in the dashboard at <https://dashboard.erpc.global/en/user/swqos>;
-//! the price is shown there and at <https://erpc.global/en/price/>. Closing the
-//! connection does not end the contract: end it with **Cancel now** in the
-//! dashboard to stop hourly billing. The terms are in the
-//! [SWQoS Premium guide](https://erpc.global/en/doc/rpc/swqos-premium/).
+//! Register the identity's public key with a contract for each region you use, in
+//! the dashboard at <https://dashboard.erpc.global/en/user/swqos>. Closing the
+//! connection does not end the contract. The [SWQoS Premium
+//! guide](https://erpc.global/en/doc/rpc/swqos-premium/) has the terms and says how
+//! to end it.
 //!
 //! ```no_run
 //! # async fn example(signed_transaction: Vec<u8>) -> Result<(), erpc_sdk::swqos::SwqosError> {

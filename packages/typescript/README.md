@@ -175,9 +175,10 @@ const slot = await erpc.solana.rpc.getSlot().send({ signal: AbortSignal.timeout(
   name in the [method list](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md),
   and then the arguments.
 - **HTTP 401, 402, or 403:** ERPC refused the call because of the key or the account. Check
-  that the key is an RPC key and has not expired, that it allows your IP address and origin,
-  and that your account has tokens left and a verified payment method. The same cause can
-  have a different status, and other words in `reason`, on another chain.
+  in the [dashboard](https://dashboard.erpc.global) that the key is an RPC key and has not
+  expired, that it allows your IP address and origin, and that your account is active and has
+  tokens left. The same cause can have a different status, and other words in `reason`,
+  on another chain.
 - **WebSocket:** a subscription that cannot connect fails with `ErpcTransportError`. The
   WebSocket class of Node.js and of browsers does not say why, also when the key is wrong.
   To check the key, make an HTTP call with it, such as `getSlot`. The class of the `ws`
@@ -267,8 +268,8 @@ subscription.
 
 ## Limit the rate of requests
 
-The SDK sends each call at once. To stay below the limit of your plan, pass a `fetch`
-that waits for its turn:
+The SDK sends each call at once. To stay below your rate limit, pass a `fetch` that
+waits for its turn:
 
 ```ts
 import { createErpcClient } from '@elsoul/erpc-sdk'
@@ -285,7 +286,7 @@ const paced = (perSecond: number): typeof fetch => {
   }
 }
 
-// For a plan with 20 requests in a second.
+// For a limit of 20 requests in a second.
 const erpc = createErpcClient({ apiKey: process.env.ERPC_API_KEY!, fetch: paced(18) })
 ```
 
@@ -711,8 +712,8 @@ method. The lists have the wire names. The client has names of its own for Bitco
 and the native APIs of Avalanche: its `getBlockCount` for Bitcoin is `getblockcount` in the list.
 Ethereum and Avalanche C-Chain have two lists each, so look in both: `ETHEREUM_RPC_METHODS`,
 and `ETHEREUM_EXTRA_RPC_METHODS` or `AVALANCHE_EXTRA_RPC_METHODS`.
-[Find a method and its cost](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method-and-its-cost)
-has the names of the lists and links to what a call costs.
+[Find a method](https://github.com/elsoul/erpc-sdk/blob/main/docs/METHODS.md#find-a-method)
+has the names of the lists.
 
 `avalancheEndpoint` defaults to `https://ava-rpc.erpc.global` and can be
 overridden independently from the shared `endpoint` option. C-Chain calls
