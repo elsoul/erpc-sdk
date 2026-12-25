@@ -1,17 +1,19 @@
-//! What an error says about a WebSocket that could not connect.
+//! What an error says about a WebSocket that could not connect, or that the server has closed.
 
 #[path = "support/socket.rs"]
 #[allow(dead_code)]
 mod socket;
 
 use erpc_sdk::{ErpcClient, ErpcClientConfig, ErpcError, RpcEndpointConfig};
-use serde_json::json;
+use futures_util::SinkExt;
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
+use tokio_tungstenite::tungstenite::{Message, protocol::CloseFrame};
 
-use socket::{accept, answer, soon};
+use socket::{accept, answer, assert_transport, next, request, soon, subscribe};
 
 const KEY: &str = "erpc-test-credential";
 
@@ -121,4 +123,61 @@ async fn a_host_name_tries_each_of_its_addresses() {
     };
     let (subscription, ()) = tokio::join!(client.solana.subscriptions.slot_subscribe(), server);
     subscription.unwrap();
+}
+
+/// Ends a connection with this last message, or without one. Returns the error of a call that
+/// waits for its answer, and what its subscription returns from then on.
+async fn errors_after(last: Option<Message>) -> [ErpcError; 3] {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = hosted(&listener.local_addr().unwrap().to_string());
+    let (mut socket, subscription) = subscribe(&listener, &client, 1).await;
+    let subscriptions = &client.solana.subscriptions;
+    let call = soon(subscriptions.raw::<Value>("getSlot", json!([])));
+    let server = async {
+        request(&mut socket).await;
+        if let Some(last) = last {
+            socket.send(last).await.unwrap();
+        }
+        drop(socket);
+    };
+    let (call, ()) = tokio::join!(call, server);
+    let end = soon(subscription.try_next::<Value>()).await;
+    let next = next(&subscription).await;
+    [call.unwrap_err(), end.unwrap_err(), next.unwrap_err()]
+}
+
+#[tokio::test]
+async fn an_error_says_why_the_server_has_closed_the_connection() {
+    let close = |code: u16, reason: &str| {
+        let (code, reason) = (code.into(), reason.into());
+        Some(Message::Close(Some(CloseFrame { code, reason })))
+    };
+    let reason = format!("Tokens used up:\n add some at https://erpc.example/?key={KEY}");
+    let shown = " with code 1008: Tokens used up: add some at https://erpc.example/?key=[REDACTED]";
+    // Other errors have a number after these words.
+    let words = "HTTP 500, ERPC WebSocket subscription missed 2";
+    for (last, code, text) in [
+        (close(1008, &reason), Some(1008), shown.to_owned()),
+        (
+            close(1011, words),
+            Some(1011),
+            format!(" with code 1011: {words}"),
+        ),
+        (close(1013, ""), Some(1013), " with code 1013".to_owned()),
+        (Some(Message::Close(None)), None, String::new()),
+        (None, None, String::new()),
+    ] {
+        let ended = ["connection", "notification stream", "notification stream"];
+        for (error, what) in errors_after(last).await.into_iter().zip(ended) {
+            assert_eq!(error.close_code(), code);
+            assert_eq!(
+                (error.http_status(), error.missed_notifications()),
+                (None, None)
+            );
+            assert_transport(
+                Err::<(), _>(error),
+                &format!("ERPC WebSocket {what} closed{text}"),
+            );
+        }
+    }
 }

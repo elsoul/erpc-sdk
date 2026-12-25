@@ -19,16 +19,27 @@ from ._address import _canonical_solana_address, _normalize_evm_address
 from ._encoding import _base64_decode_local, _hex_to_bytes, _keccak_hex, _local_invalid, _sha256_hex
 from ._evidence_rpc import _rpc_call, _rpc_endpoint
 from ._route import _LocalCapability
+from ._swap_bounds import (
+    _read_account_starts,
+    _read_chainlink_price,
+    _read_pyth_price,
+    _read_wallet,
+    _swap_read_addresses,
+    _WalletBefore,
+)
 from ._types import (
+    ETHEREUM_EURO_PRICE_FEED,
     HEX_BYTES_RE,
     MAX_LOOKUP_TABLE_ADDRESSES,
     MAX_LOOKUP_TABLES,
+    SOLANA_ACCOUNT_READ_BYTES,
     SOLANA_ADDRESS_LOOKUP_TABLE_OWNER,
     SOLANA_MAINNET_GENESIS_HASH,
     SOLANA_MAYAN_LOOKUP_TABLE,
     LocalRuntime,
     MayanSwiftV2LocalEvmRpcCode,
     MayanSwiftV2LocalSourceRpcEvidence,
+    MayanSwiftV2LocalSourceSwapInstruction,
     MayanSwiftV2SourceSwapPlan,
     _LocalValidationError,
 )
@@ -46,6 +57,10 @@ class _SourceRpcResult:
     evidence: MayanSwiftV2LocalSourceRpcEvidence
     lookup_tables: list[_LocalLookupTable]
     recent_blockhash: str | None
+    # US dollars for one EURC, with eight decimals, when the build has to compare with it.
+    price: int | None = None
+    # What the wallet holds before a swap on Solana.
+    wallet: _WalletBefore | None = None
 
 
 def _parse_rpc_account(value: object) -> tuple[bytes, str]:
@@ -110,15 +125,41 @@ def _decode_lookup_table(
     return _LocalLookupTable(address, addresses, data)
 
 
+def _account_values(
+    result: object, addresses: list[str], minimum_slot: int
+) -> tuple[int, list[object]]:
+    """The slot of a `getMultipleAccounts` answer, and its values, one for each address."""
+    if not isinstance(result, Mapping):
+        _local_invalid()
+    context = result.get("context")
+    values = result.get("value")
+    if not isinstance(context, Mapping) or not isinstance(values, list):
+        _local_invalid()
+    slot = context.get("slot")
+    if (
+        isinstance(slot, bool)
+        or not isinstance(slot, int)
+        or slot < minimum_slot
+        or slot > MAX_SAFE_INTEGER
+        or len(values) != len(addresses)
+    ):
+        _local_invalid()
+    return slot, values
+
+
 async def _fetch_source_rpc(
     route: _LocalCapability,
     plan: MayanSwiftV2SourceSwapPlan,
+    amount_in: int,
+    with_price: bool,
     runtime: LocalRuntime,
     options: RequestOptions,
 ) -> _SourceRpcResult:
     result: _SourceRpcResult | None = None
     failure_code: BridgeErrorCode | None = None
     failure_status: int | None = None
+    failure_reason: str | None = None
+    price: int | None = None
     try:
         endpoint = _rpc_endpoint(runtime, route)
         if route.source_chain_id == ETHEREUM_CHAIN_ID:
@@ -150,10 +191,21 @@ async def _fetch_source_rpc(
                         "keccak256": "0x" + _keccak_hex(_hex_to_bytes(bytecode)),
                     }
                 )
+            if with_price and source_swap.get("kind") == "evm-router":
+                price = _read_chainlink_price(
+                    await _rpc_call(
+                        runtime,
+                        endpoint,
+                        "eth_call",
+                        [{"to": ETHEREUM_EURO_PRICE_FEED, "data": "0xfeaf968c"}, "latest"],
+                        options,
+                    )
+                )
             result = _SourceRpcResult(
                 evidence={"kind": "evm", "rpcChainId": "0x1", "code": code},
                 lookup_tables=[],
                 recent_blockhash=None,
+                price=price,
             )
         else:
             genesis_hash = await _rpc_call(runtime, endpoint, "getGenesisHash", [], options)
@@ -214,28 +266,41 @@ async def _fetch_source_rpc(
                 ],
                 options,
             )
-            if not isinstance(accounts_result, Mapping):
-                _local_invalid()
-            accounts_wrapper = cast(Mapping[str, object], accounts_result)
-            account_context = accounts_wrapper.get("context")
-            account_values = accounts_wrapper.get("value")
-            if not isinstance(account_context, Mapping) or not isinstance(account_values, list):
-                _local_invalid()
-            account_slot = account_context.get("slot")
-            if (
-                isinstance(account_slot, bool)
-                or not isinstance(account_slot, int)
-                or account_slot < blockhash_slot
-                or account_slot > MAX_SAFE_INTEGER
-                or len(account_values) != len(alt_addresses)
-            ):
-                _local_invalid()
+            account_slot, table_accounts = _account_values(
+                accounts_result, alt_addresses, blockhash_slot
+            )
             lookup_tables: list[_LocalLookupTable] = []
-            for address, account_value in zip(alt_addresses, account_values, strict=True):
+            for address, account_value in zip(alt_addresses, table_accounts, strict=True):
                 data, owner = _parse_rpc_account(account_value)
                 lookup_tables.append(
                     _decode_lookup_table(address, data, owner, account_slot)
                 )
+            wallet: _WalletBefore | None = None
+            if source_swap.get("kind") == "solana-jupiter-v6":
+                swap = cast(
+                    list[MayanSwiftV2LocalSourceSwapInstruction], source_swap["instructions"]
+                )[-1]
+                addresses = _swap_read_addresses(route, plan["swapperAddress"], swap)
+                swap_result = await _rpc_call(
+                    runtime,
+                    endpoint,
+                    "getMultipleAccounts",
+                    [
+                        addresses,
+                        {
+                            "encoding": "base64",
+                            "commitment": "confirmed",
+                            "dataSlice": {"offset": 0, "length": SOLANA_ACCOUNT_READ_BYTES},
+                            "minContextSlot": blockhash_slot,
+                        },
+                    ],
+                    options,
+                )
+                _, swap_accounts = _account_values(swap_result, addresses, blockhash_slot)
+                accounts = _read_account_starts(addresses, swap_accounts)
+                wallet = _read_wallet(route, plan["swapperAddress"], amount_in, accounts)
+                if with_price:
+                    price = _read_pyth_price(accounts)
             result = _SourceRpcResult(
                 evidence={
                     "kind": "solana",
@@ -251,15 +316,23 @@ async def _fetch_source_rpc(
                 },
                 lookup_tables=lookup_tables,
                 recent_blockhash=recent_blockhash,
+                price=price,
+                wallet=wallet,
             )
     except BridgeError as error:
         failure_code = error.code
         failure_status = error.status
-    except _LocalValidationError:
-        failure_code = BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE
+    except _LocalValidationError as error:
+        # With a reason, the answer is valid, and the build is refused for what it says.
+        failure_reason = error.reason
+        failure_code = (
+            BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE
+            if failure_reason is None
+            else BridgeErrorCode.LOCAL_BUILD_INVALID
+        )
     except Exception:
         failure_code = BridgeErrorCode.SOURCE_RPC_INVALID_RESPONSE
     if failure_code is not None:
-        _fail(failure_code, failure_status)
+        _fail(failure_code, failure_status, failure_reason)
     assert result is not None
     return result

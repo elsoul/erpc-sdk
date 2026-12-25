@@ -794,6 +794,7 @@ type PolygonRPCClient struct {
 	evmDebugTraceRPC
 	evmPeerRPC
 	evmTxpoolRPC
+	evmTxpoolContentRPC
 }
 
 func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
@@ -808,6 +809,7 @@ func newPolygonRPCClient(transport *c1HTTPTransport) *PolygonRPCClient {
 		evmDebugTraceRPC{namespace},
 		evmPeerRPC{namespace},
 		evmTxpoolRPC{namespace},
+		evmTxpoolContentRPC{namespace},
 	}
 }
 

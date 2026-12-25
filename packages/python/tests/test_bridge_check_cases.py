@@ -38,8 +38,8 @@ def _changed_texts(base: dict[str, Any], entry: dict[str, Any]) -> dict[str, str
     return texts
 
 
-async def _run(base: dict[str, Any], entry: dict[str, Any]) -> tuple[str, int]:
-    """What the client says to a case, and after how many requests."""
+async def _run(base: dict[str, Any], entry: dict[str, Any]) -> tuple[str, str | None, int]:
+    """What the client says to a case, why, and after how many requests."""
     texts = _changed_texts(base, entry)
     request = json.loads(texts["request"])
     if "signedQuote" in texts and request["quote"] is not None:
@@ -61,10 +61,10 @@ async def _run(base: dict[str, Any], entry: dict[str, Any]) -> tuple[str, int]:
             )
             await getattr(client, _METHODS[base["method"]])(request)
         except BridgeError as error:
-            return error.code.value, requests
+            return error.code.value, error.reason, requests
         except Exception as error:
-            return repr(error), requests
-    return "success", requests
+            return repr(error), None, requests
+    return "success", None, requests
 
 
 def test_every_check_case_gets_the_shared_answer(
@@ -73,18 +73,34 @@ def test_every_check_case_gets_the_shared_answer(
     monkeypatch.setattr(time, "time", lambda: float(_FIXTURE["nowSeconds"]))
     bases = {base["baseId"]: base for base in _FIXTURE["bases"]}
 
-    async def run_all() -> dict[str, tuple[str, int]]:
+    async def run_all() -> dict[str, tuple[str, str | None, int]]:
         return {
             entry["caseId"]: await _run(bases[entry["base"]], entry) for entry in _FIXTURE["cases"]
         }
 
     actual = asyncio.run(run_all())
-    others = {
-        entry["caseId"]: (actual[entry["caseId"]], (entry["expected"], entry["requests"]))
+    expected = {
+        entry["caseId"]: (entry["expected"], entry.get("reason"), entry["requests"])
         for entry in _FIXTURE["cases"]
-        if actual[entry["caseId"]] != (entry["expected"], entry["requests"])
+    }
+    others = {
+        case_id: (actual[case_id], answer)
+        for case_id, answer in expected.items()
+        if actual[case_id] != answer
     }
     assert others == {}
+
+
+async def test_a_balance_that_is_true_is_no_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`True` is an `int` in Python."""
+    monkeypatch.setattr(time, "time", lambda: float(_FIXTURE["nowSeconds"]))
+    bases = {base["baseId"]: base for base in _FIXTURE["bases"]}
+    base = bases["local-build-eurc-solana-to-ethereum"]
+    answer = json.loads(base["texts"]["swapAccounts"])
+    answer["result"]["value"][0]["lamports"] = True
+    texts = {**base["texts"], "swapAccounts": json.dumps(answer)}
+    actual = await _run({**base, "texts": texts}, {"replace": [], "requests": 4})
+    assert actual == ("BRIDGE_SOURCE_RPC_INVALID_RESPONSE", None, 4)
 
 
 async def test_a_node_address_that_cannot_be_used_gives_a_bridge_error(

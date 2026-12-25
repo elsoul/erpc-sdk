@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Checks every instruction of a fetched Solana source swap.
+# Checks the Solana instructions of a fetched source swap.
 
 module ERPC
   module MayanSwiftV2BridgeLocal
@@ -73,76 +73,36 @@ module ERPC
       local_invalid! unless owners.include?(state_address)
     end
 
-    def validate_jupiter_instruction(instruction, route, quote, state_token_account, swapper_address, minimum_intermediate_amount, source_swap_raw)
-      local_invalid! unless instruction["programId"] == SOLANA_JUPITER_V6 && instruction["accounts"].length.between?(8, MAX_SOLANA_SWAP_ACCOUNTS)
-      data = encode_instruction_data(instruction["dataBase64"])
-      local_invalid! unless data.byteslice(0, 8).unpack1("H*") == SOLANA_ROUTE_V2_DISCRIMINATOR
-      quote_response = source_swap_raw["quoteResponse"]
-      local_invalid! unless quote_response.is_a?(Hash)
-      quote_response_raw = quote_response["raw"]
-      local_invalid! unless quote_response_raw.is_a?(Hash)
-      route_plan = quote_response_raw["routePlan"]
-      local_invalid! unless route_plan.is_a?(Array) && route_plan.length == 1 && route_plan[0].is_a?(Hash)
-      swap_info = route_plan[0]["swapInfo"]
-      local_invalid! unless swap_info.is_a?(Hash)
-      local_invalid! unless raw_address_equals(quote_response["inputMint"], route.source_token_address) && raw_address_equals(quote_response["outputMint"], route.source_usdc_address) &&
-        raw_address_equals(quote_response_raw["inputMint"], route.source_token_address) && raw_address_equals(quote_response_raw["outputMint"], route.source_usdc_address) &&
-        raw_address_equals(swap_info["inputMint"], route.source_token_address) && raw_address_equals(swap_info["outputMint"], route.source_usdc_address) &&
-        swap_info["inAmount"].is_a?(String) && swap_info["outAmount"].is_a?(String) &&
-        uint64(swap_info["inAmount"], positive: true) == uint64(quote.fetch("amountIn"), positive: true) &&
-        uint64(swap_info["outAmount"], positive: true) >= uint64(minimum_intermediate_amount, positive: true)
-      label = swap_info["label"]
-      expected_tail, expected_count, expected_pool = case label
-                                                     when "Whirlpool"
-                                                       [SOLANA_ROUTE_V2_WHIRLPOOL_TAIL, 22, SOLANA_WHIRLPOOL_POOL]
-                                                     when "Raydium CLMM"
-                                                       [SOLANA_ROUTE_V2_RAYDIUM_TAIL, 25, SOLANA_RAYDIUM_CLMM_POOL]
-                                                     else
-                                                       local_invalid!
-                                                     end
-      local_invalid! unless data.bytesize == 28 + expected_tail.length / 2 && data.byteslice(28..).unpack1("H*") == expected_tail && instruction["accounts"].length == expected_count
-      trader_eurc = associated_token_address(swapper_address, route.source_token_address, false)
-      trader_usdc = associated_token_address(swapper_address, route.source_usdc_address, false)
-      expected_accounts = if label == "Whirlpool"
-                           [
-                             [swapper_address, true, false], [trader_eurc, false, true], [trader_usdc, false, true],
-                             [route.source_token_address, false, false], [route.source_usdc_address, false, false],
-                             [SOLANA_TOKEN_PROGRAM, false, false], [SOLANA_TOKEN_PROGRAM, false, false],
-                             [state_token_account, false, true], [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
-                             [SOLANA_JUPITER_V6, false, false], [SOLANA_WHIRLPOOL_PROGRAM, false, false],
-                             [SOLANA_TOKEN_PROGRAM, false, false], [swapper_address, false, false],
-                             [SOLANA_WHIRLPOOL_POOL, false, true], [trader_usdc, false, true],
-                             [SOLANA_WHIRLPOOL_TICK_ARRAY_0, false, true], [trader_eurc, false, true],
-                             [SOLANA_WHIRLPOOL_TICK_ARRAY_1, false, true], [SOLANA_WHIRLPOOL_TICK_ARRAY_2, false, true],
-                             [SOLANA_WHIRLPOOL_ORACLE, false, true], [SOLANA_WHIRLPOOL_REWARD_VAULT, false, true],
-                             [SOLANA_WHIRLPOOL_REMAINING, false, false]
-                           ]
-                         else
-                           [
-                             [swapper_address, true, false], [trader_eurc, false, true], [trader_usdc, false, true],
-                             [route.source_token_address, false, false], [route.source_usdc_address, false, false],
-                             [SOLANA_TOKEN_PROGRAM, false, false], [SOLANA_TOKEN_PROGRAM, false, false],
-                             [state_token_account, false, true], [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
-                             [SOLANA_JUPITER_V6, false, false], [SOLANA_RAYDIUM_CLMM_PROGRAM, false, false],
-                             [swapper_address, false, false], [SOLANA_RAYDIUM_CONFIG, false, false],
-                             [SOLANA_RAYDIUM_CLMM_POOL, false, true], [trader_eurc, false, true], [trader_usdc, false, true],
-                             [SOLANA_RAYDIUM_OBSERVATION, false, true], [SOLANA_RAYDIUM_TICK_ARRAY_0, false, true],
-                             [SOLANA_RAYDIUM_TICK_ARRAY_1, false, true], [SOLANA_TOKEN_PROGRAM, false, false],
-                             [SOLANA_RAYDIUM_TICK_ARRAY_2, false, true], [SOLANA_RAYDIUM_TICK_ARRAY_3, false, true],
-                             [SOLANA_RAYDIUM_ORACLE, false, true], [SOLANA_RAYDIUM_REMAINING, false, true],
-                             [SOLANA_JUPITER_V6, false, false]
-                           ]
-                         end
-      local_invalid! unless expected_accounts.length == instruction["accounts"].length
-      expected_accounts.each_with_index do |(pubkey, signer, writable), index|
+    # Checks what an order depends on: who signs, how much EURC goes from which account, and where
+    # the USDC arrives. The pools between them are the provider's choice. The order's own minimum
+    # and the comparisons at the end of the transaction bound what a route can do.
+    # `source_swap_raw` is not used.
+    def validate_jupiter_instruction(instruction, route, quote, state_token_account, swapper_address, minimum_intermediate_amount, source_swap_raw = nil)
+      local_invalid! unless instruction["programId"] == SOLANA_JUPITER_V6
+      head = [
+        [swapper_address, true, false],
+        [associated_token_address(swapper_address, route.source_token_address, false), false, true],
+        [associated_token_address(swapper_address, route.source_usdc_address, false), false, true],
+        [route.source_token_address, false, false],
+        [route.source_usdc_address, false, false],
+        [SOLANA_TOKEN_PROGRAM, false, false],
+        [SOLANA_TOKEN_PROGRAM, false, false],
+        [state_token_account, false, true],
+        [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
+        [SOLANA_JUPITER_V6, false, false]
+      ]
+      head.each_with_index do |(pubkey, signer, writable), index|
         assert_account(account_at(instruction, index), pubkey, signer, writable)
       end
-      local_invalid! unless swap_info["ammKey"] == expected_pool
-      input_amount = data.byteslice(8, 8).unpack1("Q<")
-      quoted_output = data.byteslice(16, 8).unpack1("Q<")
-      slippage_bps = data.byteslice(24, 2).unpack1("v")
-      platform_bps = data.byteslice(26, 2).unpack1("v")
-      local_invalid! unless input_amount == uint64(quote.fetch("amountIn"), positive: true) && quoted_output >= uint64(minimum_intermediate_amount, positive: true) && platform_bps.zero? && slippage_bps <= 10_000
+      local_invalid! if instruction["accounts"].drop(head.length).any? { |account| account["isSigner"] }
+      data = encode_instruction_data(instruction["dataBase64"])
+      local_invalid! unless data.bytesize >= 34
+      # Two fees, of two bytes each: of the platform, and on a better price than the quoted one.
+      discriminator, input_amount, quoted_output, slippage_bps, route_fees = data.unpack("H16 Q< Q< v V")
+      local_invalid! unless discriminator == SOLANA_ROUTE_V2_DISCRIMINATOR &&
+        input_amount == uint64(quote.fetch("amountIn"), positive: true) &&
+        quoted_output >= uint64(minimum_intermediate_amount, positive: true) &&
+        slippage_bps <= 10_000 && route_fees.zero?
     end
   end
 end

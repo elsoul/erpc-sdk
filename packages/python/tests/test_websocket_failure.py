@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import json
 import socket
 import sys
 from collections.abc import AsyncIterator, Callable
@@ -245,6 +246,84 @@ async def test_a_call_fails_when_its_connection_is_lost_at_once(
         transport = WebSocketJsonRpcTransport(f"ws://127.0.0.1:{port}/", "", 5, direct=True)
         with pytest.raises(ErpcTransportError, match="^Unable to reach ERPC WebSocket$"):
             await transport.request("slotSubscribe")
+
+
+@pytest.mark.parametrize(
+    ("frame", "text", "code"),
+    [
+        (
+            (1008, f"Tokens used up:\n add some at https://erpc.example/?key={KEY}"),
+            " with code 1008: Tokens used up: add some at https://erpc.example/?key=[REDACTED]",
+            1008,
+        ),
+        ((1013, ""), " with code 1013", 1013),
+        ((), "", None),
+        (None, "", None),
+    ],
+)
+async def test_the_error_says_why_the_server_has_closed_the_connection(
+    frame: tuple[Any, ...] | None, text: str, code: int | None
+) -> None:
+    async def node(connection: ServerConnection) -> None:
+        async for message in connection:
+            request = json.loads(message)
+            if request["method"] == "slotSubscribe":
+                answer = {"jsonrpc": "2.0", "id": request["id"], "result": 7}
+                await connection.send(json.dumps(answer))
+            elif frame is None:
+                connection.transport.abort()
+            elif frame:
+                await connection.close(*frame)
+            else:  # A frame without a code.
+                connection.protocol.send_close()
+                connection.transport.write(b"".join(connection.protocol.data_to_send()))
+
+    async with asyncio.timeout(10), serve(node, "127.0.0.1", 0) as server:
+        port = next(iter(server.sockets)).getsockname()[1]
+        async with ErpcClient(_hosted(port)) as client:
+            subscriptions = client.solana.subscriptions
+            subscription = await subscriptions.slot_subscribe()
+            with pytest.raises(ErpcTransportError) as call:
+                await subscriptions.raw("close")
+            for _ in range(2):
+                with pytest.raises(ErpcTransportError) as end:
+                    await anext(subscription)
+                assert (str(end.value), end.value.close_code) == (str(call.value), code)
+    assert str(call.value) == f"ERPC WebSocket connection closed{text}"
+    assert (call.value.close_code, call.value.reason) == (code, None)
+
+
+async def test_a_large_message_does_not_end_the_connection() -> None:
+    """The library takes at most 1 MiB, if nobody tells it otherwise."""
+    large = "a" * (1 << 20)
+
+    async def handle(connection: ServerConnection) -> None:
+        async for raw in connection:
+            await connection.send(json.dumps({"id": json.loads(raw)["id"], "result": large}))
+
+    async with serve(handle, "127.0.0.1", 0) as server:
+        port = next(iter(server.sockets)).getsockname()[1]
+        transport = WebSocketJsonRpcTransport(f"ws://127.0.0.1:{port}/", "", 10, direct=True)
+        assert await transport.request("aLargeAnswer") == large
+        await transport.close()
+
+
+async def test_the_answer_to_close_does_not_say_why_the_connection_has_ended() -> None:
+    """The server answers with the code of the client."""
+    received = asyncio.Event()
+
+    async def node(connection: ServerConnection) -> None:
+        async for _ in connection:
+            received.set()
+
+    async with asyncio.timeout(10), serve(node, "127.0.0.1", 0) as server:
+        client = ErpcClient(_hosted(next(iter(server.sockets)).getsockname()[1]))
+        call = asyncio.create_task(client.solana.subscriptions.raw("getSlot"))
+        await received.wait()
+        await client.close()
+        error = call.exception()
+    assert isinstance(error, ErpcTransportError)
+    assert (str(error), error.close_code) == ("ERPC WebSocket connection closed", None)
 
 
 async def test_the_time_limit_includes_the_wait_for_another_call_that_connects() -> None:

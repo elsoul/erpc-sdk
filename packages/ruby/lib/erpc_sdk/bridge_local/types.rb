@@ -19,6 +19,8 @@ module ERPC
     SOLANA_MAYAN_LOOKUP_TABLE = "Ff3yi1meWQQ19VPZMzGg6H8JQQeRudiV7QtVtyzJyoht"
     SOLANA_ADDRESS_LOOKUP_TABLE_OWNER = "AddressLookupTab1e1111111111111111111111111"
     SOLANA_ROUTE_V2_DISCRIMINATOR = "bb64facc31c4af14"
+    # Of routes that no build asks for any more. Only the two programs are still in use. The names
+    # stay until 1.0.
     SOLANA_ROUTE_V2_WHIRLPOOL_TAIL = "000001000000110010270001"
     SOLANA_ROUTE_V2_RAYDIUM_TAIL = "0000010000001a10270001"
     SOLANA_WHIRLPOOL_PROGRAM = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
@@ -39,8 +41,37 @@ module ERPC
     SOLANA_RAYDIUM_TICK_ARRAY_3 = "4HSR9WBSHgw7n5V8WGYYhLW8g92RPSrgnf2CHzbeQrrr"
     SOLANA_RAYDIUM_ORACLE = "HssFpWsQcNbJXBro1NVWCFAYEh8jp6NJV2nyFhE1zMGj"
     SOLANA_RAYDIUM_REMAINING = "DKcmVcrXuiF5FZre6h8GqurR2sKChUGBakxdTX7dSDw9"
-    SOLANA_INIT_ORDER_DISCRIMINATOR = "204c290c27a284db"
     EVM_SOURCE_SWAP_SELECTOR = "0x3f0bde25"
+    # The programs that a route may name. A program can call only the programs that its instruction
+    # names, so no exchange of a route can use the wallet's signature anywhere else.
+    SOLANA_ROUTE_PROGRAMS = [
+      SOLANA_TOKEN_PROGRAM,
+      SOLANA_JUPITER_V6,
+      SOLANA_WHIRLPOOL_PROGRAM,
+      SOLANA_RAYDIUM_CLMM_PROGRAM
+    ].freeze
+    # Compares accounts with given values, and writes nothing. Nobody can change this program.
+    SOLANA_LIGHTHOUSE_PROGRAM = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"
+    # How much of each account of a route is read. A token account has 165 bytes.
+    SOLANA_ACCOUNT_READ_BYTES = 1024
+    # What an order may take of the wallet's SOL, for the rent of its accounts and the fees.
+    SOLANA_LAMPORT_BUDGET = 10_000_000
+    # Chainlink EUR / USD on Ethereum. A new value comes at least once a day.
+    ETHEREUM_EURO_PRICE_FEED = "0xb49f677943bc038e9857d61e7d053caa2c1734c1"
+    ETHEREUM_PRICE_MAX_AGE_SECONDS = 90_000
+    # Pyth EURC / USD on Solana. A new value comes about every minute.
+    SOLANA_EURC_PRICE_ACCOUNT = "HyBsZY1UiGttbQ3ppBmnFVss9rmDAEvEbtYxdfjNAqBZ"
+    SOLANA_EURC_PRICE_FEED = "76fa85158bf14ede77087fe3ae472f66213f6ea2f5b411cb2de472794990fa5c"
+    SOLANA_PRICE_ACCOUNT_KIND = "22f123639d7ef4cd"
+    SOLANA_PYTH_RECEIVER_PROGRAM = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ"
+    SOLANA_PRICE_MAX_AGE_SECONDS = 3600
+    # How far below the price the least USDC may be, beside the slippage that the caller chose.
+    PRICE_ALLOWANCE_BPS = 100
+    # How long an order may lock the tokens. The provider's own orders last less than an hour.
+    MAX_ORDER_SECONDS = 86_400
+    # What a refund may cost beside the share that the caller already agreed to lose: 10 USDC.
+    REFUND_FEE_ALLOWANCE = 10_000_000
+    SOLANA_INIT_ORDER_DISCRIMINATOR = "204c290c27a284db"
     SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT = "https://price-api.mayan.finance/v3"
     MAYAN_REFERENCE_COMMIT = "c4c98031aaad9264d17630d7b4de0cb18688cf78"
     MAYAN_ORACLE_SDK_VERSION = "15_2_2"
@@ -60,6 +91,7 @@ module ERPC
     EVM_ADDRESS = /\A0x[0-9a-fA-F]{40}\z/.freeze
     HEX_BYTES = /\A0x(?:[0-9a-fA-F]{2})*\z/.freeze
     UINT64 = /\A(?:0|[1-9][0-9]*)\z/.freeze
+    CHAINLINK_ANSWER = /\A0x[0-9a-fA-F]{320}\z/.freeze
     NONCE = /\A0x[0-9a-f]{32}\z/.freeze
     PLAIN_DECIMAL = /\A(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\z/.freeze
     BASE64 = /\A(?:[A-Za-z0-9+\/]{4})*(?:[A-Za-z0-9+\/]{2}==|[A-Za-z0-9+\/]{3}=)?\z/.freeze
@@ -98,10 +130,15 @@ module ERPC
       keyword_init: true
     )
     LookupTable = Struct.new(:address, :addresses, :data, keyword_init: true)
-    SourceRpcResult = Struct.new(:evidence, :lookup_tables, :recent_blockhash, keyword_init: true)
+    SourceRpcResult = Struct.new(:evidence, :lookup_tables, :recent_blockhash, :price, :wallet, keyword_init: true)
     KeyMeta = Struct.new(:signer, :writable, :invoked, keyword_init: true)
     LocalValidationError = Class.new(StandardError)
     LocalResponseTooLarge = Class.new(StandardError)
     LocalResponseInvalidEncoding = Class.new(StandardError)
+
+    private_constant :SOLANA_ROUTE_PROGRAMS, :SOLANA_LIGHTHOUSE_PROGRAM, :SOLANA_ACCOUNT_READ_BYTES, :SOLANA_LAMPORT_BUDGET,
+                     :ETHEREUM_EURO_PRICE_FEED, :ETHEREUM_PRICE_MAX_AGE_SECONDS, :SOLANA_EURC_PRICE_ACCOUNT, :SOLANA_EURC_PRICE_FEED,
+                     :SOLANA_PRICE_ACCOUNT_KIND, :SOLANA_PYTH_RECEIVER_PROGRAM, :SOLANA_PRICE_MAX_AGE_SECONDS, :PRICE_ALLOWANCE_BPS,
+                     :MAX_ORDER_SECONDS, :REFUND_FEE_ALLOWANCE, :CHAINLINK_ANSWER
   end
 end

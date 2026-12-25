@@ -1,6 +1,7 @@
 //! Fixed vectors of the hashes, the source swap address, the curve check, program derived
 //! addresses, and lookup tables.
 
+mod bounds;
 mod build;
 mod connection;
 
@@ -82,7 +83,7 @@ fn local_trailing_json_whitespace_preserves_raw_bytes_and_hosted_framing() {
     let facts = local_route(&quote).expect("EURC route");
     let client = MayanSwiftV2BridgeClient::new(crate::bridge::MayanSwiftV2BridgeConfig::new())
         .expect("local client")
-        .with_clock(|| 1_789_600_000);
+        .with_clock(1_789_600_000);
     let request = MayanSwiftV2QuoteRequest {
         source_chain_id: quote.source_chain_id.clone(),
         destination_chain_id: quote.destination_chain_id.clone(),

@@ -10,6 +10,7 @@ use erpc_sdk::ErpcError;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
 use socket::{
     ENDED, Socket, accept, answer, assert_finished, assert_lost, assert_transport, next, notify,
@@ -71,6 +72,28 @@ async fn close_ends_everything_without_an_answer_of_the_server() {
     // The client stays in the background, so that the server can close its side.
     pong(&mut socket).await.unwrap();
     pong(&mut socket).await.unwrap();
+}
+
+/// The program does not look at the call while it closes the client, as in the other arm of a
+/// `select!`. The server may answer before it does.
+#[tokio::test]
+async fn the_answer_to_close_is_not_why_the_connection_has_ended() {
+    let (listener, client) = start().await;
+    let (mut socket, subscription) = subscribe(&listener, &client, 1).await;
+    let subscriptions = &client.solana.subscriptions;
+    let mut call = pin!(subscriptions.raw::<Value>("getSlot", json!([])));
+    tokio::select! {
+        _ = &mut call => panic!("nobody has answered"),
+        _ = request(&mut socket) => {}
+    }
+    client.close().await;
+    let (code, reason) = (1000.into(), "".into());
+    let answer = CloseFrame { code, reason };
+    socket.close(Some(answer)).await.unwrap();
+    // The client reads this in the background.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_transport(soon(call).await, "ERPC WebSocket connection closed");
+    assert_finished(&subscription).await;
 }
 
 /// The program keeps the calls, but does not look at them while it closes the client, as in

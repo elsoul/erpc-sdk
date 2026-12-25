@@ -389,6 +389,7 @@ pub const POLYGON_RPC_METHODS: &[&str] = &[
     "net_listening",
     "net_peerCount",
     "net_version",
+    "txpool_content",
     "txpool_inspect",
     "txpool_status",
     "web3_clientVersion",
@@ -938,6 +939,7 @@ documented_rpc_methods! {
 documented_rpc_methods! {
     BscRpcClient
     KaiaRpcClient
+    PolygonRpcClient
     => {
         without_params {
             /// Creates a pending `txpool_content` request.

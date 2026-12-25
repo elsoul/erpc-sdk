@@ -15,45 +15,47 @@ type localSourceRPCResult struct {
 	Evidence        MayanSwiftV2LocalSourceRPCEvidence
 	LookupTables    []localSolanaLookupTable
 	RecentBlockhash string
+	// Price is in US dollars for one EURC, with eight decimals. It is 0 when the build does not
+	// compare with it.
+	Price int64
+	// Wallet is what the wallet holds before a swap on Solana.
+	Wallet *localSwapWallet
 }
 
-func localParseRPCSlot(node *bridgeJSONNode) (uint64, error) {
-	value, err := bridgeProviderInteger(node, "slot")
+func localParseRPCInteger(node *bridgeJSONNode, key string) (uint64, error) {
+	value, err := bridgeProviderInteger(node, key)
 	if err != nil || value < 0 {
-		return 0, errors.New("slot")
+		return 0, errors.New("integer")
 	}
 	return uint64(value), nil
 }
 
-func localParseRPCAccount(node *bridgeJSONNode) (data []byte, owner string, err error) {
-	if node == nil || node.objectEntries == nil {
-		return nil, "", errors.New("account")
-	}
-	executable, executablePresent := bridgeObjectValue(node, "executable")
-	if !executablePresent || executable != false {
-		return nil, "", errors.New("account")
+func localParseRPCAccount(node *bridgeJSONNode, maximumBytes int) (data []byte, owner string, executable bool, err error) {
+	executable, err = bridgeProviderBool(node, "executable")
+	if err != nil {
+		return nil, "", false, err
 	}
 	dataNode, err := bridgeRequiredNode(node, "data")
 	if err != nil || dataNode.arrayItems == nil || len(dataNode.arrayItems) != 2 {
-		return nil, "", errors.New("account")
+		return nil, "", false, errors.New("account")
 	}
 	dataValue, ok := dataNode.arrayItems[0].value.(string)
 	if !ok {
-		return nil, "", errors.New("account")
+		return nil, "", false, errors.New("account")
 	}
 	encodingValue, ok := dataNode.arrayItems[1].value.(string)
 	if !ok || encodingValue != "base64" {
-		return nil, "", errors.New("account")
+		return nil, "", false, errors.New("account")
 	}
-	data, err = localBase64Decode(dataValue, 16*1024)
+	data, err = localBase64Decode(dataValue, maximumBytes)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	owner, err = bridgeProviderString(node, "owner", false)
 	if err != nil || !isCanonicalSolanaAddress(owner) {
-		return nil, "", errors.New("account")
+		return nil, "", false, errors.New("account")
 	}
-	return data, owner, nil
+	return data, owner, executable, nil
 }
 
 func localDecodeLookupTable(address string, data []byte, owner string, accountContextSlot uint64) (localSolanaLookupTable, error) {
@@ -97,7 +99,60 @@ func localDecodeLookupTable(address string, data []byte, owner string, accountCo
 	return localSolanaLookupTable{Address: address, Addresses: addresses}, nil
 }
 
-func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, facts bridgeDirection, plan MayanSwiftV2SourceSwapPlan) (localSourceRPCResult, error) {
+// localReadAccounts returns what getMultipleAccounts says about each address, and the slot it is
+// from. dataSlice is a member of the request, or empty.
+func localReadAccounts(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, config localRPCConfig, addresses []string, dataSlice string, minimumSlot uint64) ([]*bridgeJSONNode, uint64, error) {
+	addressJSON, _ := json.Marshal(addresses)
+	params := "[" + string(addressJSON) + ",{\"encoding\":\"base64\",\"commitment\":\"confirmed\"," + dataSlice + "\"minContextSlot\":" + strconv.FormatUint(minimumSlot, 10) + "}]"
+	result, err := localRPCRequest(ctx, runtime, config, "getMultipleAccounts", params)
+	if err != nil {
+		return nil, 0, err
+	}
+	accountContext, contextErr := bridgeRequiredNode(result, "context")
+	values, valuesErr := bridgeRequiredNode(result, "value")
+	if contextErr != nil || valuesErr != nil || len(values.arrayItems) != len(addresses) {
+		return nil, 0, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	slot, err := localParseRPCInteger(accountContext, "slot")
+	if err != nil || slot < minimumSlot {
+		return nil, 0, bridgeError(BridgeSourceRPCInvalidResponse)
+	}
+	return values.arrayItems, slot, nil
+}
+
+// localReadSwapAccounts reads the accounts of a swap on Solana: what the wallet holds before it,
+// and the price when the build compares with it.
+func localReadSwapAccounts(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, config localRPCConfig, facts bridgeDirection, plan MayanSwiftV2SourceSwapPlan, amountIn uint64, withPrice bool, minimumSlot uint64) (*localSwapWallet, int64, error) {
+	wallet, err := localNewSwapWallet(plan.SwapperAddress, facts)
+	if err != nil {
+		return nil, 0, localStepError(err, BridgeLocalBuildInvalid)
+	}
+	addresses := wallet.readAddresses(plan.SourceSwap.Instructions[len(plan.SourceSwap.Instructions)-1])
+	dataSlice := "\"dataSlice\":{\"offset\":0,\"length\":" + strconv.Itoa(localSolanaAccountReadBytes) + "},"
+	values, _, err := localReadAccounts(ctx, runtime, config, addresses, dataSlice, minimumSlot)
+	if err != nil {
+		return nil, 0, err
+	}
+	accounts := make(map[string]*localAccountStart, len(addresses))
+	for index, address := range addresses {
+		if accounts[address], err = localReadAccountStart(values[index]); err != nil {
+			return nil, 0, bridgeError(BridgeSourceRPCInvalidResponse)
+		}
+	}
+	if err := wallet.read(accounts, amountIn); err != nil {
+		return nil, 0, localStepError(err, BridgeLocalBuildInvalid)
+	}
+	if !withPrice {
+		return wallet, 0, nil
+	}
+	price, err := localReadPythPrice(accounts[localSolanaEURCPriceAccount], runtime.clock())
+	if err != nil {
+		return nil, 0, localStepError(err, BridgeLocalBuildInvalid)
+	}
+	return wallet, price, nil
+}
+
+func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime, facts bridgeDirection, plan MayanSwiftV2SourceSwapPlan, amountIn uint64, withPrice bool) (localSourceRPCResult, error) {
 	config, err := localRPCConfigFor(runtime, facts)
 	if err != nil {
 		return localSourceRPCResult{}, err
@@ -131,7 +186,18 @@ func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime,
 			}
 			code = append(code, MayanSwiftV2LocalEVMCodeEvidence{Address: normalized, Keccak256: "0x" + localKeccakHex(bytesValue)})
 		}
-		return localSourceRPCResult{Evidence: MayanSwiftV2LocalSourceRPCEvidence{Kind: "evm", RPCChainID: "0x1", Code: code}}, nil
+		var price int64
+		if withPrice && plan.SourceSwap.Kind == "evm-router" {
+			params := "[{\"to\":" + strconv.Quote(localEthereumEuroPriceFeed) + ",\"data\":" + strconv.Quote(localChainlinkLatestRoundDataInput) + "},\"latest\"]"
+			answer, callErr := localRPCRequest(ctx, runtime, config, "eth_call", params)
+			if callErr != nil {
+				return localSourceRPCResult{}, callErr
+			}
+			if price, err = localReadChainlinkPrice(localScalarString(answer), runtime.clock()); err != nil {
+				return localSourceRPCResult{}, localStepError(err, BridgeLocalBuildInvalid)
+			}
+		}
+		return localSourceRPCResult{Evidence: MayanSwiftV2LocalSourceRPCEvidence{Kind: "evm", RPCChainID: "0x1", Code: code}, Price: price}, nil
 	}
 	genesisResult, err := localRPCRequest(ctx, runtime, config, "getGenesisHash", "[]")
 	if err != nil {
@@ -153,7 +219,7 @@ func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime,
 	if err != nil {
 		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
-	blockhashSlot, err := localParseRPCSlot(blockhashContext)
+	blockhashSlot, err := localParseRPCInteger(blockhashContext, "slot")
 	if err != nil {
 		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
@@ -161,8 +227,8 @@ func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime,
 	if err != nil || !isCanonicalSolanaAddress(recentBlockhash) {
 		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
-	lastValid, err := bridgeProviderInteger(blockhashValue, "lastValidBlockHeight")
-	if err != nil || lastValid < 0 {
+	lastValid, err := localParseRPCInteger(blockhashValue, "lastValidBlockHeight")
+	if err != nil {
 		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
 	providerAlts := []string{}
@@ -181,29 +247,15 @@ func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime,
 	if len(altAddresses) > localMaxLookupTables {
 		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 	}
-	addressJSON, _ := json.Marshal(altAddresses)
-	params := "[" + string(addressJSON) + ",{\"encoding\":\"base64\",\"commitment\":\"confirmed\",\"minContextSlot\":" + strconv.FormatUint(blockhashSlot, 10) + "}]"
-	accountsResult, err := localRPCRequest(ctx, runtime, config, "getMultipleAccounts", params)
+	tableAccounts, accountSlot, err := localReadAccounts(ctx, runtime, config, altAddresses, "", blockhashSlot)
 	if err != nil {
 		return localSourceRPCResult{}, err
 	}
-	accountContext, err := bridgeRequiredNode(accountsResult, "context")
-	if err != nil {
-		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
-	}
-	accountValues, err := bridgeRequiredNode(accountsResult, "value")
-	if err != nil || accountValues.arrayItems == nil || len(accountValues.arrayItems) != len(altAddresses) {
-		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
-	}
-	accountSlot, err := localParseRPCSlot(accountContext)
-	if err != nil || accountSlot < blockhashSlot {
-		return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
-	}
 	lookupTables := make([]localSolanaLookupTable, len(altAddresses))
 	evidenceTables := make([]MayanSwiftV2LocalLookupTableEvidence, len(altAddresses))
-	for index, accountNode := range accountValues.arrayItems {
-		data, owner, parseErr := localParseRPCAccount(accountNode)
-		if parseErr != nil {
+	for index, accountNode := range tableAccounts {
+		data, owner, executable, parseErr := localParseRPCAccount(accountNode, 16*1024)
+		if parseErr != nil || executable {
 			return localSourceRPCResult{}, bridgeError(BridgeSourceRPCInvalidResponse)
 		}
 		lookupTables[index], parseErr = localDecodeLookupTable(altAddresses[index], data, owner, accountSlot)
@@ -212,12 +264,20 @@ func localFetchSourceRPC(ctx context.Context, runtime *mayanSwiftV2LocalRuntime,
 		}
 		evidenceTables[index] = MayanSwiftV2LocalLookupTableEvidence{Address: altAddresses[index], DataSHA256: localSHA256Hex(data)}
 	}
+	var price int64
+	var wallet *localSwapWallet
+	if plan.SourceSwap.Kind == "solana-jupiter-v6" {
+		wallet, price, err = localReadSwapAccounts(ctx, runtime, config, facts, plan, amountIn, withPrice, blockhashSlot)
+		if err != nil {
+			return localSourceRPCResult{}, err
+		}
+	}
 	return localSourceRPCResult{
 		Evidence: MayanSwiftV2LocalSourceRPCEvidence{
 			Kind: "solana", GenesisHash: genesis, BlockhashContextSlot: strconv.FormatUint(blockhashSlot, 10),
 			AccountContextSlot: strconv.FormatUint(accountSlot, 10), RecentBlockhash: recentBlockhash,
-			LastValidBlockHeight: strconv.FormatInt(lastValid, 10), LookupTables: evidenceTables,
+			LastValidBlockHeight: strconv.FormatUint(lastValid, 10), LookupTables: evidenceTables,
 		},
-		LookupTables: lookupTables, RecentBlockhash: recentBlockhash,
+		LookupTables: lookupTables, RecentBlockhash: recentBlockhash, Price: price, Wallet: wallet,
 	}, nil
 }

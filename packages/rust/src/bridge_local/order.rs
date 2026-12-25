@@ -14,12 +14,12 @@ use super::{
     },
     types::{
         ETHEREUM_CHAIN_ID, MAX_ROUTER_CALLDATA_BYTES, MayanSwiftV2LocalSourceSwapPlan,
-        ParsedLocalQuote,
+        ParsedLocalQuote, REFUND_FEE_ALLOWANCE, SOLANA_CHAIN_ID,
     },
 };
 use crate::bridge::{
     BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Quote, object_value,
-    parse_provider_response, required_node,
+    parse_provider_response, refusal, required_node,
 };
 
 pub(super) fn validate_raw_router_fields(
@@ -59,6 +59,29 @@ fn is_router_call(calldata: &Value) -> bool {
     calldata
         .and_then(|calldata| hex_to_bytes(calldata).ok())
         .is_some_and(|bytes| (1..=MAX_ROUTER_CALLDATA_BYTES).contains(&bytes.len()))
+}
+
+/// A refund takes these fees out of the order. Beside 10 USDC, they may take no larger share of it
+/// than the caller agreed to lose when the order is filled.
+fn check_refund_fees(
+    quote: &MayanSwiftV2Quote,
+    minimum_intermediate_amount: &str,
+    cancel_fee: u64,
+    refund_fee: u64,
+) -> BridgeResult<()> {
+    let amount =
+        |value: &str| local_uint64(value, true, BridgeErrorCode::LocalPlanInvalid).map(u128::from);
+    let amount_in = amount(&quote.amount_in)?;
+    let agreed = amount_in.saturating_sub(amount(&quote.minimum_amount_out)?);
+    let most = amount(minimum_intermediate_amount)? * agreed;
+    // Fees below 10 USDC count as nothing, and always pass.
+    let fees =
+        (u128::from(cancel_fee) + u128::from(refund_fee)).saturating_sub(REFUND_FEE_ALLOWANCE);
+    // The right side fits into 128 bits. A left side that does not is larger.
+    if fees.checked_mul(amount_in).is_none_or(|taken| taken > most) {
+        return Err(refusal("refund-fees-too-high"));
+    }
+    Ok(())
 }
 
 pub(super) fn parse_local_quote(
@@ -148,12 +171,20 @@ pub(super) fn parse_local_quote(
     if suggested_priority_fee.is_some_and(|value| value > 100_000) {
         return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
     }
+    let cancel_fee = local_raw_u64(root, "cancelRelayerFee64", false)?;
+    let refund_fee = local_raw_u64(root, "refundRelayerFee64", false)?;
+    let submit_fee = local_raw_u64(root, "submitRelayerFee64", false)?;
+    // The wallet submits its own order, and the Swift program on Solana then allows no fee for it.
+    if facts.source_chain_id == SOLANA_CHAIN_ID && submit_fee != 0 {
+        return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+    }
+    check_refund_fees(quote, &minimum_intermediate_amount, cancel_fee, refund_fee)?;
     Ok(ParsedLocalQuote {
         minimum_intermediate_amount,
         mode,
-        cancel_fee: local_raw_u64(root, "cancelRelayerFee64", false)?,
-        refund_fee: local_raw_u64(root, "refundRelayerFee64", false)?,
-        submit_fee: local_raw_u64(root, "submitRelayerFee64", false)?,
+        cancel_fee,
+        refund_fee,
+        submit_fee,
         suggested_priority_fee,
         raw: response.root.value,
     })

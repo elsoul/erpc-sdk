@@ -47,6 +47,10 @@ type Error struct {
 	Reason string
 	// RetryAfter is how long the endpoint asks to wait before another request.
 	RetryAfter time.Duration
+	// CloseCode is the code with which the server closed a WebSocket connection, such as
+	// 1008 if it does not allow the connection any more. Message has the reason that came
+	// with it. It is 0 for all other errors.
+	CloseCode int
 }
 
 // Error returns the message with the HTTP status or the JSON-RPC code, if there is one.
@@ -73,7 +77,7 @@ func (e *Error) Is(target error) bool {
 	case errConnectCanceled:
 		return target == context.Canceled
 	default:
-		return target == context.DeadlineExceeded && e.Kind == ErrorTransport && strings.HasSuffix(e.Message, timedOutText)
+		return target == context.DeadlineExceeded && e.Kind == ErrorTransport && e.CloseCode == 0 && strings.HasSuffix(e.Message, timedOutText)
 	}
 }
 

@@ -2,12 +2,12 @@
 
 package erpc
 
-const rpcNetworkContractDigest = "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4"
+const rpcNetworkContractDigest = "0e28712e10116857b0a1cffc427580ed92dceecd0b6e4f5907014049a66e6cc1"
 const rpcNetworkContractJSON = `{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
+  "contentDigest": "0e28712e10116857b0a1cffc427580ed92dceecd0b6e4f5907014049a66e6cc1",
   "methodSets": [
     {
       "methodSetId": "bitcoin-extended",
@@ -579,7 +579,8 @@ const rpcNetworkContractJSON = `{
         "evm-proof",
         "evm-debug-trace",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {
@@ -3290,6 +3291,7 @@ var PolygonRPCMethods = []string{
 	"net_listening",
 	"net_peerCount",
 	"net_version",
+	"txpool_content",
 	"txpool_inspect",
 	"txpool_status",
 	"web3_clientVersion",
@@ -3816,6 +3818,7 @@ var polygonRPCMethods = [...]string{
 	"net_listening",
 	"net_peerCount",
 	"net_version",
+	"txpool_content",
 	"txpool_inspect",
 	"txpool_status",
 	"web3_clientVersion",

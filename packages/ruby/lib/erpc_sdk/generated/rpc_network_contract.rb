@@ -2,12 +2,12 @@
 require "json"
 
 module ERPC
-  RPC_NETWORK_CONTRACT_DIGEST = "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4".freeze
+  RPC_NETWORK_CONTRACT_DIGEST = "0e28712e10116857b0a1cffc427580ed92dceecd0b6e4f5907014049a66e6cc1".freeze
   RPC_NETWORK_CONTRACT = JSON.parse(%q!{
   "schemaVersion": 1,
   "contractVersion": "1.0.0",
   "transportContractVersion": "1.0",
-  "contentDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
+  "contentDigest": "0e28712e10116857b0a1cffc427580ed92dceecd0b6e4f5907014049a66e6cc1",
   "methodSets": [
     {
       "methodSetId": "bitcoin-extended",
@@ -579,7 +579,8 @@ module ERPC
         "evm-proof",
         "evm-debug-trace",
         "evm-peer",
-        "evm-txpool"
+        "evm-txpool",
+        "evm-txpool-content"
       ]
     },
     {

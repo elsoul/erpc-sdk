@@ -67,16 +67,18 @@ const BOUND = [
   "quoteId", "rawQuoteSha256", "sourceChainId", "sourceTokenDeploymentId", "swapperAddress",
 ];
 const bindingOf = (value) => sha256(JSON.stringify(Object.fromEntries(BOUND.map((key) => [key, value[key]]))));
-const withPlanFor = (baseId, name, change, options) => {
+/** The plan of a request, made again for another signed text, and other values in it. */
+export const planFor = (baseId, change, places = {}) => {
   const { sourceSwapPlan } = documentOf(baseId, "request");
   if (bindingOf(sourceSwapPlan) !== sourceSwapPlan.quoteBindingHash) throw new Error("the binding of a plan is made in another way");
   const rawQuoteSha256 = sha256(change(BASES[baseId].texts.signedQuote));
   const quoteBindingHash = bindingOf({ ...sourceSwapPlan, rawQuoteSha256 });
-  return changed(baseId, `${name}, and a plan for it`, {
-    signedQuote: change,
-    request: inPlan(baseId, { rawQuoteSha256, quoteBindingHash }),
-  }, options);
+  return inPlan(baseId, { rawQuoteSha256, quoteBindingHash, ...places });
 };
+const withPlanFor = (baseId, name, change, options) => changed(baseId, `${name}, and a plan for it`, {
+  signedQuote: change,
+  request: planFor(baseId, change),
+}, options);
 /** What the caller pays for each compute unit, in a quote that the provider signed. */
 const withFee = (fee, options) => withPlanFor(DIRECT, `a priority fee of ${fee}`, (text) =>
   text.replace(/"suggestedPriorityFee": [0-9]+/u, `"suggestedPriorityFee": ${fee}`), options);
@@ -98,6 +100,8 @@ const madeAgain = [
     text.replace(/"minReceivedBaseUnits": "[0-9]+"/u, '"minReceivedBaseUnits": "1"')),
   withFee(100_000, PASSES),
   withFee(100_001),
+  withPlanFor(DIRECT, "a fee for the submission", (text) =>
+    text.replace('"submitRelayerFee64": "0"', '"submitRelayerFee64": "1"')),
   changed(SOLANA, "a swap that pays someone else, and a plan for it", {
     request: inAnswer(
       SOLANA,

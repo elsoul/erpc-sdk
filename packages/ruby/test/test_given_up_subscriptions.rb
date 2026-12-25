@@ -9,7 +9,7 @@ class GivenUpSubscriptionsTest < Minitest::Test
 
   # The program stops waiting at the moment in which the client reads the answer, before or after the start.
   def test_a_subscription_that_has_ended_when_it_starts_is_not_an_equal_one
-    { on_end: @transport, add: @transport.__send__(:routes) }.each do |step, object|
+    { on_end_with_error: @transport, add: @transport.__send__(:routes) }.each do |step, object|
       open = @subscriptions.slot_subscribe
       node.hold
       starting = sending("rootSubscribe") { @subscriptions.root_subscribe }

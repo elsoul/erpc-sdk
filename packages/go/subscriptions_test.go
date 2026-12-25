@@ -202,10 +202,10 @@ func TestNotificationsOfAnUnreadSubscriptionStayBounded(t *testing.T) {
 			t.dispatch(nil, notification)
 			t.pending[2] = wsPending{ends: &subscriptionFeed{}}
 		},
-		"no connection": func(t *webSocketTransport) { t.connectionClosed(t.conn) },
+		"no connection": func(t *webSocketTransport) { t.connectionClosed(t.conn, nil) },
 	} {
 		transport := &webSocketTransport{starting: 1, pending: map[uint64]wsPending{
-			1: {starts: &subscriptionFeed{}, reply: make(chan wsResult)},
+			1: {starts: &subscriptionFeed{}, reply: make(chan wsResult, 1)},
 		}}
 		for range 2*earlyBuffer + 1 {
 			transport.dispatch(nil, notification)

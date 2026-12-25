@@ -30,12 +30,6 @@ use crate::{
     },
 };
 
-const FIXED_CLOCK: u64 = 1_789_600_000;
-
-fn fixed_clock() -> u64 {
-    FIXED_CLOCK
-}
-
 fn local_config(
     _fixture: &Value,
     case: &Value,
@@ -125,6 +119,9 @@ fn outcome<T: Serialize>(result: BridgeResult<T>) -> Value {
                 "code": error.code_string(),
                 "message": error.to_string(),
             });
+            if let Some(reason) = error.reason() {
+                value["reason"] = json!(reason);
+            }
             if let Some(status) = error.status() {
                 value["status"] = json!(status);
             }
@@ -181,6 +178,17 @@ fn first_difference(left: &Value, right: &Value, path: &str) -> Option<String> {
     }
 }
 
+/// One second before the deadline of the quote, whatever the case then changes in it.
+fn clock_for_case(fixture: &Value, case: &Value) -> u64 {
+    let quotes = fixture["quotes"].as_array().expect("fixture quotes");
+    let quote = quotes
+        .iter()
+        .find(|entry| entry["quoteId"] == case["quoteId"])
+        .expect("fixture quote");
+    let deadline = quote["normalizedQuote"]["deadline"].as_str();
+    deadline.expect("deadline").parse::<u64>().expect("seconds") - 1
+}
+
 async fn run_case(
     fixture: &Value,
     case: &Value,
@@ -214,7 +222,9 @@ async fn run_case(
         .map(|(_, endpoint)| endpoint.as_str());
     let config = local_config(fixture, case, source_endpoint, rpc_server.as_ref());
     let fixture_config = case["config"].as_object().expect("fixture config");
-    let mut bridge_config = MayanSwiftV2BridgeConfig::new().with_local_build(config);
+    let mut bridge_config = MayanSwiftV2BridgeConfig::new()
+        .with_minimum_quote_validity_seconds(0)
+        .with_local_build(config);
     if let Some(endpoint) = fixture_config
         .get("builderEndpoint")
         .and_then(Value::as_str)
@@ -230,7 +240,7 @@ async fn run_case(
     }
     let client = MayanSwiftV2BridgeClient::new(bridge_config)
         .expect("local fixture client")
-        .with_clock(fixed_clock);
+        .with_clock(clock_for_case(fixture, case));
     let actual = if method == "prepareSourceSwap" {
         if event == Some("source-swap-abort") {
             let cancellation = CancellationToken::new();
@@ -284,8 +294,12 @@ async fn run_case(
     } else {
         Vec::new()
     };
-    assert_source_trace(&source_requests, &Value::Array(expected_http.clone()));
-    assert_rpc_trace(&rpc_requests, &Value::Array(expected_rpc.clone()));
+    assert_source_trace(
+        case_id,
+        &source_requests,
+        &Value::Array(expected_http.clone()),
+    );
+    assert_rpc_trace(case_id, &rpc_requests, &Value::Array(expected_rpc.clone()));
     if case_id == "build-usdc-missing-source-rpc" {
         assert_eq!(actual["code"], BridgeErrorCode::LocalRpcRequired.as_str());
     }

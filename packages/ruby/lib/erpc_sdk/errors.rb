@@ -23,12 +23,16 @@ module ERPC
   # "tls", or nil when it is not known. After "dns" and "refused" the request was
   # not sent. After "closed" the endpoint may have received it. `http_status` is a
   # number when an endpoint refused a WebSocket, such as 401, and otherwise nil.
+  # `close_code` is the code with which the server closed a WebSocket, such as 1008
+  # when it does not allow the connection any more, and otherwise nil. The message
+  # has the reason that came with it.
   class TransportError < Error
-    attr_reader :reason, :http_status
+    attr_reader :reason, :http_status, :close_code
 
-    def initialize(message = nil, reason: nil, http_status: nil)
+    def initialize(message = nil, reason: nil, http_status: nil, close_code: nil)
       @reason = reason
       @http_status = http_status
+      @close_code = close_code
       super(message)
     end
   end

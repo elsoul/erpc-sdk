@@ -1,15 +1,17 @@
 // Cases for the source swap that the provider suggests: its bytes, its accounts and its limits
 // before a caller signs any of it.
 
+import capabilities from "../bridge-capabilities.json" with { type: "json" };
 import {
   changed, documentOf, MISSING, named, PASSES, repeated, texts, TOO_LARGE, values, withKeyTwice,
 } from "./changes.mjs";
 
 const ETHEREUM = "prepare-eurc-ethereum-to-solana";
 const SOLANA = "prepare-eurc-solana-to-ethereum";
-const RAYDIUM = "prepare-eurc-solana-to-ethereum-raydium";
 const OTHER = "1".repeat(32);
 const SOMEONE = `${"1".repeat(31)}2`;
+/** How many accounts of a swap have a fixed place. Those of the pools follow them. */
+const FIXED = 10;
 const INVALID_ANSWER = { expected: "BRIDGE_PROVIDER_INVALID_RESPONSE", requests: 1 };
 
 const ethereum = [
@@ -18,12 +20,28 @@ const ethereum = [
   ...values(ETHEREUM, "answer", { to: ["0x11"] }),
 ];
 const { swapRouterCalldata } = documentOf(ETHEREUM, "answer");
-const ofBytes = (size) => named(`has ${size} bytes`, `${swapRouterCalldata.slice(0, 10)}${repeated("00", size - 4)}`);
+const ofBytes = (size) => named(`has ${size} bytes`, `0x${repeated("ab", size)}`);
+// The router, and what it is called with, are the provider's choice.
 const calldata = [
-  ...values(ETHEREUM, "answer", { swapRouterCalldata: [ofBytes(16384)] }, PASSES),
+  ...values(ETHEREUM, "answer", { swapRouterCalldata: [ofBytes(4), ofBytes(16384)] }, PASSES),
   ...values(ETHEREUM, "answer", {
-    swapRouterCalldata: [ofBytes(16385), named("is half a byte shorter", swapRouterCalldata.slice(0, -1))],
+    swapRouterCalldata: [ofBytes(3), ofBytes(16385), named("is half a byte shorter", swapRouterCalldata.slice(0, -1))],
   }),
+];
+
+/** A router that the signed quote names, and the answer too. */
+const withRouter = (name, address, options) => changed(ETHEREUM, `${name} as the router`, {
+  request: { "quote.sourceSwap.routerAddress": address },
+  signedQuote: { evmSwapRouterAddress: address },
+  answer: { swapRouterAddress: address },
+}, options);
+const { sourceTokenAddress, sourceUsdcAddress } = capabilities.capabilities.find(
+  ({ bridgeCapabilityId }) => bridgeCapabilityId === "bridge-mayan-swift-v2-eurc-eth-sol",
+);
+const routers = [
+  withRouter("another contract", `0x${"1".repeat(40)}`, PASSES),
+  withRouter("EURC", sourceTokenAddress, { requests: 1 }),
+  withRouter("USDC", sourceUsdcAddress, { requests: 1 }),
 ];
 
 const swap = documentOf(SOLANA, "answer");
@@ -37,7 +55,7 @@ const littleEndian = (value, size) => {
 };
 const base64 = (...parts) => Buffer.concat(parts.map((part) => Buffer.from(part))).toString("base64");
 
-// What the route does: method, input, least output, slippage, fee of the platform, then the pool.
+// What the route does: method, input, quoted output, slippage, two fees, then its steps.
 const route = Buffer.from(swap.swapInstruction.data, "base64");
 const routeWith = (offset, bytes) => {
   const next = Buffer.from(route);
@@ -49,56 +67,59 @@ const inRoute = (list, options) => Object.entries(list).map(([name, data]) =>
 const routes = [
   ...inRoute({
     "that gives exactly the least output": routeWith(16, littleEndian(LEAST, 8)),
+    "that gives the largest number": routeWith(16, littleEndian(2n ** 64n - 1n, 8)),
     "with 100 % slippage": routeWith(24, littleEndian(10_000, 2)),
+    "through another kind of pool": routeWith(33, [route[33] + 1]),
+    "of 34 bytes": base64(route.subarray(0, 34)),
   }, PASSES),
   ...inRoute({
     "of another method": routeWith(7, [0]),
     "that takes more": routeWith(8, littleEndian(BigInt(amountIn) + 1n, 8)),
     "that gives less than the least output": routeWith(16, littleEndian(LEAST - 1n, 8)),
     "with more than 100 % slippage": routeWith(24, littleEndian(10_001, 2)),
+    // With a sign, this number is -1.
+    "with 655.35 % slippage": routeWith(24, littleEndian(65_535, 2)),
     "with a fee for the platform": routeWith(26, littleEndian(1, 2)),
-    "through another kind of pool": routeWith(33, [route[33] + 1]),
-    "without its last byte": base64(route.subarray(0, 27)),
+    "with a fee on a better price": routeWith(28, littleEndian(1, 2)),
+    "of 33 bytes": base64(route.subarray(0, 33)),
     "without bytes": "",
   }),
   ...values(SOLANA, "answer", {
-    "swapInstruction.accounts": [named("is one account longer", [...swap.swapInstruction.accounts, swap.swapInstruction.accounts[0]])],
     "swapInstruction.accounts.0.more": [1],
     "swapInstruction.accounts.0.isWritable": [null],
     "swapInstruction.accounts.1.isSigner": [0],
   }),
 ];
 
-// Every account has its own place in an instruction. With another one there, the swap could take
-// from the caller, or pay someone else.
-const withSomeoneAt = (baseId, place, { accounts }) => values(baseId, "answer", Object.fromEntries(
-  accounts.map((_, index) => [`${place}.accounts.${index}.pubkey`, [SOMEONE]]),
+// Every account has its own place in an instruction, up to the tenth of a swap. With another one
+// there, or with other rights, the swap could take from the caller, or pay someone else.
+const placesOf = (place, accounts) => values(SOLANA, "answer", Object.fromEntries(
+  accounts.flatMap(({ isSigner, isWritable }, index) => [
+    [`${place}.accounts.${index}.pubkey`, [SOMEONE]],
+    [`${place}.accounts.${index}.isSigner`, [!isSigner]],
+    [`${place}.accounts.${index}.isWritable`, [!isWritable]],
+  ]),
 ));
+const { accounts: swapAccounts } = swap.swapInstruction;
+const [pool] = swapAccounts.slice(FIXED);
+/** Where the caller stands a second time: among the accounts of a pool, and there without signing. */
+const again = swapAccounts.findLastIndex(({ pubkey }) => pubkey === swapAccounts[0].pubkey);
+const poolAccounts = (count) => named(`has ${FIXED + count} accounts`, [...swapAccounts.slice(0, FIXED), ...Array(count).fill(pool)]);
 const accounts = [
-  ...withSomeoneAt(SOLANA, "swapInstruction", swap.swapInstruction),
-  ...withSomeoneAt(RAYDIUM, "swapInstruction", documentOf(RAYDIUM, "answer").swapInstruction),
-  ...withSomeoneAt(SOLANA, "setupInstructions.0", swap.setupInstructions[0]),
-];
-
-// The quote behind the route must name the same tokens, amounts and pool.
-const [step] = swap.quoteResponse.raw.routePlan;
-const plans = [
+  ...placesOf("swapInstruction", swapAccounts.slice(0, FIXED)),
+  ...placesOf("setupInstructions.0", swap.setupInstructions[0].accounts),
+  // The pools, and the words about them, are the provider's choice. None of their accounts signs.
   ...values(SOLANA, "answer", {
-    "quoteResponse.raw.routePlan.0.swapInfo.outAmount": [String(LEAST)],
+    [`swapInstruction.accounts.${FIXED}.pubkey`]: [SOMEONE],
+    [`swapInstruction.accounts.${FIXED}.isWritable`]: [!pool.isWritable],
+    "swapInstruction.accounts": [poolAccounts(0), poolAccounts(64 - FIXED)],
+    quoteResponse: [MISSING],
   }, PASSES),
   ...values(SOLANA, "answer", {
-    quoteResponse: [MISSING],
-    "quoteResponse.raw": [MISSING],
-    "quoteResponse.inputMint": [OTHER],
-    "quoteResponse.outputMint": [OTHER],
-    "quoteResponse.raw.inputMint": [OTHER],
-    "quoteResponse.raw.outputMint": [OTHER],
-    "quoteResponse.raw.routePlan": [MISSING, named("has two steps", [step, step])],
-    "quoteResponse.raw.routePlan.0.swapInfo": [MISSING],
-    "quoteResponse.raw.routePlan.0.swapInfo.inputMint": [OTHER],
-    "quoteResponse.raw.routePlan.0.swapInfo.outputMint": [OTHER],
-    "quoteResponse.raw.routePlan.0.swapInfo.ammKey": [OTHER],
-    "quoteResponse.raw.routePlan.0.swapInfo.outAmount": [String(LEAST - 1n)],
+    [`swapInstruction.accounts.${FIXED}.isSigner`]: [true],
+    [`swapInstruction.accounts.${again}.isSigner`]: [true],
+    [`swapInstruction.accounts.${swapAccounts.length - 1}.isSigner`]: [true],
+    "swapInstruction.accounts": [poolAccounts(65 - FIXED), named("has 9 accounts", swapAccounts.slice(0, FIXED - 1))],
   }),
 ];
 
@@ -177,5 +198,5 @@ const rest = [
 ];
 
 export const sourceSwapCases = [
-  ...ethereum, ...calldata, ...routes, ...accounts, ...plans, ...computeBudget, ...setup, ...rest,
+  ...ethereum, ...calldata, ...routers, ...routes, ...accounts, ...computeBudget, ...setup, ...rest,
 ];

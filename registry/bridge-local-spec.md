@@ -1,16 +1,22 @@
 # Mayan Swift v2 local unsigned construction contract
 
-Status: L1-approved implementation contract, 2026-09-17. This document is the
-shared source for the five language ports. It describes local preparation and
-unsigned construction; it does not add signing, custody, submission,
-broadcast, settlement, or a new bridge route.
+Status: approved implementation contract of 2026-09-17, last changed on
+2026-12-25. This document is the shared source for the five language ports. It
+describes local preparation and unsigned construction; it does not add signing,
+custody, submission, broadcast, settlement, or a new bridge route.
 
-Revision 2026-09-24: the shared fixture now carries synthetic Steiner F1–F7
-regressions. The five positive prepare cases and five positive build cases from
-the 2026-09-17 oracle retain their original bytes; the new rows are rejection
-contracts and one same-slot ALT active-prefix positive control. The 2026-09-17
-oracle observations remain historical evidence and are not reclassified as
-fresh live proof.
+Until 2026-12-25 this contract admitted an EURC source swap by its exact route:
+one function of one router on Ethereum, and two pinned pools on Solana. The
+provider then changed its routes, and every EURC order was refused. Now the
+route is the provider's choice, and the client bounds what an order can lose
+whatever the route is:
+
+| What is bounded | Where |
+| --- | --- |
+| Who signs, which account pays how much, and where the USDC arrives | [Source-swap union](#source-swap-union) |
+| The least USDC that the order is sure of | [Least USDC of a source swap](#least-usdc-of-a-source-swap) |
+| The programs of a Solana route, and what the wallet still holds after it | [The wallet on Solana](#the-wallet-on-solana) |
+| What a refund costs, and how long an order can lock the tokens | [Limits of a quote](#limits-of-a-quote) |
 
 The packages have the two native USDC rows and local construction since `0.9.0`.
 Hosted `buildUnsigned` and its DTO are unchanged. Local construction is an
@@ -50,6 +56,12 @@ The local context has exactly these keys:
 quote, swapperAddress, destinationAddress, orderNonce
 ```
 
+A local build takes the same context and `sourceSwapPlan`. It can also take
+`minimumSourceUsdcAmount`, the least USDC of the source swap that the caller
+accepts, as a canonical positive uint64 decimal string of base units. It is not
+given when it is absent, null, `None`, `nil`, or, in Go, an empty string. Rust
+has a method of its own for it, `build_local_unsigned_with_minimum`.
+
 `orderNonce` is a caller-supplied, fresh, lowercase `0x` plus 32-hex-digit
 value. It is 16 public random bytes used for order uniqueness and is never a
 private key. EVM addresses are normalized to lowercase non-zero 20-byte hex;
@@ -81,19 +93,26 @@ construction fields:
   to uint64 where the DTO requires base units. Relayer fees are canonical uint64
   decimal strings and may be zero. The original
   quote DTO is not rewritten by local construction.
+- `submitRelayerFee64` is 0 for an order from Solana. It pays whoever submits the
+  order. Here the wallet is both the relayer and the trader of the Swift init, and
+  the program then refuses every other value (error 6037). An order from Ethereum
+  does not carry this fee, so any uint64 passes there.
 
 `minimumIntermediateAmount` is exact `effectiveAmountIn64` for direct USDC.
 For EURC, parse the raw positive plain-decimal `minMiddleAmount` lexeme and
 floor to six decimals. The exact decimal result is the encoded amount. Also
 calculate the pinned JS conversion with binary64 mantissa/exponent arithmetic:
 correctly rounded IEEE754 conversion, exact multiplication by 10^7, nearest
-integer with positive ties upward, then integer division by 10. Reject the
-build if the results differ. `1.00000099` is a required rejection vector
-(exact floor 1000000, pinned conversion 1000001). Exponents, nonfinite values,
+integer with positive ties upward, then integer division by 10. That is how the
+provider's own code converts, and it gives one unit more for about 5 % of all
+numbers, such as `1.00000099` (exact floor 1000000, pinned conversion 1000001).
+Accept a difference of this one unit, and refuse every other difference. The
+order always asks for the exact floor. Exponents, nonfinite values,
 underflow-to-zero, overflow, malformed forms, and contradictory direct-USDC
 `minMiddleAmount` values are rejected before I/O. Destination minima use the
-canonical `minAmountOutBaseUnits` string and the same decimal compatibility
-check on `minAmountOut`; never derive it through a floating-point token amount.
+canonical `minAmountOutBaseUnits` string, and both conversions of
+`minAmountOut` must give exactly that amount; never derive it through a
+floating-point token amount.
 The other decimals, `effectiveAmountIn`, `expectedAmountOut`, and `minReceived`,
 are not compared. Their base-unit fields are.
 
@@ -110,6 +129,36 @@ refreshed source-swap response. For EURC from Ethereum it is absent, null, or
 `0x` and 1 to 16384 bytes; anything else fails before I/O. The other routes have
 no use for it, and a client does not look at it there. A valid refreshed
 response is checked by its own bounded router, token, and amount bindings.
+
+### Limits of a quote
+
+Two limits hold for all four routes, in `prepareSourceSwap` and again in
+`buildLocalUnsigned`, before any I/O. The provider signs both values. They cost
+the caller something only when nobody fills the order. All numbers are exact
+integers.
+
+- Refund fees: a refund pays the source USDC of the order to the trader, also for
+  an EURC order, and takes `cancelRelayerFee64` and `refundRelayerFee64` out of
+  it. With `fees` as their sum, and `agreed` as
+  `amountIn - minimumAmountOut`, or 0 when that is negative:
+
+  ```text
+  (fees - 10000000) * amountIn <= minimumIntermediateAmount * agreed
+  ```
+
+  Beside 10 USDC, the fees may take no larger share of the order than the caller
+  agreed to lose when it is filled. The left side can have 129 bits; one that
+  128 bits cannot hold is too large. The reason is `refund-fees-too-high`. The
+  check is the last one on the raw quote.
+- Deadline: a quote with less than `minimumQuoteValiditySeconds` left is
+  `BRIDGE_QUOTE_EXPIRED`, and one with more than 86400 seconds left is refused
+  with the reason `deadline-too-far`. The provider's own orders last less than
+  an hour.
+
+`buildLocalUnsigned` then refuses a `minimumIntermediateAmount` below
+`minimumSourceUsdcAmount`, when that is given, with the reason
+`minimum-too-low`. This holds for direct USDC too, where the minimum is
+`amountIn`.
 
 ## Plan DTO
 
@@ -147,13 +196,16 @@ kind, routerAddress, calldata, rawResponseSha256, rawProviderSourceSwapJson
 
 `kind` is `evm-router`; the router address and calldata are normalized hex,
 `rawResponseSha256` hashes the exact source-swap response body, and
-`rawProviderSourceSwapJson` retains that exact body. The response must contain
-the validated router address and bounded non-empty calldata; it cannot provide
-an alternate transaction or recipient.
+`rawProviderSourceSwapJson` retains that exact body.
 
-The calldata must start with `0x3f0bde25`, the function of the router in the
-reviewed response. A response for another function fails closed with
-`BRIDGE_LOCAL_PLAN_INVALID`, also when it agrees with the quote on the router.
+The response must name the router that the signed quote names, and give 4 to
+16384 bytes of calldata for it. It cannot provide an alternate transaction or
+recipient. The router is neither the source token nor USDC: a token in its place
+could move what the wallet once allowed the Forwarder to spend. The function
+that the calldata calls, and what else is in it, is the provider's choice. The
+Forwarder takes exactly the EURC of the order, and reverts when the router gives
+back less than `minimumIntermediateAmount` USDC. So the
+[least USDC](#least-usdc-of-a-source-swap) bounds what a router can cost.
 
 Solana-source EURC uses:
 
@@ -169,11 +221,7 @@ the local builder prepends the fixed Mayan ALT and deduplicates the final list
 in first-seen order. The semantic instruction order is compute, setup, direct
 Jupiter; Swift init is added by the local builder.
 
-The source response is validated as a route, not by program-ID presence alone.
-The recognized Jupiter V6 instruction is `route_v2` with discriminator
-`bb64facc31c4af14`. Its source amount, output protection, source/destination
-mints, trader and state ATAs, and account coupling must match the quote and
-plan. The observed route shape is:
+The source response has these parts:
 
 - `computeBudgetInstructions`: at most two instructions, each with zero
   accounts; tag `02` has a four-byte little-endian unit limit no greater than
@@ -183,74 +231,159 @@ plan. The observed route shape is:
   USDC ATA and optional trader USDC ATA, with the exact derived accounts,
   swapper payer, and six canonical account metas; idempotent data is `01` and
   legacy creation data is empty;
-- `swapInstruction`: Jupiter V6 `route_v2`, with the exact account positions
-  for the state destination ATA and source/output mints, a swapper-only signer,
-  and route data whose input amount and minimum output satisfy the quote;
+- `swapInstruction`: one instruction of Jupiter V6, described below;
 - `cleanupInstruction`, `tokenLedgerInstruction`, and `otherInstructions`
   are null/empty. `simulationError` is absent or null, and `separateSwapTx` and
-  `jito` are absent, null, or false. Unknown supplemental instructions and
-  unexpected writable user accounts fail closed.
+  `jito` are absent, null, or false. Every other instruction fails closed.
 
-The reviewed route labels `Whirlpool` (Orca) and `Raydium CLMM` may be accepted
-only when all of the same route-v2 account/data checks pass. Unknown AMM labels,
-instruction discriminators, account layouts, or output destinations fail
-closed. Harmless response metadata such as timing, simulation slot, and quote
-reports is never promoted to the plan; any field that would execute is checked
-or rejected.
+The swap instruction is `route_v2`, with the discriminator `bb64facc31c4af14`.
+Its first ten accounts are fixed:
 
-The common route-v2 account frame is fixed before ports begin. Accounts 0, 1,
-and 2 are respectively the swapper signer/read-only, trader EURC ATA writable,
-and trader USDC ATA writable. Accounts 3 and 4 are the EURC and USDC mints,
-read-only; accounts 5 and 6 are the two canonical SPL Token program entries,
-read-only; account 7 is the state USDC ATA writable; account 8 is the event
-authority `D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf`, read-only; and account
-9 is the Jupiter program, read-only. The remaining accounts must match the
-reviewed DEX layout and are bounded; a program-ID-only check is insufficient.
-The current observed Orca/Whirlpool frame has 22 accounts, DEX program at
-account 10 `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`, and pool at account 13
-`ArisQNcbjXPJD7RgPRvysatX3xcfHPTbcTkfD8kDoZ9i`. The reviewed Raydium CLMM
-variant has 25 accounts, DEX program at account 10
-`CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`, and pool at account 13
-`2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w` from the pinned source route
-vector. Ports may
-accept these two exact layouts only after checking the full account list,
-instruction bytes, route-plan mints/amounts, and destination coupling. The
-Orca data vector is 40 bytes with tail `000001000000110010270001` from byte
-offset 28; the Raydium vector is 39 bytes with tail
-`0000010000001a10270001`. Unknown DEX programs, pools, lengths, or route
-variants fail closed.
+| Account | Address | Signer | Writable |
+| ---: | --- | --- | --- |
+| 0 | the swapper | yes | no |
+| 1 | the swapper's EURC ATA | no | yes |
+| 2 | the swapper's USDC ATA | no | yes |
+| 3 | the EURC mint | no | no |
+| 4 | the USDC mint | no | no |
+| 5, 6 | the SPL Token program | no | no |
+| 7 | the USDC ATA of the order's state | no | yes |
+| 8 | the event authority `D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf` | no | no |
+| 9 | Jupiter V6 | no | no |
 
-The DEX label is read from `quoteResponse.raw.routePlan[0].swapInfo.label` in
-the provider response. A top-level route-plan or label alone is not a route
-approval. For the approved observed frames, account 0 must equal the swapper
-and be the only signer; account 1 is the trader EURC ATA, account 2 the trader
-USDC ATA, account 7 the state USDC ATA, and the route data must encode the exact
-input amount and protected output. Both Orca and Raydium variants remain
-bounded source-swap observations; they do not imply a complete Jupiter or DEX
-support guarantee.
+No account after them is a signer, and an instruction has at most 64 accounts.
+Its data has at least 34 bytes:
 
-The local Solana EURC implementation accepts only the reviewed account frames.
-On-chain Whirlpool tick-array movement can make a fresh valid quote fail the
-full-tuple guard with `BRIDGE_LOCAL_PLAN_INVALID`; retry alone is not
-guaranteed to resolve that bounded limitation. This is a runtime support
-boundary, not permission to discover or admit a new DEX frame.
+| Offset | Bytes | Value |
+| ---: | ---: | --- |
+| 0 | 8 | the discriminator |
+| 8 | 8 | the input: exactly `amountIn` |
+| 16 | 8 | the quoted output: at least `minimumIntermediateAmount` |
+| 24 | 2 | the slippage in basis points: at most 10000 |
+| 26 | 4 | two fees of the route: 0 |
+| 30 | | the steps of the route |
 
-The tuple is closed over every account position and flag. The source swapper
-is the only signer, its payer flag is read-only, the trader EURC and USDC ATAs
-are writable non-signers, and the ATA owner meta at position 2 is a read-only
-non-signer. The state ATA, event authority, Jupiter entry, DEX program, pool,
-configuration, vault, tick-array, oracle, and remaining reviewed accounts must
-match the pinned Orca 22-account or Raydium 25-account tuple, including each
-`isSigner` and `isWritable` flag. Dynamic payer, state, and derived ATA values
-are recomputed from the current order and swapper; the reviewed pool/config/
-vault/tick/oracle addresses remain pinned. A recognized label or program ID
-without the full tuple is rejected.
+Numbers are little-endian. The other accounts, the steps, and `quoteResponse`,
+which only describes them, are the provider's choice. `prepareSourceSwap` does
+not judge them. `buildLocalUnsigned` reads the accounts and bounds what a route
+can do: see [The wallet on Solana](#the-wallet-on-solana). Harmless response
+metadata such as timing, simulation slot, and quote reports is never promoted to
+the plan; any field that would execute is checked or rejected.
 
 Jupiter's quoted output threshold may be below Swift's `amountInMin`. Preserve
 the exact Jupiter route and do not rewrite its slippage to force equality; the
 following Swift init in the same atomic transaction protects the exact
 intermediate amount. A `simulationError: null` field alone is not proof of that
 protection or of settlement.
+
+## Least USDC of a source swap
+
+`minimumIntermediateAmount` is all the USDC that an order is sure of, on both
+chains, and the provider chooses it. So `buildLocalUnsigned` compares it with an
+independent price from the source chain, for an EURC order whose request has no
+`minimumSourceUsdcAmount`. With `price` in US dollars for one euro coin, with
+eight decimals, and exact integers:
+
+```text
+minimumIntermediateAmount * 10^8 * 10^4 >= amountIn * price * (10^4 - slippageBps - 100)
+```
+
+The minimum may be below the price by the slippage that the caller chose, and by
+one percent more. Otherwise the reason is `minimum-too-low`. The largest product
+has 141 bits.
+
+| Source chain | Price | How it is read | Oldest |
+| --- | --- | --- | ---: |
+| Ethereum | Chainlink EUR / USD, `0xb49f677943bc038e9857d61e7d053caa2c1734c1` | `eth_call` of `latestRoundData()`, `0xfeaf968c`. The answer is `0x` and exactly 320 hex digits: five words. The second word is the price, the fourth is the time. | 90000 s |
+| Solana | Pyth EURC / USD, `HyBsZY1UiGttbQ3ppBmnFVss9rmDAEvEbtYxdfjNAqBZ` | A `PriceUpdateV2` account, below | 3600 s |
+
+The account on Solana belongs to `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`
+and has at least 101 bytes. Numbers are little-endian and signed:
+
+| Offset | Bytes | Value |
+| ---: | ---: | --- |
+| 0 | 8 | `22f123639d7ef4cd`, the kind of the account |
+| 40 | 1 | 1: fully verified |
+| 41 | 32 | the feed `76fa85158bf14ede77087fe3ae472f66213f6ea2f5b411cb2de472794990fa5c` |
+| 73 | 8 | the price |
+| 89 | 4 | the exponent, -8 |
+| 93 | 8 | the time of the price |
+
+The price is positive, and both the price and its time fit into 63 bits. A price
+whose time is before now minus the oldest age is too old. Whenever one of these
+conditions does not hold, the reason is `price-unavailable`, and the caller can
+pass a minimum of their own. A feed that has moved more than the allowance since
+its last value refuses an honest quote, or lets a minimum pass that is as much
+too low; so does a euro coin that is not worth a euro, on Ethereum.
+
+## The wallet on Solana
+
+Jupiter V6 and the pool programs of a route get the wallet's signature, with the
+right to write to the wallet and to its EURC and USDC accounts. So an EURC build
+from Solana reads the accounts of the swap before it, and ends with three
+instructions that compare what the wallet then holds.
+
+The accounts to read are, in this order and each once: the swapper, its EURC ATA,
+its USDC ATA, the price account, and the accounts of the swap instruction. Of
+each, the client reads the first 1024 bytes, `owner`, `executable`, and
+`lamports`, a safe non-negative JSON integer. An account that does not exist is
+null. Then it checks, in this order:
+
+1. In the order above, every account that exists, except the swapper and its two
+   token accounts: an executable one is one of the four programs below, and no
+   other one has the 32 bytes of the swapper's address in its data. Otherwise the
+   reason is `route-not-supported`. A program can call only programs that its own
+   instruction names. So a route cannot reach another program that exists when the
+   build reads the accounts, and it cannot touch another token account, stake
+   account, or multisig that the wallet has then. The comparisons at the end bound
+   a program that appears later.
+
+   ```text
+   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   SPL Token
+   JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4   Jupiter V6
+   whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc   Orca Whirlpool
+   CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK   Raydium CLMM
+   ```
+
+2. The swapper exists; otherwise the reason is `insufficient-balance`. It belongs
+   to the System program and has no data; otherwise the reason is
+   `wallet-not-supported`.
+3. Its EURC account, and then its USDC account: one that does not exist holds 0.
+   One that exists belongs to the SPL Token program, has 165 bytes, its mint at
+   offset 0, the swapper at 32, the state 1 (not frozen) at 108, and neither a
+   delegate (the four bytes at 72 are 0) nor a close authority (the four bytes at
+   129 are 0). Otherwise the reason is `wallet-not-supported`. The amount is the
+   uint64 at 64.
+4. The EURC account holds at least `amountIn`; otherwise the reason is
+   `insufficient-balance`.
+5. The price, unless the request has its own minimum:
+   [Least USDC of a source swap](#least-usdc-of-a-source-swap).
+
+The last three instructions of the transaction, after the Swift init, compare and
+write nothing. Each one is an instruction of Lighthouse,
+`L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`, a program that nobody can change,
+with one account that is neither signer nor writable, wrapped in the CPI proxy
+like the init:
+
+| Account | Data |
+| --- | --- |
+| EURC ATA of the swapper | `0a0004 02 <amount> 04 030000 070000 08` |
+| USDC ATA of the swapper | `0a0004 02 <amount> 04 030000 070000 08` |
+| the swapper | `060003 00 <lamports> 04 01 0000000000000000 00 030000` |
+
+`<amount>` and `<lamports>` are little-endian uint64 values: what the EURC account
+held minus `amountIn`, what the USDC account held, and what the swapper held minus
+10000000 lamports, or 0 when that is negative. The first two say that the account
+holds this amount or more, has no delegate and no close authority, and belongs to
+the owner that its address is made of. The third says that the wallet holds these
+lamports or more, has no data, and belongs to the System program.
+
+When one of them does not hold, the whole transaction fails, and only its fee is
+lost. That also happens when the wallet spends from these accounts between the
+build and the transaction; the caller then builds again. The error is
+`Custom(6400 + n)`, where `n` counts the facts of a comparison from 0 in the order
+above, or `Custom(6009)` when an account is gone. What arrives in the wallet after
+the build is not covered.
 
 ## Hash and order preimage contract
 
@@ -329,7 +462,9 @@ effectiveDependencies, sourceRpcEvidence
 
 Effective dependencies remove `mayan-hosted-transaction-builder`, retain the
 other original dependencies in their original order, and append exactly
-`configured-ethereum-rpc` or `configured-solana-rpc` for the source chain.
+`configured-ethereum-rpc` or `configured-solana-rpc` for the source chain. Then
+come `chainlink-eur-usd-price` or `pyth-eurc-usd-price` when the build compared
+its minimum with that price, and `lighthouse-assertions` for EURC from Solana.
 EURC retains its hosted source-swap service and Solana-origin Jupiter only where
 applicable. The original quote dependency array remains unchanged.
 
@@ -366,12 +501,19 @@ RPC credentials and ERPC authorization never flow to Mayan source-swap HTTP.
 
 1. EVM: `eth_chainId` with `[]`, then `eth_getCode` with `[address,"latest"]`
    in Forwarder, Swift, then EURC-router order. Record
-   `rpcChainId: "0x1"` and non-empty code hashes.
+   `rpcChainId: "0x1"` and non-empty code hashes. An EURC build without a minimum
+   of its own then sends `eth_call` with
+   `[{ "to": "0xb49f677943bc038e9857d61e7d053caa2c1734c1", "data": "0xfeaf968c" }, "latest"]`.
 2. Solana: `getGenesisHash` with `[]`, `getLatestBlockhash` with
    `{ "commitment": "confirmed" }`, then `getMultipleAccounts` with the fixed
    Mayan ALT followed by deduplicated provider ALTs and
    `{ "encoding": "base64", "commitment": "confirmed", "minContextSlot": <safe JSON number> }`.
    Require the account context slot to be at least the blockhash context slot.
+   An EURC build then sends a second `getMultipleAccounts`, with the addresses of
+   [The wallet on Solana](#the-wallet-on-solana) and
+   `{ "encoding": "base64", "commitment": "confirmed", "dataSlice": { "offset": 0, "length": 1024 }, "minContextSlot": <the same number> }`.
+   It has the same rule for its context slot. An answer of another shape, or with
+   another number of accounts, fails with `BRIDGE_SOURCE_RPC_INVALID_RESPONSE`.
 
 Every JSON-RPC request is emitted with the exact prefix
 `{"jsonrpc":"2.0","id":1,"method":` and the closed key order
@@ -389,7 +531,7 @@ never changes the outgoing request trace or the response `result`.
 
 Blockhash context-slot and last-valid-height failures therefore carry only the
 genesis and blockhash request prefix. Account-context-slot failures occur on the
-following account request and carry all three Solana RPC requests.
+first account request and carry three Solana RPC requests.
 
 Streaming limits apply while reading the body, including timeout and abort
 through body completion. Incomplete bodies are disposed before the sanitized
@@ -418,10 +560,7 @@ owner, deactivation `u64.MAX`, authority option/layout, and address data
 length. If `lastExtendedSlot == accountContextSlot`, only the active prefix
 with indexes below `lastExtendedStartIndex` may be used. A same-slot active
 prefix is a valid positive boundary. Inactive entries are valid table metadata
-but must be omitted from compiled lookups. The reviewed Raydium boundary
-regression supplies both ALT tables with only same-slot inactive entries; after
-omission it reaches the calibrated 1257-byte static message and rejects with
-`BRIDGE_LOCAL_BUILD_INVALID` at the existing 1232-byte limit. Future extensions,
+but must be omitted from compiled lookups. Future extensions,
 malformed metadata, and owner or executable mismatches fail with the sanitized
 RPC-invalid error.
 
@@ -446,16 +585,17 @@ Derive the Swift state PDA from `["STATE_SOURCE", orderHash, u16LE(2)]` and
 derive native Solana ATAs with the ZIP215-compatible public-point predicate.
 Direct USDC uses proxy-wrapped state ATA creation, SPL transfer, Swift init,
 and an optional bounded compute instruction. EURC uses proxy-wrapped ATA setup,
-direct Jupiter route-v2, then proxy-wrapped Swift init. Keep Jupiter and Swift
-init in one atomic v0 transaction.
+direct Jupiter route-v2, proxy-wrapped Swift init, then the three comparisons of
+[The wallet on Solana](#the-wallet-on-solana). Keep all of them in one atomic v0
+transaction.
 
 Swift init is 198 bytes with discriminator `204c290c27a284db`; it carries exact
 minimum intermediate amount, amount-out minimum, destination, deadline, fees,
 auction mode, and random bytes. The fee payer is the only signer. Compile with
 a fresh configured-RPC blockhash and validated ALTs, zero placeholder
-signatures, and total serialized size at most 1232 bytes. Reject extra
-signers, separate messages, unexpected writable user accounts, cleanup, and
-unsupported instructions.
+signatures, and total serialized size at most 1232 bytes; the reason for a larger
+one is `transaction-too-large`. Reject extra signers, separate messages, cleanup,
+and unsupported instructions.
 
 The local implementation does not claim that a provider `simulationError:null`
 proves success. The exact destination ATA and following init must remain in one
@@ -464,36 +604,37 @@ not establish end-to-end settlement.
 
 ### Final-size boundary vector
 
-The `build-solana-final-size-cap` case uses a separately rebound Raydium CLMM
-`route_v2` response: 25 accounts, pool
-`2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w`, provider ALT
-`CzGXBtzCo3SfE1y9erkwa7t7ffT7q3GskAeAp9o3JV3S`, and quoted output
-`114832183`, above the Swift minimum `114758249`. Its swapper, trader ATAs,
-state PDA, and source request are derived from that fixture quote and nonce;
-they are not copied from the live response's wallet or state. The mocked
-`getMultipleAccounts` response returns two valid empty active ALTs (56-byte
-metadata, deactivation `u64::MAX`, last-extended fields zero). The reviewed
-Orca route remains a valid 1191-byte no-ALT construction. The rebound Raydium
-route serializes to 1257 bytes without address compression and therefore
-returns `BRIDGE_LOCAL_BUILD_INVALID` against the 1232-byte limit. The boundary
-descriptor denotes this measured oversized result; it is not a DTO field and
-does not require an artificial 1233-byte transaction.
+The `build-solana-final-size-cap` case is the route with 25 accounts of
+`build-eurc-solana-to-ethereum-raydium`, and a node that answers with two valid
+but empty lookup tables (56-byte metadata, deactivation `u64::MAX`,
+last-extended fields zero). Without address compression the transaction is larger
+than 1232 bytes, and the build fails with `BRIDGE_LOCAL_BUILD_INVALID` and the
+reason `transaction-too-large`. With its tables it has 973 bytes. The boundary
+descriptor denotes this result; it is not a DTO field and does not require an
+artificial 1233-byte transaction.
 
 ## Shared local fixture and oracle
 
 `fixtures/mayan-swift-v2-local-build-cases.json` is a synthetic, source-backed
-fixture. It contains 42 prepare cases and 45 build cases: seven prepare
-positives (including two credential-boundary controls), six build positives,
-74 closed rejection rows, and one
-same-slot ALT active-prefix positive control. The original 39 case IDs and ten
-positive byte oracles are retained byte-for-byte. The fixture has deterministic
-digest `4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35`.
-It carries rich
-raw quotes, exact source-swap response bodies, raw ALT/blockhash RPC mocks,
+fixture. It contains 37 prepare cases and 47 build cases: nine prepare positives
+(including two credential-boundary controls), eight build positives, and 67 closed
+rejection rows. The fixture has the deterministic digest
+`5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c`.
+It carries rich raw quotes, exact source-swap response bodies, raw RPC mocks,
 deterministic public addresses/nonces, and rejection cases covering route,
 quote, nonce, plan replay, source-swap bytes/program/accounts/signers/amounts,
 RPC identity/failure/malformed accounts/ALT/blockhash, timeout/abort, size and
 fee caps, and direct-USDC zero-I/O.
+
+The quotes and routes of `eurc-ethereum-to-solana-another-router` and
+`eurc-solana-to-ethereum-two-pools` are answers of the provider from 2026-12-24.
+The wallet of the second one is replaced everywhere in it. The others are from
+2026-09-17. The accounts of the routes are as they were on 2026-12-25, with the
+first 8 bytes of their data; the accounts of the wallets and the prices are made
+up. Transactions of the TypeScript client became the expected ones after a program
+without the SDK had decoded them: the swap is the provider's, unchanged, and what
+the two older Solana builds gained is the three comparisons.
+
 The existing hosted fixture remains byte-identical and is referenced only by
 its frozen SHA-256 `3c414e362b518a3845e365c3c7c6f78e43984aae396be19817ddb53bb0da6283`
 and semantic 51-case digest
@@ -533,7 +674,7 @@ officialSdkVersion, oracle, quotes, sourceSwapMocks, rpcMocks, cases
 ```
 
 `oracle` contains the test-only `memoHex` clone values and never enters a
-production quote. `quotes` contains five rich raw provider quote records,
+production quote. `quotes` contains seven rich raw provider quote records,
 including the quote-bound Raydium route used for the size boundary.
 Each record has `quoteId`, `capabilityId`, `rawQuoteJson`,
 `rawQuoteSha256`, and the normalized hosted quote; the raw quote does not
@@ -557,8 +698,8 @@ rpcTrace, mutation, config
 `destinationAddress`, and `orderNonce`. Build cases set `sourceSwapPlanRef` to
 the prepare case ID; prepare cases set it to null. Positive cases carry complete
 `expected` plans/builds and exact request traces. Negative cases carry an
-explicit closed `mutation` or transport descriptor, an expected fixed error,
-and zero or the specified bounded I/O trace. No package test may select a
+explicit closed `mutation` or transport descriptor, an expected fixed error
+with its reason when it has one, and zero or the specified bounded I/O trace. No package test may select a
 mutation by case-name magic.
 
 Rejection cases use a closed, test-only descriptor. The descriptor is either
@@ -571,11 +712,12 @@ The accepted paths are frozen to the corresponding input families: route and
 address fields for `context-set`; route, amount, deadline, quote ID, and
 source-swap fields for `quote-normalized-set`; raw Swift mode, decimal,
 contract, feature, memo, gas, and priority fields for `quote-raw-set`; router
-or route-v2 program/account/amount fields for `source-swap-response-set`;
+or route-v2 program/account/data fields for `source-swap-response-set`;
 `eth_chainId.result`, `eth_getCode.result`, `getGenesisHash.result`,
 `getLatestBlockhash.value.blockhash`, safe slot/height fields, ALT owner and
 executable flags, or `getMultipleAccounts.value[0]`/`.data[0]` for
-`rpc-response-set`; response `jsonrpc`, `version`, `id`, `depth`, and `size`
+`rpc-response-set`, where `getMultipleAccounts` is the request for the lookup
+tables, the one without `dataSlice`; `boundary` empties the same tables; response `jsonrpc`, `version`, `id`, `depth`, and `size`
 for `rpc-envelope-set`; plan nonce/hash/minimum/source-swap fields
 for `plan-set`; and the three local-build endpoint fields for `config-set`.
 Transport events are `source-swap-timeout`, `source-swap-abort`,
@@ -590,10 +732,9 @@ remains the frozen fixture oracle. Envelope and transport regressions use only t
 sanitized `BRIDGE_SOURCE_RPC_INVALID_RESPONSE`, `BRIDGE_TIMEOUT`, or
 `BRIDGE_ABORTED` codes; no endpoint, header, body, or native cause is exposed.
 
-The 2026-09-24 synthetic rows cover the Steiner findings: signer and ATA-owner
-flags; complete Orca and Raydium pool/config/vault/tick/oracle tuples; ALT
+The rows of 2026-09-24 cover signer and ATA-owner flags; ALT
 type/owner/executable/deactivation/authority/layout/start-index and future
-extension checks and the calibrated inactive-entry size boundary; raw
+extension checks and the inactive-entry size boundary; raw
 destination-minimum and normalized quote binding,
 signature/router/provider-minimum/slippage mismatches; RPC envelope ID/version,
 depth/size and safe slot/height checks; and full response-body transport limits.
@@ -607,7 +748,7 @@ ALT diagnostic vector table:
 | `build-usdc-solana-alt-authority-layout` | fixed populated ALT | option byte offset 21 → invalid tag `2` | RPC-invalid |
 | `build-usdc-solana-alt-future-extension` | fixed populated ALT | u64 LE offset 12 → context slot + 1 | RPC-invalid |
 | `build-usdc-solana-alt-start-index-out-of-range` | fixed populated ALT | start byte offset 20 → `255` | RPC-invalid |
-| `build-eurc-solana-raydium-same-slot-inactive-index` | populated Orca/Raydium ALTs | both extension slots → account context, start byte → `0` | inactive entries omitted; calibrated 1257-byte local-build-invalid |
+| `build-eurc-solana-raydium-same-slot-inactive-index` | populated Orca/Raydium ALTs | both extension slots → account context, start byte → `0` | inactive entries omitted; local-build-invalid, `transaction-too-large` |
 
 The local fixture's deterministic content digest is SHA-256 of the canonical
 JSON projection `{ "quotes": <quotes>, "sourceSwapMocks": <sourceSwapMocks>,
@@ -638,6 +779,25 @@ Local implementations mirror these fixed, secret-free errors:
 | `BRIDGE_SOURCE_RPC_INVALID_RESPONSE` | `Bridge source RPC response is invalid` |
 | `BRIDGE_LOCAL_PLAN_INVALID` | `Bridge local source-swap plan is invalid` |
 | `BRIDGE_LOCAL_BUILD_INVALID` | `Bridge local unsigned build is invalid` |
+
+An error of `BRIDGE_LOCAL_PLAN_INVALID` or `BRIDGE_LOCAL_BUILD_INVALID` can have a
+`reason`, for a refusal that the caller can do something about. Then its message
+ends with a colon, a space, and the reason, such as
+`Bridge local unsigned build is invalid: price-unavailable`. Every other error has
+no reason. The reasons are these eight:
+
+| Reason | What it means | What helps |
+| --- | --- | --- |
+| `refund-fees-too-high` | A refund of the order would take too much out of it. | another quote |
+| `deadline-too-far` | The order could lock the tokens for more than a day. | another quote |
+| `minimum-too-low` | The least USDC of the swap is below the caller's own minimum, or too far below the price. | another quote |
+| `route-not-supported` | The route has a program, or an account of the wallet, that the SDK does not allow. | another plan |
+| `insufficient-balance` | The wallet holds less EURC than the order takes, or no SOL at all. | funds |
+| `wallet-not-supported` | The wallet is no plain account, or its EURC or USDC account is frozen, or has a delegate or a close authority. | a revoke, or another wallet |
+| `price-unavailable` | There is no price, or it is too old. | `minimumSourceUsdcAmount`, or time |
+| `transaction-too-large` | The route has more accounts than a transaction can name. | another plan, or a smaller amount |
+
+`prepareSourceSwap` can give the first two, and `buildLocalUnsigned` all of them.
 
 Existing invalid-argument, quote-mismatch, quote-expired, timeout, abort, and
 provider error meanings remain unchanged. No error exposes endpoint URLs,

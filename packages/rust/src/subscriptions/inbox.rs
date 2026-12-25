@@ -8,6 +8,7 @@ use std::{
 use serde_json::Value;
 use tokio::{sync::Notify, task::coop::consume_budget};
 
+use super::closing::{Why, stream_closed};
 use crate::{
     ErpcError, Result,
     error::{MISSED, invalid_response},
@@ -38,12 +39,12 @@ impl Unread {
 }
 
 /// How a subscription has ended.
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub(super) enum End {
     /// The program ended it, or its last notification has arrived.
     Finished,
     /// The connection was lost.
-    Lost,
+    Lost(Why),
 }
 
 pub(super) struct Inbox {
@@ -124,11 +125,15 @@ impl Inbox {
     /// The server has ended the subscription, maybe because of an equal one.
     pub(super) fn stop(&self) {
         let is_leaving = self.lock().is_leaving;
-        self.end(if is_leaving { End::Finished } else { End::Lost });
+        self.end(if is_leaving {
+            End::Finished
+        } else {
+            End::Lost(None)
+        });
     }
 
     pub(super) fn ended(&self) -> Option<End> {
-        self.lock().end
+        self.lock().end.clone()
     }
 
     /// Waits for the next notification, or for the end, which is `None`.
@@ -158,17 +163,13 @@ impl Inbox {
                 .ok_or_else(|| invalid_response("ERPC returned an invalid notification"));
             return Some(result.map(Some));
         }
-        state.end.map(|end| match end {
+        state.end.as_ref().map(|end| match end {
             End::Finished => Ok(None),
-            End::Lost => Err(stream_closed()),
+            End::Lost(why) => Err(stream_closed(why)),
         })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
-}
-
-pub(super) fn stream_closed() -> ErpcError {
-    ErpcError::Transport("ERPC WebSocket notification stream closed".to_owned())
 }

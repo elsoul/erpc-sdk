@@ -176,10 +176,7 @@ func (t *webSocketTransport) send(ctx context.Context, method string, params, re
 	waitContext, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
 	select {
-	case response, ok := <-pending.reply:
-		if !ok {
-			return sdkError(ErrorTransport, "ERPC WebSocket connection closed")
-		}
+	case response := <-pending.reply:
 		if response.err != nil {
 			return response.err
 		}
@@ -211,14 +208,16 @@ func (t *webSocketTransport) forget(id uint64) wsPending {
 }
 
 func (t *webSocketTransport) readLoop(conn *websocket.Conn) {
+	var cause error
 	defer func() {
-		if lost := t.connectionClosed(conn); lost {
+		if lost := t.connectionClosed(conn, cause); lost {
 			_ = conn.Close()
 		}
 	}()
 	for {
 		_, message, err := conn.ReadMessage()
 		if err != nil {
+			cause = err
 			return
 		}
 		var values []json.RawMessage
@@ -276,22 +275,27 @@ func (t *webSocketTransport) dispatch(conn *websocket.Conn, value json.RawMessag
 	}
 }
 
-func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
-	variants := t.redactionVariants.get()
-	if !t.direct {
-		variants = hostedRedactionVariants(t.credential.get(), t.login.get(), t.connectionURL.get())
+// secrets returns what must not appear in an error.
+func (t *webSocketTransport) secrets() []string {
+	if t.direct {
+		return t.redactionVariants.get()
 	}
+	return hostedRedactionVariants(t.credential.get(), t.login.get(), t.connectionURL.get())
+}
+
+func (t *webSocketTransport) rpcError(value *rpcErrorObject) error {
+	secrets := t.secrets()
 	return &Error{
 		Kind: ErrorRPC, Code: value.Code,
-		Message: redactString(value.Message, variants),
-		Data:    redactJSONWithVariants(value.Data, variants),
+		Message: redactString(value.Message, secrets),
+		Data:    redactJSONWithVariants(value.Data, secrets),
 	}
 }
 
-// connectionClosed ends what uses a connection. It returns whether the connection was lost,
-// and its socket is then still open. Otherwise close ends the socket, and it returns an
-// error if another one does so too.
-func (t *webSocketTransport) connectionClosed(conn *websocket.Conn) (lost bool) {
+// connectionClosed ends what uses a connection. cause is the error of the last read. It returns
+// whether the connection was lost, and its socket is then still open. Otherwise close ends the
+// socket, and it returns an error if another one does so too.
+func (t *webSocketTransport) connectionClosed(conn *websocket.Conn, cause error) (lost bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.conn != conn {
@@ -301,7 +305,9 @@ func (t *webSocketTransport) connectionClosed(conn *websocket.Conn) (lost bool) 
 	lost = t.closed != conn
 	end := errSubscriptionEnded
 	if lost {
-		end = newSubscriptionEnd()
+		end = connectionError(end.Message, cause, t.secrets)
+	} else {
+		cause = nil // The server has only answered close.
 	}
 	for _, equal := range t.feeds {
 		for feed := range equal {
@@ -310,7 +316,7 @@ func (t *webSocketTransport) connectionClosed(conn *websocket.Conn) (lost bool) 
 	}
 	t.abandoned = nil
 	for id, pending := range t.pending {
-		close(pending.reply)
+		pending.reply <- wsResult{err: connectionError(closedMessage, cause, t.secrets)}
 		t.forget(id)
 	}
 	t.early = nil
@@ -331,7 +337,7 @@ func (t *webSocketTransport) close() error {
 	// A request that cannot be written holds writeMu until the socket is closed.
 	err := conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
 	closeErr := conn.Close()
-	t.connectionClosed(conn)
+	t.connectionClosed(conn, nil)
 	if err != nil {
 		return sdkError(ErrorTransport, "unable to close ERPC WebSocket")
 	}

@@ -176,8 +176,11 @@ def _mutate_rpc_mock(
 ) -> dict[str, object]:
     result = cast(dict[str, object], _clone(mock))
     response = cast(dict[str, object], result["response"])
+    request = cast(dict[str, object], result["request"])
+    # A build for EURC reads accounts twice. A mutation is for the first read, of the lookup tables.
+    if '"dataSlice"' in cast(str, request["body"]):
+        return result
     if mutation is not None and mutation.get("kind") == "boundary":
-        request = cast(dict[str, object], result["request"])
         body = _request_body_parts(cast(str | None, request["body"]))
         if body is not None and body.get("method") == "getMultipleAccounts":
             payload = json.loads(cast(str, response["body"]))
@@ -222,7 +225,6 @@ def _mutate_rpc_mock(
         return result
     if mutation is None or mutation.get("kind") != "rpc-response-set":
         return result
-    request = cast(dict[str, object], result["request"])
     request_body = _request_body_parts(cast(str | None, request["body"]))
     method = request_body.get("method") if request_body is not None else None
     path = cast(str, mutation["path"])
@@ -324,7 +326,6 @@ async def _run_case(
         if request.method == "GET":
             assert "synthetic-builder-api-key" not in serialized_trace
             assert "synthetic-source-rpc-credential" not in serialized_trace
-        if request.method == "GET":
             http_trace.append(trace)
         else:
             rpc_trace.append(trace)
@@ -337,10 +338,7 @@ async def _run_case(
             await asyncio.Event().wait()
         body = trace["body"]
         if request.method == "GET":
-            mock = next(
-                (item for item in source_mocks.values() if item["request"] == trace),
-                None,
-            )
+            mock = next((item for item in source_mocks.values() if item["request"] == trace), None)
         else:
             actual = _request_body_parts(cast(str | None, body))
             mock = None
@@ -403,6 +401,8 @@ async def _run_case(
         outcome: dict[str, object] = {"kind": "success", "value": value}
     except BridgeError as error:
         outcome = {"kind": "sdk-error", "code": error.code.value, "message": str(error)}
+        if error.reason is not None:
+            outcome["reason"] = error.reason
         if error.status is not None:
             outcome["status"] = error.status
     finally:
@@ -454,7 +454,7 @@ async def test_replays_local_source_swap_and_unsigned_build_fixture() -> None:
     assert fixture["schemaVersion"] == 1
     assert fixture["fixtureKind"] == "mayan-swift-v2-local-build-fixtures"
     assert fixture["localFixtureDigest"] == (
-        "4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35"
+        "5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c"
     )
     for entry in cast(list[dict[str, object]], fixture["cases"]):
         outcome, http_trace, rpc_trace = runs[cast(str, entry["caseId"])]

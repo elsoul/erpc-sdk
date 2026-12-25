@@ -58,7 +58,7 @@ async fn a_node_may_close_the_connection_after_each_answer() {
     let client = MayanSwiftV2BridgeClient::new(config).expect("bridge client");
     let facts = local_route(&normalized_quote(&fixture(), 2)).expect("route from Ethereum");
     let no_swap = MayanSwiftV2LocalSourceSwapPlan::None {};
-    fetch_source_rpc(&client, &facts, &no_swap, None)
+    fetch_source_rpc(&client, &facts, &no_swap, "", 0, true, None)
         .await
         .expect("the answers of three calls");
 }

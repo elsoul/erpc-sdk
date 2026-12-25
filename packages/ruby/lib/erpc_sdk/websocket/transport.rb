@@ -16,9 +16,10 @@ module ERPC
       @redactions = direct ? redactions : Redaction.hosted_variants(credential, {}, connection_url)
       @unavailable_namespace = unavailable_namespace
       @endpoint = origin_only ? URLs.origin(connection_url) : URLs.public_endpoint(connection_url)
-      @connection_factory = connection_factory || ->(url, seconds) { WebSocketConnection.new(url, seconds) }
+      @connection_factory = connection_factory ||
+                            ->(url, seconds) { WebSocketConnection.new(url, seconds, redactions: @redactions) }
       @mutex = Lock.new
-      @connecting = Lock.new
+      @connecting = Turns.new
       # Why the last attempt to connect has failed.
       @failure = nil
       @connection = nil
@@ -44,7 +45,7 @@ module ERPC
       send_request(method, params, on_result) do
         raise TransportError, "WebSocket transport is closed" if @closed
 
-        @connection || raise(TransportError, "ERPC WebSocket connection closed")
+        @connection || raise(Failure.closed)
       end
     end
 
@@ -57,9 +58,7 @@ module ERPC
 
     # Calls the block once when the connection ends, with true when it was lost.
     def on_end(&block)
-      key = Object.new
-      @mutex.synchronize { @end_listeners[key] = block }
-      -> { @mutex.synchronize { @end_listeners.delete(key) } }
+      on_end_with_error { |error| block.call(!error.nil?) }
     end
 
     # Waits for a block that runs in another thread, at most a second, because that block may wait for
@@ -78,13 +77,20 @@ module ERPC
       # A block runs on the reader thread, and may close the client.
       @reader&.join(1) unless @reader.equal?(Thread.current)
       ended, waiting = @mutex.synchronize { [take(@end_listeners), take(@pending)] }
-      announce_end(ended, waiting, false, "WebSocket transport is closed")
+      announce_end(ended, waiting, false, TransportError.new("WebSocket transport is closed"))
       nil
     end
 
     private
 
     attr_reader :connection, :routes, :subscriptions, :timeout
+
+    # Calls the block once when the connection ends, with the error of a subscription when it was lost.
+    def on_end_with_error(&block)
+      key = Object.new
+      @mutex.synchronize { @end_listeners[key] = block }
+      -> { @mutex.synchronize { @end_listeners.delete(key) } }
+    end
 
     # A request that ends a subscription of +connection+. When that connection has ended, so has the
     # subscription. Then this returns true and sends nothing: on the next one the id may be another's.
@@ -135,12 +141,14 @@ module ERPC
     end
 
     # One thread connects, and the others wait for it. When it fails, so do they: with one attempt
-    # after the other, the last one could wait many times as long as the time limit. The lock stays
+    # after the other, the last one could wait many times as long as the time limit. +@mutex+ stays
     # free, so that +close+ does not wait for that.
     def open_connection
+      return if open_or_closed?
+
       before = @failure
       @connecting.synchronize do
-        next if @mutex.synchronize { @closed || @connection }
+        next if open_or_closed?
 
         failure = @failure
         # A copy, so that each thread has a backtrace of its own.
@@ -150,12 +158,20 @@ module ERPC
       end
     end
 
+    def open_or_closed?
+      @mutex.synchronize { @closed || @connection }
+    end
+
     # In one step, because on a connection that no thread reads, every later call would wait in vain.
+    # With the lock, because a call that finds the connection also needs to know its reader.
     def use(connection)
       used = Thread.handle_interrupt(TimeLimit::ALL_LATER) do
-        next unless @mutex.synchronize { @connection = connection unless @closed }
+        @mutex.synchronize do
+          next if @closed
 
-        @reader = TimeLimit.start_thread { read_loop(connection) }
+          @reader = TimeLimit.start_thread { read_loop(connection) }
+          @connection = connection
+        end
       end
       connection.close unless used
     end
@@ -193,8 +209,16 @@ module ERPC
         @connection = nil if @connection.equal?(connection)
         [take(@end_listeners), take(@pending), !@closed]
       end
-      announce_end(ended, waiting, lost, Redaction.text(error.message, @redactions))
+      announce_end(ended, waiting, lost, end_of_calls(error, lost))
       connection.close
+    end
+
+    def end_of_calls(error, lost)
+      code = error.close_code if error.is_a?(TransportError)
+      # After +close+, the last frame of the server only answers that of the client.
+      return Failure.closed if code && !lost
+
+      TransportError.new(Redaction.text(error.message, @redactions), close_code: code)
     end
 
     # When a block closes the client, the next one does not start any more.
@@ -211,11 +235,12 @@ module ERPC
       table.values.tap { table.clear }
     end
 
-    def announce_end(ended, waiting, lost, message)
-      error = TransportError.new(message)
+    def announce_end(ended, waiting, lost, error)
       # First after a loss: a program that hears of it may connect again, and the rest waits for that.
       waiting.each { |queue, _on_result| queue << error } if lost
-      ended.each { |listener| listener.call(lost) }
+      # Without a code, this error may say that a request has timed out. A subscription has not.
+      loss = error.close_code ? error : Failure.closed if lost
+      ended.each { |listener| listener.call(loss) }
       # Last after +close+: a request to unsubscribe has succeeded when its subscription has ended.
       waiting.each { |queue, _on_result| queue << error } unless lost
     end

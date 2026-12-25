@@ -24,11 +24,11 @@ import {
 import { cloneJson, hexToBytes, sha256Hex } from './encoding'
 import { fetchSourceRpc } from './evidence'
 import { buildEvmOrderCall } from './evm_order'
-import { hashOrder, parseSourceQuote, quoteBindingHash, writeUint16Le } from './order'
+import { checkDeadline, hashOrder, parseSourceQuote, quoteBindingHash, writeUint16Le } from './order'
 import { localBuildDependencies, preparePlan, snapshotOf, validatePlan } from './plan'
+import { Refusal, stepError } from './refusal'
 import {
   sourceIsUsdc,
-  validateDestinationMinimumCompatibility,
   priorityFeeOf,
   validateLocalRoute,
 } from './route'
@@ -40,6 +40,7 @@ import {
   makeSwiftInitInstruction,
   wrapInCpiProxy,
 } from './solana_message'
+import { checkMinimum, makeWalletChecks, type WalletBefore } from './swap_bounds'
 import {
   MAYAN_REFERENCE_COMMIT,
   NONCE,
@@ -65,6 +66,7 @@ const buildSolanaInstructions = (
   mode: number,
   orderNonce: string,
   raw: Record<string, unknown>,
+  wallet: WalletBefore | undefined,
 ): readonly MayanSwiftV2LocalSourceSwapInstruction[] => {
   const state = findProgramAddress([
     new TextEncoder().encode('STATE_SOURCE'),
@@ -108,12 +110,13 @@ const buildSolanaInstructions = (
   if (swapIndex < 1) throw new Error('source swap')
   const setup = remainder.slice(0, swapIndex)
   const swap = remainder[swapIndex]
-  if (!swap || remainder.slice(swapIndex + 1).length !== 0) throw new Error('source swap')
+  if (!swap || remainder.slice(swapIndex + 1).length !== 0 || wallet === undefined) throw new Error('source swap')
   return [
     ...compute,
     ...setup.map(wrapInCpiProxy),
     swap,
     wrapInCpiProxy(init),
+    ...makeWalletChecks(route, swapperAddress, wallet, uint64(quote.amountIn, true)),
   ]
 }
 
@@ -128,30 +131,31 @@ const buildLocalPlan = (
     ...snapshot,
     quote: runtime.validateQuote(snapshot.quote, 'BRIDGE_LOCAL_BUILD_INVALID'),
   }
+  const ownMinimum = context.minimumSourceUsdcAmount ?? undefined
   let route: BridgeCapability
   let rawQuote: ReturnType<typeof parseSourceQuote>
   let swapperAddress: string
   let destinationAddress: string
   try {
-    const keys = Object.keys(context).sort().join(',')
+    const keys = Object.keys(context).filter((key) => key !== 'minimumSourceUsdcAmount').sort().join(',')
     if (keys !== 'destinationAddress,orderNonce,quote,sourceSwapPlan,swapperAddress') throw new Error('context')
     route = validateLocalRoute(context.quote)
     rawQuote = parseSourceQuote(context.quote, route)
     swapperAddress = route.sourceChainId === ETHEREUM_CHAIN_ID ? normalizeEvmAddress(context.swapperAddress) : canonicalSolanaAddress(context.swapperAddress)
     destinationAddress = route.destinationChainId === ETHEREUM_CHAIN_ID ? normalizeEvmAddress(context.destinationAddress) : canonicalSolanaAddress(context.destinationAddress)
     if (typeof context.orderNonce !== 'string' || !NONCE.test(context.orderNonce)) throw new Error('nonce')
-    validateDestinationMinimumCompatibility(context.quote.rawSignedQuoteJson, context.quote.minimumAmountOut)
-    if (Math.floor(Date.now() / 1000) + runtime.minimumQuoteValiditySeconds > Number(uint64(context.quote.deadline, true))) runtime.fail('BRIDGE_QUOTE_EXPIRED')
+    checkDeadline(context.quote, runtime.minimumQuoteValiditySeconds)
+    if (ownMinimum !== undefined && uint64(rawQuote.minimumIntermediateAmount, true) < uint64(ownMinimum, true)) throw new Refusal('minimum-too-low')
   } catch (error) {
-    if (error instanceof Error && error.name === 'BridgeError') throw error
-    runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
+    throw stepError(error, 'BRIDGE_LOCAL_BUILD_INVALID')
   }
   const rawQuoteSha256 = sha256Hex(context.quote.rawSignedQuoteJson)
   const orderHash = hashOrder(context.quote, route, swapperAddress, destinationAddress, context.orderNonce, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.mode)
   const binding = quoteBindingHash(route, context.quote, rawQuoteSha256, context.orderNonce, swapperAddress, destinationAddress)
   try {
     const plan = validatePlan(context, route, rawQuote, context.sourceSwapPlan, rawQuoteSha256, orderHash, binding, swapperAddress, destinationAddress)
-    const rpc = await fetchSourceRpc(route, plan, runtime, options)
+    const rpc = await fetchSourceRpc(route, plan, uint64(context.quote.amountIn, true), ownMinimum === undefined, runtime, options)
+    if (rpc.price !== undefined) checkMinimum(context.quote, rawQuote.minimumIntermediateAmount, rpc.price)
     let transaction: MayanSwiftV2UnsignedTransaction
     if (route.sourceChainId === ETHEREUM_CHAIN_ID) {
       const data = buildEvmOrderCall(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.mode, context.orderNonce)
@@ -164,7 +168,7 @@ const buildLocalPlan = (
         value: '0',
       }
     } else {
-      const instructions = buildSolanaInstructions(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.submitFee, rawQuote.mode, context.orderNonce, rawQuote.raw)
+      const instructions = buildSolanaInstructions(context.quote, route, plan, swapperAddress, destinationAddress, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.submitFee, rawQuote.mode, context.orderNonce, rawQuote.raw, rpc.wallet)
       if (rpc.recentBlockhash === null) throw new Error('blockhash')
       const compiled = compileSolanaV0(swapperAddress, rpc.recentBlockhash, instructions, rpc.lookupTables)
       transaction = {
@@ -199,7 +203,7 @@ const buildLocalPlan = (
         orderNonce: context.orderNonce,
         orderHash,
         minimumIntermediateAmount: rawQuote.minimumIntermediateAmount,
-        effectiveDependencies: localBuildDependencies(route),
+        effectiveDependencies: localBuildDependencies(route, rpc.price !== undefined),
         sourceRpcEvidence: rpc.evidence,
       },
       validation: {
@@ -211,8 +215,7 @@ const buildLocalPlan = (
       },
     }
   } catch (error) {
-    if (error instanceof Error && error.name === 'BridgeError') throw error
-    runtime.fail('BRIDGE_LOCAL_BUILD_INVALID')
+    throw stepError(error, 'BRIDGE_LOCAL_BUILD_INVALID')
   }
 })()
 }

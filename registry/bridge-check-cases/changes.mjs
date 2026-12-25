@@ -121,12 +121,16 @@ const describe = (value) => {
   return `is ${json(value)}`;
 };
 
-/** One case. `changes` holds, by document, the new values by their place, or a function of the text. */
-export const changed = (baseId, name, changes, { expected, requests, status, untyped } = {}) => {
+/**
+ * One case. `changes` holds, by document, the new values by their place, or a function of the text.
+ * With a `reason`, the error is that of a local step, and it names this reason.
+ */
+export const changed = (baseId, name, changes, { expected, reason, requests, status, untyped } = {}) => {
   const { method, answers } = BASES[baseId];
   const [document] = Object.keys(changes);
   const answered = answers.indexOf(document) + 1;
-  const code = expected ?? REFUSALS[method][answered > 0 ? "answer" : document];
+  const place = answered > 0 ? "answer" : document;
+  const code = expected ?? REFUSALS[method][reason === undefined ? place : "request"];
   if (code === undefined) throw new Error(`${baseId}: no code for ${document}`);
   return {
     caseId: `${baseId}: ${name}`,
@@ -135,6 +139,7 @@ export const changed = (baseId, name, changes, { expected, requests, status, unt
     ...(status === undefined ? {} : { status }),
     ...(untyped ? { untyped } : {}),
     expected: code,
+    ...(reason === undefined ? {} : { reason }),
     requests: requests ?? (code === "success" ? answers.length : answered),
   };
 };

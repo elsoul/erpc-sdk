@@ -6,7 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"strconv"
+	"slices"
 )
 
 func localInstructionFromNode(node *bridgeJSONNode) (MayanSwiftV2LocalSourceSwapInstruction, error) {
@@ -157,152 +157,47 @@ func localValidateATASetup(instructions []MayanSwiftV2LocalSourceSwapInstruction
 	return nil
 }
 
-func localValidateJupiterInstruction(instruction MayanSwiftV2LocalSourceSwapInstruction, facts bridgeDirection, quote MayanSwiftV2Quote, stateTokenAccount, swapper, minimumIntermediate string, sourceRoot *bridgeJSONNode) error {
-	if instruction.ProgramID != bridgeSolanaJupiterV6 || len(instruction.Accounts) < 8 || len(instruction.Accounts) > localMaxSolanaSwapAccounts {
+// localValidateJupiterInstruction checks what an order depends on: who signs, how much EURC goes
+// from which account, and where the USDC arrives. The pools between them are the provider's choice.
+// The order's own minimum and the comparisons at the end of the transaction bound what a route can
+// do.
+func localValidateJupiterInstruction(instruction MayanSwiftV2LocalSourceSwapInstruction, facts bridgeDirection, quote MayanSwiftV2Quote, stateTokenAccount, swapper, minimumIntermediate string) error {
+	wallet, err := localNewSwapWallet(swapper, facts)
+	if err != nil {
+		return err
+	}
+	head := []MayanSwiftV2LocalSourceSwapInstructionAccount{
+		{Pubkey: swapper, IsSigner: true},
+		{Pubkey: wallet.sourceAccount, IsWritable: true},
+		{Pubkey: wallet.usdcAccount, IsWritable: true},
+		{Pubkey: facts.sourceTokenAddress},
+		{Pubkey: facts.sourceUSDCAddress},
+		{Pubkey: localSolanaTokenProgram},
+		{Pubkey: localSolanaTokenProgram},
+		{Pubkey: stateTokenAccount, IsWritable: true},
+		{Pubkey: localSolanaAnchorEventAuthority},
+		{Pubkey: bridgeSolanaJupiterV6},
+	}
+	if instruction.ProgramID != bridgeSolanaJupiterV6 || len(instruction.Accounts) < len(head) ||
+		!slices.Equal(instruction.Accounts[:len(head)], head) {
 		return errors.New("jupiter")
+	}
+	for _, account := range instruction.Accounts[len(head):] {
+		if account.IsSigner {
+			return errors.New("jupiter")
+		}
 	}
 	data, err := localBase64Decode(instruction.DataBase64, localMaxSolanaSwapDataBytes)
-	if err != nil || len(data) < 8 || hex.EncodeToString(data[:8]) != localSolanaRouteV2Discriminator {
+	if err != nil || len(data) < 34 || hex.EncodeToString(data[:8]) != localSolanaRouteV2Discriminator {
 		return errors.New("jupiter")
 	}
-	quoteResponse, err := bridgeRequiredNode(sourceRoot, "quoteResponse")
-	if err != nil || quoteResponse.objectEntries == nil {
+	inputAmount := binary.LittleEndian.Uint64(data[8:])
+	quotedOutput := binary.LittleEndian.Uint64(data[16:])
+	slippageBPS := binary.LittleEndian.Uint16(data[24:])
+	// Two fees, of two bytes each: of the platform, and on a better price than the quoted one.
+	routeFees := binary.LittleEndian.Uint32(data[26:])
+	if inputAmount != mustLocalUint64(quote.AmountIn) || quotedOutput < mustLocalUint64(minimumIntermediate) || routeFees != 0 || slippageBPS > 10_000 {
 		return errors.New("jupiter")
-	}
-	quoteResponseRaw, err := bridgeRequiredNode(quoteResponse, "raw")
-	if err != nil || quoteResponseRaw.objectEntries == nil {
-		return errors.New("jupiter")
-	}
-	routePlan, err := bridgeRequiredNode(quoteResponseRaw, "routePlan")
-	if err != nil || routePlan.arrayItems == nil || len(routePlan.arrayItems) != 1 {
-		return errors.New("jupiter")
-	}
-	swapInfo, err := bridgeRequiredNode(routePlan.arrayItems[0], "swapInfo")
-	if err != nil || swapInfo.objectEntries == nil {
-		return errors.New("jupiter")
-	}
-	for _, quoted := range []*bridgeJSONNode{quoteResponse, quoteResponseRaw, swapInfo} {
-		if _, err := bridgeProviderAddress(quoted, "inputMint", facts.sourceTokenAddress); err != nil {
-			return errors.New("jupiter")
-		}
-		if _, err := bridgeProviderAddress(quoted, "outputMint", facts.sourceUSDCAddress); err != nil {
-			return errors.New("jupiter")
-		}
-	}
-	_, inputValue, err := bridgeProviderUint64(swapInfo, "inAmount")
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	_, outputValue, err := bridgeProviderUint64(swapInfo, "outAmount")
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	quoteAmount, err := strconv.ParseUint(quote.AmountIn, 10, 64)
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	minimumValue, err := strconv.ParseUint(minimumIntermediate, 10, 64)
-	if err != nil || inputValue != quoteAmount || outputValue < minimumValue {
-		return errors.New("jupiter")
-	}
-	label, err := bridgeProviderString(swapInfo, "label", false)
-	if err != nil {
-		return errors.New("jupiter")
-	}
-	var expectedTail string
-	var expectedCount int
-	var expectedDex, expectedPool string
-	switch label {
-	case "Whirlpool":
-		expectedTail, expectedCount, expectedDex, expectedPool = localSolanaWhirlpoolTail, 22, localSolanaWhirlpoolProgram, localSolanaWhirlpoolPool
-	case "Raydium CLMM":
-		expectedTail, expectedCount, expectedDex, expectedPool = localSolanaRaydiumTail, 25, localSolanaRaydiumProgram, localSolanaRaydiumPool
-	default:
-		return errors.New("jupiter")
-	}
-	tailBytes, err := localHexToBytes(expectedTail)
-	if err != nil || len(data) != 28+len(tailBytes) || hex.EncodeToString(data[28:]) != expectedTail {
-		return errors.New("jupiter")
-	}
-	if len(instruction.Accounts) != expectedCount {
-		return errors.New("jupiter")
-	}
-	if err := localAssertInstructionAccount(instruction.Accounts[10], expectedDex, false, false); err != nil {
-		return err
-	}
-	if err := localAssertInstructionAccount(instruction.Accounts[13], expectedPool, false, true); err != nil {
-		return err
-	}
-	ammKey, err := bridgeProviderString(swapInfo, "ammKey", false)
-	if err != nil || ammKey != expectedPool {
-		return errors.New("jupiter")
-	}
-	inputAmount := binary.LittleEndian.Uint64(data[8:16])
-	quotedOutput := binary.LittleEndian.Uint64(data[16:24])
-	slippageBPS := binary.LittleEndian.Uint16(data[24:26])
-	platformBPS := binary.LittleEndian.Uint16(data[26:28])
-	if inputAmount != quoteAmount || quotedOutput < minimumValue || platformBPS != 0 || slippageBPS > 10_000 {
-		return errors.New("jupiter")
-	}
-	traderEURC, err := localAssociatedTokenAddress(swapper, facts.sourceTokenAddress, false)
-	if err != nil {
-		return err
-	}
-	traderUSDC, err := localAssociatedTokenAddress(swapper, facts.sourceUSDCAddress, false)
-	if err != nil {
-		return err
-	}
-	expected := make([]MayanSwiftV2LocalSourceSwapInstructionAccount, 0, expectedCount)
-	appendExpected := func(pubkey string, signer, writable bool) {
-		expected = append(expected, MayanSwiftV2LocalSourceSwapInstructionAccount{Pubkey: pubkey, IsSigner: signer, IsWritable: writable})
-	}
-	appendExpected(swapper, true, false)
-	appendExpected(traderEURC, false, true)
-	appendExpected(traderUSDC, false, true)
-	appendExpected(facts.sourceTokenAddress, false, false)
-	appendExpected(facts.sourceUSDCAddress, false, false)
-	appendExpected(localSolanaTokenProgram, false, false)
-	appendExpected(localSolanaTokenProgram, false, false)
-	appendExpected(stateTokenAccount, false, true)
-	appendExpected(localSolanaAnchorEventAuthority, false, false)
-	appendExpected(bridgeSolanaJupiterV6, false, false)
-	if label == "Whirlpool" {
-		appendExpected(localSolanaWhirlpoolProgram, false, false)
-		appendExpected(localSolanaTokenProgram, false, false)
-		appendExpected(swapper, false, false)
-		appendExpected(localSolanaWhirlpoolPool, false, true)
-		appendExpected(traderUSDC, false, true)
-		appendExpected("6i68TM44UYSawGAS4Bx1vX31Af7QNZaRNBLUbc4r8exB", false, true)
-		appendExpected(traderEURC, false, true)
-		appendExpected("8aq9zUXe37KLtXSaEYt7oq65oNAJiu1my2kRNMRPhTD5", false, true)
-		appendExpected("7qscKXFXCd1WQinZJvSDLsGLTTEwjmd88a871pz2V3Ja", false, true)
-		appendExpected("CaohZGaBaLmXyFQ4cLc83wGZTET7Mt9xMtUqR9EGaMHF", false, true)
-		appendExpected("7Mr4WYMiGPAXkyt9ePsHHmV6ust3U6dHwBmyfMRiHPA7", false, true)
-		appendExpected("9BjNZYSCZ3ac3XUYVKte4YYtmBGd7ATKfRshTGN99NxQ", false, false)
-	} else {
-		appendExpected(localSolanaRaydiumProgram, false, false)
-		appendExpected(swapper, false, false)
-		appendExpected("9iFER3bpjf1PTTCQCfTRu17EJgvsxo9pVyA9QWwEuX4x", false, false)
-		appendExpected(localSolanaRaydiumPool, false, true)
-		appendExpected(traderEURC, false, true)
-		appendExpected(traderUSDC, false, true)
-		appendExpected("GFwsANMCPK8W3WhqTnwVP8JiwHaAr3cNDe5TJqgHHSPe", false, true)
-		appendExpected("ECw2X1TYbsrqFgdiYApNpn2ggznbj8pL5tREpY9Fb8jY", false, true)
-		appendExpected("2UQncszfVU7igwDiGN3jq2sUKzziLxDZqNsJEXzEob5x", false, true)
-		appendExpected(localSolanaTokenProgram, false, false)
-		appendExpected("BVvv13QAQjPYKTWrpX7wQbhBAu3pbWwTb8P9SAqgRNKQ", false, true)
-		appendExpected("4HSR9WBSHgw7n5V8WGYYhLW8g92RPSrgnf2CHzbeQrrr", false, true)
-		appendExpected("HssFpWsQcNbJXBro1NVWCFAYEh8jp6NJV2nyFhE1zMGj", false, true)
-		appendExpected("DKcmVcrXuiF5FZre6h8GqurR2sKChUGBakxdTX7dSDw9", false, true)
-		appendExpected(bridgeSolanaJupiterV6, false, false)
-	}
-	if len(expected) != len(instruction.Accounts) {
-		return errors.New("jupiter")
-	}
-	for index, want := range expected {
-		if err := localAssertInstructionAccount(instruction.Accounts[index], want.Pubkey, want.IsSigner, want.IsWritable); err != nil {
-			return err
-		}
 	}
 	return nil
 }

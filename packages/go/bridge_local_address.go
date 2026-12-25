@@ -5,6 +5,7 @@ package erpc
 import (
 	"crypto/sha256"
 	"errors"
+	"math/big"
 	"strconv"
 
 	"filippo.io/edwards25519"
@@ -92,3 +93,5 @@ func mustLocalUint64(value string) uint64 {
 	parsed, _ := strconv.ParseUint(value, 10, 64)
 	return parsed
 }
+
+func localBigUint64(value string) *big.Int { return new(big.Int).SetUint64(mustLocalUint64(value)) }

@@ -34,6 +34,7 @@ interface LocalExpected {
   readonly value?: unknown
   readonly code?: string
   readonly message?: string
+  readonly reason?: string
   readonly status?: number
 }
 
@@ -140,6 +141,8 @@ const mutateRpcMock = (
   mutation: Record<string, unknown> | null,
   applyEnvelopeMutation = false,
 ): LocalMock => {
+  // A build for EURC reads accounts twice. A mutation is for the first read, of the lookup tables.
+  if (mock.request.body?.includes('"dataSlice"')) return clone(mock)
   if (mutation?.kind === 'boundary') {
     const request = requestBodyParts(mock.request.body)
     if (request?.method !== 'getMultipleAccounts') return clone(mock)
@@ -348,6 +351,7 @@ export const runLocalCase = async (
         kind: 'sdk-error',
         code: error.code,
         message: error.message,
+        ...(error.reason === undefined ? {} : { reason: error.reason }),
         ...(error.status === undefined ? {} : { status: error.status }),
       }
     } else {

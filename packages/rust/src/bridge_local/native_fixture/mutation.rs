@@ -189,6 +189,11 @@ pub(super) fn mutate_rpc_body(mock: &Value, case: &Value) -> String {
     let original = mock["response"]["body"]
         .as_str()
         .expect("RPC response body");
+    let request_body = mock["request"]["body"].as_str().expect("RPC request body");
+    // A build for EURC reads accounts twice. A mutation is for the first read, of the lookup tables.
+    if request_body.contains("\"dataSlice\"") {
+        return original.to_owned();
+    }
     let Some(raw_mutation) = case.get("mutation").and_then(Value::as_object) else {
         return original.to_owned();
     };
@@ -198,11 +203,9 @@ pub(super) fn mutate_rpc_body(mock: &Value, case: &Value) -> String {
     if kind != "rpc-response-set" && kind != "rpc-envelope-set" && kind != "boundary" {
         return original.to_owned();
     }
+    let request: Value = serde_json::from_str(request_body).expect("RPC request JSON");
     let mut body: Value = serde_json::from_str(original).expect("RPC response JSON");
     if kind == "boundary" {
-        let request: Value =
-            serde_json::from_str(mock["request"]["body"].as_str().expect("RPC request body"))
-                .expect("RPC request JSON");
         if request["method"] != "getMultipleAccounts" {
             return original.to_owned();
         }
@@ -219,9 +222,6 @@ pub(super) fn mutate_rpc_body(mock: &Value, case: &Value) -> String {
         }
         return serde_json::to_string(&body).expect("boundary response serializes");
     }
-    let request: Value =
-        serde_json::from_str(mock["request"]["body"].as_str().expect("RPC request body"))
-            .expect("RPC request JSON");
     let method = request["method"].as_str().expect("RPC method");
     let raw_path = raw_mutation["path"].as_str().expect("RPC mutation path");
     let path = if kind == "rpc-envelope-set" {

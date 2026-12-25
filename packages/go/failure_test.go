@@ -3,6 +3,7 @@ package erpc
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -236,6 +237,31 @@ func TestAnAnswerThatDoesNotArriveInFullIsNotMalformed(t *testing.T) {
 			}
 		}
 		_ = response.Body.Close()
+	}
+}
+
+// An answer of 16 MiB and more was cut there, and the rest was not JSON.
+func TestALargeAnswerArrives(t *testing.T) {
+	large := strings.Repeat("a", 16<<20)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct{ ID json.RawMessage }
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":"%s"}`, request.ID, large)
+	}))
+	defer server.Close()
+	node := &RPCEndpointConfig{HTTPURL: server.URL}
+	client, err := NewClient(Config{SolanaRPC: node, PolygonRPC: node})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for name, raw := range map[string]func(context.Context, string, any, any) error{
+		"solana": client.Solana.RPC.Raw, "polygon": client.Polygon.RPC.Raw,
+	} {
+		var result string
+		if err := raw(t.Context(), "aLargeAnswer", nil, &result); err != nil || result != large {
+			t.Errorf("%s: %d bytes, error = %v", name, len(result), err)
+		}
 	}
 }
 

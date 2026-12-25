@@ -173,11 +173,11 @@ module ERPC
       message = "\x80".b + header + encode_shortvec(static_keys.length) + static_keys.map { |address| base58_decode(address) }.join.b + base58_decode(canonical_solana_address(recent_blockhash)) + compiled_bytes + lookup_bytes
       required_signatures = writable_signers.length + readonly_signers.length
       transaction = encode_shortvec(required_signatures) + ("\0".b * (required_signatures * 64)) + message
-      local_invalid! if transaction.bytesize > MAX_SOLANA_TRANSACTION_BYTES
+      refuse!("transaction-too-large") if transaction.bytesize > MAX_SOLANA_TRANSACTION_BYTES
       Base64.strict_encode64(transaction)
     end
 
-    def build_solana_instructions(quote, route, plan, swapper_address, destination_address, minimum_intermediate_amount, cancel_fee, refund_fee, submit_fee, mode, order_nonce, suggested_priority_fee)
+    def build_solana_instructions(quote, route, plan, swapper_address, destination_address, minimum_intermediate_amount, cancel_fee, refund_fee, submit_fee, mode, order_nonce, suggested_priority_fee, wallet = nil)
       order_hash = hash_order(quote, route, swapper_address, destination_address, order_nonce, cancel_fee, refund_fee, mode)
       state_address = find_program_address(["STATE_SOURCE".b, hex_to_bytes(order_hash), write_uint16_le(2)], SOLANA_SWIFT_PROGRAM).first
       state_token = associated_token_address(state_address, route.source_usdc_address, true)
@@ -202,8 +202,9 @@ module ERPC
       swap_index = swap_indexes.first
       setup = remainder.first(swap_index)
       swap = remainder[swap_index]
-      local_invalid! unless remainder[(swap_index + 1)..].to_a.empty?
-      compute + setup.map { |instruction| wrap_in_cpi_proxy(instruction) } + [swap, wrap_in_cpi_proxy(init)]
+      local_invalid! unless remainder[(swap_index + 1)..].to_a.empty? && wallet
+      checks = make_wallet_checks(route, swapper_address, wallet, uint64(quote.fetch("amountIn"), positive: true))
+      compute + setup.map { |instruction| wrap_in_cpi_proxy(instruction) } + [swap, wrap_in_cpi_proxy(init), *checks]
     end
   end
 end

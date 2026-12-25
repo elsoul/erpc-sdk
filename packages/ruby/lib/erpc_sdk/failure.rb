@@ -13,6 +13,8 @@ module ERPC
     BODY_WAIT = 1
     REASON_LIMIT = 300
     CLOSED = [EOFError, Errno::ECONNRESET, Errno::EPIPE].freeze
+    # They say how a connection has ended. A server cannot send them.
+    NEVER_SENT = [1005, 1006, 1015].freeze
     CLOSED_IN_TLS = ->(error) { error.is_a?(OpenSSL::SSL::SSLError) && error.message.include?("unexpected eof") }
 
     module_function
@@ -28,8 +30,7 @@ module ERPC
     # `rpc_key` says that the request had an RPC key of ERPC.
     def http(status, body, headers, redactions, time_left: Float::INFINITY, rpc_key: false)
       text = read(body, [BODY_WAIT, time_left / 2.0].min)
-      reason = Redaction.text(reason_in(text), redactions)
-      reason = reason.sub(/\A\u26A0\uFE0F?/, "").gsub(/(?:[[:space:]]|[[:cntrl:]])+/, " ").strip[0, REASON_LIMIT]
+      reason = clean(reason_in(text), redactions)
       _, retry_after = headers.to_h.find { |name, _| name.to_s.casecmp?("retry-after") }
       retry_after = Array(retry_after).first.to_s
       error = HttpError.new(
@@ -38,6 +39,17 @@ module ERPC
         retry_after: retry_after.match?(/\A[0-9]{1,9}\z/) ? retry_after.to_i : nil
       )
       rpc_key && status.to_i == 401 ? advise_on_key(error) : error
+    end
+
+    # The error of all that ends with a WebSocket connection. `frame` is the last one of the server:
+    # its code, and its reason. Without `redactions` the reason is left out.
+    def closed(frame = "", redactions = nil)
+      message = "ERPC WebSocket connection closed"
+      code = frame.unpack1("n")
+      return TransportError.new(message) if code.nil? || NEVER_SENT.include?(code)
+
+      reason = redactions ? clean(frame.byteslice(2..).force_encoding(Encoding::UTF_8), redactions) : ""
+      TransportError.new(["#{message} with code #{code}", reason].reject(&:empty?).join(": "), close_code: code)
     end
 
     # The same error with a longer text. The REST API takes an account key, and a
@@ -58,6 +70,12 @@ module ERPC
         when OpenSSL::SSL::SSLError then ["tls", "the TLS connection failed"]
         end
       TransportError.new([message, text].compact.join(": "), reason: reason)
+    end
+
+    # What the server says, in one line and without credentials.
+    def clean(text, redactions)
+      text = Redaction.text(text, redactions).sub(/\A\u26A0\uFE0F?/, "")
+      text.gsub(/(?:[[:space:]]|[[:cntrl:]])+/, " ").strip[0, REASON_LIMIT]
     end
 
     def read(body, wait)
@@ -90,7 +108,7 @@ module ERPC
       ""
     end
 
-    private_class_method :read, :reason_in
+    private_class_method :clean, :read, :reason_in
   end
   private_constant :Failure
 end

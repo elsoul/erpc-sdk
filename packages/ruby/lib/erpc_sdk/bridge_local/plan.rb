@@ -13,9 +13,11 @@ module ERPC
         router = normalize_evm_address(raw["swapRouterAddress"])
         source_swap = quote["sourceSwap"]
         local_invalid! unless source_swap.is_a?(Hash) && source_swap["routerAddress"] == router && source_swap["routerKind"] == "provider-selected-evm"
+        # A token as the router could take what the wallet once allowed the forwarder to spend.
+        local_invalid! if [route.source_token_address, route.source_usdc_address].include?(router)
         calldata = raw["swapRouterCalldata"]
-        local_invalid! unless calldata.is_a?(String) && HEX_BYTES.match?(calldata)
-        local_invalid! unless calldata != "0x" && calldata.downcase.start_with?(EVM_SOURCE_SWAP_SELECTOR) && hex_to_bytes(calldata).bytesize <= MAX_ROUTER_CALLDATA_BYTES
+        local_invalid! unless calldata.is_a?(String) && HEX_BYTES.match?(calldata) &&
+          hex_to_bytes(calldata).bytesize.between?(4, MAX_ROUTER_CALLDATA_BYTES)
         return { "kind" => "evm-router", "routerAddress" => router, "calldata" => calldata.downcase, "rawResponseSha256" => "", "rawProviderSourceSwapJson" => "" }
       end
       token_ledger = raw.fetch("tokenLedgerInstruction", :__bridge_missing__)
@@ -38,7 +40,7 @@ module ERPC
       swap = instruction_from_raw(swap_value)
       validate_compute_instructions(compute)
       validate_ata_setup(setup, swapper_address, state_address, route.source_usdc_address)
-      validate_jupiter_instruction(swap, route, quote, state_token_account, swapper_address, minimum_intermediate_amount, raw)
+      validate_jupiter_instruction(swap, route, quote, state_token_account, swapper_address, minimum_intermediate_amount)
       provider_alts = raw["addressLookupTableAddresses"]
       local_invalid! unless provider_alts.is_a?(Array) && provider_alts.length <= MAX_LOOKUP_TABLES && provider_alts.all? { |address| address.is_a?(String) && canonical_solana_address(address) == address }
       priority_fee = raw.fetch("prioritizationFeeLamports", :__bridge_missing__)
@@ -51,16 +53,9 @@ module ERPC
     def context_mapping(value, build:)
       local_invalid! unless value.is_a?(Hash) && value.keys.all? { |key| key.is_a?(String) }
       expected = build ? %w[destinationAddress orderNonce quote sourceSwapPlan swapperAddress] : %w[destinationAddress orderNonce quote swapperAddress]
-      local_invalid! unless value.keys.sort == expected.sort
+      given = build ? value.keys - ["minimumSourceUsdcAmount"] : value.keys
+      local_invalid! unless given.sort == expected.sort
       value
-    end
-
-    def validate_local_expiry(quote, client)
-      deadline = uint64(quote.fetch("deadline"), positive: true)
-      now = client.instance_variable_get(:@clock).call.to_i
-      local_invalid! if now + client.config.minimum_quote_validity_seconds > deadline
-    rescue KeyError, NoMethodError
-      local_invalid!
     end
 
     def prepare_source_swap(client, context, options = nil)
@@ -76,19 +71,14 @@ module ERPC
         destination = normalize_local_address(value.fetch("destinationAddress"), route.destination_chain_id)
         nonce = value.fetch("orderNonce")
         local_invalid! unless nonce.is_a?(String) && NONCE.match?(nonce)
-        validate_destination_minimum_compatibility(quote.fetch("minimumAmountOut"), parsed_quote.root)
         validate_local_expiry(quote, client)
         raw_quote = quote.fetch("rawSignedQuoteJson")
         local_invalid! unless raw_quote.is_a?(String)
         raw_sha = sha256_hex(raw_quote)
         order_hash = hash_order(quote, route, swapper, destination, nonce, parsed_quote.cancel_fee, parsed_quote.refund_fee, parsed_quote.mode)
         binding = quote_binding_hash(route, quote, raw_sha, nonce, swapper, destination)
-      rescue BridgeError
-        raise
-      rescue LocalValidationError, KeyError, TypeError, ArgumentError
-        fail_local(BridgeErrorCode::LOCAL_PLAN_INVALID)
-      rescue StandardError
-        fail_local(BridgeErrorCode::LOCAL_PLAN_INVALID)
+      rescue StandardError => error
+        fail_step(error, BridgeErrorCode::LOCAL_PLAN_INVALID)
       end
 
       source_swap = if route.is_usdc
@@ -139,12 +129,8 @@ module ERPC
                          normalized["rawResponseSha256"] = sha256_hex(text)
                          normalized["rawProviderSourceSwapJson"] = text
                          normalized
-                       rescue BridgeError
-                         raise
-                       rescue LocalValidationError, KeyError, TypeError, ArgumentError
-                         fail_local(BridgeErrorCode::LOCAL_PLAN_INVALID)
-                       rescue StandardError
-                         fail_local(BridgeErrorCode::LOCAL_PLAN_INVALID)
+                       rescue StandardError => error
+                         fail_step(error, BridgeErrorCode::LOCAL_PLAN_INVALID)
                        end
                      end
 

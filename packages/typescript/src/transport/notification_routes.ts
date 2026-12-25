@@ -1,3 +1,4 @@
+import type { ErpcTransportError } from '../errors'
 import { isRecord } from '../shared/values'
 import type { RpcNotification, RpcNotificationListener } from './websocket'
 
@@ -14,7 +15,7 @@ interface Listener extends Numbered {
 interface Route extends Listener {
   /** From the answer on. */
   id?: unknown
-  readonly onEnd: () => void
+  readonly onEnd: (error: ErpcTransportError) => void
 }
 
 /** What arrives while subscriptions wait for their ids, with the newest number of that moment. */
@@ -59,7 +60,7 @@ export class NotificationRoutes {
   #newestAtCleanup = 0
 
   /** With `onEnd`, it is the listener of a subscription, and gets nothing before `route`. */
-  add(listener: RpcNotificationListener, onEnd?: () => void): () => void {
+  add(listener: RpcNotificationListener, onEnd?: Route['onEnd']): () => void {
     const own = { call: listener, number: this.#newest += 1 }
     if (!onEnd) {
       const index = () => this.#all.findIndex(({ call }) => call === listener)
@@ -121,12 +122,12 @@ export class NotificationRoutes {
   }
 
   /** The connection has ended, and its subscriptions with it. */
-  end(): void {
+  end(error: ErpcTransportError): void {
     this.#unowned.clear()
     this.#hasOthers = false
     for (const route of this.#routes.values()) {
       this.#remove(route)
-      route.onEnd()
+      route.onEnd(error)
     }
   }
 

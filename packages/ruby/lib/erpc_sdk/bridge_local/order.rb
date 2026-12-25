@@ -6,6 +6,25 @@ module ERPC
   module MayanSwiftV2BridgeLocal
     module_function
 
+    def now_seconds(client)
+      client.instance_variable_get(:@clock).call.to_i
+    end
+
+    # An order locks the tokens until its deadline, when nobody fills it.
+    def validate_local_expiry(quote, client)
+      left = uint64(quote.fetch("deadline"), positive: true) - now_seconds(client)
+      fail_local(BridgeErrorCode::QUOTE_EXPIRED) if left < client.config.minimum_quote_validity_seconds
+      refuse!("deadline-too-far") if left > MAX_ORDER_SECONDS
+    end
+
+    # A refund takes these fees out of the order. Beside 10 USDC, they may take no larger share of
+    # it than the caller agreed to lose when the order is filled.
+    def check_refund_fees(quote, minimum_intermediate_amount, fees)
+      amount_in = uint64(quote.fetch("amountIn"), positive: true)
+      agreed = [amount_in - uint64(quote.fetch("minimumAmountOut"), positive: true), 0].max
+      refuse!("refund-fees-too-high") if (fees - REFUND_FEE_ALLOWANCE) * amount_in > uint64(minimum_intermediate_amount, positive: true) * agreed
+    end
+
     def parse_source_quote(quote, route)
       raw_text = quote.fetch("rawSignedQuoteJson")
       root, raw = local_json_object(raw_text)
@@ -57,12 +76,17 @@ module ERPC
         numeric = Float(minimum_lexeme)
         local_invalid! unless numeric.finite? && numeric.positive?
       end
-      ParsedSourceQuote.new(
+      parsed = ParsedSourceQuote.new(
         raw: raw, root: root, minimum_intermediate_amount: minimum_intermediate_amount,
         mode: mode, cancel_fee: raw_uint64(raw, "cancelRelayerFee64"),
         refund_fee: raw_uint64(raw, "refundRelayerFee64"), submit_fee: raw_uint64(raw, "submitRelayerFee64"),
         suggested_priority_fee: raw_optional_bounded_integer(raw, "suggestedPriorityFee", 100_000)
       )
+      # The wallet submits its own order, and the Swift program on Solana then allows no fee for it.
+      local_invalid! if route.source_chain_id == MayanSwiftV2BridgeClient::SOLANA_CHAIN_ID && parsed.submit_fee != 0
+      validate_destination_minimum_compatibility(quote.fetch("minimumAmountOut"), root)
+      check_refund_fees(quote, minimum_intermediate_amount, parsed.cancel_fee + parsed.refund_fee)
+      parsed
     rescue KeyError, TypeError, ArgumentError
       local_invalid!
     end
@@ -143,5 +167,7 @@ module ERPC
     def plan_hash(binding, source_swap)
       sha256_hex(stable_json("quoteBindingHash" => binding, "sourceSwap" => source_swap_hash_projection(source_swap)))
     end
+
+    private_class_method :now_seconds, :check_refund_fees
   end
 end

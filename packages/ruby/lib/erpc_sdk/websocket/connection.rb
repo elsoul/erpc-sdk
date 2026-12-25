@@ -4,12 +4,16 @@
 
 module ERPC
   class WebSocketConnection
-    MAX_MESSAGE_SIZE = 16 * 1024 * 1024
-    private_constant :MAX_MESSAGE_SIZE
+    # A server can announce more than it sends, and every read takes the memory for its length first.
+    READ_SIZE = 1024 * 1024
+    private_constant :READ_SIZE
 
-    def initialize(url, timeout)
+    # +redactions+ must not appear in the error of a connection that the server has closed. Without
+    # them, the error has no reason.
+    def initialize(url, timeout, redactions: nil)
       @uri = URI.parse(url)
       @timeout = timeout
+      @redactions = redactions
       @write_mutex = Lock.new
       # What is left of the frames that something has cut off.
       @rest = "".b
@@ -38,7 +42,7 @@ module ERPC
           started = true
           payload << chunk
         when 0x8
-          raise TransportError, "ERPC WebSocket connection closed"
+          raise Failure.closed(chunk, @redactions)
         when 0x9
           write_frame(0xA, chunk)
           next
@@ -47,7 +51,6 @@ module ERPC
         else
           raise TransportError, "ERPC returned an invalid WebSocket frame"
         end
-        raise TransportError, "ERPC WebSocket message is too large" if payload.bytesize > MAX_MESSAGE_SIZE
         return payload.force_encoding(Encoding::UTF_8) if final
       end
     end
@@ -173,7 +176,6 @@ module ERPC
       if opcode >= 0x8 && (!final || length > 125)
         raise TransportError, "ERPC returned an invalid WebSocket control frame"
       end
-      raise TransportError, "ERPC WebSocket message is too large" if length > MAX_MESSAGE_SIZE
 
       payload = read_exact(length)
       [final, opcode, payload]
@@ -235,7 +237,7 @@ module ERPC
       value = +"".b
       while value.bytesize < length
         # Read before waiting: OpenSSL may hold bytes that it has already taken from the socket.
-        chunk = @socket.read_nonblock(length - value.bytesize, exception: false)
+        chunk = @socket.read_nonblock([length - value.bytesize, READ_SIZE].min, exception: false)
         raise EOFError if chunk.nil?
 
         if chunk.is_a?(String)

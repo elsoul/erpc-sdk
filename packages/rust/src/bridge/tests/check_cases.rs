@@ -10,7 +10,6 @@ use tokio::net::TcpListener;
 use super::{
     FIXED_CLOCK,
     cases::bridge_config,
-    fixed_clock,
     server::{read_http_request, write_provider_response},
 };
 use crate::{
@@ -52,6 +51,7 @@ struct Case {
     #[serde(default)]
     untyped: bool,
     expected: String,
+    reason: Option<String>,
     requests: usize,
 }
 
@@ -78,8 +78,10 @@ fn changed_texts(base: &Base, case: &Case) -> HashMap<String, String> {
     texts
 }
 
-/// What the client says to a case, and after how many requests.
-async fn run(base: &Base, case: &Case) -> (&'static str, usize) {
+type Answer<'a> = (&'a str, Option<&'a str>, usize);
+
+/// What the client says to a case, with its reason, and after how many requests.
+async fn run(base: &Base, case: &Case) -> Answer<'static> {
     let texts = changed_texts(base, case);
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
     let url = format!("http://{}", listener.local_addr().expect("address"));
@@ -99,8 +101,10 @@ async fn run(base: &Base, case: &Case) -> (&'static str, usize) {
         result = call(&base.method, &texts, &url) => result,
         () = serve => panic!("the server stopped"),
     };
-    let answer = result.map_or_else(|error| error.code_string(), |()| "success");
-    (answer, requests)
+    match result {
+        Ok(()) => ("success", None, requests),
+        Err(error) => (error.code_string(), error.reason(), requests),
+    }
 }
 
 /// A client whose servers are all at the URL, except for the addresses that a case is about.
@@ -126,7 +130,7 @@ fn client(config: &Value, url: &str) -> BridgeResult<MayanSwiftV2BridgeClient> {
         }
         settings = settings.with_local_build(build);
     }
-    Ok(MayanSwiftV2BridgeClient::new(settings)?.with_clock(fixed_clock))
+    Ok(MayanSwiftV2BridgeClient::new(settings)?.with_clock(FIXED_CLOCK))
 }
 
 fn read<T: DeserializeOwned>(request: Value) -> T {
@@ -158,8 +162,20 @@ async fn call(method: &str, texts: &HashMap<String, String>, url: &str) -> Bridg
             client.prepare_source_swap(request).await.map(drop)
         }
         "buildLocalUnsigned" => {
+            // A method of its own takes the minimum of the caller.
+            let fields = request.as_object_mut().expect("request object");
+            let own_minimum = fields.remove("minimumSourceUsdcAmount");
             let request = read::<MayanSwiftV2LocalBuildRequest>(request);
-            client.build_local_unsigned(request).await.map(drop)
+            match own_minimum.unwrap_or_default() {
+                Value::Null => client.build_local_unsigned(request).await,
+                minimum => {
+                    let minimum = minimum.as_str().expect("minimum");
+                    client
+                        .build_local_unsigned_with_minimum(request, minimum, None)
+                        .await
+                }
+            }
+            .map(drop)
         }
         _ => panic!("no method {method}"),
     }
@@ -172,12 +188,14 @@ async fn every_check_case_gets_the_shared_answer() {
     let mut others = Vec::new();
     for case in fixture.cases.iter().filter(|case| !case.untyped) {
         let base = fixture.bases.iter().find(|base| base.id == case.base);
-        let (answer, requests) = run(base.expect("base"), case).await;
-        if answer != case.expected || requests != case.requests {
-            others.push(format!(
-                "{}: {answer} after {requests} requests, not {} after {}",
-                case.id, case.expected, case.requests
-            ));
+        let answer = run(base.expect("base"), case).await;
+        let expected = (
+            case.expected.as_str(),
+            case.reason.as_deref(),
+            case.requests,
+        );
+        if answer != expected {
+            others.push(format!("{}: {answer:?}, not {expected:?}", case.id));
         }
     }
     assert!(others.is_empty(), "{}", others.join("\n"));

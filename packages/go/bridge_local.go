@@ -14,7 +14,7 @@ import (
 	"strconv"
 )
 
-func localBuildSolanaInstructions(quote MayanSwiftV2Quote, facts bridgeDirection, plan MayanSwiftV2SourceSwapPlan, swapper, destination, minimumIntermediate string, cancelFee, refundFee, submitFee uint64, mode uint8, orderNonce string, raw *bridgeJSONNode) ([]MayanSwiftV2LocalSourceSwapInstruction, error) {
+func localBuildSolanaInstructions(quote MayanSwiftV2Quote, facts bridgeDirection, plan MayanSwiftV2SourceSwapPlan, swapper, destination, minimumIntermediate string, cancelFee, refundFee, submitFee uint64, mode uint8, orderNonce string, raw *bridgeJSONNode, wallet *localSwapWallet) ([]MayanSwiftV2LocalSourceSwapInstruction, error) {
 	state, stateToken, err := localStateAccounts(plan.OrderHash, facts)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func localBuildSolanaInstructions(quote MayanSwiftV2Quote, facts bridgeDirection
 			break
 		}
 	}
-	if swapIndex < 1 || swapIndex != len(remainder)-1 {
+	if swapIndex < 1 || swapIndex != len(remainder)-1 || wallet == nil {
 		return nil, errors.New("source swap")
 	}
 	instructions := append([]MayanSwiftV2LocalSourceSwapInstruction(nil), plan.SourceSwap.Instructions[:computeCount]...)
@@ -72,20 +72,28 @@ func localBuildSolanaInstructions(quote MayanSwiftV2Quote, facts bridgeDirection
 		instructions = append(instructions, localWrapCPIProxy(instruction))
 	}
 	instructions = append(instructions, remainder[swapIndex], localWrapCPIProxy(init))
-	return instructions, nil
+	return append(instructions, wallet.checks(mustLocalUint64(quote.AmountIn))...), nil
 }
 
-func localBuildDependencies(facts bridgeDirection) []string {
-	dependencies := make([]string, 0, len(facts.dependencies)+1)
+// localBuildDependencies says whom a build relies on. withPrice says that it was compared with a
+// price.
+func localBuildDependencies(facts bridgeDirection, withPrice bool) []string {
+	dependencies := make([]string, 0, len(facts.dependencies)+2)
 	for _, dependency := range facts.dependencies {
 		if dependency != "mayan-hosted-transaction-builder" {
 			dependencies = append(dependencies, dependency)
 		}
 	}
+	node, price := "configured-solana-rpc", "pyth-eurc-usd-price"
 	if facts.sourceChainID == bridgeEthereumChainID {
-		dependencies = append(dependencies, "configured-ethereum-rpc")
-	} else {
-		dependencies = append(dependencies, "configured-solana-rpc")
+		node, price = "configured-ethereum-rpc", "chainlink-eur-usd-price"
+	}
+	dependencies = append(dependencies, node)
+	if withPrice {
+		dependencies = append(dependencies, price)
+	}
+	if facts.sourceChainID == bridgeSolanaChainID && facts.asset != "usdc" {
+		dependencies = append(dependencies, "lighthouse-assertions")
 	}
 	return dependencies
 }
@@ -94,25 +102,37 @@ func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuild
 	if runtime == nil || runtime.client == nil {
 		return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
 	}
-	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.get().quoteValidity, runtime.clock)
-	if bridgeCode(err) == BridgeQuoteExpired {
-		return MayanSwiftV2LocalBuild{}, err
-	}
+	quote, facts, parsed, err := localValidateRouteQuote(request.Quote, runtime.client.config.get().quoteValidity, runtime.clock, BridgeLocalBuildInvalid)
 	if err != nil {
-		return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
+		return MayanSwiftV2LocalBuild{}, err
 	}
 	order, err := localReadOrder(MayanSwiftV2LocalContext{Quote: quote, SwapperAddress: request.SwapperAddress, DestinationAddress: request.DestinationAddress, OrderNonce: request.OrderNonce}, facts, parsed, runtime.client.config.get().quoteValidity, runtime.clock, BridgeLocalBuildInvalid)
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, err
 	}
 	swapper, destination, orderNonce := order.context.SwapperAddress, order.context.DestinationAddress, order.context.OrderNonce
+	if request.MinimumSourceUsdcAmount != "" {
+		minimum, err := parsePositiveUint64(request.MinimumSourceUsdcAmount, BridgeLocalBuildInvalid)
+		if err != nil {
+			return MayanSwiftV2LocalBuild{}, err
+		}
+		if mustLocalUint64(parsed.minimumIntermediateAmount) < minimum {
+			return MayanSwiftV2LocalBuild{}, localStepError(localMinimumTooLow, BridgeLocalBuildInvalid)
+		}
+	}
 	validatedPlan, err := localValidatePlan(order, facts, parsed, request.SourceSwapPlan)
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
 	}
-	rpc, err := localFetchSourceRPC(ctx, runtime, facts, validatedPlan)
+	rpc, err := localFetchSourceRPC(ctx, runtime, facts, validatedPlan, mustLocalUint64(quote.AmountIn), request.MinimumSourceUsdcAmount == "")
 	if err != nil {
 		return MayanSwiftV2LocalBuild{}, err
+	}
+	withPrice := rpc.Price != 0
+	if withPrice {
+		if err := localCheckMinimum(quote, parsed.minimumIntermediateAmount, rpc.Price); err != nil {
+			return MayanSwiftV2LocalBuild{}, localStepError(err, BridgeLocalBuildInvalid)
+		}
 	}
 	var transaction MayanSwiftV2UnsignedTransaction
 	if facts.sourceChainID == bridgeEthereumChainID {
@@ -122,13 +142,13 @@ func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuild
 		}
 		transaction = MayanSwiftV2UnsignedTransaction{Kind: "evm-unsigned-transaction", ChainID: bridgeEthereumChainID, From: swapper, To: bridgeEthereumForwarder, Data: data, Value: "0"}
 	} else {
-		instructions, buildErr := localBuildSolanaInstructions(quote, facts, validatedPlan, swapper, destination, parsed.minimumIntermediateAmount, parsed.cancelFee, parsed.refundFee, parsed.submitFee, parsed.mode, orderNonce, parsed.raw)
+		instructions, buildErr := localBuildSolanaInstructions(quote, facts, validatedPlan, swapper, destination, parsed.minimumIntermediateAmount, parsed.cancelFee, parsed.refundFee, parsed.submitFee, parsed.mode, orderNonce, parsed.raw, rpc.Wallet)
 		if buildErr != nil || rpc.RecentBlockhash == "" {
 			return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
 		}
 		encoded, buildErr := localCompileSolanaV0(swapper, rpc.RecentBlockhash, instructions, rpc.LookupTables)
 		if buildErr != nil {
-			return MayanSwiftV2LocalBuild{}, bridgeError(BridgeLocalBuildInvalid)
+			return MayanSwiftV2LocalBuild{}, localStepError(buildErr, BridgeLocalBuildInvalid)
 		}
 		transaction = MayanSwiftV2UnsignedTransaction{Kind: "solana-v0-unsigned-transaction", ChainID: bridgeSolanaChainID, FeePayer: swapper, TransactionBase64: encoded}
 	}
@@ -136,7 +156,7 @@ func localBuildLocalUnsigned(ctx context.Context, request MayanSwiftV2LocalBuild
 		BuildKind: "mayan-swift-v2-local-unsigned", ProviderID: "mayan-swift-v2", CapabilityID: facts.capabilityID,
 		Quote: cloneBridgeQuote(quote), SourceChainID: facts.sourceChainID, DestinationChainID: facts.destinationChainID,
 		SourceSwapPlan: localCloneSourceSwapPlanDTO(validatedPlan), Transaction: transaction, Allowance: bridgeAllowance(facts, swapper, quote.AmountIn),
-		Construction: MayanSwiftV2LocalConstruction{Mode: "local", ReferenceCommit: localMayanReferenceCommit, OrderNonce: orderNonce, OrderHash: order.orderHash, MinimumIntermediateAmount: parsed.minimumIntermediateAmount, EffectiveDependencies: localBuildDependencies(facts), SourceRPCEvidence: rpc.Evidence},
+		Construction: MayanSwiftV2LocalConstruction{Mode: "local", ReferenceCommit: localMayanReferenceCommit, OrderNonce: orderNonce, OrderHash: order.orderHash, MinimumIntermediateAmount: parsed.minimumIntermediateAmount, EffectiveDependencies: localBuildDependencies(facts, withPrice), SourceRPCEvidence: rpc.Evidence},
 		Validation:   MayanSwiftV2LocalBuildValidation{Level: "local-structural", QuoteSignatureLocallyVerified: false, PlanBindingLocallyVerified: true, TransactionBytesLocallyConstructed: true, SettlementLocallyVerified: false},
 	}, nil
 }

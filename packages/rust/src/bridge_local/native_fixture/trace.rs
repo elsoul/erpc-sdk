@@ -19,9 +19,13 @@ pub(super) async fn wait_for_requests(server: &MockServer, expected: usize) -> V
     server.received_requests().await.unwrap_or_default()
 }
 
-pub(super) fn assert_source_trace(requests: &[Request], expected: &Value) {
+pub(super) fn assert_source_trace(case_id: &str, requests: &[Request], expected: &Value) {
     let expected = expected.as_array().expect("source trace array");
-    assert_eq!(requests.len(), expected.len(), "source request count");
+    assert_eq!(
+        requests.len(),
+        expected.len(),
+        "source requests of {case_id}"
+    );
     for (request, expected) in requests.iter().zip(expected) {
         let request_url = request.url.to_string();
         let request_body = String::from_utf8_lossy(&request.body);
@@ -58,9 +62,9 @@ pub(super) fn assert_source_trace(requests: &[Request], expected: &Value) {
     }
 }
 
-pub(super) fn assert_rpc_trace(requests: &[Request], expected: &Value) {
+pub(super) fn assert_rpc_trace(case_id: &str, requests: &[Request], expected: &Value) {
     let expected = expected.as_array().expect("RPC trace array");
-    assert_eq!(requests.len(), expected.len(), "RPC request count");
+    assert_eq!(requests.len(), expected.len(), "RPC requests of {case_id}");
     for (request, expected) in requests.iter().zip(expected) {
         assert_eq!(request.method.as_str(), expected["method"]);
         assert_eq!(request.url.path(), "/");

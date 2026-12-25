@@ -76,14 +76,36 @@ var bridgeErrorMessages = map[BridgeErrorCode]string{
 type BridgeError struct {
 	Code   BridgeErrorCode
 	Status int
+	// Reason says why a local step refused, when the caller can do something about it. It is empty
+	// for every other error. Only BridgeLocalPlanInvalid and BridgeLocalBuildInvalid have one:
+	//
+	//   - "refund-fees-too-high": the quote takes too much out of an order that is refunded. Ask
+	//     for another quote.
+	//   - "deadline-too-far": the quote may lock the tokens for more than a day. Ask for another
+	//     quote.
+	//   - "minimum-too-low": the quote lets the swap of the EURC give too little USDC. Ask for
+	//     another quote.
+	//   - "route-not-supported": the swap uses a program, or an account of the wallet, that the SDK
+	//     does not allow. Prepare again.
+	//   - "insufficient-balance": the wallet holds less EURC than the order takes, or no SOL at all.
+	//   - "wallet-not-supported": the wallet is no plain account, or its EURC or USDC account is
+	//     frozen, or has a delegate or a close authority.
+	//   - "price-unavailable": the SDK found no fresh price. Set MinimumSourceUsdcAmount, or try
+	//     again later.
+	//   - "transaction-too-large": the swap uses more accounts than a transaction can name. Prepare
+	//     again, or ask for a smaller amount.
+	Reason string
 }
 
-// Error returns the fixed message of the code.
+// Error returns the fixed message of the code, and the reason when there is one.
 func (e *BridgeError) Error() string {
 	if e == nil {
 		return "Bridge provider request failed"
 	}
 	if message, ok := bridgeErrorMessages[e.Code]; ok {
+		if e.Reason != "" {
+			return message + ": " + e.Reason
+		}
 		return message
 	}
 	return "Bridge provider request failed"

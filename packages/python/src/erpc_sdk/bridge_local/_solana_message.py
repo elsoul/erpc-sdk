@@ -344,5 +344,5 @@ def _compile_solana_v0(
         message,
     )
     if len(transaction) > MAX_SOLANA_TRANSACTION_BYTES:
-        _local_invalid()
+        _local_invalid("transaction-too-large")
     return base64.b64encode(transaction).decode("ascii")

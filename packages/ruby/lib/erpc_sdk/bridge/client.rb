@@ -107,7 +107,13 @@ module ERPC
 
     alias prepareSourceSwap prepare_source_swap
 
+    # The request can have `minimumSourceUsdcAmount`, the least USDC, in its smallest units, that the
+    # swap of your EURC may give. Without it the SDK compares the quote with a price that it reads
+    # from the source chain. It is refused outside the request, where it would have no effect.
     def build_local_unsigned(request, options = nil, **keyword_options)
+      names = [options, keyword_options].grep(Hash).flat_map(&:keys)
+      misplaced = names.any? { |name| name.to_s.delete("_").casecmp?("minimumSourceUsdcAmount") }
+      fail_bridge(BridgeErrorCode::LOCAL_BUILD_INVALID) if misplaced
       MayanSwiftV2BridgeLocal.build_local_unsigned(self, request, options || keyword_options)
     end
 

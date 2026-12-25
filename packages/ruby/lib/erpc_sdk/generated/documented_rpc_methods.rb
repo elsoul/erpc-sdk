@@ -648,7 +648,7 @@ module ERPC
     end
 
     module Polygon
-      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace, EvmPeer, EvmTxpool
+      include EvmCore, EvmClientVersion, EvmHash, EvmAccount, EvmProof, EvmDebugTrace, EvmPeer, EvmTxpool, EvmTxpoolContent
 
       BATCH_LIMIT = 100
       METHOD_RESULTS = EvmCore::METHOD_RESULTS.merge(
@@ -658,7 +658,8 @@ module ERPC
         EvmProof::METHOD_RESULTS,
         EvmDebugTrace::METHOD_RESULTS,
         EvmPeer::METHOD_RESULTS,
-        EvmTxpool::METHOD_RESULTS
+        EvmTxpool::METHOD_RESULTS,
+        EvmTxpoolContent::METHOD_RESULTS
       ).sort.to_h.freeze
     end
 

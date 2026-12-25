@@ -146,16 +146,15 @@ test("normalized source-token tampering is covered for EURC and USDC without pro
 });
 
 test("local fixture keeps closed rejection descriptors and v2 parity metadata", () => {
-  assert.equal(localFixture.cases.length, 87);
-  assert.equal(localFixture.cases.filter((entry) => entry.expected.kind === "success" && entry.method === "prepareSourceSwap").length, 7);
-  assert.equal(localFixture.cases.filter((entry) => entry.expected.kind === "success" && entry.method === "buildLocalUnsigned").length, 6);
+  assert.equal(localFixture.cases.length, 84);
+  assert.equal(localFixture.cases.filter((entry) => entry.expected.kind === "success" && entry.method === "prepareSourceSwap").length, 9);
+  assert.equal(localFixture.cases.filter((entry) => entry.expected.kind === "success" && entry.method === "buildLocalUnsigned").length, 8);
   assert.ok(localFixture.cases.some((entry) => entry.mutation?.kind === "boundary"));
   assert.ok(localFixture.cases.some((entry) => entry.mutation?.kind === "rpc-envelope-set" && entry.mutation.path === "jsonrpc"));
   const envelopeCases = localFixture.cases.filter((entry) => entry.mutation?.kind === "rpc-envelope-set");
   assert.ok(envelopeCases.every((entry) => entry.rpcMockIds.length === 1 && entry.rpcTrace.length === 1));
   assert.ok(envelopeCases.every((entry) => entry.mutation.path !== "method"));
   assert.ok(envelopeCases.some((entry) => entry.mutation.path === "id" && entry.mutation.value === 999));
-  assert.ok(localFixture.cases.some((entry) => entry.mutation?.path === "swapInstruction.accounts[13].pubkey"));
   assert.ok(localFixture.cases.some((entry) => entry.caseId === "build-usdc-solana-alt-same-slot-active-prefix" && entry.expected.kind === "success"));
   assert.ok(localFixture.cases.some((entry) => entry.caseId === "build-eurc-solana-raydium-same-slot-inactive-index" && entry.expected.code === "BRIDGE_LOCAL_BUILD_INVALID"));
   const unsupportedLocalConfig = clone(localFixture);
@@ -180,6 +179,9 @@ test("local fixture keeps closed rejection descriptors and v2 parity metadata", 
   assert.equal(snapshots.typescript.snapshotVersion, 2);
   assert.equal(typeof snapshots.typescript.localFixtureDigest, "string");
   assert.equal(verifySnapshots(snapshots).status, "ok");
+  const withoutReason = nativeSnapshots();
+  delete withoutReason.go.behavior.buildLocalUnsigned.find((entry) => entry.caseId === "build-solana-final-size-cap").outcome.reason;
+  assert.throws(() => verifySnapshots(withoutReason), /error wording/u);
   const changed = nativeSnapshots();
   changed.typescript.behavior.buildLocalUnsigned[0].rpcTrace.push({
     method: "POST",

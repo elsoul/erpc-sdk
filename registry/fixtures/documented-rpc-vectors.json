@@ -1,6 +1,6 @@
 {
   "generatedBy": "registry/generate-documented-rpc-methods.mjs",
-  "contractDigest": "56be4a8c667181cd3a243faaf10d040594ad572bf5714bf5b1eb276602ca0ee4",
+  "contractDigest": "0e28712e10116857b0a1cffc427580ed92dceecd0b6e4f5907014049a66e6cc1",
   "clients": [
     {
       "clientContractId": "client-arbitrum-rpc",
@@ -411,6 +411,7 @@
         "net_listening",
         "net_peerCount",
         "net_version",
+        "txpool_content",
         "txpool_inspect",
         "txpool_status",
         "web3_clientVersion",
@@ -5664,6 +5665,16 @@
             "python": "net_version",
             "go": "NetVersion",
             "ruby": "net_version"
+          }
+        },
+        {
+          "operation": "txpool_content",
+          "publicNames": {
+            "typescript": "txpool_content",
+            "rust": "txpool_content",
+            "python": "txpool_content",
+            "go": "TxpoolContent",
+            "ruby": "txpool_content"
           }
         },
         {

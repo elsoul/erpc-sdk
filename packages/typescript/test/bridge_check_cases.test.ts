@@ -32,6 +32,7 @@ interface CheckCase {
   }[]
   readonly status?: number
   readonly expected: string
+  readonly reason?: string
   readonly requests: number
 }
 
@@ -52,7 +53,13 @@ const changedTexts = ({ texts }: Base, { caseId, replace }: CheckCase): Record<s
 }
 
 /** What the client says to a case, and after how many requests. */
-const run = async (base: Base, entry: CheckCase): Promise<{ answer: string, requests: number }> => {
+interface Answer {
+  readonly answer: string
+  readonly reason?: string | undefined
+  readonly requests: number
+}
+
+const run = async (base: Base, entry: CheckCase): Promise<Answer> => {
   const texts = changedTexts(base, entry)
   const request = JSON.parse(texts.request!)
   if (texts.signedQuote !== undefined && request.quote !== null) {
@@ -71,7 +78,8 @@ const run = async (base: Base, entry: CheckCase): Promise<{ answer: string, requ
     await method.call(client, request)
     return { answer: 'success', requests }
   } catch (error) {
-    return { answer: error instanceof BridgeError ? error.code : String(error), requests }
+    if (!(error instanceof BridgeError)) return { answer: String(error), requests }
+    return { answer: error.code, reason: error.reason, requests }
   }
 }
 
@@ -81,10 +89,10 @@ it('gives the shared answer to every check case', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(nowSeconds * 1000)
   const others: unknown[] = []
   for (const entry of cases) {
-    const { answer, requests } = await run(bases.find(({ baseId }) => baseId === entry.base)!, entry)
-    if (answer !== entry.expected || requests !== entry.requests) {
-      others.push({ caseId: entry.caseId, answer, requests, expected: [entry.expected, entry.requests] })
-    }
+    const { answer, reason, requests } = await run(bases.find(({ baseId }) => baseId === entry.base)!, entry)
+    const expected = [entry.expected, entry.reason, entry.requests]
+    const actual = [answer, reason, requests]
+    if (actual.join() !== expected.join()) others.push({ caseId: entry.caseId, actual, expected })
   }
   expect(others).toEqual([])
 }, 60_000)

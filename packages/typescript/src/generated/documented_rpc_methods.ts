@@ -888,6 +888,7 @@ export const POLYGON_DOCUMENTED_METHODS = [
   'net_listening',
   'net_peerCount',
   'net_version',
+  'txpool_content',
   'txpool_inspect',
   'txpool_status',
   'web3_clientVersion',

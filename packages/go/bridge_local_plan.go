@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"reflect"
 	"strconv"
-	"strings"
 )
 
 func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirection, root *bridgeJSONNode, stateAddress, stateTokenAccount, swapper, minimumIntermediate string) (MayanSwiftV2LocalSourceSwapPlan, error) {
@@ -32,12 +31,16 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 		if quote.SourceSwap.RouterAddress == nil || *quote.SourceSwap.RouterAddress != router || quote.SourceSwap.RouterKind == nil || *quote.SourceSwap.RouterKind != "provider-selected-evm" {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
+		// A token as the router could take what the wallet once allowed the forwarder to spend.
+		if router == facts.sourceTokenAddress || router == facts.sourceUSDCAddress {
+			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
+		}
 		calldataValue, err := bridgeProviderString(root, "swapRouterCalldata", false)
 		if err != nil {
 			return MayanSwiftV2LocalSourceSwapPlan{}, err
 		}
 		calldata, err := localCanonicalHexBytes(calldataValue)
-		if err != nil || len(calldata) > localMaxRouterCalldataBytes || !strings.HasPrefix(strings.ToLower(calldataValue), localEVMSourceSwapSelector) {
+		if err != nil || len(calldata) < 4 || len(calldata) > localMaxRouterCalldataBytes {
 			return MayanSwiftV2LocalSourceSwapPlan{}, errors.New("source swap")
 		}
 		return MayanSwiftV2LocalSourceSwapPlan{Kind: "evm-router", RouterAddress: router, Calldata: "0x" + hex.EncodeToString(calldata), RawResponseSHA256: "", RawProviderSourceSwapJSON: ""}, nil
@@ -83,7 +86,7 @@ func localValidateSourceSwapEnvelope(quote MayanSwiftV2Quote, facts bridgeDirect
 	if err := localValidateATASetup(setup, swapper, stateAddress, facts.sourceUSDCAddress); err != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, err
 	}
-	if err := localValidateJupiterInstruction(swap, facts, quote, stateTokenAccount, swapper, minimumIntermediate, root); err != nil {
+	if err := localValidateJupiterInstruction(swap, facts, quote, stateTokenAccount, swapper, minimumIntermediate); err != nil {
 		return MayanSwiftV2LocalSourceSwapPlan{}, err
 	}
 	altNode, err := bridgeRequiredNode(root, "addressLookupTableAddresses")
@@ -118,7 +121,7 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 	if runtime == nil || runtime.client == nil {
 		return MayanSwiftV2SourceSwapPlan{}, bridgeError(BridgeLocalPlanInvalid)
 	}
-	quote, facts, parsed, err := localValidateRouteQuote(contextValue.Quote, runtime.client.config.get().quoteValidity, runtime.clock)
+	quote, facts, parsed, err := localValidateRouteQuote(contextValue.Quote, runtime.client.config.get().quoteValidity, runtime.clock, BridgeLocalPlanInvalid)
 	if err != nil {
 		return MayanSwiftV2SourceSwapPlan{}, err
 	}
@@ -199,18 +202,17 @@ func localPrepareSourceSwap(ctx context.Context, runtime *mayanSwiftV2LocalRunti
 	}, nil
 }
 
+// localCloneSourceSwapPlan also gives every empty list one form, so that JSON has the keys of the
+// contract, and two copies can be compared.
 func localCloneSourceSwapPlan(plan MayanSwiftV2LocalSourceSwapPlan) MayanSwiftV2LocalSourceSwapPlan {
 	copyPlan := plan
 	copyPlan.AddressLookupTableAddresses = append([]string(nil), plan.AddressLookupTableAddresses...)
-	if plan.Instructions != nil {
-		copyPlan.Instructions = make([]MayanSwiftV2LocalSourceSwapInstruction, len(plan.Instructions))
-		for index, instruction := range plan.Instructions {
-			copyPlan.Instructions[index] = instruction
-			if instruction.Accounts != nil {
-				copyPlan.Instructions[index].Accounts = make([]MayanSwiftV2LocalSourceSwapInstructionAccount, len(instruction.Accounts))
-				copy(copyPlan.Instructions[index].Accounts, instruction.Accounts)
-			}
-		}
+	if plan.Kind == "solana-jupiter-v6" && len(plan.AddressLookupTableAddresses) == 0 {
+		copyPlan.AddressLookupTableAddresses = []string{}
+	}
+	copyPlan.Instructions = append([]MayanSwiftV2LocalSourceSwapInstruction(nil), plan.Instructions...)
+	for index, instruction := range plan.Instructions {
+		copyPlan.Instructions[index].Accounts = append([]MayanSwiftV2LocalSourceSwapInstructionAccount{}, instruction.Accounts...)
 	}
 	return copyPlan
 }
@@ -255,7 +257,7 @@ func localValidatePlan(order localOrder, facts bridgeDirection, parsed localPars
 		}
 		expected.RawResponseSHA256 = plan.SourceSwap.RawResponseSHA256
 		expected.RawProviderSourceSwapJSON = plan.SourceSwap.RawProviderSourceSwapJSON
-		if !reflect.DeepEqual(expected, plan.SourceSwap) {
+		if !reflect.DeepEqual(localCloneSourceSwapPlan(expected), localCloneSourceSwapPlan(plan.SourceSwap)) {
 			return MayanSwiftV2SourceSwapPlan{}, errors.New("plan")
 		}
 	}

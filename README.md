@@ -235,7 +235,7 @@ Avalanche family.
 | Bitcoin mainnet | `erpc.bitcoin.rpc` | 29 methods, `request`, `raw`, and `batch` |
 | Base mainnet | `erpc.base.rpc` | 47 methods and `.subscriptions`, `request`, `raw`, and `batch` |
 | Arbitrum One mainnet | `erpc.arbitrum.rpc` | 31 methods, `request`, `raw`, and `batch` |
-| Polygon PoS mainnet | `erpc.polygon.rpc` | 35 methods, `request`, `raw`, and `batch` |
+| Polygon PoS mainnet | `erpc.polygon.rpc` | 36 methods, `request`, `raw`, and `batch` |
 | BNB Smart Chain mainnet | `erpc.bsc.rpc` | 38 methods, `request`, `raw`, and `batch` |
 | OP Mainnet | `erpc.optimism.rpc` | 35 methods, `request`, `raw`, and `batch` |
 | Kaia mainnet | `erpc.kaia.rpc` | 56 methods, `request`, `raw`, and `batch` |
@@ -625,10 +625,28 @@ See the
 [local construction contract](registry/bridge-local-spec.md), [local fixture](registry/fixtures/mayan-swift-v2-local-build-cases.json),
 and [reference evidence](registry/evidence/mayan-swift-v2-local-build-2026-09-17.json).
 
-The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
-the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
-directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
-USDC builds worked in both directions.
+For an EURC order, Mayan first swaps the EURC into USDC on the source chain, by a route that
+it chooses. The SDK takes every route whose loss it can bound:
+
+- Exactly `amountIn` leaves your wallet, the USDC goes into the order, and nobody but your
+  wallet signs.
+- The build compares the least USDC of the swap with a price from the source chain:
+  Chainlink on Ethereum, Pyth on Solana. It may be below that price by the slippage of your
+  quote and one percent more. To set the limit yourself, pass `minimumSourceUsdcAmount` to
+  the build, in base units of USDC (6 decimals). No price is read then.
+- A transaction from Solana fails as a whole when your wallet would hold less SOL, EURC, or
+  USDC after it than expected. So build again when you have moved funds in between.
+
+An EURC order from Ethereum must be on chain within about five minutes after
+`prepareSourceSwap`, because its route has a deadline of its own. A local step also refuses
+a quote of any route that could lock your tokens for more than a day, or whose refund would
+take too much out of the order. An EURC order that nobody fills comes back as USDC, not as
+EURC, on the source chain.
+
+When a step refuses and you can do something about it, `error.reason` says why, for example
+`minimum-too-low` or `insufficient-balance`. The
+[contract](registry/bridge-local-spec.md#error-and-boundary-contract) lists all the reasons
+and what helps.
 
 ```ts
 import { createMayanSwiftV2BridgeClient, TOKEN_CHAIN_IDS } from '@elsoul/erpc-sdk'
@@ -1106,13 +1124,22 @@ connect gives the same reasons, and `httpStatus` is the HTTP status when the end
 refused it. In TypeScript, the WebSocket class of Node.js and of browsers hides both, so
 check the key with an HTTP call there.
 
+When a WebSocket connection is lost, the calls that wait for an answer fail with
+`ErpcTransportError`, and a subscription gives your program the same error. From 0.20.0 on, it
+says why, if the server has closed the connection: `closeCode` is the code, and the message has
+the reason, such as `ERPC WebSocket connection closed with code 1008: The API key is no longer
+valid, or no longer allowed from this address or origin`. The code 1008 means that the key, the
+account, or a limit does not allow the connection, so read the reason before you connect again.
+`closeCode` is absent when the connection was cut off.
+
 `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not subclasses of `ErpcError`.
 Only in Ruby do they share a parent class, `ERPC::Error`, with the errors above.
 
-Python and Ruby name the time to wait `retry_after`, in seconds, and the status of a refused
-WebSocket `http_status`. Go has `RetryAfter`, `Reason`, and `Status` on `*erpc.Error`. Rust
-says why a connection failed in the message of `ErpcError::Transport`, and from 0.19.0 on,
-`http_status()` returns the status of this error and of `ErpcError::Http`.
+Python and Ruby name the time to wait `retry_after`, in seconds, the status of a refused
+WebSocket `http_status`, and the code of a closed one `close_code`. Go has `RetryAfter`,
+`Reason`, `Status`, and `CloseCode` on `*erpc.Error`. Rust says why a connection failed in the
+message of `ErpcError::Transport`. From 0.19.0 on, `http_status()` returns the status of this
+error and of `ErpcError::Http`, and from 0.20.0 on, `close_code()` returns the code.
 
 Error URLs redact the API key. Requests are not retried automatically, which
 avoids unexpectedly repeating state-changing calls. In Go, `net/http` itself sends a

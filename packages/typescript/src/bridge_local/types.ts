@@ -1,6 +1,7 @@
 // The public types of the local build, and its constants: addresses, byte
 // patterns, and limits.
 import type { BridgeErrorCode } from '../bridge/errors'
+import { SOLANA_JUPITER_V6 } from '../bridge/request'
 import type {
   MayanSwiftV2BridgeConfig,
   MayanSwiftV2Build,
@@ -74,6 +75,11 @@ export interface MayanSwiftV2SourceSwapPlan {
 
 export interface MayanSwiftV2LocalBuildRequest extends MayanSwiftV2LocalContext {
   readonly sourceSwapPlan: MayanSwiftV2SourceSwapPlan
+  /**
+   * The least USDC, in its smallest units, that the swap of your EURC may give. Without it the
+   * SDK compares the quote with a price that it reads from the source chain.
+   */
+  readonly minimumSourceUsdcAmount?: string
 }
 
 export interface MayanSwiftV2LocalEvmRpcEvidence {
@@ -158,14 +164,37 @@ export const SOLANA_MAINNET_GENESIS_HASH = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc1
 export const SOLANA_MAYAN_LOOKUP_TABLE = 'Ff3yi1meWQQ19VPZMzGg6H8JQQeRudiV7QtVtyzJyoht'
 export const SOLANA_ADDRESS_LOOKUP_TABLE_OWNER = 'AddressLookupTab1e1111111111111111111111111'
 export const SOLANA_ROUTE_V2_DISCRIMINATOR = 'bb64facc31c4af14'
-export const SOLANA_ROUTE_V2_WHIRLPOOL_TAIL = '000001000000110010270001'
-export const SOLANA_ROUTE_V2_RAYDIUM_TAIL = '0000010000001a10270001'
-export const SOLANA_WHIRLPOOL_PROGRAM = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc'
-export const SOLANA_WHIRLPOOL_POOL = 'ArisQNcbjXPJD7RgPRvysatX3xcfHPTbcTkfD8kDoZ9i'
-export const SOLANA_RAYDIUM_CLMM_PROGRAM = 'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK'
-export const SOLANA_RAYDIUM_CLMM_POOL = '2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w'
+/**
+ * The programs that a route may name. A program can call only the programs that its instruction
+ * names, so no exchange of a route can use the wallet's signature anywhere else.
+ */
+export const SOLANA_ROUTE_PROGRAMS: readonly string[] = [
+  SOLANA_TOKEN_PROGRAM,
+  SOLANA_JUPITER_V6,
+  'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', // Orca Whirlpool
+  'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK', // Raydium CLMM
+]
+/** Compares accounts with given values, and writes nothing. Nobody can change this program. */
+export const SOLANA_LIGHTHOUSE_PROGRAM = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'
+/** How much of each account of a route is read. A token account has 165 bytes. */
+export const SOLANA_ACCOUNT_READ_BYTES = 1_024
+/** What an order may take of the wallet's SOL, for the rent of its accounts and the fees. */
+export const SOLANA_LAMPORT_BUDGET = 10_000_000n
+/** Chainlink EUR / USD on Ethereum. A new value comes at least once a day. */
+export const ETHEREUM_EURO_PRICE_FEED = '0xb49f677943bc038e9857d61e7d053caa2c1734c1'
+export const ETHEREUM_PRICE_MAX_AGE_SECONDS = 90_000
+/** Pyth EURC / USD on Solana. A new value comes about every minute. */
+export const SOLANA_EURC_PRICE_ACCOUNT = 'HyBsZY1UiGttbQ3ppBmnFVss9rmDAEvEbtYxdfjNAqBZ'
+export const SOLANA_EURC_PRICE_FEED = '76fa85158bf14ede77087fe3ae472f66213f6ea2f5b411cb2de472794990fa5c'
+export const SOLANA_PYTH_RECEIVER_PROGRAM = 'rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ'
+export const SOLANA_PRICE_MAX_AGE_SECONDS = 3_600
+/** How far below the price the least USDC may be, beside the slippage that the caller chose. */
+export const PRICE_ALLOWANCE_BPS = 100n
+/** How long an order may lock the tokens. The provider's own orders last less than an hour. */
+export const MAX_ORDER_SECONDS = 86_400
+/** What a refund may cost beside the share that the caller already agreed to lose: 10 USDC. */
+export const REFUND_FEE_ALLOWANCE = 10_000_000n
 export const SOLANA_INIT_ORDER_DISCRIMINATOR = '204c290c27a284db'
-export const EVM_SOURCE_SWAP_SELECTOR = '0x3f0bde25'
 export const SOLANA_MAYAN_SOURCE_SWAP_ENDPOINT = 'https://price-api.mayan.finance/v3'
 export const MAYAN_REFERENCE_COMMIT = 'c4c98031aaad9264d17630d7b4de0cb18688cf78'
 export const MAYAN_ORACLE_SDK_VERSION = '15_2_2'

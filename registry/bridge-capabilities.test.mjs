@@ -182,8 +182,8 @@ test("synthetic fixtures cover both directions, provider bodies, exact raw lexem
   assert.ok(expected.behavior.build.length >= 10);
   assert.ok(expected.behavior.status.length >= 5);
   assert.equal(validateLocalFixtures(localFixture), true);
-  assert.equal(localFixture.cases.length, 87);
-  assert.deepEqual(LOCAL_BEHAVIOR_KEYS.map((method) => expected.behavior[method].length), [42, 45]);
+  assert.equal(localFixture.cases.length, 84);
+  assert.deepEqual(LOCAL_BEHAVIOR_KEYS.map((method) => expected.behavior[method].length), [37, 47]);
   assert.ok(localFixture.cases.some((entry) => entry.mutation?.kind === "rpc-envelope-set" && entry.mutation.path === "id"));
   assert.ok(localFixture.cases.some((entry) => entry.caseId === "build-usdc-solana-alt-same-slot-active-prefix" && entry.expected.kind === "success"));
   const quote = fixture.cases.find((entry) => entry.caseId === "quote-eth-sol-synthetic");

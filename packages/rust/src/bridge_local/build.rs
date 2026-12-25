@@ -3,6 +3,7 @@
 use tokio_util::sync::CancellationToken;
 
 use super::{
+    address::local_uint64,
     encoding::{local_error, sha256_hex},
     evidence::fetch_source_rpc,
     evm_order::build_evm_order_call,
@@ -14,6 +15,7 @@ use super::{
     route::{local_destination_minimum_compatibility, local_route, validate_local_raw_quote},
     solana_message::compile_solana_v0,
     solana_message_instructions::build_solana_instructions,
+    swap_bounds::check_minimum,
     types::{
         ETHEREUM_CHAIN_ID, ETHEREUM_FORWARDER, MAYAN_REFERENCE_COMMIT, MayanSwiftV2LocalBuild,
         MayanSwiftV2LocalBuildRequest, MayanSwiftV2LocalBuildValidation,
@@ -22,10 +24,11 @@ use super::{
 };
 use crate::bridge::{
     BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Allowance,
-    MayanSwiftV2BridgeClient, MayanSwiftV2UnsignedTransaction,
+    MayanSwiftV2BridgeClient, MayanSwiftV2UnsignedTransaction, refusal, step_error,
 };
 
-fn local_build_dependencies(facts: &DirectionFacts) -> Vec<String> {
+/// Whom a build relies on. `with_price` says that it was compared with a price.
+fn local_build_dependencies(facts: &DirectionFacts, with_price: bool) -> Vec<String> {
     let mut dependencies = match facts.asset {
         BridgeAsset::Eurc => {
             let mut values = vec![
@@ -52,19 +55,28 @@ fn local_build_dependencies(facts: &DirectionFacts) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect::<Vec<_>>();
-    dependencies.push(if facts.source_chain_id == ETHEREUM_CHAIN_ID {
-        "configured-ethereum-rpc".to_owned()
+    let (source_rpc, price) = if facts.source_chain_id == ETHEREUM_CHAIN_ID {
+        ("configured-ethereum-rpc", "chainlink-eur-usd-price")
     } else {
-        "configured-solana-rpc".to_owned()
-    });
+        ("configured-solana-rpc", "pyth-eurc-usd-price")
+    };
+    dependencies.push(source_rpc.to_owned());
+    if with_price {
+        dependencies.push(price.to_owned());
+    }
+    if facts.asset == BridgeAsset::Eurc && facts.source_chain_id == SOLANA_CHAIN_ID {
+        dependencies.push("lighthouse-assertions".to_owned());
+    }
     dependencies
 }
 
 /// Builds a local unsigned transaction using the supplied source-swap plan
-/// and matching caller-configured source RPC.
+/// and matching caller-configured source RPC. Without a minimum of the caller,
+/// it compares the least USDC of a swap with a price from the source chain.
 pub(crate) async fn build_local_unsigned(
     client: &MayanSwiftV2BridgeClient,
     request: MayanSwiftV2LocalBuildRequest,
+    own_minimum: Option<&str>,
     cancellation: Option<&CancellationToken>,
 ) -> BridgeResult<MayanSwiftV2LocalBuild> {
     let result: BridgeResult<_> = async {
@@ -80,6 +92,12 @@ pub(crate) async fn build_local_unsigned(
         local_destination_minimum_compatibility(&request.quote.minimum_amount_out)
             .map_err(|_| local_error(BridgeErrorCode::LocalBuildInvalid))?;
         local_quote_deadline_check(client, &request.quote)?;
+        let amount = |value: &str| local_uint64(value, true, BridgeErrorCode::LocalBuildInvalid);
+        if let Some(own_minimum) = own_minimum {
+            if amount(&parsed.minimum_intermediate_amount)? < amount(own_minimum)? {
+                return Err(refusal("minimum-too-low"));
+            }
+        }
         let raw_quote_sha256 = sha256_hex(request.quote.raw_signed_quote_json.as_bytes());
         let order_hash = hash_order(
             &request.quote,
@@ -114,9 +132,15 @@ pub(crate) async fn build_local_unsigned(
             client,
             &facts,
             &request.source_swap_plan.source_swap,
+            &swapper_address,
+            amount(&request.quote.amount_in)?,
+            own_minimum.is_none(),
             cancellation,
         )
         .await?;
+        if let Some(price) = rpc.price {
+            check_minimum(&request.quote, &parsed.minimum_intermediate_amount, price)?;
+        }
         let transaction = if facts.source_chain_id == ETHEREUM_CHAIN_ID {
             MayanSwiftV2UnsignedTransaction::Evm(crate::bridge::MayanEvmUnsignedTransaction {
                 kind: "evm-unsigned-transaction".to_owned(),
@@ -147,6 +171,7 @@ pub(crate) async fn build_local_unsigned(
                 &parsed,
                 &order_hash,
                 &request.order_nonce,
+                rpc.wallet,
             )?;
             let recent_blockhash = rpc
                 .recent_blockhash
@@ -192,7 +217,7 @@ pub(crate) async fn build_local_unsigned(
                 order_nonce: request.order_nonce.clone(),
                 order_hash,
                 minimum_intermediate_amount: parsed.minimum_intermediate_amount,
-                effective_dependencies: local_build_dependencies(&facts),
+                effective_dependencies: local_build_dependencies(&facts, rpc.price.is_some()),
                 source_rpc_evidence: rpc.evidence,
             },
             validation: MayanSwiftV2LocalBuildValidation {
@@ -218,6 +243,6 @@ pub(crate) async fn build_local_unsigned(
         {
             Err(error)
         }
-        Err(_) => Err(local_error(BridgeErrorCode::LocalBuildInvalid)),
+        Err(error) => Err(step_error(BridgeErrorCode::LocalBuildInvalid, &error)),
     }
 }

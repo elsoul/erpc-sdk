@@ -267,8 +267,9 @@ erpc_sdk.BitcoinRpcClient.verify_tx_out_proof: def(proof: str) -> BitcoinPending
 erpc_sdk.BitcoinRpcClient: class (slots)
 erpc_sdk.BitcoinRpcClient: subclass of erpc_sdk.bitcoin_transport.BitcoinServiceMethods
 erpc_sdk.BridgeClient -> erpc_sdk.MayanSwiftV2BridgeClient
-erpc_sdk.BridgeError(code: BridgeErrorCode, status: int | None = None)
+erpc_sdk.BridgeError(code: BridgeErrorCode, status: int | None = None, reason: str | None = None)
 erpc_sdk.BridgeError.code: BridgeErrorCode
+erpc_sdk.BridgeError.reason: str | None = None
 erpc_sdk.BridgeError.status: int | None
 erpc_sdk.BridgeError: exception
 erpc_sdk.BridgeError: subclass of BaseException
@@ -608,6 +609,7 @@ erpc_sdk.ErpcTimeoutError: subclass of ErpcError
 erpc_sdk.ErpcTimeoutError: subclass of Exception
 erpc_sdk.ErpcTransportError(...).code = ErpcErrorCode.TRANSPORT
 erpc_sdk.ErpcTransportError(message: str = 'Unable to reach ERPC', *, reason: str | None = None)
+erpc_sdk.ErpcTransportError.close_code: int | None = None
 erpc_sdk.ErpcTransportError.code: ErpcErrorCode
 erpc_sdk.ErpcTransportError.http_status: int | None = None
 erpc_sdk.ErpcTransportError.reason: str | None
@@ -905,6 +907,7 @@ erpc_sdk.MayanSwiftV2LocalBuildConfig['solana_rpc']: object (optional)
 erpc_sdk.MayanSwiftV2LocalBuildConfig['source_swap_endpoint']: str (optional)
 erpc_sdk.MayanSwiftV2LocalBuildRequest: typed dictionary
 erpc_sdk.MayanSwiftV2LocalBuildRequest['destinationAddress']: str (required)
+erpc_sdk.MayanSwiftV2LocalBuildRequest['minimumSourceUsdcAmount']: str | None (optional)
 erpc_sdk.MayanSwiftV2LocalBuildRequest['orderNonce']: str (required)
 erpc_sdk.MayanSwiftV2LocalBuildRequest['quote']: MayanSwiftV2Quote (required)
 erpc_sdk.MayanSwiftV2LocalBuildRequest['sourceSwapPlan']: MayanSwiftV2SourceSwapPlan (required)
@@ -1332,7 +1335,7 @@ erpc_sdk.OptimismRpcClient.trace_transaction: def(hash: str) -> PendingRpcReques
 erpc_sdk.OptimismRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
 erpc_sdk.OptimismRpcClient.web3_sha3: def(data: str) -> PendingRpcRequest[str]
 erpc_sdk.OptimismRpcClient: class (slots)
-erpc_sdk.POLYGON_RPC_METHODS: tuple[str, ...] = ('debug_traceBlockByHash', 'debug_traceBlockByNumber', 'debug_traceCall', 'debug_traceTransaction', 'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance', 'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getBlockReceipts', 'eth_getBlockTransactionCountByHash', 'eth_getBlockTransactionCountByNumber', 'eth_getCode', 'eth_getLogs', 'eth_getProof', 'eth_getStorageAt', 'eth_getTransactionByBlockHashAndIndex', 'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByHash', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'eth_sendRawTransaction', 'eth_syncing', 'net_listening', 'net_peerCount', 'net_version', 'txpool_inspect', 'txpool_status', 'web3_clientVersion', 'web3_sha3')
+erpc_sdk.POLYGON_RPC_METHODS: tuple[str, ...] = ('debug_traceBlockByHash', 'debug_traceBlockByNumber', 'debug_traceCall', 'debug_traceTransaction', 'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance', 'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getBlockReceipts', 'eth_getBlockTransactionCountByHash', 'eth_getBlockTransactionCountByNumber', 'eth_getCode', 'eth_getLogs', 'eth_getProof', 'eth_getStorageAt', 'eth_getTransactionByBlockHashAndIndex', 'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByHash', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'eth_sendRawTransaction', 'eth_syncing', 'net_listening', 'net_peerCount', 'net_version', 'txpool_content', 'txpool_inspect', 'txpool_status', 'web3_clientVersion', 'web3_sha3')
 erpc_sdk.POOLS -> erpc_sdk.pools
 erpc_sdk.POOL_DEFINITIONS: tuple[PoolDefinition, ...]
 erpc_sdk.PendingRpcBatchRequest(transport: HttpJsonRpcTransport, calls: Sequence[erpc_sdk.types.RpcBatchCall])
@@ -1391,6 +1394,7 @@ erpc_sdk.PolygonRpcClient.net_peer_count: def() -> PendingRpcRequest[str]
 erpc_sdk.PolygonRpcClient.net_version: def() -> PendingRpcRequest[str]
 erpc_sdk.PolygonRpcClient.raw: def(method: str, params: erpc_sdk.types.JsonRpcParams | None = None, *, decoder: Callable[[erpc_sdk.types.JsonValue], T] | None = None) -> PendingRpcRequest[T]
 erpc_sdk.PolygonRpcClient.request: def(method: str, params: erpc_sdk.types.JsonRpcParams | None = None, *, decoder: Callable[[erpc_sdk.types.JsonValue], T] | None = None) -> PendingRpcRequest[T]
+erpc_sdk.PolygonRpcClient.txpool_content: def() -> PendingRpcRequest[erpc_sdk.types.JsonValue]
 erpc_sdk.PolygonRpcClient.txpool_inspect: def() -> PendingRpcRequest[erpc_sdk.types.JsonValue]
 erpc_sdk.PolygonRpcClient.txpool_status: def() -> PendingRpcRequest[erpc_sdk.types.JsonValue]
 erpc_sdk.PolygonRpcClient.web3_client_version: def() -> PendingRpcRequest[str]
@@ -3202,6 +3206,7 @@ erpc_sdk.create_erpc_client().polygon.rpc.net_peer_count: method
 erpc_sdk.create_erpc_client().polygon.rpc.net_version: method
 erpc_sdk.create_erpc_client().polygon.rpc.raw: method
 erpc_sdk.create_erpc_client().polygon.rpc.request: method
+erpc_sdk.create_erpc_client().polygon.rpc.txpool_content: method
 erpc_sdk.create_erpc_client().polygon.rpc.txpool_inspect: method
 erpc_sdk.create_erpc_client().polygon.rpc.txpool_status: method
 erpc_sdk.create_erpc_client().polygon.rpc.web3_client_version: method

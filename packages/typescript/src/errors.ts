@@ -238,6 +238,11 @@ export class ErpcTransportError extends ErpcError {
    * not.
    */
   declare readonly httpStatus?: number
+  /**
+   * The code with which the server closed the WebSocket, such as 1008 when it does not allow the
+   * connection any more. The message has the reason that came with it.
+   */
+  declare readonly closeCode?: number
 
   constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason }) {
     super('ERPC_TRANSPORT', message, options)

@@ -104,8 +104,10 @@ func localExactIntermediateAmount(raw string, direct bool, amount string) (strin
 		}
 		return exact.String(), nil
 	}
-	compatibility, err := localBinary64RoundedDecimalUnits(raw)
-	if err != nil || compatibility.Cmp(exact) != 0 {
+	// The provider's own code rounds at the seventh decimal and then cuts it off, which gives one
+	// unit more for 5 % of all numbers. The order asks for the lower of the two.
+	rounded, err := localBinary64RoundedDecimalUnits(raw)
+	if err != nil || rounded.Cmp(exact) != 0 && rounded.Cmp(new(big.Int).Add(exact, big.NewInt(1))) != 0 {
 		return "", errors.New("decimal")
 	}
 	return exact.String(), nil
@@ -142,24 +144,26 @@ func localValidateDestinationMinimumCompatibility(value string) error {
 	return localDecimalUnits(decimal, value)
 }
 
-func localValidateRouteQuote(quote MayanSwiftV2Quote, quoteValidity uint64, clock func() int64) (MayanSwiftV2Quote, bridgeDirection, localParsedQuote, error) {
-	normalized, facts, err := validateNormalizedBridgeQuote(quote, BridgeLocalPlanInvalid)
+// localValidateRouteQuote checks a quote and reads what an order needs from it. It returns code,
+// unless the quote is expired.
+func localValidateRouteQuote(quote MayanSwiftV2Quote, quoteValidity uint64, clock func() int64, code BridgeErrorCode) (MayanSwiftV2Quote, bridgeDirection, localParsedQuote, error) {
+	normalized, facts, err := validateNormalizedBridgeQuote(quote, code)
 	if err != nil {
 		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, err
 	}
 	if err := validateBridgeCapability(facts); err != nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(code)
 	}
 	root, err := parseBridgeJSON(normalized.RawSignedQuoteJSON)
 	if err != nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(code)
 	}
-	if err := checkSignedQuote(root, normalized, facts, quoteValidity, clock, BridgeLocalPlanInvalid); err != nil {
+	if err := checkSignedQuote(root, normalized, facts, quoteValidity, clock, code); err != nil {
 		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, err
 	}
 	parsed, err := localValidateRawQuote(root, normalized, facts)
 	if err != nil {
-		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, bridgeError(BridgeLocalPlanInvalid)
+		return MayanSwiftV2Quote{}, bridgeDirection{}, localParsedQuote{}, localStepError(err, code)
 	}
 	return normalized, facts, parsed, nil
 }

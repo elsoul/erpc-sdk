@@ -11,10 +11,19 @@ from typing import TypeVar
 from weakref import ref
 
 from ._websocket_transport import Notification, WebSocketJsonRpcTransport, _notification_params
+from .errors import ErpcTransportError
 from .transport import _valid_id
 from .types import JsonRpcId, JsonValue
 
 T = TypeVar("T")
+
+
+class _End:
+    """The last item of a subscription. ``error`` makes what the program gets if it was lost."""
+
+    def __init__(self, lost: bool, error: Callable[[], ErpcTransportError]) -> None:
+        self.lost = lost
+        self.error = error
 
 
 class _ById(dict[JsonRpcId, set[T]]):

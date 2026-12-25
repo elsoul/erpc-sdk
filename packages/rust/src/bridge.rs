@@ -41,7 +41,7 @@ pub(crate) use capabilities_direction::{
     BridgeAsset, DirectionFacts, ETHEREUM_CHAIN_ID, SOLANA_CHAIN_ID, SOLANA_SWIFT_PROGRAM,
 };
 pub(crate) use config::{DEFAULT_SOURCE_SWAP_ENDPOINT, normalize_endpoint};
-pub(crate) use errors::{bridge_error, bridge_error_status, interrupted};
+pub(crate) use errors::{bridge_error, bridge_error_status, interrupted, refusal, step_error};
 pub(crate) use http::read_text;
 pub(crate) use provider_quote::ensure_quote_deadline;
 pub(crate) use quote::{

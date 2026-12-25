@@ -16,8 +16,8 @@ from ..bridge._request import UINT64_MAX
 from ._types import MAX_SOLANA_SWAP_DATA_BYTES, _LocalValidationError
 
 
-def _local_invalid() -> NoReturn:
-    raise _LocalValidationError
+def _local_invalid(reason: str | None = None) -> NoReturn:
+    raise _LocalValidationError(reason)
 
 
 def _bytes_to_hex(value: bytes) -> str:

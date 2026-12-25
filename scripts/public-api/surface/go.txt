@@ -445,9 +445,10 @@ erpc.BitcoinRPCMethods var []string
 erpc.BridgeAborted const erpc.BridgeErrorCode = "BRIDGE_ABORTED"
 erpc.BridgeBuildInvalid const erpc.BridgeErrorCode = "BRIDGE_BUILD_INVALID"
 erpc.BridgeClient alias = erpc.MayanSwiftV2BridgeClient
-erpc.BridgeError type struct, comparable, only exported fields {Code, Status}
+erpc.BridgeError type struct, comparable, only exported fields {Code, Status, Reason}
 erpc.BridgeError.Code field erpc.BridgeErrorCode
 erpc.BridgeError.Error method() string on *T
+erpc.BridgeError.Reason field string
 erpc.BridgeError.Status field int
 erpc.BridgeErrorCode type string
 erpc.BridgeErrorMessage func(erpc.BridgeErrorCode) string
@@ -727,7 +728,8 @@ erpc.DexNamespace type string
 erpc.DexNamespaceAvalancheC const erpc.DexNamespace = "avalancheC"
 erpc.DexNamespaceEthereum const erpc.DexNamespace = "ethereum"
 erpc.DexNamespaceSolana const erpc.DexNamespace = "solana"
-erpc.Error type struct, not comparable, only exported fields {Kind, Message, Status, Code, Data, Namespace, Reason, RetryAfter}
+erpc.Error type struct, not comparable, only exported fields {Kind, Message, Status, Code, Data, Namespace, Reason, RetryAfter, CloseCode}
+erpc.Error.CloseCode field int
 erpc.Error.Code field int
 erpc.Error.Data field json.RawMessage
 erpc.Error.Error method() string on *T
@@ -1257,8 +1259,9 @@ erpc.MayanSwiftV2LocalBuildConfig.GoString method() string on T and *T
 erpc.MayanSwiftV2LocalBuildConfig.SolanaRPC field *erpc.RPCEndpointConfig `json:"solanaRpc,omitempty"`
 erpc.MayanSwiftV2LocalBuildConfig.SourceSwapEndpoint field string `json:"sourceSwapEndpoint,omitempty"`
 erpc.MayanSwiftV2LocalBuildConfig.String method() string on T and *T
-erpc.MayanSwiftV2LocalBuildRequest type struct, not comparable, only exported fields {Quote, SwapperAddress, DestinationAddress, OrderNonce, SourceSwapPlan}
+erpc.MayanSwiftV2LocalBuildRequest type struct, not comparable, only exported fields {Quote, SwapperAddress, DestinationAddress, OrderNonce, SourceSwapPlan, MinimumSourceUsdcAmount}
 erpc.MayanSwiftV2LocalBuildRequest.DestinationAddress field string `json:"destinationAddress"`
+erpc.MayanSwiftV2LocalBuildRequest.MinimumSourceUsdcAmount field string `json:"minimumSourceUsdcAmount,omitempty"`
 erpc.MayanSwiftV2LocalBuildRequest.OrderNonce field string `json:"orderNonce"`
 erpc.MayanSwiftV2LocalBuildRequest.Quote field erpc.MayanSwiftV2Quote `json:"quote"`
 erpc.MayanSwiftV2LocalBuildRequest.SourceSwapPlan field erpc.MayanSwiftV2SourceSwapPlan `json:"sourceSwapPlan"`
@@ -1320,7 +1323,7 @@ erpc.MayanSwiftV2LocalSourceSwapInstructionAccount.Pubkey field string `json:"pu
 erpc.MayanSwiftV2LocalSourceSwapNone type struct, comparable, only exported fields {Kind}
 erpc.MayanSwiftV2LocalSourceSwapNone.Kind field string `json:"kind"`
 erpc.MayanSwiftV2LocalSourceSwapPlan type struct, not comparable, only exported fields {Kind, RouterAddress, Calldata, Instructions, AddressLookupTableAddresses, RawResponseSHA256, RawProviderSourceSwapJSON}
-erpc.MayanSwiftV2LocalSourceSwapPlan.AddressLookupTableAddresses field []string `json:"addressLookupTableAddresses,omitempty"`
+erpc.MayanSwiftV2LocalSourceSwapPlan.AddressLookupTableAddresses field []string `json:"addressLookupTableAddresses,omitzero"`
 erpc.MayanSwiftV2LocalSourceSwapPlan.Calldata field string `json:"calldata,omitempty"`
 erpc.MayanSwiftV2LocalSourceSwapPlan.Instructions field []erpc.MayanSwiftV2LocalSourceSwapInstruction `json:"instructions,omitempty"`
 erpc.MayanSwiftV2LocalSourceSwapPlan.Kind field string `json:"kind"`
@@ -1784,6 +1787,7 @@ erpc.PolygonRPCClient.RPCNamespace field *erpc.RPCNamespace, embedded
 erpc.PolygonRPCClient.Raw method(context.Context, string, any, any) error on T and *T
 erpc.PolygonRPCClient.Request method(context.Context, string, any, any) error on T and *T
 erpc.PolygonRPCClient.String method() string on T and *T
+erpc.PolygonRPCClient.TxpoolContent method(context.Context) (json.RawMessage, error) on T and *T
 erpc.PolygonRPCClient.TxpoolInspect method(context.Context) (json.RawMessage, error) on T and *T
 erpc.PolygonRPCClient.TxpoolStatus method(context.Context) (json.RawMessage, error) on T and *T
 erpc.PolygonRPCClient.Web3ClientVersion method(context.Context) (string, error) on T and *T
@@ -1819,6 +1823,7 @@ erpc.PolygonRPCMethods contains "eth_syncing"
 erpc.PolygonRPCMethods contains "net_listening"
 erpc.PolygonRPCMethods contains "net_peerCount"
 erpc.PolygonRPCMethods contains "net_version"
+erpc.PolygonRPCMethods contains "txpool_content"
 erpc.PolygonRPCMethods contains "txpool_inspect"
 erpc.PolygonRPCMethods contains "txpool_status"
 erpc.PolygonRPCMethods contains "web3_clientVersion"

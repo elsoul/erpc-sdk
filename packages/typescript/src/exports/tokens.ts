@@ -97,6 +97,7 @@ export {
   createMayanSwiftV2BridgeClient,
   MayanSwiftV2BridgeClient,
   type BridgeErrorCode,
+  type BridgeErrorReason,
   type BridgeClient,
   type BridgeRequestOptions,
   type MayanEvmUnsignedTransaction,

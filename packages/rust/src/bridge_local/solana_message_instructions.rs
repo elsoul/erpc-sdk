@@ -6,6 +6,7 @@ use super::{
     },
     encoding::{hex_to_bytes, local_error, write_u16_le, write_u64_le},
     order::swift_random,
+    swap_bounds::{WalletRest, make_wallet_checks},
     types::{
         MayanSwiftV2LocalSourceSwapInstruction, MayanSwiftV2LocalSourceSwapInstructionAccount,
         MayanSwiftV2LocalSourceSwapPlan, ParsedLocalQuote, SOLANA_ASSOCIATED_TOKEN_PROGRAM,
@@ -19,7 +20,7 @@ use crate::{
     shared::encoding::encode_base64,
 };
 
-fn account(
+pub(super) fn account(
     pubkey: &str,
     is_signer: bool,
     is_writable: bool,
@@ -31,7 +32,7 @@ fn account(
     }
 }
 
-fn wrap_in_cpi_proxy(
+pub(super) fn wrap_in_cpi_proxy(
     instruction: MayanSwiftV2LocalSourceSwapInstruction,
 ) -> MayanSwiftV2LocalSourceSwapInstruction {
     let mut accounts = Vec::with_capacity(instruction.accounts.len() + 1);
@@ -199,6 +200,7 @@ pub(super) fn build_solana_instructions(
     parsed: &ParsedLocalQuote,
     order_hash: &str,
     order_nonce: &str,
+    wallet: Option<WalletRest>,
 ) -> BridgeResult<Vec<MayanSwiftV2LocalSourceSwapInstruction>> {
     let (state, state_token) = swift_state_accounts(
         order_hash,
@@ -275,5 +277,7 @@ pub(super) fn build_solana_instructions(
     );
     output.push(source[swap_index].clone());
     output.push(wrap_in_cpi_proxy(init));
+    let rest = wallet.ok_or_else(|| local_error(BridgeErrorCode::LocalBuildInvalid))?;
+    output.extend(make_wallet_checks(facts, swapper_address, rest)?);
     Ok(output)
 }

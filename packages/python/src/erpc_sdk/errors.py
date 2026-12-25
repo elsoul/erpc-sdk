@@ -76,10 +76,15 @@ class ErpcTransportError(ErpcError):
 
     `http_status` is the HTTP status of an endpoint that refused a WebSocket, such as 401
     for a wrong key. It is None for every other error.
+
+    `close_code` is the code with which the server closed a WebSocket, such as 1008 when it
+    does not allow the connection any more. The text has the reason that came with it. It is
+    None for every other error.
     """
 
     reason: str | None
     http_status: int | None = None
+    close_code: int | None = None
 
     def __init__(self, message: str = "Unable to reach ERPC", *, reason: str | None = None) -> None:
         self.reason = reason

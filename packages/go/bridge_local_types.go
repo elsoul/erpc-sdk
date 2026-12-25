@@ -22,14 +22,7 @@ const (
 	localSolanaMayanLookupTable       = "Ff3yi1meWQQ19VPZMzGg6H8JQQeRudiV7QtVtyzJyoht"
 	localSolanaLookupTableOwner       = "AddressLookupTab1e1111111111111111111111111"
 	localSolanaRouteV2Discriminator   = "bb64facc31c4af14"
-	localSolanaWhirlpoolTail          = "000001000000110010270001"
-	localSolanaRaydiumTail            = "0000010000001a10270001"
-	localSolanaWhirlpoolProgram       = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
-	localSolanaWhirlpoolPool          = "ArisQNcbjXPJD7RgPRvysatX3xcfHPTbcTkfD8kDoZ9i"
-	localSolanaRaydiumProgram         = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
-	localSolanaRaydiumPool            = "2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w"
 	localSolanaInitOrderDiscriminator = "204c290c27a284db"
-	localEVMSourceSwapSelector        = "0x3f0bde25"
 	localMaxRouterCalldataBytes       = 16 * 1024
 	localMaxSolanaSwapAccounts        = 64
 	localMaxSolanaSwapDataBytes       = 4096
@@ -37,6 +30,37 @@ const (
 	localMaxLookupTableAddresses      = 256
 	localMaxSolanaTransactionBytes    = 1232
 	localMaxLocalResponseBytes        = 1024 * 1024
+
+	// localSolanaLighthouseProgram compares accounts with given values, and writes nothing. Nobody
+	// can change this program.
+	localSolanaLighthouseProgram = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"
+	// localSolanaAccountReadBytes is how much of each account of a route is read. A token account
+	// has 165 bytes.
+	localSolanaAccountReadBytes = 1024
+	// localSolanaLamportBudget is what an order may take of the wallet's SOL, for the rent of its
+	// accounts and the fees.
+	localSolanaLamportBudget = 10_000_000
+
+	// Chainlink EUR / USD on Ethereum. A new value comes at least once a day.
+	localEthereumEuroPriceFeed         = "0xb49f677943bc038e9857d61e7d053caa2c1734c1"
+	localEthereumPriceMaxAgeSeconds    = 90_000
+	localChainlinkLatestRoundDataInput = "0xfeaf968c"
+	// Pyth EURC / USD on Solana. A new value comes about every minute.
+	localSolanaEURCPriceAccount    = "HyBsZY1UiGttbQ3ppBmnFVss9rmDAEvEbtYxdfjNAqBZ"
+	localSolanaEURCPriceFeed       = "76fa85158bf14ede77087fe3ae472f66213f6ea2f5b411cb2de472794990fa5c"
+	localSolanaPriceDiscriminator  = "22f123639d7ef4cd"
+	localSolanaPythReceiverProgram = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ"
+	localSolanaPriceMaxAgeSeconds  = 3_600
+	// localPriceAllowanceBPS is how far below the price the least USDC may be, beside the slippage
+	// that the caller chose.
+	localPriceAllowanceBPS = 100
+
+	// localMaxOrderSeconds is how long an order may lock the tokens. The provider's own orders last
+	// less than an hour.
+	localMaxOrderSeconds = 86_400
+	// localRefundFeeAllowance is what a refund may cost beside the share that the caller already
+	// agreed to lose: 10 USDC.
+	localRefundFeeAllowance = 10_000_000
 )
 
 // MayanSwiftV2LocalBuildConfig configures anonymous source-swap preparation
@@ -91,7 +115,7 @@ type MayanSwiftV2LocalSourceSwapPlan struct {
 	RouterAddress               string                                   `json:"routerAddress,omitempty"`
 	Calldata                    string                                   `json:"calldata,omitempty"`
 	Instructions                []MayanSwiftV2LocalSourceSwapInstruction `json:"instructions,omitempty"`
-	AddressLookupTableAddresses []string                                 `json:"addressLookupTableAddresses,omitempty"`
+	AddressLookupTableAddresses []string                                 `json:"addressLookupTableAddresses,omitzero"`
 	RawResponseSHA256           string                                   `json:"rawResponseSha256,omitempty"`
 	RawProviderSourceSwapJSON   string                                   `json:"rawProviderSourceSwapJson,omitempty"`
 }
@@ -157,6 +181,10 @@ type MayanSwiftV2LocalBuildRequest struct {
 	DestinationAddress string                     `json:"destinationAddress"`
 	OrderNonce         string                     `json:"orderNonce"`
 	SourceSwapPlan     MayanSwiftV2SourceSwapPlan `json:"sourceSwapPlan"`
+	// MinimumSourceUsdcAmount is the least USDC, in its smallest units, that the swap of your EURC
+	// may give. When it is empty, the SDK compares the quote with a price that it reads from the
+	// source chain.
+	MinimumSourceUsdcAmount string `json:"minimumSourceUsdcAmount,omitempty"`
 }
 
 // MayanSwiftV2LocalEVMCodeEvidence is the hash of the code that the source RPC returned for a

@@ -695,8 +695,9 @@ ERPC::BridgeError < ERPC::Error
 ERPC::BridgeError < StandardError
 ERPC::BridgeError class
 ERPC::BridgeError#code
+ERPC::BridgeError#reason
 ERPC::BridgeError#status
-ERPC::BridgeError.new(code, status = nil)
+ERPC::BridgeError.new(code, status = nil, reason = nil)
 ERPC::BridgeErrorCode module
 ERPC::BridgeErrorCode::ABORTED = "BRIDGE_ABORTED"
 ERPC::BridgeErrorCode::ALL includes "BRIDGE_ABORTED"
@@ -2562,7 +2563,7 @@ ERPC::MayanSwiftV2BridgeLocal.binary64_rounded_decimal_units(value)
 ERPC::MayanSwiftV2BridgeLocal.buildLocalUnsigned(client, request, options = nil)
 ERPC::MayanSwiftV2BridgeLocal.build_evm_order_call(quote, route, plan, swapper_address, destination_address, minimum_intermediate_amount, cancel_fee, refund_fee, mode, order_nonce)
 ERPC::MayanSwiftV2BridgeLocal.build_local_unsigned(client, request, options = nil)
-ERPC::MayanSwiftV2BridgeLocal.build_solana_instructions(quote, route, plan, swapper_address, destination_address, minimum_intermediate_amount, cancel_fee, refund_fee, submit_fee, mode, order_nonce, suggested_priority_fee)
+ERPC::MayanSwiftV2BridgeLocal.build_solana_instructions(quote, route, plan, swapper_address, destination_address, minimum_intermediate_amount, cancel_fee, refund_fee, submit_fee, mode, order_nonce, suggested_priority_fee, wallet = nil)
 ERPC::MayanSwiftV2BridgeLocal.canonical_solana_address(value)
 ERPC::MayanSwiftV2BridgeLocal.capability_records
 ERPC::MayanSwiftV2BridgeLocal.check_aborted(client, options)
@@ -2583,7 +2584,7 @@ ERPC::MayanSwiftV2BridgeLocal.endpoint_url(value)
 ERPC::MayanSwiftV2BridgeLocal.exact_intermediate_amount(raw, direct, amount_in)
 ERPC::MayanSwiftV2BridgeLocal.exact_keys?(value, expected)
 ERPC::MayanSwiftV2BridgeLocal.fail_local(code, status = nil)
-ERPC::MayanSwiftV2BridgeLocal.fetch_source_rpc(client, route, plan, options)
+ERPC::MayanSwiftV2BridgeLocal.fetch_source_rpc(client, route, plan, options, amount_in = nil, with_price = false)
 ERPC::MayanSwiftV2BridgeLocal.find_program_address(seeds, program_id)
 ERPC::MayanSwiftV2BridgeLocal.hash_order(quote, route, swapper_address, destination_address, order_nonce, cancel_fee, refund_fee, mode)
 ERPC::MayanSwiftV2BridgeLocal.hex_to_bytes(value)
@@ -2592,7 +2593,7 @@ ERPC::MayanSwiftV2BridgeLocal.is_on_curve_zip215(bytes)
 ERPC::MayanSwiftV2BridgeLocal.js_string(value)
 ERPC::MayanSwiftV2BridgeLocal.keccak_hex(value)
 ERPC::MayanSwiftV2BridgeLocal.local_build_config(client)
-ERPC::MayanSwiftV2BridgeLocal.local_build_dependencies(route)
+ERPC::MayanSwiftV2BridgeLocal.local_build_dependencies(route, with_price = false)
 ERPC::MayanSwiftV2BridgeLocal.local_deadline(timeout)
 ERPC::MayanSwiftV2BridgeLocal.local_invalid!
 ERPC::MayanSwiftV2BridgeLocal.local_json_object(text)
@@ -2643,7 +2644,7 @@ ERPC::MayanSwiftV2BridgeLocal.uint64(value, positive: false)
 ERPC::MayanSwiftV2BridgeLocal.validate_ata_setup(instructions, swapper_address, state_address, source_usdc_address)
 ERPC::MayanSwiftV2BridgeLocal.validate_compute_instructions(instructions)
 ERPC::MayanSwiftV2BridgeLocal.validate_destination_minimum_compatibility(value, root = nil)
-ERPC::MayanSwiftV2BridgeLocal.validate_jupiter_instruction(instruction, route, quote, state_token_account, swapper_address, minimum_intermediate_amount, source_swap_raw)
+ERPC::MayanSwiftV2BridgeLocal.validate_jupiter_instruction(instruction, route, quote, state_token_account, swapper_address, minimum_intermediate_amount, source_swap_raw = nil)
 ERPC::MayanSwiftV2BridgeLocal.validate_local_expiry(quote, client)
 ERPC::MayanSwiftV2BridgeLocal.validate_local_route(quote, client)
 ERPC::MayanSwiftV2BridgeLocal.validate_plan(request, route, parsed_quote, plan, raw_quote_sha256, order_hash, binding, swapper_address, destination_address, build_code)
@@ -2866,9 +2867,13 @@ ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#evidence
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#evidence=(value)
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#lookup_tables
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#lookup_tables=(value)
+ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#price
+ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#price=(value)
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#recent_blockhash
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#recent_blockhash=(value)
-ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult.members = [:evidence, :lookup_tables, :recent_blockhash]
+ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#wallet
+ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult#wallet=(value)
+ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult.members = [:evidence, :lookup_tables, :recent_blockhash, :price, :wallet]
 ERPC::MayanSwiftV2BridgeLocal::SourceRpcResult.new takes the members by name
 ERPC::MayanSwiftV2BridgeLocal::UINT64: Regexp
 ERPC::MayanSwiftV2BridgeLocal::UINT64_MAX = 18446744073709551615
@@ -3385,6 +3390,7 @@ ERPC::POLYGON_RPC_METHODS includes "eth_syncing"
 ERPC::POLYGON_RPC_METHODS includes "net_listening"
 ERPC::POLYGON_RPC_METHODS includes "net_peerCount"
 ERPC::POLYGON_RPC_METHODS includes "net_version"
+ERPC::POLYGON_RPC_METHODS includes "txpool_content"
 ERPC::POLYGON_RPC_METHODS includes "txpool_inspect"
 ERPC::POLYGON_RPC_METHODS includes "txpool_status"
 ERPC::POLYGON_RPC_METHODS includes "web3_clientVersion"
@@ -3444,6 +3450,7 @@ ERPC::PolygonRpc#net_peer_count
 ERPC::PolygonRpc#net_version
 ERPC::PolygonRpc#raw(method, params = nil, decoder: nil)
 ERPC::PolygonRpc#request(method, params = nil, decoder: nil)
+ERPC::PolygonRpc#txpool_content
 ERPC::PolygonRpc#txpool_inspect
 ERPC::PolygonRpc#txpool_status
 ERPC::PolygonRpc#web3_client_version
@@ -3482,6 +3489,7 @@ ERPC::PolygonRpc::METHOD_RESULTS["eth_syncing"] = :json
 ERPC::PolygonRpc::METHOD_RESULTS["net_listening"] = :boolean
 ERPC::PolygonRpc::METHOD_RESULTS["net_peerCount"] = :hex
 ERPC::PolygonRpc::METHOD_RESULTS["net_version"] = :string
+ERPC::PolygonRpc::METHOD_RESULTS["txpool_content"] = :json
 ERPC::PolygonRpc::METHOD_RESULTS["txpool_inspect"] = :json
 ERPC::PolygonRpc::METHOD_RESULTS["txpool_status"] = :json
 ERPC::PolygonRpc::METHOD_RESULTS["web3_clientVersion"] = :string
@@ -4958,6 +4966,7 @@ ERPC::TimeoutError < ERPC::Error
 ERPC::TimeoutError < ERPC::TransportError
 ERPC::TimeoutError < StandardError
 ERPC::TimeoutError class
+ERPC::TimeoutError#close_code
 ERPC::TimeoutError#http_status
 ERPC::TimeoutError#reason
 ERPC::TimeoutError#reason is nil for Net::OpenTimeout: "ERPC request timed out after 30.0 seconds"
@@ -5098,6 +5107,7 @@ ERPC::Tokens::Solana: Hash
 ERPC::TransportError < ERPC::Error
 ERPC::TransportError < StandardError
 ERPC::TransportError class
+ERPC::TransportError#close_code
 ERPC::TransportError#http_status
 ERPC::TransportError#reason
 ERPC::TransportError#reason is "closed" for EOFError: "Unable to reach ERPC: the connection was closed before the answer was complete"
@@ -5114,7 +5124,7 @@ ERPC::TransportError#reason is nil for Net::HTTPBadResponse: "Unable to reach ER
 ERPC::TransportError#reason is nil for Net::HTTPHeaderSyntaxError: "Unable to reach ERPC"
 ERPC::TransportError#reason is nil for Net::ProtocolError: "Unable to reach ERPC"
 ERPC::TransportError#reason is nil for Zlib::Error: "Unable to reach ERPC"
-ERPC::TransportError.new(message = nil, http_status: nil, reason: nil)
+ERPC::TransportError.new(message = nil, close_code: nil, http_status: nil, reason: nil)
 ERPC::Tron module
 ERPC::Tron.create_client(transport, http_transport = nil)
 ERPC::TronClient class
@@ -5248,7 +5258,7 @@ ERPC::WebSocketConnection#close
 ERPC::WebSocketConnection#inspect
 ERPC::WebSocketConnection#read_message
 ERPC::WebSocketConnection#write_text(text)
-ERPC::WebSocketConnection.new(url, timeout)
+ERPC::WebSocketConnection.new(url, timeout, redactions: nil)
 ERPC::WebSocketJsonRpcTransport class
 ERPC::WebSocketJsonRpcTransport#close
 ERPC::WebSocketJsonRpcTransport#endpoint

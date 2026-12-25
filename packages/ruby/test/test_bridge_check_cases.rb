@@ -15,7 +15,7 @@ class BridgeCheckCasesTest < Minitest::Test
     now, bases, cases = JSON.parse(File.read(FIXTURE)).values_at("nowSeconds", "bases", "cases")
     bases = bases.to_h { |base| [base.fetch("baseId"), base] }
     others = cases.filter_map do |entry|
-      expected = entry.values_at("expected", "requests")
+      expected = entry.values_at("expected", "reason", "requests")
       actual = run_case(bases.fetch(entry.fetch("base")), entry, now)
       "#{entry.fetch("caseId")}: #{actual.inspect}, not #{expected.inspect}" unless actual == expected
     end
@@ -24,7 +24,7 @@ class BridgeCheckCasesTest < Minitest::Test
 
   private
 
-  # What the client says to a case, and after how many requests.
+  # What the client says to a case, why, and after how many requests.
   def run_case(base, entry, now)
     texts = changed_texts(base, entry)
     adapter = FakeHttpAdapter.new do
@@ -32,7 +32,8 @@ class BridgeCheckCasesTest < Minitest::Test
       status = count == entry.fetch("requests") ? entry.fetch("status", 200) : 200
       ERPC::HttpResponse.new(status: status, body: texts.fetch(base.fetch("answers").fetch(count - 1)))
     end
-    [answer(METHODS.fetch(base.fetch("method")), texts, adapter, now), adapter.requests.length]
+    answer, reason = answer(METHODS.fetch(base.fetch("method")), texts, adapter, now)
+    [answer, reason, adapter.requests.length]
   end
 
   def answer(method, texts, adapter, now)
@@ -43,7 +44,7 @@ class BridgeCheckCasesTest < Minitest::Test
     client.public_send(method, request)
     "success"
   rescue ERPC::BridgeError => error
-    error.code
+    [error.code, error.reason]
   rescue StandardError => error
     error.inspect
   end

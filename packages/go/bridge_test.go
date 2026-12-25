@@ -261,10 +261,9 @@ func goBridgeErrorOutcome(err error) map[string]any {
 	if !errors.As(err, &bridgeErr) || bridgeErr == nil {
 		return map[string]any{"kind": "transport-error", "sourcePreserved": true}
 	}
-	result := map[string]any{
-		"kind":    "sdk-error",
-		"code":    string(bridgeErr.Code),
-		"message": bridgeErr.Error(),
+	result := map[string]any{"kind": "sdk-error", "code": string(bridgeErr.Code), "message": bridgeErr.Error()}
+	if bridgeErr.Reason != "" {
+		result["reason"] = bridgeErr.Reason
 	}
 	if bridgeErr.Status != 0 {
 		result["status"] = bridgeErr.Status

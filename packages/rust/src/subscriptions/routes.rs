@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{
     SubscriptionId,
+    closing::Why,
     early::Early,
     inbox::{End, Inbox, Notification},
 };
@@ -45,6 +46,8 @@ pub(super) struct Routes {
     /// What the program has given up and the server may still have, with the method that ends it.
     given_up: HashMap<SubscriptionId, String>,
     early: Early,
+    /// Why the server has closed the connection.
+    pub(super) why: Why,
 }
 
 impl Routes {
@@ -195,11 +198,16 @@ impl Routes {
             && self.early.is_empty()
     }
 
-    /// Ends every subscription.
-    pub(super) fn end(&mut self, end: End) {
+    /// Ends every subscription, because the program has closed the connection or it was lost.
+    pub(super) fn end(&mut self, is_closed: bool) {
+        let end = if is_closed {
+            End::Finished
+        } else {
+            End::Lost(self.why.clone())
+        };
         let all = self.subscriptions.drain().flat_map(|(_, equal)| equal);
         all.filter_map(|inbox| inbox.upgrade())
-            .for_each(|inbox| inbox.end(end));
+            .for_each(|inbox| inbox.end(end.clone()));
     }
 }
 

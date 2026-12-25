@@ -6,7 +6,8 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Generic, Literal, TypeVar
 
-from ._subscription_routes import _ById, _Routes, _shared_routes
+from ._failure import connection_closed
+from ._subscription_routes import _ById, _End, _Routes, _shared_routes
 from ._websocket_transport import (
     EndListener,
     Notification,
@@ -34,13 +35,6 @@ from .types import RequestOptions as RequestOptions
 SubscriptionId = int | str
 SubscriptionListener = Callable[[JsonValue], object]
 TId = TypeVar("TId", int, str)
-
-
-class _End:
-    """The last item of a subscription."""
-
-    def __init__(self, lost: bool) -> None:
-        self.lost = lost
 
 
 class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
@@ -73,7 +67,7 @@ class RpcSubscription(Generic[TId], AsyncIterator[JsonValue]):
             return item
         self._queue.put_nowait(item)
         if item.lost:
-            raise ErpcTransportError("ERPC WebSocket connection closed")
+            raise item.error()
         raise StopAsyncIteration
 
     async def unsubscribe(self) -> bool:
@@ -156,23 +150,26 @@ class _SubscriptionsBase:
                 queue.put_nowait(held_end)
             delivered = True
 
-        def end(lost: bool) -> None:
+        def end(lost: bool, error: Callable[[], ErpcTransportError] = connection_closed) -> None:
             nonlocal ended
             remove()
             if ended is not None:
                 # It counts as lost only if nothing else has ended it.
                 ended.lost = ended.lost and lost
                 return
-            ended = _End(lost)
+            ended = _End(lost, error)
             if held is None:
                 queue.put_nowait(ended)
+
+        def connection_ended(lost: bool) -> None:
+            end(lost, getattr(self._transport, "_loss", connection_closed))
 
         routes = self._routes or _Routes(self._transport)
         call = routes.add_call()
         removers: list[Callable[[], None]] = []
         # A transport of your own may not have this method.
         if on_end := getattr(self._transport, "on_end", None):
-            removers.append(on_end(end))
+            removers.append(on_end(connection_ended))
 
         def remove() -> None:
             for remover in removers:
@@ -195,7 +192,7 @@ class _SubscriptionsBase:
             if ended is not None and wanted:
                 # An earlier connection ended while this call waited for one.
                 ended = None
-                removers.append(self._transport.on_end(end))
+                removers.append(self._transport.on_end(connection_ended))
             started(result)
 
         start = _SubscriptionCall(params, arrived)

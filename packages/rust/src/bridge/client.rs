@@ -32,7 +32,7 @@ use crate::config::endpoint_with_path;
 pub struct MayanSwiftV2BridgeClient {
     pub(super) config: Arc<NormalizedBridgeConfig>,
     #[cfg(test)]
-    clock: Option<fn() -> u64>,
+    clock: Option<u64>,
 }
 
 impl MayanSwiftV2BridgeClient {
@@ -228,7 +228,7 @@ impl MayanSwiftV2BridgeClient {
         &self,
         request: crate::bridge_local::MayanSwiftV2LocalBuildRequest,
     ) -> BridgeResult<crate::bridge_local::MayanSwiftV2LocalBuild> {
-        crate::bridge_local::build_local_unsigned(self, request, None).await
+        crate::bridge_local::build_local_unsigned(self, request, None, None).await
     }
 
     /// Builds a local unsigned transaction with optional cancellation.
@@ -237,7 +237,26 @@ impl MayanSwiftV2BridgeClient {
         request: crate::bridge_local::MayanSwiftV2LocalBuildRequest,
         cancellation: Option<&CancellationToken>,
     ) -> BridgeResult<crate::bridge_local::MayanSwiftV2LocalBuild> {
-        crate::bridge_local::build_local_unsigned(self, request, cancellation).await
+        crate::bridge_local::build_local_unsigned(self, request, None, cancellation).await
+    }
+
+    /// Builds a local unsigned transaction that swaps the EURC for no less USDC than you say.
+    ///
+    /// The other two methods compare the least USDC of the swap with a price that they read from
+    /// the source chain. Use this one when you have a price of your own, or when they refuse with
+    /// the reason `price-unavailable`. It then judges the quote by your minimum alone.
+    ///
+    /// `minimum_source_usdc_amount` is in the smallest units of USDC, such as `"114000000"` for
+    /// 114 USDC. A quote whose least USDC is below it is refused with the reason
+    /// `minimum-too-low`. For an order in USDC, the least USDC is what the order takes.
+    pub async fn build_local_unsigned_with_minimum(
+        &self,
+        request: crate::bridge_local::MayanSwiftV2LocalBuildRequest,
+        minimum_source_usdc_amount: &str,
+        cancellation: Option<&CancellationToken>,
+    ) -> BridgeResult<crate::bridge_local::MayanSwiftV2LocalBuild> {
+        let own_minimum = Some(minimum_source_usdc_amount);
+        crate::bridge_local::build_local_unsigned(self, request, own_minimum, cancellation).await
     }
 
     /// Closes no external resources; this client owns no caller HTTP client.
@@ -253,7 +272,7 @@ impl MayanSwiftV2BridgeClient {
 
     #[cfg(test)]
     #[allow(dead_code)]
-    pub(crate) fn with_clock(mut self, clock: fn() -> u64) -> Self {
+    pub(crate) fn with_clock(mut self, clock: u64) -> Self {
         self.clock = Some(clock);
         self
     }
@@ -261,7 +280,7 @@ impl MayanSwiftV2BridgeClient {
     #[cfg(test)]
     pub(crate) fn now_seconds(&self) -> BridgeResult<u64> {
         if let Some(clock) = self.clock {
-            return Ok(clock());
+            return Ok(clock);
         }
         current_wall_clock()
     }

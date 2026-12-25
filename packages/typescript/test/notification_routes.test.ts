@@ -1,6 +1,7 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
+import { connectionClosed } from '../src/transport/failure'
 import { NotificationRoutes } from '../src/transport/notification_routes'
 
 const notification = (subscription: unknown, result: unknown) => (
@@ -129,7 +130,7 @@ it.each([
   first.answer(7)
   expect(first.unsubscribe).toHaveBeenCalledTimes(count)
   // The next connection has none of them.
-  routes.end()
+  routes.end(connectionClosed())
   next.answer(7)
   expect(next.unsubscribe).toHaveBeenCalledTimes(1)
 })
@@ -141,7 +142,7 @@ it('sends nothing for a listener that it has never had, or for the id of an ende
   const late = giveUp(routes)
   add('waits')
   late.answer(8)
-  routes.end()
+  routes.end(connectionClosed())
   expect([unsubscribe, late.unsubscribe].map(({ mock }) => mock.calls)).toEqual([[], []])
 })
 

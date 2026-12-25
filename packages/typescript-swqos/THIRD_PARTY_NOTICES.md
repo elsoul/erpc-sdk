@@ -168,7 +168,7 @@ the licence they are used under.
 | [`tinyvec_macros`](https://crates.io/crates/tinyvec_macros/0.1.1) | 0.1.1 | MIT OR Apache-2.0 OR Zlib | 2020 Soveu |
 | [`tokio`](https://crates.io/crates/tokio/1.54.1) | 1.54.1 | MIT | Tokio Contributors |
 | [`tokio-rustls`](https://crates.io/crates/tokio-rustls/0.26.4) | 0.26.4 | MIT OR Apache-2.0 | 2017 quininer kel |
-| [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.26.2) | 0.26.2 | MIT | 2017 Daniel Abramov; 2017 Alexey Galakhov |
+| [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.27.0) | 0.27.0 | MIT | 2017 Daniel Abramov; 2017 Alexey Galakhov |
 | [`tokio-util`](https://crates.io/crates/tokio-util/0.7.14) | 0.7.14 | MIT | Tokio Contributors |
 | [`tower`](https://crates.io/crates/tower/0.5.3) | 0.5.3 | MIT | 2019 Tower Contributors |
 | [`tower-layer`](https://crates.io/crates/tower-layer/0.3.3) | 0.3.3 | MIT | 2019 Tower Contributors |
@@ -176,7 +176,7 @@ the licence they are used under.
 | [`tracing`](https://crates.io/crates/tracing/0.1.44) | 0.1.44 | MIT | 2019 Tokio Contributors |
 | [`tracing-core`](https://crates.io/crates/tracing-core/0.1.36) | 0.1.36 | MIT | 2019 Tokio Contributors |
 | [`try-lock`](https://crates.io/crates/try-lock/0.2.5) | 0.2.5 | MIT | 2018-2023 Sean McArthur; 2016 Alex Crichton |
-| [`tungstenite`](https://crates.io/crates/tungstenite/0.26.2) | 0.26.2 | MIT OR Apache-2.0 | 2017 Alexey Galakhov; 2016 Jason Housley |
+| [`tungstenite`](https://crates.io/crates/tungstenite/0.27.0) | 0.27.0 | MIT OR Apache-2.0 | 2017 Alexey Galakhov; 2016 Jason Housley |
 | [`typenum`](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 | 2014 Paho Lurie-Gregg |
 | [`url`](https://crates.io/crates/url/2.5.9) | 2.5.9 | MIT OR Apache-2.0 | 2013-2025 The rust-url developers |
 | [`utf-8`](https://crates.io/crates/utf-8/0.7.6) | 0.7.6 | MIT OR Apache-2.0 | authors: Simon Sapin |

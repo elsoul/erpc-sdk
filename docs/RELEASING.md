@@ -199,11 +199,12 @@ the plan.
 - **The last job refuses the files of the draft GitHub Release**, with `existing public
   receipt differs from the original manifest`, `existing public receipt differs from
   authenticated checkpoint`, `existing dynamic proof assets require an authenticated
-  original manifest or checkpoint`, or, when `npm-proof.json` is empty, `Unexpected end of
-  JSON input`. An earlier run stopped while it uploaded them. First delete each file that
-  is empty because its upload was cut. Then delete `release-set-proof-manifest.json` from
-  the draft and, if `npm-proof.json` is not there, the other `*-proof.json` files.
-  Dispatch a new publish run, which uploads what is missing.
+  original manifest or checkpoint`, or, when `npm-proof.json` or the manifest is empty,
+  `Unexpected end of JSON input` or `Release-set supplied manifest JSON is invalid`. An
+  earlier run stopped while it uploaded them. First delete each file that is empty because
+  its upload was cut. Then delete `release-set-proof-manifest.json` from the draft and, if
+  `npm-proof.json` is not there, the other `*-proof.json` files. Dispatch a new publish run,
+  which uploads what is missing.
 - **A registry refuses the credential.** Repair the trusted publisher or the environment,
   then dispatch a new run.
 - **The published source is wrong.** Publish a new patch version. A version on a registry
@@ -311,17 +312,17 @@ approval.
 The publish job then fetches the version document, downloads the tarball
 anonymously, reads the dist-tags and runs `npm audit signatures
 --include-attestations` on an install of the version. It waits up to 10
-minutes in all for the version document and for `npm install` to find the
-version: npm can take several minutes to serve a new version, and the two do
-not appear together. If this step fails after the publish step passed, the
-version is out. While main is still at that commit, run the workflow again with
-the same inputs: it skips the upload and repeats the read-back. The read-back
-requires the canonical tarball URL, the approved SHA-256, matching `dist.integrity`, the
-dist-tag on the version, `latest` unmoved by a `next` publish, and SLSA
-provenance naming the tarball, this workflow on main and the commit. The
-result is the `erpc-sdk-swqos-npm-publication-proof-<run>-<attempt>`
-artifact. A person then installs the version in an empty directory and runs
-the package quickstart once.
+minutes in all for the version document, for `npm install` to find the
+version, and for the provenance: npm can take several minutes to serve a new
+version, and the three do not appear together. If this step fails after the
+publish step passed, the version is out. While main is still at that commit,
+run the workflow again with the same inputs: it skips the upload and repeats
+the read-back. The read-back requires the canonical tarball URL, the approved
+SHA-256, matching `dist.integrity`, the dist-tag on the version, `latest`
+unmoved by a `next` publish, and SLSA provenance naming the tarball, this
+workflow on main and the commit. The result is the
+`erpc-sdk-swqos-npm-publication-proof-<run>-<attempt>` artifact. A person then
+installs the version in an empty directory and runs the package quickstart once.
 
 ### Taking a version back
 

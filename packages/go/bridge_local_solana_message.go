@@ -227,7 +227,7 @@ func localCompileSolanaV0(payer, recentBlockhash string, instructions []MayanSwi
 	}
 	transaction := localConcat(signaturePrefix, make([]byte, signatureCount*64), message)
 	if len(transaction) > localMaxSolanaTransactionBytes {
-		return "", errors.New("transaction size")
+		return "", localTransactionTooLarge
 	}
 	return base64.StdEncoding.EncodeToString(transaction), nil
 }

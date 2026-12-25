@@ -88,13 +88,29 @@ module ERPC
     BridgeErrorCode::LOCAL_BUILD_INVALID => "Bridge local unsigned build is invalid"
   }.freeze
 
-  class BridgeError < Error
-    attr_reader :code, :status
+  # Why a local build was refused, when the caller can do something about it.
+  BRIDGE_ERROR_REASONS = [
+    "refund-fees-too-high", # A refund takes too much out of the order. Ask for another quote.
+    "deadline-too-far", # The quote may lock the tokens for more than a day. Ask for another quote.
+    "minimum-too-low", # The swap of the EURC may give too little USDC. Ask for another quote.
+    "route-not-supported", # The swap uses a program, or an account of the wallet, that the SDK does not allow. Prepare again.
+    "insufficient-balance", # The wallet holds less EURC than the order takes, or no SOL at all.
+    "wallet-not-supported", # The wallet is no plain account, or its EURC or USDC account is frozen, or has a delegate or a close authority.
+    "price-unavailable", # There is no fresh price. Pass `minimumSourceUsdcAmount`, or try again later.
+    "transaction-too-large" # The swap uses more accounts than a transaction can name. Prepare again, or ask for a smaller amount.
+  ].freeze
+  private_constant :BRIDGE_ERROR_REASONS
 
-    def initialize(code, status = nil)
+  # `reason` says why a local build was refused, such as "price-unavailable", when the caller can
+  # do something about it, and is otherwise nil. The message then ends with it.
+  class BridgeError < Error
+    attr_reader :code, :status, :reason
+
+    def initialize(code, status = nil, reason = nil)
       @code = code.to_s.freeze
       @status = status
-      super(BRIDGE_ERROR_MESSAGES.fetch(@code, "Bridge provider request failed"))
+      @reason = reason&.to_s&.freeze
+      super([BRIDGE_ERROR_MESSAGES.fetch(@code, "Bridge provider request failed"), @reason].compact.join(": ").freeze)
     end
   end
 
@@ -118,6 +134,13 @@ module ERPC
     rescue StandardError
       nil
     end
-    raise BridgeError.new(code, status), cause: nil
+    reason = begin
+      candidate = error.reason
+      local = [BridgeErrorCode::LOCAL_PLAN_INVALID, BridgeErrorCode::LOCAL_BUILD_INVALID].include?(code)
+      BRIDGE_ERROR_REASONS.find { |known| known == candidate } if local
+    rescue StandardError
+      nil
+    end
+    raise BridgeError.new(code, status, reason), cause: nil
   end
 end

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,16 +63,13 @@ func newC1Transport(
 	namespace string,
 ) *c1HTTPTransport {
 	transport := &c1HTTPTransport{
-		timeout: config.timeout,
-		facts:   facts,
-		bitcoin: bitcoin,
+		timeout:      config.timeout,
+		facts:        facts,
+		bitcoin:      bitcoin,
+		maxBodyBytes: math.MaxInt64, // Only Bitcoin has a limit in the contract.
 	}
 	if bitcoin {
 		transport.maxBodyBytes = bitcoinMaxBodyBytes
-	} else {
-		// EVM responses retain the legacy 16 MiB safety bound while their
-		// numeric semantics stay ordinary wire strings.
-		transport.maxBodyBytes = 16 << 20
 	}
 
 	if directEndpoint != nil {

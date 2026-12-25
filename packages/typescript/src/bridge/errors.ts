@@ -41,15 +41,36 @@ export const BRIDGE_ERROR_MESSAGES: Readonly<
   BRIDGE_ABORTED: 'Bridge provider request was aborted',
 })
 
+/** Why a local build was refused, when the caller can do something about it. */
+export type BridgeErrorReason =
+  /** The quote may lock the tokens for more than a day. Ask for another quote. */
+  | 'deadline-too-far'
+  /** The quote takes too much out of an order that is refunded. Ask for another quote. */
+  | 'refund-fees-too-high'
+  /** The quote lets the swap of the EURC give too little USDC. Ask for another quote. */
+  | 'minimum-too-low'
+  /** The SDK found no fresh price. Pass `minimumSourceUsdcAmount`, or try again later. */
+  | 'price-unavailable'
+  /** The wallet holds less EURC than the order takes, or no SOL at all. */
+  | 'insufficient-balance'
+  /** The wallet is no plain account, or its EURC or USDC account is frozen, or has a delegate or a close authority. */
+  | 'wallet-not-supported'
+  /** The swap uses a program, or an account of the wallet, that the SDK does not allow. Prepare again. */
+  | 'route-not-supported'
+  /** The swap uses more accounts than a transaction can name. Prepare again, or ask for a smaller amount. */
+  | 'transaction-too-large'
+
 export class BridgeError extends Error {
   readonly code: BridgeErrorCode
   readonly status?: number
+  readonly reason?: BridgeErrorReason
 
-  constructor(code: BridgeErrorCode, status?: number) {
-    super(BRIDGE_ERROR_MESSAGES[code])
+  constructor(code: BridgeErrorCode, status?: number, reason?: BridgeErrorReason) {
+    super(BRIDGE_ERROR_MESSAGES[code] + (reason === undefined ? '' : `: ${reason}`))
     this.name = 'BridgeError'
     this.code = code
     if (status !== undefined) this.status = status
+    if (reason !== undefined) this.reason = reason
   }
 }
 

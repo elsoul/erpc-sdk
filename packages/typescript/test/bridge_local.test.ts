@@ -35,36 +35,6 @@ describe('standalone Mayan Swift v2 local construction', () => {
     }
   }, 60_000)
 
-  it('refuses a source swap of another coin, amount, or pool than the quote', async () => {
-    const fixture = await readFixture()
-    const quotes = new Map(fixture.quotes.map((quote) => [quote.quoteId, quote.normalizedQuote]))
-    const entry = fixture.cases.find((one) => one.caseId === 'prepare-eurc-solana-to-ethereum-raydium') as LocalCase
-    const prepare = async (path: string, value: unknown) => {
-      const mutation = { kind: 'source-swap-response-set', path, value }
-      return (await runLocalCase(fixture, { ...entry, mutation }, quotes, new Map())).outcome
-    }
-    const { minimumIntermediateAmount } = entry.expected.value as { minimumIntermediateAmount: string }
-    const swapInfo = 'quoteResponse.raw.routePlan.0.swapInfo'
-    expect(await prepare(`${swapInfo}.outAmount`, minimumIntermediateAmount)).toMatchObject({ kind: 'success' })
-
-    const other = '11111111111111111111111111111111'
-    for (const [path, value] of [
-      ['quoteResponse.inputMint', other],
-      ['quoteResponse.outputMint', other],
-      ['quoteResponse.raw.inputMint', other],
-      ['quoteResponse.raw.outputMint', other],
-      [`${swapInfo}.inputMint`, other],
-      [`${swapInfo}.outputMint`, other],
-      [`${swapInfo}.ammKey`, other],
-      [`${swapInfo}.inAmount`, '1'],
-      [`${swapInfo}.outAmount`, String(BigInt(minimumIntermediateAmount) - 1n)],
-      [`${swapInfo}.outAmount`, '18446744073709551616'],
-      ['setupInstructions.0.extra', other],
-    ] as const) {
-      expect(await prepare(path, value), path).toMatchObject({ code: 'BRIDGE_LOCAL_PLAN_INVALID' })
-    }
-  })
-
   it('refuses an address of another form, and a fee that is not a text', async () => {
     const fixture = await readFixture()
     const quotes = new Map(fixture.quotes.map((quote) => [quote.quoteId, quote.normalizedQuote]))

@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+- Ruby: a thread that calls again at once, after the WebSocket could not be opened or after
+  `Timeout.timeout` has ended the call, no longer keeps other threads waiting. They get the error
+  of the attempt that they wait for, or connect in the order in which they have called. Until now
+  they could wait as long as that thread went on, and longer than the time limit.
+- Polygon: `txpool_content` is a method of its own in all five languages. Until now you could
+  call it only by its name, with `raw` or in a batch. The call fails with HTTP 502 when the
+  answer is over 8 MiB, which is often the case. `txpool_inspect` and `txpool_status` have
+  shorter answers.
+- WebSocket: when the server closes a connection, the error of its calls and its subscriptions
+  says why, for example that the API key is no longer valid. The code and the reason follow the
+  text of before, such as `ERPC WebSocket connection closed with code 1008: The API key is no
+  longer valid, or no longer allowed from this address or origin`. The code is also a number
+  that a program can read: `closeCode` of `ErpcTransportError` in TypeScript, `CloseCode` in Go,
+  and `close_code` in Python, Ruby, and Rust. In TypeScript, the `error` of a subscription is
+  this error after its connection was lost.
+- WebSocket: a large message no longer ends the connection and every subscription on it. Until
+  now this happened over 1 MiB in Python, and over 16 MiB in Ruby and Rust. Rust takes up to
+  256 MiB, and reads a message of 16 MiB in half the time.
+- Go: an HTTP answer over 16 MiB arrives. Until now it failed as malformed JSON, or as an
+  invalid response on the chains other than Solana, Ethereum, and Avalanche. Python no longer
+  stops at 64 MiB on NEAR, TRON, and the EVM chains other than Ethereum and Avalanche. The
+  limits for Bitcoin, 64 MiB, and for Sui, 8 MiB, stay.
+- Bridge: the local build of an EURC order works again, in both directions and in all five
+  languages. Until now every EURC quote was refused with `BRIDGE_LOCAL_PLAN_INVALID`, because
+  Mayan has changed the routes on which it swaps the EURC into USDC. The SDK no longer looks for
+  a certain route. It bounds what any route can cost: exactly the amount of the order leaves the
+  wallet, nobody else signs, and the least USDC may be below a price from the source chain
+  (Chainlink on Ethereum, Pyth on Solana) by the slippage of the quote and one percent. A
+  transaction from Solana fails as a whole when the wallet would hold less after it than
+  expected. To set the least USDC yourself, pass `minimumSourceUsdcAmount` to the build. In Rust,
+  call `build_local_unsigned_with_minimum`.
+- Bridge: when a local step refuses and you can do something about it, the error says why, for
+  example `minimum-too-low` or `insufficient-balance`: `reason` in TypeScript, Python, and Ruby,
+  `reason()` in Rust, and `Reason` in Go. The message ends with it. The error codes stay the
+  same.
+- Bridge: a local step refuses a quote of any route whose deadline is more than a day away, or
+  whose refund would take more out of the order than you agreed to lose, beside 10 USDC. The
+  quotes of Mayan that we have seen are far from both limits. A quote from Solana with a fee for
+  the submission of the order is refused too, because its transaction would always fail.
+- Go: a plan of `PrepareSourceSwap` can go through JSON when its route has no address lookup
+  tables. Until now the build refused it afterwards, and the other languages could not read it,
+  because the JSON left out the empty list.
+- Go: `BridgeError`, `Error`, and `MayanSwiftV2LocalBuildRequest` have a new field each. A struct
+  literal of these types that does not name its fields no longer compiles.
+
 ## 0.19.0 — 2026-12-24
 
 - The five packages move from 0.18.1 to 0.19.0, and so does the Node.js addon
