@@ -158,9 +158,9 @@ messages, fixtures, snapshots, or examples.
 - Explain the user-visible behavior and compatibility impact.
 - Update `docs/METHODS.md` when method availability changes.
 - In documents, comments, and examples, leave out what ERPC charges: prices, billing, names
-  of plans, and how many tokens a call uses. The SDK is free, and the documents of ERPC have
-  all of this. Keep what protects the user, such as the note that closing a connection does
-  not end a contract.
+  of plans, how many tokens a call uses, and what counts as usage. The SDK is free, and the
+  documents of ERPC have all of this. Keep what protects the user, such as the note that
+  closing a connection does not end a contract.
 - Describe a change of the public API under `## Unreleased` in `CHANGELOG.md`.
 - Ensure all checks pass from a clean install.
 
