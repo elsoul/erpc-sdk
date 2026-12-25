@@ -548,7 +548,8 @@ jobs:
           RESPONSE_FILE="$PROOF/registry-version.json"
           # npm can take several minutes to serve a new version, and the version
           # list `npm install` resolves from can lag behind the version document.
-          # Both waits share one deadline, inside the job timeout.
+          # The provenance can come later still. The waits share one deadline,
+          # inside the job timeout.
           DEADLINE=$((SECONDS + 600))
           while :; do
             STATUS="$(curl --silent --show-error --max-time 20 --retry 0 --user-agent "$RELEASE_USER_AGENT" \
@@ -570,9 +571,10 @@ jobs:
             if [ "$SECONDS" -ge "$DEADLINE" ]; then echo "npm install still cannot resolve $EXPECTED_VERSION" >&2; exit 1; fi
             sleep 10
           done
-          set +e
-          npm audit signatures --json --include-attestations --prefix "$AUDIT_DIR" > "$PROOF/audit-signatures.json"
-          set -e
+          until npm audit signatures --json --include-attestations --prefix "$AUDIT_DIR" > "$PROOF/audit-signatures.json"; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then break; fi
+            sleep 10
+          done
           TARBALL="$TARBALL" REGISTRY_RESPONSE_FILE="$RESPONSE_FILE" DIST_TAGS_FILE="$PROOF/dist-tags.json" \
             AUDIT_FILE="$PROOF/audit-signatures.json" \
             node scripts/release-typescript-swqos.mjs --readback > "$PROOF/publication-proof.json"

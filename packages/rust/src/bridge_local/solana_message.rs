@@ -11,7 +11,7 @@ use super::{
     },
 };
 use crate::{
-    bridge::{BridgeErrorCode, BridgeResult},
+    bridge::{BridgeErrorCode, BridgeResult, refusal},
     shared::encoding::{decode_base58, decode_base64, encode_base64},
 };
 
@@ -326,7 +326,7 @@ pub(super) fn compile_solana_v0(
     transaction.extend(vec![0_u8; required_signatures * 64]);
     transaction.extend(message);
     if transaction.len() > MAX_SOLANA_TRANSACTION_BYTES {
-        return Err(local_error(BridgeErrorCode::LocalBuildInvalid));
+        return Err(refusal("transaction-too-large"));
     }
     Ok(encode_base64(&transaction))
 }

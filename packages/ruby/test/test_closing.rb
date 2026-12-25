@@ -38,6 +38,13 @@ class ClosingTest < Minitest::Test
     thread.value && [thread.value.class, thread.value.message]
   end
 
+  # One thread connects, and the others wait for it. A thread also stops at a lock on the way there, and
+  # one that comes after the attempt makes its own.
+  def wait_until_one_connects(connecting, threads)
+    here = ->(thread) { thread.backtrace&.any? { |line| line.include?("open_connection") } && thread.stop? }
+    Timeout.timeout(PATIENCE) { Thread.pass until connecting.size == 1 && threads.all?(&here) }
+  end
+
   # Two threads subscribe. One connects, and the other one waits for it.
   def test_close_does_not_wait_for_a_connection_and_leaves_none
     connecting, go_on, closed = Array.new(3) { Queue.new }
@@ -51,7 +58,7 @@ class ClosingTest < Minitest::Test
     end
     client = client("ws://node.example/", websocket_factory: factory)
     waiting = Array.new(2) { error_of { client.solana.subscriptions.slot_subscribe } }
-    Thread.pass until connecting.size == 1 && waiting.all?(&:stop?)
+    wait_until_one_connects(connecting, waiting)
     assert_nil value_of(error_of { client.close })
     go_on << true
     error = [ERPC::TransportError, "WebSocket transport is closed"]
@@ -75,7 +82,7 @@ class ClosingTest < Minitest::Test
       connecting.clear
       subscribe = -> { error_of { client.solana.subscriptions.slot_subscribe } }
       waiting = Array.new(3) { subscribe.call }
-      Thread.pass until connecting.size == 1 && waiting.all?(&:stop?)
+      wait_until_one_connects(connecting, waiting)
       failures << failure
       assert_equal [[failure.class, message]] * 3, waiting.map { |thread| value_of(thread) }
       # Each thread may add to its own error, so they do not share one.
@@ -86,6 +93,28 @@ class ClosingTest < Minitest::Test
     end
   end
 
+  # Ruby lets a thread that runs take a Mutex again before the ones that wait for it.
+  def test_a_thread_that_tries_again_at_once_does_not_keep_the_others_waiting
+    connecting, failures = Array.new(2) { Queue.new }
+    factory = lambda do |*|
+      connecting << true
+      raise failures.pop
+    end
+    client = client("ws://node.example/", websocket_factory: factory)
+    subscribe = -> { client.solana.subscriptions.slot_subscribe }
+    error_of do
+      subscribe.call
+    rescue ERPC::TransportError
+      retry
+    end
+    wait_until_one_connects(connecting, [])
+    waiting = Array.new(2) { error_of(&subscribe) }
+    wait_until_one_connects(connecting, waiting)
+    failures << ERPC::TransportError.new("refused")
+    assert_equal [[ERPC::TransportError, "refused"]] * 2, waiting.map { |thread| value_of(thread) }
+  end
+
+  # Nor does it keep them waiting when it tries again at once.
   def test_a_call_that_the_program_interrupts_does_not_end_the_others
     connecting = Queue.new
     factory = lambda do |*|
@@ -93,13 +122,38 @@ class ClosingTest < Minitest::Test
       sleep
     end
     client = client("ws://node.example/", websocket_factory: factory)
-    waiting = Array.new(2) { error_of { client.solana.subscriptions.slot_subscribe } }
-    Thread.pass until connecting.size == 1 && waiting.all?(&:stop?)
-    waiting.each do
-      thread = Timeout.timeout(PATIENCE) { connecting.pop }
-      thread.raise("stop")
-      assert_equal [RuntimeError, "stop"], value_of(thread)
+    calls = Array.new(3) do
+      error_of do
+        client.solana.subscriptions.slot_subscribe
+      rescue Interrupt
+        retry
+      end
     end
+    wait_until_one_connects(connecting, calls)
+    connected = Array.new(6) do
+      Timeout.timeout(PATIENCE) { connecting.pop }.tap { |thread| thread.raise(Interrupt) }
+    end
+    assert_empty calls - connected
+  end
+
+  def test_the_next_call_goes_on_waiting_when_the_one_before_it_is_interrupted
+    connecting, failures = Array.new(2) { Queue.new }
+    factory = lambda do |*|
+      connecting << true
+      raise failures.pop
+    end
+    client = client("ws://node.example/", websocket_factory: factory)
+    first, second, third = Array.new(3) do
+      call = error_of { client.solana.subscriptions.slot_subscribe }
+      wait_until_one_connects(connecting, [call])
+      call
+    end
+    second.raise("stop")
+    assert_equal [RuntimeError, "stop"], value_of(second)
+    sleep 0.05 # Time for the third one to connect, which it must not do now.
+    failures << ERPC::TransportError.new("refused")
+    assert_equal [[ERPC::TransportError, "refused"]] * 2, [first, third].map { |thread| value_of(thread) }
+    assert_equal 1, connecting.size
   end
 
   # The program closes the client while a request is written. Otherwise each of the two threads would wait

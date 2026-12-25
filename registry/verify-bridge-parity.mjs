@@ -15,6 +15,7 @@ import {
   BRIDGE_CAPABILITY_IDS,
   BRIDGE_CAPABILITY_KEYS,
   BRIDGE_ERROR_MESSAGES,
+  BRIDGE_ERROR_REASONS,
   BRIDGE_RUNTIME_KEYS,
   computeDigest,
   getBridgeCapabilityForRoute,
@@ -35,7 +36,6 @@ const ETHEREUM_CHAIN_ID = "eip155:1";
 const SOLANA_CHAIN_ID = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const ETHEREUM_FORWARDER = "0x337685fdab40d39bd02028545a4ffa7d287cc3e2";
 const ETHEREUM_SWIFT = "0x40ffe85a28dc9993541449464d7529a922142960";
-const ETHEREUM_EURC_ROUTER = "0xa929c559e5e6537359680f39cb4e3708e1a14dd1";
 const SOLANA_MAYAN_ALT = "Ff3yi1meWQQ19VPZMzGg6H8JQQeRudiV7QtVtyzJyoht";
 const SOLANA_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const EVM_ADDRESS = /^0x[0-9a-f]{40}$/u;
@@ -362,98 +362,17 @@ const LOCAL_QUOTE_RAW_MUTATION_PATHS = Object.freeze([
   "toToken.contract",
   "toToken.mint",
 ]);
+const accountPaths = (place, indexes) => indexes.flatMap((index) =>
+  ["pubkey", "isSigner", "isWritable"].map((field) => `${place}.accounts[${index}].${field}`));
 const LOCAL_SOURCE_SWAP_MUTATION_PATHS = Object.freeze([
   "swapRouterAddress",
   "swapRouterCalldata",
   "swapInstruction.programId",
-  "swapInstruction.accounts[0].isSigner",
-  "swapInstruction.accounts[0].isWritable",
-  "swapInstruction.accounts[1].pubkey",
-  "swapInstruction.accounts[1].isSigner",
-  "swapInstruction.accounts[1].isWritable",
-  "swapInstruction.accounts[2].pubkey",
-  "swapInstruction.accounts[2].isSigner",
-  "swapInstruction.accounts[2].isWritable",
-  "swapInstruction.accounts[3].pubkey",
-  "swapInstruction.accounts[3].isSigner",
-  "swapInstruction.accounts[3].isWritable",
-  "swapInstruction.accounts[4].pubkey",
-  "swapInstruction.accounts[4].isSigner",
-  "swapInstruction.accounts[4].isWritable",
-  "swapInstruction.accounts[5].pubkey",
-  "swapInstruction.accounts[5].isSigner",
-  "swapInstruction.accounts[5].isWritable",
-  "swapInstruction.accounts[6].pubkey",
-  "swapInstruction.accounts[6].isSigner",
-  "swapInstruction.accounts[6].isWritable",
-  "swapInstruction.accounts[7].pubkey",
-  "swapInstruction.accounts[7].isSigner",
-  "swapInstruction.accounts[7].isWritable",
-  "swapInstruction.accounts[8].pubkey",
-  "swapInstruction.accounts[8].isSigner",
-  "swapInstruction.accounts[8].isWritable",
-  "swapInstruction.accounts[9].pubkey",
-  "swapInstruction.accounts[9].isSigner",
-  "swapInstruction.accounts[9].isWritable",
-  "swapInstruction.accounts[10].pubkey",
-  "swapInstruction.accounts[10].isSigner",
-  "swapInstruction.accounts[10].isWritable",
-  "swapInstruction.accounts[11].pubkey",
-  "swapInstruction.accounts[11].isSigner",
-  "swapInstruction.accounts[11].isWritable",
-  "swapInstruction.accounts[12].pubkey",
-  "swapInstruction.accounts[12].isSigner",
-  "swapInstruction.accounts[12].isWritable",
-  "swapInstruction.accounts[13].pubkey",
-  "swapInstruction.accounts[13].isSigner",
-  "swapInstruction.accounts[13].isWritable",
-  "swapInstruction.accounts[14].pubkey",
-  "swapInstruction.accounts[14].isSigner",
-  "swapInstruction.accounts[14].isWritable",
-  "swapInstruction.accounts[15].pubkey",
-  "swapInstruction.accounts[15].isSigner",
-  "swapInstruction.accounts[15].isWritable",
-  "swapInstruction.accounts[16].pubkey",
-  "swapInstruction.accounts[16].isSigner",
-  "swapInstruction.accounts[16].isWritable",
-  "swapInstruction.accounts[17].pubkey",
-  "swapInstruction.accounts[17].isSigner",
-  "swapInstruction.accounts[17].isWritable",
-  "swapInstruction.accounts[18].pubkey",
-  "swapInstruction.accounts[18].isSigner",
-  "swapInstruction.accounts[18].isWritable",
-  "swapInstruction.accounts[19].pubkey",
-  "swapInstruction.accounts[19].isSigner",
-  "swapInstruction.accounts[19].isWritable",
-  "swapInstruction.accounts[20].pubkey",
-  "swapInstruction.accounts[20].isSigner",
-  "swapInstruction.accounts[20].isWritable",
-  "swapInstruction.accounts[21].pubkey",
-  "swapInstruction.accounts[21].isSigner",
-  "swapInstruction.accounts[21].isWritable",
-  "swapInstruction.accounts[22].pubkey",
-  "swapInstruction.accounts[22].isSigner",
-  "swapInstruction.accounts[22].isWritable",
-  "swapInstruction.accounts[23].pubkey",
-  "swapInstruction.accounts[23].isSigner",
-  "swapInstruction.accounts[23].isWritable",
-  "swapInstruction.accounts[24].pubkey",
-  "swapInstruction.accounts[24].isSigner",
-  "swapInstruction.accounts[24].isWritable",
-  "setupInstructions[0].accounts[0].pubkey",
-  "setupInstructions[0].accounts[0].isSigner",
-  "setupInstructions[0].accounts[0].isWritable",
-  "setupInstructions[0].accounts[2].isSigner",
-  "setupInstructions[0].accounts[2].isWritable",
-  "setupInstructions[1].accounts[0].pubkey",
-  "setupInstructions[1].accounts[0].isSigner",
-  "setupInstructions[1].accounts[0].isWritable",
-  "setupInstructions[1].accounts[2].isSigner",
-  "setupInstructions[1].accounts[2].isWritable",
-  "quoteResponse.raw.routePlan[0].swapInfo.inAmount",
-  "quoteResponse.raw.routePlan[0].swapInfo.outAmount",
-  "quoteResponse.raw.routePlan[0].swapInfo.ammKey",
-  "quoteResponse.raw.routePlan[0].swapInfo.label",
+  "swapInstruction.data",
+  // Only the first ten accounts of a swap have a fixed place.
+  ...accountPaths("swapInstruction", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+  ...accountPaths("setupInstructions[0]", [0, 2]),
+  ...accountPaths("setupInstructions[1]", [0, 2]),
 ]);
 const LOCAL_RPC_MUTATION_PATHS = Object.freeze([
   "eth_chainId.result",
@@ -740,7 +659,7 @@ function validateLocalSourceRpcEvidence(value, chainId, label, sourceSwap = { ki
   if (chainId === ETHEREUM_CHAIN_ID) {
     exactKeys(value, LOCAL_SOURCE_RPC_EVM_KEYS, label);
     const expectedAddresses = [ETHEREUM_FORWARDER, ETHEREUM_SWIFT];
-    if (sourceSwap.kind === "evm-router") expectedAddresses.push(ETHEREUM_EURC_ROUTER);
+    if (sourceSwap.kind === "evm-router") expectedAddresses.push(sourceSwap.routerAddress);
     if (value.kind !== "evm" || value.rpcChainId !== "0x1" || !Array.isArray(value.code) || value.code.length !== expectedAddresses.length) fail(`${label} EVM evidence is invalid`);
     for (const [index, entry] of value.code.entries()) {
       exactKeys(entry, LOCAL_EVM_CODE_KEYS, `${label}.code[${index}]`);
@@ -829,7 +748,7 @@ function validateLocalMock(value, index, label) {
       const parsed = JSON.parse(value.request.body);
       if (!isRecord(parsed) || Object.keys(parsed).join(",") !== "jsonrpc,id,method,params" || parsed.jsonrpc !== "2.0" || parsed.id !== 1 || typeof parsed.method !== "string" || !Array.isArray(parsed.params)) fail(`${label}[${index}] RPC request envelope is invalid`);
       if (!value.request.body.startsWith('{"jsonrpc":"2.0","id":1,"method":"')) fail(`${label}[${index}] RPC request prefix is invalid`);
-      if (!["eth_chainId", "eth_getCode", "getGenesisHash", "getLatestBlockhash", "getMultipleAccounts"].includes(parsed.method)) fail(`${label}[${index}] RPC method is not allowlisted`);
+      if (!["eth_chainId", "eth_getCode", "eth_call", "getGenesisHash", "getLatestBlockhash", "getMultipleAccounts"].includes(parsed.method)) fail(`${label}[${index}] RPC method is not allowlisted`);
     } catch {
       fail(`${label}[${index}] RPC request body is invalid`);
     }
@@ -876,8 +795,10 @@ function validateLocalBuild(value, label) {
 function validateLocalOutcome(outcome, method, label) {
   if (!isRecord(outcome) || typeof outcome.kind !== "string") fail(`${label} outcome is invalid`);
   if (outcome.kind === "sdk-error") {
-    exactKeys(outcome, ["kind", "code", "message"], label, { optional: ["status"] });
-    if (!ERROR_CODES.includes(outcome.code) || outcome.message !== BRIDGE_ERROR_MESSAGES[outcome.code]) fail(`${label} error wording is invalid`);
+    exactKeys(outcome, ["kind", "code", "message"], label, { optional: ["reason", "status"] });
+    const { code, message, reason } = outcome;
+    if (!ERROR_CODES.includes(code) || message !== `${BRIDGE_ERROR_MESSAGES[code]}${reason === undefined ? "" : `: ${reason}`}`) fail(`${label} error wording is invalid`);
+    if (Object.hasOwn(outcome, "reason") && (!BRIDGE_ERROR_REASONS.includes(reason) || !["BRIDGE_LOCAL_PLAN_INVALID", "BRIDGE_LOCAL_BUILD_INVALID"].includes(code))) fail(`${label}.reason is invalid`);
     if (Object.hasOwn(outcome, "status") && (!Number.isInteger(outcome.status) || outcome.status < 100 || outcome.status > 599)) fail(`${label}.status is invalid`);
     return;
   }
@@ -976,7 +897,7 @@ export function validateLocalFixtures(value = localFixture, { registry = canonic
   if (value.schemaVersion !== 1 || value.fixtureKind !== "mayan-swift-v2-local-build-fixtures") fail("local fixture schema or kind is invalid");
   if (value.capabilityAsOfDate !== registry.asOfDate || value.capabilityDigest !== computeDigest(registry.capabilities) || value.hostedFixtureSha256 !== HOSTED_FIXTURE_DIGEST || value.hostedFixtureSemanticSha256 !== HOSTED_FIXTURE_SEMANTIC_DIGEST || value.referenceCommit !== "c4c98031aaad9264d17630d7b4de0cb18688cf78" || value.officialSdkVersion !== "15.2.2") fail("local fixture metadata differs from canonical source");
   if (!isRecord(value.oracle) || value.oracle.mode !== "oracle-only" || !isRecord(value.oracle.memoHexByQuoteId) || !isRecord(value.oracle.random32ByQuoteId)) fail("local fixture oracle metadata is invalid");
-  if (!Array.isArray(value.quotes) || value.quotes.length !== 5 || !Array.isArray(value.sourceSwapMocks) || !Array.isArray(value.rpcMocks) || !Array.isArray(value.cases) || value.cases.length < 8) fail("local fixture collections are invalid");
+  if (!Array.isArray(value.quotes) || value.quotes.length !== 7 || !Array.isArray(value.sourceSwapMocks) || !Array.isArray(value.rpcMocks) || !Array.isArray(value.cases) || value.cases.length < 8) fail("local fixture collections are invalid");
   const ids = new Set(BRIDGE_CAPABILITY_IDS);
   const quoteMap = new Map();
   for (const [index, quote] of value.quotes.entries()) { validateLocalQuoteRecord(quote, index, ids); if (quoteMap.has(quote.quoteId)) fail(`duplicate local quote ${quote.quoteId}`); quoteMap.set(quote.quoteId, quote); }

@@ -266,7 +266,7 @@ func goLocalMutateMock(t *testing.T, mock goLocalMock, mutation map[string]any) 
 
 func goLocalMutateRPCMock(t *testing.T, mock goLocalMock, mutation map[string]any) goLocalMock {
 	t.Helper()
-	if mutation == nil || mock.Response.Body == nil || mock.Request.Body == nil {
+	if mutation == nil || mock.Response.Body == nil || mock.Request.Body == nil || goLocalReadsSwapAccounts(mock) {
 		return mock
 	}
 	kind, _ := mutation["kind"].(string)
@@ -364,7 +364,7 @@ func goLocalMutateRPCMock(t *testing.T, mock goLocalMock, mutation map[string]an
 
 func goLocalMutateBoundary(t *testing.T, mock goLocalMock, mutation map[string]any) goLocalMock {
 	t.Helper()
-	if mutation == nil || goLocalString(t, mutation["kind"], "mutation.kind") != "boundary" || mock.Response.Body == nil || mock.Request.Body == nil {
+	if mutation == nil || goLocalString(t, mutation["kind"], "mutation.kind") != "boundary" || mock.Response.Body == nil || mock.Request.Body == nil || goLocalReadsSwapAccounts(mock) {
 		return mock
 	}
 	var request map[string]any
@@ -770,7 +770,7 @@ func goLocalFixtureBehavior(t *testing.T) (map[string][]map[string]any, string) 
 
 func TestMayanSwiftV2LocalFixtures(t *testing.T) {
 	fixture := loadGoLocalFixture(t)
-	if fixture.LocalFixtureDigest != "4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35" {
+	if fixture.LocalFixtureDigest != "5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c" {
 		t.Fatalf("local fixture digest = %s", fixture.LocalFixtureDigest)
 	}
 	prepareCount, buildCount := 0, 0
@@ -795,7 +795,7 @@ func TestMayanSwiftV2LocalFixtures(t *testing.T) {
 			rejectionCount++
 		}
 	}
-	if len(fixture.Cases) != 87 || prepareCount != 42 || buildCount != 45 || successCount != 13 || rejectionCount != 74 || prepareSuccess != 7 || buildSuccess != 6 {
+	if len(fixture.Cases) != 84 || prepareCount != 37 || buildCount != 47 || successCount != 17 || rejectionCount != 67 || prepareSuccess != 9 || buildSuccess != 8 {
 		t.Fatalf("local fixture counts = total %d, prepare %d, build %d", len(fixture.Cases), prepareCount, buildCount)
 	}
 	quotes := goLocalBaseQuotes(t, fixture)

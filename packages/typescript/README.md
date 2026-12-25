@@ -185,6 +185,12 @@ const slot = await erpc.solana.rpc.getSlot().send({ signal: AbortSignal.timeout(
   package does say why, and [Subscriptions](#subscriptions) shows how to pass it. With it,
   from 0.19.0 on, the `httpStatus` of the error is the HTTP status when the endpoint refused
   the connection, such as 401 for a wrong key. When there was no answer, its `reason` says why.
+- **A WebSocket that the server closes:** from 0.20.0 on, the error of its calls and its
+  subscriptions says why, with every WebSocket class. `closeCode` is the code, and the message
+  has the reason, such as `ERPC WebSocket connection closed with code 1008: The API key is no
+  longer valid, or no longer allowed from this address or origin`. The code 1008 means that the
+  key, the account, or a limit does not allow the connection, so read the reason before you
+  subscribe again. `closeCode` is absent when the connection was cut off.
 - **Quotes and swaps:** `SwapQuoteError`, `SwapExecutionError`, and `BridgeError` are not
   subclasses of `ErpcError`. Check for them too. Their `code` says what is wrong. From 0.19.0
   on, the text names the field of a quote request that is not valid.
@@ -674,10 +680,28 @@ an explicit standalone EURC/native-USDC adapter with optional external provider
 dependencies and configured source-RPC requirements, while normal swaps
 continue to use configured RPC and local logic.
 
-The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
-the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
-directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
-USDC builds worked in both directions.
+For an EURC order, Mayan first swaps the EURC into USDC on the source chain, by a route that
+it chooses. The SDK takes every route whose loss it can bound:
+
+- Exactly `amountIn` leaves your wallet, the USDC goes into the order, and nobody but your
+  wallet signs.
+- The build compares the least USDC of the swap with a price from the source chain:
+  Chainlink on Ethereum, Pyth on Solana. It may be below that price by the slippage of your
+  quote and one percent more. To set the limit yourself, pass `minimumSourceUsdcAmount` to
+  the build, in base units of USDC (6 decimals). No price is read then.
+- A transaction from Solana fails as a whole when your wallet would hold less SOL, EURC, or
+  USDC after it than expected. So build again when you have moved funds in between.
+
+An EURC order from Ethereum must be on chain within about five minutes after
+`prepareSourceSwap`, because its route has a deadline of its own. A local step also refuses
+a quote of any route that could lock your tokens for more than a day, or whose refund would
+take too much out of the order. An EURC order that nobody fills comes back as USDC, not as
+EURC, on the source chain.
+
+When a step refuses and you can do something about it, `error.reason` says why, for example
+`minimum-too-low` or `insufficient-balance`. The
+[contract](https://github.com/elsoul/erpc-sdk/blob/main/registry/bridge-local-spec.md#error-and-boundary-contract)
+lists all the reasons and what helps.
 
 ## Namespaces
 
@@ -784,7 +808,9 @@ const erpc = createErpcClient({
 A subscription ends with its connection, and the client does not subscribe again by
 itself. `heads.closed` is a promise that resolves when the subscription ends: after
 `unsubscribe`, after `close`, or when the connection is lost. From 0.19.0 on, `heads.lost` is
-then `true` only if the connection was lost, so that you know whether to subscribe again.
+then `true` only if the connection was lost, so that you know whether to subscribe again. From
+0.20.0 on, `heads.error` is then the `ErpcTransportError` that says why. Otherwise it is
+absent.
 
 To wait for one notification, wait for `closed` too. If the subscription ends first, no
 notification comes:
@@ -798,7 +824,7 @@ const slot = await Promise.race([
   updates.closed,
 ])
 if (slot !== undefined) console.log('Slot', slot)
-else console.error(updates.lost ? 'The connection was lost' : 'The subscription has ended')
+else console.error(updates.error?.message ?? 'The subscription has ended')
 await updates.unsubscribe()
 ```
 

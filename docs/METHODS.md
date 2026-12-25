@@ -314,9 +314,10 @@ methods than the 47, such as `optimism_syncStatus`. `raw` can call them, except
 
 The ten chains below combine these groups. A chain leaves out a method that its
 ERPC endpoint does not serve, and ERPC refuses such a method with HTTP 400. On your
-own node, `raw` can still call it. The one exception is `txpool_content` on Polygon.
-ERPC serves it, and `raw` can call it, but the call fails with HTTP 502 when the
-answer is over 8 MiB.
+own node, `raw` can still call it.
+
+On Polygon, `txpool_content` fails with HTTP 502 when its answer is over 8 MiB, which is
+often the case. `txpool_inspect` and `txpool_status` have shorter answers.
 
 | Chain | Namespace | Methods | Groups |
 | --- | --- | ---: | --- |
@@ -327,7 +328,7 @@ answer is over 8 MiB.
 | Kaia | `erpc.kaia.rpc` | 56 | Core without `web3_clientVersion` and `web3_sha3`, Debug trace, Kaia, Network, Transaction pool |
 | Monad | `erpc.monad.rpc` | 29 | Core without `eth_getProof` and `web3_sha3`, Debug trace |
 | OP Mainnet | `erpc.optimism.rpc` | 35 | Core, Block trace, Debug trace, Network |
-| Polygon PoS | `erpc.polygon.rpc` | 35 | Core, Debug trace, Network, Transaction pool without `txpool_content` |
+| Polygon PoS | `erpc.polygon.rpc` | 36 | Core, Debug trace, Network, Transaction pool |
 | Robinhood Chain | `erpc.robinhood.rpc` | 31 | Core, Debug trace |
 | Soneium | `erpc.soneium.rpc` | 33 | Core, Debug trace, Network |
 

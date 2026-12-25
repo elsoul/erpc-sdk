@@ -54,6 +54,7 @@ ERRORS = [
     ErpcBatchPolicyError("text"),
     ErpcJsonRpcError(-32000, "text", {"accounts": [1, None]}),
     BridgeError(BridgeErrorCode.PROVIDER_HTTP, 503),
+    BridgeError(BridgeErrorCode.LOCAL_BUILD_INVALID, reason="price-unavailable"),
     SwapQuoteError(SwapQuoteErrorCode.STATE_STALE),
     SwapExecutionError(SwapExecutionErrorCode.SIMULATION_REVERTED),
     SwqosConfigError(ConfigErrorKind.NO_REGIONS),
@@ -72,6 +73,12 @@ def _content(error: BaseException) -> object:
 def test_an_error_is_the_same_after_pickle(error: Exception) -> None:
     assert _content(pickle.loads(pickle.dumps(error))) == _content(error)
     assert _content(copy.copy(error)) == _content(error)
+
+
+def test_a_bridge_error_that_was_pickled_by_0_19_has_no_reason() -> None:
+    error = BridgeError(BridgeErrorCode.PROVIDER_HTTP, 503)
+    del error.__dict__["reason"]  # This field came with 0.20.
+    assert pickle.loads(pickle.dumps(error)).reason is None
 
 
 async def test_the_refusal_of_a_key_is_the_same_after_pickle() -> None:

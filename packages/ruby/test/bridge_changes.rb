@@ -100,10 +100,11 @@ module BridgeLocalCases
   private
 
   # A client that gets the answers of the shared case, except for the given ones: those of
-  # the source chain under the name of the method, and those of the provider under :quote and :swap.
+  # the source chain under the name of the method, or :accounts for those of a swap, and those of
+  # the provider under :quote and :swap.
   def client(id, given = {}, settings = {})
     adapter = FakeHttpAdapter.new do |request|
-      name = request[:body] ? JSON.parse(request.fetch(:body)).fetch("method", :quote) : :swap
+      name = request[:body] ? name_of(request.fetch(:body)) : :swap
       answer = given.fetch(name) { answers(id).fetch(name) }
       answer.is_a?(ERPC::HttpResponse) ? answer : ERPC::HttpResponse.new(status: 200, body: JSON.generate(answer))
     end
@@ -112,12 +113,16 @@ module BridgeLocalCases
     client
   end
 
+  def name_of(body)
+    body.include?('"dataSlice"') ? :accounts : JSON.parse(body).fetch("method", :quote)
+  end
+
   def answers(id)
     (@answers ||= {})[id] ||= begin
       entry = CASES.fetch(id)
       chain = RECORDS.fetch("rpcMocks").select { |mock| entry.fetch("rpcMockIds").include?(mock.fetch("mockId")) }
       swap = RECORDS.fetch("sourceSwapMocks").select { |mock| entry.fetch("sourceSwapMockIds").include?(mock.fetch("mockId")) }
-      names = chain.map { |mock| JSON.parse(mock.fetch("request").fetch("body")).fetch("method") } + swap.map { :swap }
+      names = chain.map { |mock| name_of(mock.fetch("request").fetch("body")) } + swap.map { :swap }
       names.zip((chain + swap).map { |mock| JSON.parse(mock.fetch("response").fetch("body")) }).to_h
     end
   end

@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     SubscriptionId,
+    closing::{connection_closed, why},
     inbox::{End, Inbox},
     routes::{Effect, Routes, request},
 };
@@ -82,6 +83,11 @@ impl Connection {
         self.over.is_cancelled()
     }
 
+    /// The error of a call that ends with the connection.
+    fn closed_error(&self) -> ErpcError {
+        connection_closed(&lock(&self.routes).why)
+    }
+
     /// Returns the answer, and the call, which goes on until it is dropped.
     pub(super) async fn request<T: DeserializeOwned>(
         self: &Arc<Self>,
@@ -94,7 +100,7 @@ impl Connection {
         let call = Call { connection, id };
         if self.requests.send(request(id, method, &params)).is_err() {
             return Err(if self.is_over() {
-                connection_closed()
+                self.closed_error()
             } else {
                 ErpcError::Transport("Unable to send ERPC WebSocket request".to_owned())
             });
@@ -102,8 +108,8 @@ impl Connection {
         let answer = pin!(async {
             tokio::select! {
                 biased;
-                answer = answer => answer.unwrap_or_else(|_| Err(connection_closed())),
-                () = self.over.cancelled() => Err(connection_closed()),
+                answer = answer => answer.unwrap_or_else(|_| Err(self.closed_error())),
+                () = self.over.cancelled() => Err(self.closed_error()),
             }
         });
         let value = limited(self.timeout, None, answer)
@@ -165,10 +171,6 @@ pub(super) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn connection_closed() -> ErpcError {
-    ErpcError::Transport("ERPC WebSocket connection closed".to_owned())
-}
-
 async fn write(
     mut sink: impl Sink<Message> + Unpin,
     mut requests: mpsc::UnboundedReceiver<Message>,
@@ -209,11 +211,7 @@ impl Drop for Reader {
     fn drop(&mut self) {
         // First, because a program that sees the end may subscribe again at once.
         self.over.cancel();
-        lock(&self.routes).end(if self.closed.is_cancelled() {
-            End::Finished
-        } else {
-            End::Lost
-        });
+        lock(&self.routes).end(self.closed.is_cancelled());
     }
 }
 
@@ -221,10 +219,10 @@ impl Reader {
     /// Reads until the server closes the connection, or until it is lost.
     async fn receive_all(&self, stream: &mut SplitStream<Socket>) {
         while let Some(Ok(message)) = stream.next().await {
+            self.receive(&message);
             if message.is_close() {
                 break;
             }
-            self.receive(&message);
         }
     }
 
@@ -232,6 +230,11 @@ impl Reader {
         let values = match message {
             Message::Text(text) => decode_json(text),
             Message::Binary(bytes) => decode_json(&String::from_utf8_lossy(bytes)),
+            // After `close`, this only answers the message of the program.
+            Message::Close(Some(frame)) if !self.closed.is_cancelled() => {
+                lock(&self.routes).why = Some(why(frame, &self.redaction_secrets));
+                return;
+            }
             _ => return,
         };
         let values = match values {
@@ -314,7 +317,7 @@ mod tests {
         let call = connection.request::<u64>("slotSubscribe", Value::Null, Effect::Nothing);
         assert_eq!(
             call.await.err().unwrap().to_string(),
-            connection_closed().to_string()
+            connection_closed(&None).to_string()
         );
     }
 

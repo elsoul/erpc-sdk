@@ -138,7 +138,7 @@ export const APPROVED_COMPOSITES = Object.freeze({
   "documented-monad": ["evm-core", "evm-client-version", "evm-account", "evm-debug-trace"],
   "documented-near": ["near-read3", "near-extended"],
   "documented-optimism": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-block-trace", "evm-debug-trace", "evm-peer"],
-  "documented-polygon": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace", "evm-peer", "evm-txpool"],
+  "documented-polygon": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace", "evm-peer", "evm-txpool", "evm-txpool-content"],
   "documented-robinhood": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace"],
   "documented-soneium": ["evm-core", "evm-client-version", "evm-hash", "evm-account", "evm-proof", "evm-debug-trace", "evm-peer"],
   "documented-sui": ["sui-unary3", "sui-rpc-v2"],

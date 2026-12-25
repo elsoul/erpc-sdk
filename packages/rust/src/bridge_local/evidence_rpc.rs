@@ -99,3 +99,49 @@ pub(super) async fn fetch_rpc_result(
         .await
         .map_err(interrupted)?
 }
+
+/// A slot, a height, or an amount: an integer that every JSON reader holds exactly.
+pub(super) fn safe_json_u64(value: Option<&Value>) -> BridgeResult<u64> {
+    value
+        .and_then(Value::as_u64)
+        .filter(|number| *number <= 9_007_199_254_740_991)
+        .ok_or_else(|| local_error(BridgeErrorCode::SourceRpcInvalidResponse))
+}
+
+/// The answer of `getMultipleAccounts`: the slot it is from, and one value for each address. With
+/// `first_bytes`, the node sends no more than these of the data of an account.
+pub(super) async fn fetch_accounts(
+    http: &reqwest::Client,
+    endpoint: &RpcEndpointConfig,
+    addresses: &[String],
+    first_bytes: Option<usize>,
+    minimum_slot: u64,
+    timeout: Duration,
+    cancellation: Option<&CancellationToken>,
+) -> BridgeResult<(u64, Vec<Value>)> {
+    let invalid = || local_error(BridgeErrorCode::SourceRpcInvalidResponse);
+    let addresses_json = serde_json::to_string(addresses).map_err(|_| invalid())?;
+    let slice = first_bytes.map_or_else(String::new, |length| {
+        format!("\"dataSlice\":{{\"offset\":0,\"length\":{length}}},")
+    });
+    let params = format!(
+        "[{addresses_json},{{\"encoding\":\"base64\",\"commitment\":\"confirmed\",{slice}\"minContextSlot\":{minimum_slot}}}]"
+    );
+    let mut result = fetch_rpc_result(
+        http,
+        endpoint,
+        "getMultipleAccounts",
+        &params,
+        timeout,
+        cancellation,
+    )
+    .await?;
+    let slot = safe_json_u64(result.pointer("/context/slot"))?;
+    let Some(Value::Array(values)) = result.get_mut("value").map(Value::take) else {
+        return Err(invalid());
+    };
+    if slot < minimum_slot || values.len() != addresses.len() {
+        return Err(invalid());
+    }
+    Ok((slot, values))
+}

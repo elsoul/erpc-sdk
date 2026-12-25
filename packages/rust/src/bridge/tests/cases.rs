@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::{fixed_clock, fixture_case, normalize_trace, server::start_provider_server};
+use super::{FIXED_CLOCK, fixture_case, normalize_trace, server::start_provider_server};
 use crate::bridge::{
     client::MayanSwiftV2BridgeClient,
     config::MayanSwiftV2BridgeConfig,
@@ -118,7 +118,7 @@ async fn capture_quote_for_build(fixture: &Value, quote_case_id: &str) -> MayanS
         bridge_config(&endpoint, &endpoint, quote_case).with_allow_unauthenticated_build(true),
     )
     .expect("quote client")
-    .with_clock(fixed_clock);
+    .with_clock(FIXED_CLOCK);
     let quote = client
         .quote_exact_input(request)
         .await
@@ -157,7 +157,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
                     case,
                 ))
                 .expect("local quote client")
-                .with_clock(fixed_clock)
+                .with_clock(FIXED_CLOCK)
                 .quote_exact_input(request)
                 .await
                 .expect_err("unsupported quote case");
@@ -173,7 +173,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
             let (endpoint, server) = start_provider_server(case, expected_url).await;
             let client = MayanSwiftV2BridgeClient::new(bridge_config(&endpoint, &endpoint, case))
                 .expect("quote client")
-                .with_clock(fixed_clock);
+                .with_clock(FIXED_CLOCK);
             let result = if case_id == "quote-aborted" {
                 let cancellation = CancellationToken::new();
                 let task_cancellation = cancellation.clone();
@@ -246,7 +246,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
                     case,
                 ))
                 .expect("local build client")
-                .with_clock(fixed_clock);
+                .with_clock(FIXED_CLOCK);
                 let result = client.build_unsigned(request).await;
                 let outcome = result.map_or_else(
                     |error| {
@@ -263,7 +263,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
             let (endpoint, server) = start_provider_server(case, expected_url).await;
             let client = MayanSwiftV2BridgeClient::new(bridge_config(&endpoint, &endpoint, case))
                 .expect("build client")
-                .with_clock(fixed_clock);
+                .with_clock(FIXED_CLOCK);
             let result = client.build_unsigned(request).await;
             let captured = server.await.expect("build server joined");
             let outcome = result.map_or_else(
@@ -298,7 +298,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
                     case,
                 ))
                 .expect("local status client")
-                .with_clock(fixed_clock)
+                .with_clock(FIXED_CLOCK)
                 .get_status(request)
                 .await
                 .expect_err("invalid status case");
@@ -314,7 +314,7 @@ pub(super) async fn execute_fixture_case(case: &Value, fixture: &Value) -> (Valu
             let (endpoint, server) = start_provider_server(case, expected_url).await;
             let client = MayanSwiftV2BridgeClient::new(bridge_config(&endpoint, &endpoint, case))
                 .expect("status client")
-                .with_clock(fixed_clock);
+                .with_clock(FIXED_CLOCK);
             let result = client.get_status(request).await;
             let captured = server.await.expect("status server joined");
             let outcome = result.map_or_else(

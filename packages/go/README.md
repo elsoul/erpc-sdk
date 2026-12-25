@@ -193,6 +193,12 @@ default:
   `v0.19.0`, `errors.Is(err, context.DeadlineExceeded)` is also true if the connection is not
   open in time, and `errors.Is(err, context.Canceled)` if you cancel the call while it
   connects.
+- **A WebSocket that the server closes:** since `v0.20.0`, the error of its calls and its
+  subscriptions says why. `CloseCode` is the code, and `Message` has the reason, such as
+  `ERPC WebSocket connection closed with code 1008: The API key is no longer valid, or no
+  longer allowed from this address or origin`. The code 1008 means that the key, the account,
+  or a limit does not allow the connection, so read the reason before you subscribe again.
+  `CloseCode` is 0 when the connection was cut off.
 - **Quotes and swaps:** `*erpc.SwapQuoteError`, `*erpc.SwapExecutionError`, and
   `*erpc.BridgeError` are types of their own, so `errors.As` with `*erpc.Error` does not
   find them. Their `Code` says what is wrong. Since `v0.19.0`, the text names the field of a
@@ -387,9 +393,9 @@ another goroutine.
 When a subscription has ended, `Next` first returns the notifications that the client still
 holds, and then an error. Since `v0.19.0`, `errors.Is(err, io.EOF)` is true for that error
 after `Unsubscribe`, after `client.Close`, and after the result of `SignatureSubscribe`. It is
-false if the connection was lost. It is also false if you ended an equal subscription while
-this one was starting, because the node can end both. The client does not subscribe again by
-itself.
+false if the connection was lost, and then the [error](#errors-and-timeouts) says why if the
+server has closed it. It is also false if you ended an equal subscription while this one was
+starting, because the node can end both. The client does not subscribe again by itself.
 
 HTTP calls still work after `client.Close`. So does a new subscription, which opens a new
 connection: call `client.Close` again when you no longer need it.
@@ -402,7 +408,7 @@ connection: call `client.Close` again when you no longer need it.
 | `client.Base.RPC` | Base JSON-RPC, 47 methods |
 | `client.Base.Subscriptions` | Base WebSocket subscriptions |
 | `client.Arbitrum.RPC` | Arbitrum One JSON-RPC, 31 methods |
-| `client.Polygon.RPC` | Polygon PoS JSON-RPC, 35 methods |
+| `client.Polygon.RPC` | Polygon PoS JSON-RPC, 36 methods |
 | `client.Bsc.RPC` | BNB Smart Chain JSON-RPC, 38 methods |
 | `client.Optimism.RPC` | OP Mainnet JSON-RPC, 35 methods |
 | `client.Kaia.RPC` | Kaia JSON-RPC, 56 methods |
@@ -752,10 +758,28 @@ source-swap I/O. `BuildLocalUnsigned` validates the quote, context, plan, and
 configured source RPC evidence, then constructs the unsigned EVM or Solana
 transaction locally. It never falls back to the hosted `/build` endpoint.
 
-The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
-the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
-directions, so each local EURC build was refused with `BridgeLocalPlanInvalid`. Local
-USDC builds worked in both directions.
+For an EURC order, Mayan first swaps the EURC into USDC on the source chain, by a route that
+it chooses. The SDK takes every route whose loss it can bound:
+
+- Exactly `amountIn` leaves your wallet, the USDC goes into the order, and nobody but your
+  wallet signs.
+- The build compares the least USDC of the swap with a price from the source chain:
+  Chainlink on Ethereum, Pyth on Solana. It may be below that price by the slippage of your
+  quote and one percent more. To set the limit yourself, set `MinimumSourceUsdcAmount` of
+  the request, in base units of USDC (6 decimals). No price is read then.
+- A transaction from Solana fails as a whole when your wallet would hold less SOL, EURC, or
+  USDC after it than expected. So build again when you have moved funds in between.
+
+An EURC order from Ethereum must be on chain within about five minutes after
+`PrepareSourceSwap`, because its route has a deadline of its own. A local step also refuses
+a quote of any route that could lock your tokens for more than a day, or whose refund would
+take too much out of the order. An EURC order that nobody fills comes back as USDC, not as
+EURC, on the source chain.
+
+When a step refuses and you can do something about it, `Reason` of the `BridgeError` says
+why, for example `minimum-too-low` or `insufficient-balance`. The
+[contract](https://github.com/elsoul/erpc-sdk/blob/main/registry/bridge-local-spec.md#error-and-boundary-contract)
+lists all the reasons and what helps.
 
 The caller supplies public source and destination addresses and a fresh public
 32-hex-digit nonce for each order. The nonce is order data, never a private

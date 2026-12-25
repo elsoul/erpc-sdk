@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -215,6 +216,10 @@ describe('what an error says about a failed request', () => {
   })
 })
 
+/** The package has no types of its own. */
+const ws = createRequire(import.meta.url)('ws')
+const classOf = (name: string) => (name === 'ws' ? ws : globalThis.WebSocket) as typeof WebSocket
+
 describe('what an error says about a WebSocket that does not connect', () => {
   const CONNECT = 'Unable to connect to ERPC WebSocket'
   // The URL of another provider may have an `api-key` too.
@@ -265,9 +270,6 @@ describe('what an error says about a WebSocket that does not connect', () => {
     }
   })
 
-  const classOf = (name: string) =>
-    (name === 'ws' ? createRequire(import.meta.url)(name) : globalThis.WebSocket) as typeof WebSocket
-
   it.each([
     ['Node.js', 401, true, '; check the RPC key with an HTTP call'],
     ['Node.js', 401, false, ''],
@@ -300,4 +302,42 @@ describe('what an error says about a WebSocket that does not connect', () => {
       .rejects.toMatchObject({ name: 'ErpcTimeoutError', timeoutMs: 100 })
     await new Promise((resolve) => { server.close(resolve) })
   })
+})
+
+it.each(['Node.js', 'ws'])('says why the server has closed a connection, with the WebSocket of %s', async (name) => {
+  const server = new ws.WebSocketServer({ host: '127.0.0.1', port: 0 })
+  await once(server, 'listening')
+  server.on('connection', (socket: WebSocket & { terminate(): void }) => {
+    socket.addEventListener('message', ({ data }) => {
+      const { id, method, params } = JSON.parse(data)
+      if (method === 'slotSubscribe') socket.send(JSON.stringify({ jsonrpc: '2.0', id, result: 7 }))
+      else if (method === 'cut') socket.terminate()
+      else socket.close(...params as [number, string])
+    })
+  })
+  const { solana: { subscriptions } } = createErpcClient({
+    apiKey: KEY, endpoint: `http://127.0.0.1:${server.address().port}`, webSocket: classOf(name),
+  })
+  const reason = `Tokens used up:\n add some at https://erpc.example/?key=${KEY}`
+  for (const [method, params, words, closeCode] of [
+    ['close', [1008, reason], ' with code 1008: Tokens used up: add some at https://erpc.example/?key=[REDACTED]', 1008],
+    ['close', [1013], ' with code 1013', 1013],
+    ['close', [], '', undefined],
+    ['cut', [], '', undefined],
+  ] as const) {
+    const open = await subscriptions.slotSubscribe(() => {})
+    expect(open.error).toBeUndefined()
+    const error: unknown = await subscriptions.rpc.raw(method, params).send().catch((thrown: unknown) => thrown)
+    expect(error).toMatchObject({ code: 'ERPC_TRANSPORT', message: `ERPC WebSocket connection closed${words}` })
+    expect((error as ErpcTransportError).closeCode).toBe(closeCode)
+    // Printed, an error without a code looks as it did.
+    expect('closeCode' in (error as object)).toBe(closeCode !== undefined)
+    await open.closed
+    expect(open.error).toBe(error)
+  }
+  const last = await subscriptions.slotSubscribe(() => {})
+  subscriptions.close()
+  await last.closed
+  expect(last.error).toBeUndefined()
+  server.close()
 })

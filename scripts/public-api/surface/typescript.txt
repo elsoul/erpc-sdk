@@ -609,12 +609,14 @@ BitcoinRpcEndpointConfig :: readonly httpUrl: string
 BitcoinRpcEndpointConfig: interface
 BitcoinRpcMethod: type = (typeof ~BITCOIN_DOCUMENTED_METHODS)[number]
 BridgeClient: type = MayanSwiftV2BridgeClient
-BridgeError :: constructor(code: BridgeErrorCode, status?: number)
+BridgeError :: constructor(code: BridgeErrorCode, status?: number, reason?: BridgeErrorReason)
 BridgeError :: readonly code: BridgeErrorCode
+BridgeError :: readonly reason?: BridgeErrorReason
 BridgeError :: readonly status?: number
 BridgeError: class extends Error
 BridgeError: function at run time
 BridgeErrorCode: type = 'BRIDGE_ABORTED' | 'BRIDGE_BUILD_INVALID' | 'BRIDGE_INVALID_ARGUMENT' | 'BRIDGE_LOCAL_BUILD_INVALID' | 'BRIDGE_LOCAL_PLAN_INVALID' | 'BRIDGE_LOCAL_RPC_REQUIRED' | 'BRIDGE_PROVIDER_AUTH_REQUIRED' | 'BRIDGE_PROVIDER_HTTP' | 'BRIDGE_PROVIDER_INVALID_RESPONSE' | 'BRIDGE_PROVIDER_TRANSPORT' | 'BRIDGE_QUOTE_EXPIRED' | 'BRIDGE_QUOTE_MISMATCH' | 'BRIDGE_QUOTE_UNAVAILABLE' | 'BRIDGE_SOURCE_RPC_INVALID_RESPONSE' | 'BRIDGE_SOURCE_RPC_TRANSPORT' | 'BRIDGE_STATUS_NOT_FOUND' | 'BRIDGE_TIMEOUT' | 'BRIDGE_UNSUPPORTED_ROUTE'
+BridgeErrorReason: type = 'deadline-too-far' | 'insufficient-balance' | 'minimum-too-low' | 'price-unavailable' | 'refund-fees-too-high' | 'route-not-supported' | 'transaction-too-large' | 'wallet-not-supported'
 BridgeRequestOptions :: readonly signal?: AbortSignal
 BridgeRequestOptions: interface
 BscReadRpcClient: type = Pick<BscRpcClient, 'endpoint' | 'eth_call' | 'eth_chainId' | 'eth_getBalance'>
@@ -1111,6 +1113,7 @@ ErpcTimeoutError :: readonly timeoutMs: number
 ErpcTimeoutError: class extends ErpcError
 ErpcTimeoutError: function at run time
 ErpcTransportError :: constructor(message: string, options?: ErrorOptions & { readonly reason?: ErpcTransportReason; })
+ErpcTransportError :: readonly closeCode?: number
 ErpcTransportError :: readonly httpStatus?: number
 ErpcTransportError :: readonly reason?: ErpcTransportReason
 ErpcTransportError: class extends ErpcError
@@ -1535,6 +1538,7 @@ MayanSwiftV2LocalBuildConfig :: readonly ethereumRpc?: RpcEndpointConfig
 MayanSwiftV2LocalBuildConfig :: readonly solanaRpc?: RpcEndpointConfig
 MayanSwiftV2LocalBuildConfig :: readonly sourceSwapEndpoint?: string
 MayanSwiftV2LocalBuildConfig: interface
+MayanSwiftV2LocalBuildRequest :: readonly minimumSourceUsdcAmount?: string
 MayanSwiftV2LocalBuildRequest :: readonly sourceSwapPlan: MayanSwiftV2SourceSwapPlan
 MayanSwiftV2LocalBuildRequest: interface extends MayanSwiftV2LocalContext
 MayanSwiftV2LocalBuildValidation :: readonly level: 'local-structural'
@@ -1905,10 +1909,11 @@ POLYGON_RPC_METHODS[28] = "net_listening"
 POLYGON_RPC_METHODS[29] = "net_peerCount"
 POLYGON_RPC_METHODS[2] = "debug_traceCall"
 POLYGON_RPC_METHODS[30] = "net_version"
-POLYGON_RPC_METHODS[31] = "txpool_inspect"
-POLYGON_RPC_METHODS[32] = "txpool_status"
-POLYGON_RPC_METHODS[33] = "web3_clientVersion"
-POLYGON_RPC_METHODS[34] = "web3_sha3"
+POLYGON_RPC_METHODS[31] = "txpool_content"
+POLYGON_RPC_METHODS[32] = "txpool_inspect"
+POLYGON_RPC_METHODS[33] = "txpool_status"
+POLYGON_RPC_METHODS[34] = "web3_clientVersion"
+POLYGON_RPC_METHODS[35] = "web3_sha3"
 POLYGON_RPC_METHODS[3] = "debug_traceTransaction"
 POLYGON_RPC_METHODS[4] = "eth_blockNumber"
 POLYGON_RPC_METHODS[5] = "eth_call"
@@ -2060,6 +2065,7 @@ RpcSendOptions :: readonly signal?: AbortSignal
 RpcSendOptions: interface
 RpcSettledResult: type<TResult> = { readonly status: 'fulfilled'; readonly value: TResult; } | { readonly status: 'rejected'; readonly reason: ErpcError; }
 RpcSubscription :: constructor(id: TId, unsubscribe: () => Promise<boolean>, closed?: Promise<void>)
+RpcSubscription :: get error(): ErpcTransportError | undefined
 RpcSubscription :: get lost(): boolean
 RpcSubscription :: readonly closed: Promise<void>
 RpcSubscription :: readonly id: TId
@@ -4308,6 +4314,7 @@ createErpcClient().polygon.rpc.net_peerCount: function
 createErpcClient().polygon.rpc.net_version: function
 createErpcClient().polygon.rpc.raw: function
 createErpcClient().polygon.rpc.request: function
+createErpcClient().polygon.rpc.txpool_content: function
 createErpcClient().polygon.rpc.txpool_inspect: function
 createErpcClient().polygon.rpc.txpool_status: function
 createErpcClient().polygon.rpc.web3_clientVersion: function
@@ -5181,10 +5188,11 @@ tokens: object at run time
 ~POLYGON_DOCUMENTED_METHODS[29]: "net_peerCount"
 ~POLYGON_DOCUMENTED_METHODS[2]: "debug_traceCall"
 ~POLYGON_DOCUMENTED_METHODS[30]: "net_version"
-~POLYGON_DOCUMENTED_METHODS[31]: "txpool_inspect"
-~POLYGON_DOCUMENTED_METHODS[32]: "txpool_status"
-~POLYGON_DOCUMENTED_METHODS[33]: "web3_clientVersion"
-~POLYGON_DOCUMENTED_METHODS[34]: "web3_sha3"
+~POLYGON_DOCUMENTED_METHODS[31]: "txpool_content"
+~POLYGON_DOCUMENTED_METHODS[32]: "txpool_inspect"
+~POLYGON_DOCUMENTED_METHODS[33]: "txpool_status"
+~POLYGON_DOCUMENTED_METHODS[34]: "web3_clientVersion"
+~POLYGON_DOCUMENTED_METHODS[35]: "web3_sha3"
 ~POLYGON_DOCUMENTED_METHODS[3]: "debug_traceTransaction"
 ~POLYGON_DOCUMENTED_METHODS[4]: "eth_blockNumber"
 ~POLYGON_DOCUMENTED_METHODS[5]: "eth_call"
@@ -5536,7 +5544,7 @@ tokens: object at run time
 ~WebSocketJsonRpcTransport :: constructor(config: ~WebSocketTransportConfig)
 ~WebSocketJsonRpcTransport :: get closed(): boolean
 ~WebSocketJsonRpcTransport :: get endpoint(): string
-~WebSocketJsonRpcTransport :: onNotification(listener: RpcNotificationListener, onEnd?: () => void): () => void
+~WebSocketJsonRpcTransport :: onNotification(listener: RpcNotificationListener, onEnd?: (error: ErpcTransportError) => void): () => void
 ~WebSocketJsonRpcTransport :: readonly maxBatchSize: number
 ~WebSocketJsonRpcTransport :: request<TResult>(method: string, params?: JsonRpcParams, options?: RpcTransportOptions): Promise<TResult>
 ~WebSocketJsonRpcTransport: class implements JsonRpcTransport (has private members)

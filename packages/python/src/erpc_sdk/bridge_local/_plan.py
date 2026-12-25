@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import time
 from collections.abc import Mapping
 from typing import cast
 
@@ -23,10 +22,15 @@ from ._address import (
     _associated_token_address,
     _find_program_address,
     _normalize_local_address,
-    _uint64,
 )
 from ._encoding import _hex_to_bytes, _local_invalid, _sha256_hex, _write_uint16_le
-from ._order import _hash_order, _parse_source_quote, _plan_hash, _quote_binding_hash
+from ._order import (
+    _check_deadline,
+    _hash_order,
+    _parse_source_quote,
+    _plan_hash,
+    _quote_binding_hash,
+)
 from ._plan_check import _validate_source_swap_envelope
 from ._route import (
     _raw_number_lexeme,
@@ -53,20 +57,14 @@ def _context_mapping(value: object, *, build: bool) -> Mapping[str, object]:
         "destinationAddress",
         "orderNonce",
         "quote",
-        "sourceSwapPlan",
         "swapperAddress",
     }
-    if not build:
-        expected.remove("sourceSwapPlan")
-    if set(result) != expected:
+    if build:
+        expected.add("sourceSwapPlan")
+    optional = {"minimumSourceUsdcAmount"} if build else set()
+    if set(result) - optional != expected:
         _local_invalid()
     return result
-
-
-def _validate_local_expiry(quote: Mapping[str, object], runtime: LocalRuntime) -> None:
-    deadline = _uint64(quote["deadline"], positive=True)
-    if int(time.time()) + runtime.minimum_quote_validity_seconds > deadline:
-        _fail(BridgeErrorCode.QUOTE_EXPIRED)
 
 
 def _revalidate_local_quote(
@@ -135,7 +133,7 @@ async def prepare_source_swap(
         _validate_destination_minimum_compatibility(
             parsed_quote.root, quote["minimumAmountOut"]
         )
-        _validate_local_expiry(quote, runtime)
+        _check_deadline(quote, runtime)
         raw_quote = quote["rawSignedQuoteJson"]
         raw_quote_sha256 = _sha256_hex(raw_quote)
         order_hash = _hash_order(
@@ -158,8 +156,8 @@ async def prepare_source_swap(
         )
     except BridgeError:
         raise
-    except _LocalValidationError:
-        _fail(BridgeErrorCode.LOCAL_PLAN_INVALID)
+    except _LocalValidationError as error:
+        _fail(BridgeErrorCode.LOCAL_PLAN_INVALID, reason=error.reason)
     except Exception:
         _fail(BridgeErrorCode.LOCAL_PLAN_INVALID)
 

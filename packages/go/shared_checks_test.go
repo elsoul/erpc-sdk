@@ -317,16 +317,18 @@ func TestAnAnnouncedLengthTakesAtMostOneMegabyteBeforeItArrives(t *testing.T) {
 	for _, answer := range []struct {
 		body   string
 		length int64
+		limit  int64
 		most   int
 	}{
-		{"ab", 1 << 40, 1<<20 + 1<<14},
-		{long, int64(len(long)), len(long) + 1<<14},
-		{long, 1 << 40, 4<<20 + 1<<14}, // No more than the limit.
-		{"ab", 2, 64},
+		{"ab", 1 << 40, 4 << 20, 1<<20 + 1<<14},
+		{long, int64(len(long)), 4 << 20, len(long) + 1<<14},
+		{long, 1 << 40, 4 << 20, 4<<20 + 1<<14}, // No more than the limit.
+		{long, math.MaxInt64, math.MaxInt64, 64<<20 + 1<<14},
+		{"ab", 2, 4 << 20, 64},
 	} {
 		var output bytes.Buffer
 		response := &http.Response{Body: io.NopCloser(strings.NewReader(answer.body)), ContentLength: answer.length}
-		if err := fillBuffer(context.Background(), &output, response, 4<<20); err != nil || output.String() != answer.body || output.Cap() > answer.most {
+		if err := fillBuffer(context.Background(), &output, response, answer.limit); err != nil || output.String() != answer.body || output.Cap() > answer.most {
 			t.Errorf("%d bytes announced as %d: read %d into a buffer of %d, %v", len(answer.body), answer.length, output.Len(), output.Cap(), err)
 		}
 	}

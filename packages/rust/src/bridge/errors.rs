@@ -143,6 +143,7 @@ impl fmt::Display for BridgeErrorCode {
 pub struct BridgeError {
     code: BridgeErrorCode,
     status: Option<u16>,
+    reason: Option<&'static str>,
 }
 
 impl BridgeError {
@@ -163,11 +164,38 @@ impl BridgeError {
     pub const fn status(&self) -> Option<u16> {
         self.status
     }
+
+    /// Says why a local plan or build was refused, when the caller can do something about it.
+    ///
+    /// - `refund-fees-too-high`: the quote takes too much out of an order that is refunded. Ask
+    ///   for another quote.
+    /// - `deadline-too-far`: the quote may lock the tokens for more than a day. Ask for another
+    ///   quote.
+    /// - `minimum-too-low`: the quote lets the swap of the EURC give too little USDC. Ask for
+    ///   another quote.
+    /// - `route-not-supported`: the swap uses a program, or an account of the wallet, that the SDK
+    ///   does not allow. Prepare again.
+    /// - `insufficient-balance`: the wallet holds less EURC than the order takes, or no SOL at all.
+    /// - `wallet-not-supported`: the wallet is no plain account, or its EURC or USDC account is
+    ///   frozen, or has a delegate or a close authority.
+    /// - `price-unavailable`: the SDK found no fresh price. Use
+    ///   [`build_local_unsigned_with_minimum`](crate::MayanSwiftV2BridgeClient::build_local_unsigned_with_minimum),
+    ///   or try again later.
+    /// - `transaction-too-large`: the swap uses more accounts than a transaction can name. Prepare
+    ///   again, or ask for a smaller amount.
+    #[must_use]
+    pub const fn reason(&self) -> Option<&'static str> {
+        self.reason
+    }
 }
 
 impl fmt::Display for BridgeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.code.message())
+        formatter.write_str(self.code.message())?;
+        match self.reason {
+            Some(reason) => write!(formatter, ": {reason}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -177,7 +205,27 @@ impl Error for BridgeError {}
 pub type BridgeResult<T> = std::result::Result<T, BridgeError>;
 
 pub(crate) fn bridge_error(code: BridgeErrorCode) -> BridgeError {
-    BridgeError { code, status: None }
+    BridgeError {
+        code,
+        status: None,
+        reason: None,
+    }
+}
+
+/// A refusal that the caller can do something about. The step that ends with it adds its own code.
+pub(crate) fn refusal(reason: &'static str) -> BridgeError {
+    BridgeError {
+        reason: Some(reason),
+        ..bridge_error(BridgeErrorCode::LocalBuildInvalid)
+    }
+}
+
+/// The error that ends a step: the code of the step, and the reason of a refusal.
+pub(crate) fn step_error(code: BridgeErrorCode, error: &BridgeError) -> BridgeError {
+    BridgeError {
+        reason: error.reason,
+        ..bridge_error(code)
+    }
 }
 
 pub(crate) fn interrupted(reason: Interrupted) -> BridgeError {
@@ -189,7 +237,7 @@ pub(crate) fn interrupted(reason: Interrupted) -> BridgeError {
 
 pub(crate) fn bridge_error_status(code: BridgeErrorCode, status: u16) -> BridgeError {
     BridgeError {
-        code,
         status: Some(status),
+        ..bridge_error(code)
     }
 }

@@ -48,7 +48,8 @@ class _DirectConnect(connect):
     """
 
     def __init__(self, uri: str, **options: Any) -> None:
-        super().__init__(uri, logger=WEBSOCKET_LOGGER, **options)
+        # Without `max_size`, a message over 1 MiB would end the connection.
+        super().__init__(uri, logger=WEBSOCKET_LOGGER, max_size=None, **options)
 
     def process_redirect(self, exc: Exception) -> Exception | str:
         return exc

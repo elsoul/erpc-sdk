@@ -36,10 +36,6 @@ fn fixture_case<'a>(fixture: &'a Value, case_id: &str) -> &'a Value {
         .expect("bridge fixture case")
 }
 
-fn fixed_clock() -> u64 {
-    FIXED_CLOCK
-}
-
 fn normalize_trace(captured: Vec<Value>) -> Vec<Value> {
     captured
         .into_iter()
@@ -111,7 +107,7 @@ async fn replays_the_shared_bridge_cases() {
         serde_json::from_str(LOCAL_FIXTURE).expect("local bridge fixture is valid JSON");
     assert_eq!(
         local_fixture["localFixtureDigest"],
-        "4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35"
+        "5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c"
     );
     let local_behavior =
         crate::bridge_local::native_fixture::replay_local_fixture(&local_fixture).await;

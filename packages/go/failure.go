@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/gorilla/websocket"
 )
 
 const (
@@ -83,7 +86,12 @@ func refusalReason(ctx context.Context, response *http.Response, variants []stri
 	if err != nil {
 		return ""
 	}
-	reason := strings.TrimPrefix(strings.TrimPrefix(redactString(failureReason(body), variants), "\u26a0"), "\ufe0f")
+	return cleanReason(failureReason(body), variants)
+}
+
+// cleanReason returns what the server says, in one line and without credentials.
+func cleanReason(text string, variants []string) string {
+	reason := strings.TrimPrefix(strings.TrimPrefix(redactString(text, variants), "\u26a0"), "\ufe0f")
 	reason = strings.Join(strings.FieldsFunc(reason, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	}), " ")
@@ -94,6 +102,7 @@ func refusalReason(ctx context.Context, response *http.Response, variants []stri
 }
 
 const (
+	closedMessage  = "ERPC WebSocket connection closed"
 	connectMessage = "unable to connect to ERPC WebSocket"
 	// timedOutText ends the message of a call that a time limit ended. (*Error).Is looks for it,
 	// because a field for this would change a public type.
@@ -104,8 +113,28 @@ var (
 	// errConnectCanceled is the error of a WebSocket call that is canceled while it connects.
 	errConnectCanceled = &Error{Kind: ErrorTransport, Message: connectMessage}
 	// errConnectClosed marks a call that ends because the program closes the client meanwhile.
-	errConnectClosed = &Error{Kind: ErrorTransport, Message: "ERPC WebSocket connection closed"}
+	errConnectClosed = &Error{Kind: ErrorTransport, Message: closedMessage}
 )
+
+// connectionError is the error of what ends with a WebSocket connection. cause is that of the
+// last read. It holds the code and the reason if the server has closed the connection.
+func connectionError(message string, cause error, secrets func() []string) *Error {
+	result := &Error{Kind: ErrorTransport, Message: message}
+	var frame *websocket.CloseError
+	if !errors.As(cause, &frame) {
+		return result
+	}
+	switch frame.Code {
+	case websocket.CloseNoStatusReceived, websocket.CloseAbnormalClosure, websocket.CloseTLSHandshake:
+		return result // They say how a connection has ended. A server cannot send them.
+	}
+	result.CloseCode = frame.Code
+	result.Message += fmt.Sprintf(" with code %d", frame.Code)
+	if reason := cleanReason(frame.Text, secrets()); reason != "" {
+		result.Message += ": " + reason
+	}
+	return result
+}
 
 // connectError describes why there is no WebSocket connection. The endpoint refused it if
 // there is a response. Only its status is kept, because its text can hold a credential.

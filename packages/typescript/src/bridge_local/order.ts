@@ -1,5 +1,7 @@
 // The bytes and the hash of an order, and the hashes that bind a plan to it.
 
+import { BridgeError } from '../bridge/errors'
+import { SOLANA_CHAIN_ID } from '../bridge/request'
 import type { BridgeCapability, MayanSwiftV2Quote } from '../bridge/types'
 import { UINT64_MAX } from '../shared/encoding'
 import { stableJson } from '../shared/values'
@@ -11,13 +13,33 @@ import {
   parseJsonObject,
   sha256Hex,
 } from './encoding'
+import { Refusal } from './refusal'
 import {
   exactIntermediateAmount,
   extractRawNumberLexeme,
   rawUint64,
   sourceIsUsdc,
+  validateDestinationMinimumCompatibility,
 } from './route'
-import type { MayanSwiftV2LocalSourceSwapPlan } from './types'
+import { MAX_ORDER_SECONDS, REFUND_FEE_ALLOWANCE, type MayanSwiftV2LocalSourceSwapPlan } from './types'
+
+/** An order locks the tokens until its deadline, when nobody fills it. */
+export const checkDeadline = (quote: MayanSwiftV2Quote, minimumQuoteValiditySeconds: number): void => {
+  const left = Number(uint64(quote.deadline, true)) - Math.floor(Date.now() / 1000)
+  if (left < minimumQuoteValiditySeconds) throw new BridgeError('BRIDGE_QUOTE_EXPIRED')
+  if (left > MAX_ORDER_SECONDS) throw new Refusal('deadline-too-far')
+}
+
+/**
+ * A refund takes these fees out of the order. Beside 10 USDC, they may take no larger share of it
+ * than the caller agreed to lose when the order is filled.
+ */
+const checkRefundFees = (quote: MayanSwiftV2Quote, minimumIntermediateAmount: string, fees: bigint): void => {
+  const amountIn = uint64(quote.amountIn, true)
+  const minimumOut = uint64(quote.minimumAmountOut, true)
+  const agreed = amountIn > minimumOut ? amountIn - minimumOut : 0n
+  if ((fees - REFUND_FEE_ALLOWANCE) * amountIn > uint64(minimumIntermediateAmount, true) * agreed) throw new Refusal('refund-fees-too-high')
+}
 
 export const parseSourceQuote = (
   quote: MayanSwiftV2Quote,
@@ -36,14 +58,14 @@ export const parseSourceQuote = (
     const numeric = Number(minimumLexeme)
     if (!Number.isFinite(numeric) || numeric <= 0) throw new Error('number')
   }
-  return {
-    raw,
-    minimumIntermediateAmount,
-    mode,
-    cancelFee: rawUint64(raw, 'cancelRelayerFee64'),
-    refundFee: rawUint64(raw, 'refundRelayerFee64'),
-    submitFee: rawUint64(raw, 'submitRelayerFee64'),
-  }
+  const cancelFee = rawUint64(raw, 'cancelRelayerFee64')
+  const refundFee = rawUint64(raw, 'refundRelayerFee64')
+  const submitFee = rawUint64(raw, 'submitRelayerFee64')
+  // The wallet submits its own order, and the Swift program on Solana then allows no fee for it.
+  if (route.sourceChainId === SOLANA_CHAIN_ID && submitFee !== 0n) throw new Error('submit fee')
+  validateDestinationMinimumCompatibility(quote.rawSignedQuoteJson, quote.minimumAmountOut)
+  checkRefundFees(quote, minimumIntermediateAmount, cancelFee + refundFee)
+  return { raw, minimumIntermediateAmount, mode, cancelFee, refundFee, submitFee }
 }
 
 export const swiftRandom = (quoteId: string, orderNonce: string): Uint8Array =>

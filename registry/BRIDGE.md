@@ -154,35 +154,35 @@ does not read provider keys, sign, approve, submit, or broadcast.
 
 Source RPC credentials belong only to the configured RPC transport and are
 never forwarded to Mayan. The [synthetic local fixture](./fixtures/mayan-swift-v2-local-build-cases.json)
-freezes 42 prepare cases and 45 build cases: seven prepare positives (including
-two credential-boundary controls), six build positives, 74 closed rejection
-rows, and a same-slot ALT active-prefix
-positive control. The [reference evidence packet](./evidence/mayan-swift-v2-local-build-2026-09-17.json)
+freezes 37 prepare cases and 47 build cases: nine prepare positives (including
+two credential-boundary controls), eight build positives (including a same-slot
+ALT active-prefix control), and 67 closed rejection rows. The [reference evidence packet](./evidence/mayan-swift-v2-local-build-2026-09-17.json)
 records the pinned oracle, exact response/RPC mocks, and qualified isolated
-source proof; it does not claim provider authorization or settlement. The
-2026-09-24 rows are synthetic regression contracts and do not extend the
-2026-09-17 live-observation label.
+source proof; it does not claim provider authorization or settlement. The rows
+that came later are synthetic regression contracts, or answers of the provider
+from the day that the contract names, and do not extend the 2026-09-17
+live-observation label.
 
-For EURC, local preparation requires the quote and source-swap response to
-agree on the router and to use compatible exact amount representations.
-Mismatched routing or ambiguous rounding is rejected with
-`BRIDGE_LOCAL_PLAN_INVALID`; a fresh quote may help, but it is not guaranteed
-to resolve the mismatch. These observations do not establish that all current
-live quotes work or that any route settles.
+The provider chooses the route of an EURC source swap, and changes it. So the
+local path does not look for a certain route. It accepts every one whose loss it
+can bound:
 
-The local Ethereum EURC path currently accepts only a source swap that starts
-with `0x3f0bde25`, the function of the router in the reviewed response. The
-provider chooses the router, so a fresh public quote can still return
-`BRIDGE_LOCAL_PLAN_INVALID` when that router has another function.
+- Preparation checks who signs, which account pays how much, and that the USDC
+  arrives in the order. From Ethereum, the router is the one that the signed quote
+  names. From Solana, the swap is one `route_v2` instruction of Jupiter V6 with ten
+  fixed accounts.
+- The build compares the least USDC of the swap with a price from the source
+  chain, Chainlink EUR / USD or Pyth EURC / USD, or with the caller's own
+  `minimumSourceUsdcAmount`.
+- From Solana, the build also reads the accounts of the route and of the wallet. It
+  allows four programs, and the transaction ends with three instructions that
+  compare what the wallet then holds.
 
-The local Solana EURC path currently accepts only the reviewed Whirlpool and
-Raydium account frames. A fresh public quote can still return
-`BRIDGE_LOCAL_PLAN_INVALID` when on-chain tick-array accounts move outside the
-reviewed tuple; retry alone is not guaranteed to resolve that bounded route
-limitation. Public probes are read-only and do not sign, submit, or move funds.
-
-On 2026-12-24, both EURC paths refused every quote that was tried, for these two
-reasons. Both USDC paths built an unsigned transaction.
+The contract has the rules, the numbers, and the eight reasons of a refusal. A
+route can be refused all the same; another plan or a fresh quote can help then.
+An EURC order from Ethereum must be on chain within about five minutes after
+preparation, because the calls of the routers have a deadline of their own. Checks
+against live quotes are read-only and do not sign, submit, or move funds.
 
 ## Quote
 
@@ -310,8 +310,11 @@ are fixed, secret-free, and do not include endpoint URLs, API keys, raw quote
 text, provider bodies, or native causes. HTTP 401/403 on build maps to
 `BRIDGE_PROVIDER_AUTH_REQUIRED`; 429 and other HTTP failures map to
 `BRIDGE_PROVIDER_HTTP` with an optional numeric status. Transport, timeout,
-and cancellation conditions map to their dedicated fixed codes. No automatic
-retry occurs.
+and cancellation conditions map to their dedicated fixed codes. A refusal of the
+local path that the caller can do something about has one of eight fixed reasons in
+`reason`, and its message ends with it; the
+[contract](./bridge-local-spec.md#error-and-boundary-contract) lists them. No
+automatic retry occurs.
 
 Parity traces use uppercase methods, exact URLs, lowercase `accept`,
 `content-type`, and optional `x-api-key` names, plus the actual body string or
@@ -334,17 +337,17 @@ they are never authenticated captures. EURC raw signed quotes retain the
 these values to detect accidental reserialization or conversion.
 
 The additive [local-build fixture](./fixtures/mayan-swift-v2-local-build-cases.json)
-contains 87 source-backed synthetic cases: 42 prepares, 45 local builds, 13
-successful positive controls, and 74 explicit closed rejection or transport
-cases. Its 2026-09-24 regression rows cover full signer/ATA and Orca/Raydium
-account tuples, ALT metadata and same-slot active-prefix checks, raw and
-normalized quote binding, JSON-RPC envelope identity, streaming depth/size,
-and safe slot/height handling. The fixture digest is
-`4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35`.
+contains 84 source-backed synthetic cases: 37 prepares, 47 local builds, 17
+successful positive controls, and 67 explicit closed rejection or transport
+cases. Its 2026-09-24 regression rows cover signer and ATA-owner flags, ALT
+metadata and same-slot active-prefix checks, raw and normalized quote binding,
+JSON-RPC envelope identity, streaming depth/size, and safe slot/height handling.
+The fixture digest is
+`5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c`.
 RPC envelope vectors mutate only the selected response envelope or body and
 stop after its one canonical request; outgoing request traces and response
-results stay frozen. The inactive-prefix Raydium vector reaches the calibrated
-1257-byte static-message size error after inactive ALT entries are omitted.
+results stay frozen. The inactive-prefix Raydium vector is larger than a
+transaction can be once its inactive ALT entries are omitted.
 The two historical credential/hosted-build case IDs are positive controls: they
 use a synthetic builder key, an unused `https://unused-builder.invalid`
 endpoint, and a distinct source-RPC authorization header while issuing exactly
@@ -352,22 +355,22 @@ one anonymous source-swap GET and zero RPC or hosted-build requests.
 It freezes rich raw quotes, anonymous EURC source-swap responses, configured RPC
 responses, deterministic public nonces, exact local plans/builds, zero-I/O
 direct-USDC preparation cases, and a quote-bound Raydium CLMM plan whose
-populated-ALT local transaction is 860 bytes; its separate valid empty-ALT
+populated-ALT local transaction is 973 bytes; its separate valid empty-ALT
 variant is rejected at the 1232-byte boundary. Its
 contract and digest projection are defined in [bridge-local-spec.md](./bridge-local-spec.md).
 
 The [check cases](./fixtures/mayan-swift-v2-check-cases.json) are for the checks of the
-bridge that the two fixtures above do not reach: when one of these checks goes away, a case
-gets another answer. A case takes the documents of a base, which pass as they are — the
-settings, the request, the signed quote, and the answers of the servers — and replaces
-parts of their text. It names the answer of the client, which is `success` or an error
-code, and the number of requests that the client sends before it. Most limits have two
-cases: the last value inside it passes, and the next one is refused. The tests of all
-five packages run every case; Go and Rust leave out the `untyped` ones, because their
-types cannot hold such a value. [`generate-bridge-check-cases.mjs`](./generate-bridge-check-cases.mjs)
-writes the file from the two fixtures above and from the changes in `bridge-check-cases/`.
-A new check of the bridge needs a case there. The parity capture does not include these
-cases.
+bridge that the two fixtures above do not reach: when one of these checks goes away, a
+case gets another answer. A case takes the documents of a base, which pass as they are —
+the settings, the request, the signed quote, and the answers of the servers — and
+replaces parts of their text. It names the answer of the client, which is `success` or
+an error code, the reason of the error when it has one, and the number of requests that
+the client sends before it. Most limits have two cases: the last value inside it passes,
+and the next one is refused. The tests of all five packages run every case; Go and Rust
+leave out the `untyped` ones, because their types cannot hold such a value.
+[`generate-bridge-check-cases.mjs`](./generate-bridge-check-cases.mjs) writes the file
+from the two fixtures above and from the changes in `bridge-check-cases/`. A new check
+of the bridge needs a case there. The parity capture does not include these cases.
 
 The new USDC evidence packet is
 [`evidence/mayan-swift-v2-usdc-2026-09-17.json`](./evidence/mayan-swift-v2-usdc-2026-09-17.json).
@@ -413,9 +416,10 @@ for a deliberate hosted compatibility read; CI does not pass that opt-in.
 
 The provider, auction solvers, relayers, Wormhole Guardians, and Explorer
 indexer are external dependencies for direct USDC. The EURC source-swap builder
-and Solana-origin Jupiter source swap are additional EURC dependencies; neither
-is inherited by direct USDC. Their deployed versions, terms, SLA, security
-ownership, and data rights remain open review items.
+and Solana-origin Jupiter source swap are additional EURC dependencies, and so are,
+for a local build, the price feeds of Chainlink and Pyth and the Lighthouse program
+on Solana. None of them is inherited by direct USDC. Their deployed versions, terms,
+SLA, security ownership, and data rights remain open review items.
 The bridge record is planning evidence and engineering input only. It does not
 grant signing, secret, live-funds, publishing, regulatory filing, vulnerability
 disclosure, CE, or legal authority.

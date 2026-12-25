@@ -11,7 +11,7 @@ import { publicEndpoint } from '../config/endpoints'
 import type { JsonRpcTransport } from '../rpc/client'
 import { checkBatchSize, readAnswer } from './batch'
 import { parseExactIntegers } from './exact_json'
-import { throwRpcError, transportError, type SentSecrets } from './failure'
+import { connectionClosed, throwRpcError, transportError, type SentSecrets } from './failure'
 import { NotificationRoutes } from './notification_routes'
 import { requestIds, requestJson } from './request_json'
 import type {
@@ -42,8 +42,6 @@ export interface WebSocketTransportConfig {
   readonly unavailableNamespace?: string
   readonly webSocket?: typeof globalThis.WebSocket
 }
-
-const connectionClosed = () => new ErpcTransportError('ERPC WebSocket connection closed')
 
 interface PendingResponse {
   readonly cleanup: () => void
@@ -154,9 +152,9 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       socket.addEventListener('message', (event: MessageEvent<unknown>) => {
         void this.#onMessage(event.data, socket)
       })
-      socket.addEventListener('close', () => {
+      socket.addEventListener('close', (event) => {
         // After `close`, this may arrive when the next connection is already open.
-        if (this.#socket === socket) this.#disconnected()
+        if (this.#socket === socket) this.#disconnected(connectionClosed(event, this.#secrets))
       })
     }).catch((error: unknown) => {
       // After `close`, the next connection may already be on its way.
@@ -189,14 +187,13 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
     const socket = this.#socket
     this.#closed = true
     this.closings += 1
-    this.#disconnected()
+    this.#disconnected(connectionClosed())
     socket?.close(code, reason)
   }
 
-  #disconnected(): void {
+  #disconnected(error: ErpcTransportError): void {
     this.#socket = undefined
     this.#connectPromise = undefined
-    const error = connectionClosed()
     this.#stopConnecting?.(error)
     this.#stopConnecting = undefined
     for (const pending of this.#pending.values()) {
@@ -204,14 +201,17 @@ export class WebSocketJsonRpcTransport implements JsonRpcTransport {
       pending.reject(error)
     }
     this.#pending.clear()
-    this.#listeners.end()
+    this.#listeners.end(error)
   }
 
   /**
    * With `onEnd`, it is the listener of a subscription, and gets only the notifications with its
-   * id. When the connection ends, it is removed, and `onEnd` is called.
+   * id. When the connection ends, it is removed, and `onEnd` is called with the error of the calls.
    */
-  onNotification(listener: RpcNotificationListener, onEnd?: () => void): () => void {
+  onNotification(
+    listener: RpcNotificationListener,
+    onEnd?: (error: ErpcTransportError) => void,
+  ): () => void {
     return this.#listeners.add(listener, onEnd)
   }
 

@@ -171,7 +171,7 @@ fn chains(client: &ErpcClient) -> Vec<Chain> {
         chain!(client.kaia KAIA_RPC_METHODS [core account proof debug_trace kaia peer txpool txpool_content]),
         chain!(client.monad MONAD_RPC_METHODS [core client_version account debug_trace]),
         chain!(client.optimism OPTIMISM_RPC_METHODS [core client_version hash account proof block_trace debug_trace peer]),
-        chain!(client.polygon POLYGON_RPC_METHODS [core client_version hash account proof debug_trace peer txpool]),
+        chain!(client.polygon POLYGON_RPC_METHODS [core client_version hash account proof debug_trace peer txpool txpool_content]),
         chain!(client.robinhood ROBINHOOD_RPC_METHODS [core client_version hash account proof debug_trace]),
         chain!(client.soneium SONEIUM_RPC_METHODS [core client_version hash account proof debug_trace peer]),
         chain!(client.tron TRON_RPC_METHODS [core client_version hash peer]),

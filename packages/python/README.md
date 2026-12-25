@@ -208,6 +208,12 @@ async with ErpcClient(ErpcClientConfig(os.environ["ERPC_API_KEY"], timeout=10)) 
   0.19.0 on, its `http_status` is the HTTP status when the endpoint refused the connection,
   such as 401 for a wrong key. When there was no answer, `http_status` is `None`, and `reason`
   says why if it is known.
+- **A WebSocket that the server closes:** from 0.20.0 on, the error of its calls and its
+  subscriptions says why. `close_code` is the code, and the text has the reason, such as
+  `ERPC WebSocket connection closed with code 1008: The API key is no longer valid, or no
+  longer allowed from this address or origin`. The code 1008 means that the key, the account,
+  or a limit does not allow the connection, so read the reason before you subscribe again.
+  `close_code` is `None` when the connection was cut off.
 - **Before a request is sent:** `ErpcConfigError` says that a setting or an argument is not
   valid. `ErpcNotConfiguredError` says that there is no endpoint for its `namespace`: the
   client has no API key, or a chain with your own `http_url` has no `websocket_url` for its
@@ -457,10 +463,28 @@ blockhash/lookup-table checks. There is no public-RPC fallback and no fallback
 to Mayan `/build`; configured RPC headers stay on that RPC and never flow to
 Mayan source-swap requests.
 
-The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
-the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
-directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
-USDC builds worked in both directions.
+For an EURC order, Mayan first swaps the EURC into USDC on the source chain, by a route that
+it chooses. The SDK takes every route whose loss it can bound:
+
+- Exactly `amountIn` leaves your wallet, the USDC goes into the order, and nobody but your
+  wallet signs.
+- The build compares the least USDC of the swap with a price from the source chain:
+  Chainlink on Ethereum, Pyth on Solana. It may be below that price by the slippage of your
+  quote and one percent more. To set the limit yourself, give the build the key
+  `minimumSourceUsdcAmount`, in base units of USDC (6 decimals). No price is read then.
+- A transaction from Solana fails as a whole when your wallet would hold less SOL, EURC, or
+  USDC after it than expected. So build again when you have moved funds in between.
+
+An EURC order from Ethereum must be on chain within about five minutes after
+`prepare_source_swap`, because its route has a deadline of its own. A local step also
+refuses a quote of any route that could lock your tokens for more than a day, or whose
+refund would take too much out of the order. An EURC order that nobody fills comes back as
+USDC, not as EURC, on the source chain.
+
+When a step refuses and you can do something about it, `error.reason` says why, for example
+`minimum-too-low` or `insufficient-balance`. The
+[contract](https://github.com/elsoul/erpc-sdk/blob/main/registry/bridge-local-spec.md#error-and-boundary-contract)
+lists all the reasons and what helps.
 
 Local builds return unsigned transaction bytes with structural construction
 evidence. The SDK does not create keys, load wallet secrets, sign, approve,
@@ -570,7 +594,8 @@ async for header in subscription:
 
 A subscription ends with its connection, and the client does not subscribe again by
 itself. The iteration raises `ErpcTransportError` when the connection is lost, and
-ends normally after `unsubscribe` or `close`.
+ends normally after `unsubscribe` or `close`. [Errors and timeouts](#errors-and-timeouts)
+says how this error names the reason.
 
 End a subscription that you no longer need. Until `unsubscribe` or `close`, notifications
 keep arriving even when your program does not read them.

@@ -113,7 +113,32 @@ module ERPC
       LookupTable.new(address: address, addresses: addresses, data: data)
     end
 
-    def fetch_source_rpc(client, route, plan, options)
+    # The slot that the values of `getMultipleAccounts` are from, and one value for each address.
+    def account_values(result, addresses, minimum_slot)
+      local_invalid! unless result.is_a?(Hash)
+      context, values = result.values_at("context", "value")
+      local_invalid! unless context.is_a?(Hash) && context["slot"].is_a?(Integer) &&
+        context["slot"].between?(minimum_slot, MAX_SAFE_INTEGER) && values.is_a?(Array) && values.length == addresses.length
+      [context["slot"], values]
+    end
+
+    # Reads the accounts of a swap: what the wallet holds before it, and the price if it is asked for.
+    def fetch_wallet_and_price(client, endpoint, route, plan, amount_in, with_price, minimum_slot, options)
+      wallet = plan.fetch("swapperAddress")
+      addresses = swap_read_addresses(route, wallet, plan.fetch("sourceSwap").fetch("instructions").last)
+      result = rpc_request(client, endpoint, "getMultipleAccounts", [addresses, {
+        "encoding" => "base64", "commitment" => "confirmed",
+        "dataSlice" => { "offset" => 0, "length" => SOLANA_ACCOUNT_READ_BYTES }, "minContextSlot" => minimum_slot
+      }], options)
+      _slot, values = account_values(result, addresses, minimum_slot)
+      accounts = addresses.zip(values.map { |value| read_account_start(value) }).to_h
+      before = read_wallet(route, wallet, amount_in, accounts)
+      [before, with_price ? read_pyth_price(accounts, now_seconds(client)) : nil]
+    end
+
+    # When the build starts with a swap, `amount_in` asks for what the wallet holds on Solana, and
+    # `with_price` for the US dollars for one EURC.
+    def fetch_source_rpc(client, route, plan, options, amount_in = nil, with_price = false)
       begin
         endpoint = rpc_endpoint(client, route)
         if route.source_chain_id == MayanSwiftV2BridgeClient::ETHEREUM_CHAIN_ID
@@ -127,7 +152,11 @@ module ERPC
             local_invalid! unless bytecode.is_a?(String) && HEX_BYTES.match?(bytecode) && bytecode != "0x"
             { "address" => normalize_evm_address(address), "keccak256" => "0x#{keccak_hex(hex_to_bytes(bytecode))}" }
           end
-          return SourceRpcResult.new(evidence: { "kind" => "evm", "rpcChainId" => "0x1", "code" => code }, lookup_tables: [], recent_blockhash: nil)
+          if with_price && !route.is_usdc
+            answer = rpc_request(client, endpoint, "eth_call", [{ "to" => ETHEREUM_EURO_PRICE_FEED, "data" => "0xfeaf968c" }, "latest"], options)
+            price = read_chainlink_price(answer, now_seconds(client))
+          end
+          return SourceRpcResult.new(evidence: { "kind" => "evm", "rpcChainId" => "0x1", "code" => code }, lookup_tables: [], price: price)
         end
 
         genesis_hash = rpc_request(client, endpoint, "getGenesisHash", [], options)
@@ -148,30 +177,29 @@ module ERPC
         alt_addresses = [SOLANA_MAYAN_LOOKUP_TABLE, *provider_alts].each_with_object([]) { |address, out| out << address unless out.include?(address) }
         local_invalid! if alt_addresses.length > MAX_LOOKUP_TABLES
         accounts_result = rpc_request(client, endpoint, "getMultipleAccounts", [alt_addresses, { "encoding" => "base64", "commitment" => "confirmed", "minContextSlot" => blockhash_slot }], options)
-        local_invalid! unless accounts_result.is_a?(Hash)
-        account_context = accounts_result["context"]
-        account_values = accounts_result["value"]
-        local_invalid! unless account_context.is_a?(Hash) && account_values.is_a?(Array) && account_context["slot"].is_a?(Integer) &&
-          account_context["slot"] >= blockhash_slot && account_context["slot"] <= MAX_SAFE_INTEGER && account_values.length == alt_addresses.length
+        account_slot, table_accounts = account_values(accounts_result, alt_addresses, blockhash_slot)
         lookup_tables = alt_addresses.each_with_index.map do |address, index|
-          data, owner = parse_rpc_account(account_values[index])
-          decode_lookup_table(address, data, owner, account_context["slot"])
+          data, owner = parse_rpc_account(table_accounts[index])
+          decode_lookup_table(address, data, owner, account_slot)
         end
+        wallet, price = fetch_wallet_and_price(client, endpoint, route, plan, amount_in, with_price, blockhash_slot, options) unless route.is_usdc || amount_in.nil?
         SourceRpcResult.new(
           evidence: {
             "kind" => "solana", "genesisHash" => genesis_hash,
-            "blockhashContextSlot" => blockhash_slot.to_s, "accountContextSlot" => account_context["slot"].to_s,
+            "blockhashContextSlot" => blockhash_slot.to_s, "accountContextSlot" => account_slot.to_s,
             "recentBlockhash" => recent_blockhash, "lastValidBlockHeight" => last_valid.to_s,
             "lookupTables" => lookup_tables.map { |table| { "address" => table.address, "dataSha256" => sha256_hex(table.data) } }
-          }, lookup_tables: lookup_tables, recent_blockhash: recent_blockhash
+          }, lookup_tables: lookup_tables, recent_blockhash: recent_blockhash, price: price, wallet: wallet
         )
       rescue BridgeError
         raise
-      rescue LocalValidationError
-        fail_local(BridgeErrorCode::SOURCE_RPC_INVALID_RESPONSE)
+      rescue Refusal => error
+        fail_step(error, BridgeErrorCode::LOCAL_BUILD_INVALID)
       rescue StandardError
         fail_local(BridgeErrorCode::SOURCE_RPC_INVALID_RESPONSE)
       end
     end
+
+    private_class_method :account_values, :fetch_wallet_and_price
   end
 end

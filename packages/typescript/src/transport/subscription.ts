@@ -1,14 +1,16 @@
 // One subscription over a WebSocket, from its request until its end.
 
+import type { ErpcTransportError } from '../errors'
 import { isRecord } from '../shared/values'
+import { connectionClosed } from './failure'
 import { requestJson } from './request_json'
 import type { RpcNotification, WebSocketJsonRpcTransport } from './websocket'
 
 export type SubscriptionId = number | string
 export type SubscriptionListener<TResult> = (result: TResult) => void
 
-/** The `closed` of each subscription that ended with a lost connection. */
-const lost = new WeakSet<Promise<void>>()
+/** The `closed` of each subscription that ended with a lost connection, and why it was lost. */
+const lost = new WeakMap<Promise<void>, ErpcTransportError>()
 
 export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
   readonly id: TId
@@ -39,6 +41,14 @@ export class RpcSubscription<TId extends SubscriptionId = SubscriptionId> {
    */
   get lost(): boolean {
     return lost.has(this.closed)
+  }
+
+  /**
+   * Why the connection was lost, if `lost` is `true`: the error of the calls that waited for an
+   * answer. If the server has closed the connection, it has the code and the reason.
+   */
+  get error(): ErpcTransportError | undefined {
+    return lost.get(this.closed)
   }
 
   /**
@@ -115,12 +125,15 @@ export const subscribe = async <TId extends SubscriptionId, TResult>(
   const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
   // The server may send the first notifications together with its answer.
   let early: RpcNotification[] | undefined = []
-  const end = () => {
+  let why: ErpcTransportError | undefined
+  const end = (error = why) => {
     ended = true
+    why = error
     leave()
     // Held notifications come first.
     if (early) return
-    if (!finished && transport.closings === closings) lost.add(closed)
+    // Another transport may not say why.
+    if (!finished && transport.closings === closings) lost.set(closed, why ?? connectionClosed())
     resolveClosed()
   }
   const receive = (notification: RpcNotification) => {

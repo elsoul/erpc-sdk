@@ -45,6 +45,22 @@ async fn a_message_that_is_not_for_a_subscription_does_not_reach_it() {
     assert_eq!(next(&subscription).await.unwrap(), "right");
 }
 
+/// The library takes at most 16 MiB in one frame, if nobody tells it otherwise.
+#[tokio::test]
+async fn a_large_message_arrives() {
+    let large = "a".repeat(16 << 20);
+    let (listener, client) = start().await;
+    let server = async {
+        let mut socket = accept(&listener).await;
+        answer(&mut socket, "slotSubscribe", json!(1)).await;
+        notify(&mut socket, 1, json!(large)).await;
+        socket
+    };
+    let (_socket, subscription) = tokio::join!(server, slots(&client));
+    let result = next(&subscription.unwrap()).await.unwrap();
+    assert!(result == large.as_str(), "it is not the text that was sent");
+}
+
 #[tokio::test]
 async fn an_error_does_not_show_the_key() {
     let (listener, client) = start().await;

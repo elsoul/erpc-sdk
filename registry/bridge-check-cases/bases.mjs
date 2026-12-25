@@ -76,17 +76,23 @@ const prepareBase = (route) => {
   };
 };
 
-/** Answers of a node, by method, and a short answer for the code of a contract. */
+/** The document of a call to a node: its method, or `swapAccounts` for the second read of accounts. */
+const documentFor = (call) => {
+  const { method, params } = JSON.parse(call);
+  return method === "getMultipleAccounts" && "dataSlice" in params[1] ? "swapAccounts" : method;
+};
+
+/** Answers of a node, by document, and a short answer for the code of a contract. */
 const nodeAnswer = ({ request, response }) => {
-  const { method } = JSON.parse(request.body);
+  const document = documentFor(request.body);
   const body = JSON.parse(response.body);
-  return [method, json(method === "eth_getCode" ? { ...body, result: "0x6001" } : body)];
+  return [document, json(document === "eth_getCode" ? { ...body, result: "0x6001" } : body)];
 };
 
 const localBuildBase = (route) => {
   const { context, rpcMockIds, rpcTrace, sourceSwapPlanRef } = localCases[`build-${route}`];
   const { normalizedQuote } = quotes[context.quoteRef];
-  const answers = rpcTrace.map(({ body }) => JSON.parse(body).method);
+  const answers = rpcTrace.map(({ body }) => documentFor(body));
   const node = answers[0].startsWith("eth_") ? "ethereumRpc" : "solanaRpc";
   return {
     baseId: `local-build-${route}`,
@@ -114,7 +120,6 @@ export const BASES = byId([
   statusBase("status", hostedCases["status-eth-completed-synthetic"]),
   prepareBase("eurc-ethereum-to-solana"),
   prepareBase("eurc-solana-to-ethereum"),
-  prepareBase("eurc-solana-to-ethereum-raydium"),
   prepareBase("usdc-ethereum-to-solana"),
   localBuildBase("eurc-ethereum-to-solana"),
   localBuildBase("eurc-solana-to-ethereum"),

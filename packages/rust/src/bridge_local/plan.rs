@@ -3,32 +3,39 @@
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    address::{canonical_solana_address, swift_state_accounts},
+    address::{canonical_solana_address, local_uint64, swift_state_accounts},
     encoding::{local_error, sha256_hex},
     order::{hash_order, parse_local_quote, plan_hash, quote_binding_hash},
     route::{local_destination_minimum_compatibility, local_route, validate_local_raw_quote},
     source_swap::{build_source_swap_url, fetch_source_swap},
     source_swap_check::validate_source_swap,
     types::{
-        ETHEREUM_CHAIN_ID, MayanSwiftV2LocalBuildRequest, MayanSwiftV2LocalContext,
-        MayanSwiftV2LocalSourceSwapPlan, MayanSwiftV2SourceSwapPlan, ParsedLocalQuote,
-        SOLANA_CHAIN_ID,
+        ETHEREUM_CHAIN_ID, MAX_ORDER_SECONDS, MayanSwiftV2LocalBuildRequest,
+        MayanSwiftV2LocalContext, MayanSwiftV2LocalSourceSwapPlan, MayanSwiftV2SourceSwapPlan,
+        ParsedLocalQuote, SOLANA_CHAIN_ID,
     },
 };
 use crate::{
     bridge::{
         BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2BridgeClient,
         MayanSwiftV2Quote, ensure_quote_deadline, normalize_evm_address, parse_provider_response,
+        refusal, step_error,
     },
     shared::encoding::is_hex_text,
 };
 
+/// An order locks the tokens until its deadline, when nobody fills it.
 pub(super) fn local_quote_deadline_check(
     client: &MayanSwiftV2BridgeClient,
     quote: &MayanSwiftV2Quote,
 ) -> BridgeResult<()> {
     ensure_quote_deadline(&quote.deadline, client)
-        .map_err(|_| local_error(BridgeErrorCode::QuoteExpired))
+        .map_err(|_| local_error(BridgeErrorCode::QuoteExpired))?;
+    let deadline = local_uint64(&quote.deadline, true, BridgeErrorCode::LocalPlanInvalid)?;
+    if deadline.saturating_sub(client.now_seconds()?) > MAX_ORDER_SECONDS {
+        return Err(refusal("deadline-too-far"));
+    }
+    Ok(())
 }
 
 /// Checks that an order nonce is 16 bytes as lower-case hex.
@@ -190,7 +197,7 @@ pub(crate) async fn prepare_source_swap(
     match result {
         Ok(plan) => Ok(plan),
         Err(error) if local_plan_error_passthrough(error.code()) => Err(error),
-        Err(_) => Err(local_error(BridgeErrorCode::LocalPlanInvalid)),
+        Err(error) => Err(step_error(BridgeErrorCode::LocalPlanInvalid, &error)),
     }
 }
 

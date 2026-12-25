@@ -38,6 +38,7 @@ mod source_swap;
 mod source_swap_check;
 mod source_swap_check_instructions;
 mod source_swap_check_route;
+mod swap_bounds;
 #[cfg(test)]
 mod tests;
 mod types;

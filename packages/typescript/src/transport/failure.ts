@@ -71,17 +71,18 @@ const reasonIn = (body: string): string | undefined => {
   return [nested, message].find((value): value is string => typeof value === 'string')
 }
 
-const readReason = async (
-  response: Response,
-  { credential, variants }: SentSecrets,
-): Promise<string | undefined> => {
+/** What the server says, in one line and without credentials. */
+const cleanReason = (message: string, { credential, variants }: SentSecrets): string => {
+  const reason = redactJsonRpcError({ code: 0, message }, credential, variants).message
+    .replace(/^⚠\uFE0F?/u, '')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim()
+  return [...reason].slice(0, REASON_LIMIT).join('')
+}
+
+const readReason = async (response: Response, secrets: SentSecrets): Promise<string | undefined> => {
   try {
-    const message = reasonIn(await readBody(response)) ?? ''
-    const reason = redactJsonRpcError({ code: 0, message }, credential, variants).message
-      .replace(/^⚠\uFE0F?/u, '')
-      .replace(/[\s\p{Cc}]+/gu, ' ')
-      .trim()
-    return [...reason].slice(0, REASON_LIMIT).join('') || undefined
+    return cleanReason(reasonIn(await readBody(response)) ?? '', secrets) || undefined
   } catch {
     return undefined
   }
@@ -146,4 +147,20 @@ export const transportError = (
   return known === undefined
     ? new ErpcTransportError(message + hint)
     : new ErpcTransportError(`${message}: ${known[2]}`, { reason: known[0] })
+}
+
+/** They say how a connection has ended. A server cannot send them. */
+const NEVER_SENT = [1005, 1006, 1015]
+
+/** The error of all that ends with a WebSocket connection. `event` says why, if the server did. */
+export const connectionClosed = (
+  event?: { readonly code?: unknown; readonly reason?: unknown },
+  secrets: SentSecrets = { variants: [] },
+): ErpcTransportError => {
+  const message = 'ERPC WebSocket connection closed'
+  const code = event?.code
+  if (typeof code !== 'number' || NEVER_SENT.includes(code)) return new ErpcTransportError(message)
+  const reason = cleanReason(String(event?.reason ?? ''), secrets)
+  const error = new ErpcTransportError(`${message} with code ${code}${reason && `: ${reason}`}`)
+  return Object.assign(error, { closeCode: code })
 }

@@ -22,12 +22,23 @@ import { isRecord } from '../shared/values'
 import { createErpcSolanaClient } from '../solana'
 import { canonicalSolanaAddress, normalizeEvmAddress } from './address'
 import { hexToBytes, keccakHex, parseJsonObject, sha256Hex } from './encoding'
+import { Refusal, stepError } from './refusal'
 import type { LocalLookupTable } from './solana_message'
 import { readSourceResponseText, SourceResponseInvalidError } from './source_swap'
 import { decodeBase64 } from './source_swap_check'
 import {
+  readAccountStarts,
+  readChainlinkPrice,
+  readPythPrice,
+  readWallet,
+  swapReadAddresses,
+  type WalletBefore,
+} from './swap_bounds'
+import {
+  ETHEREUM_EURO_PRICE_FEED,
   MAX_LOOKUP_TABLE_ADDRESSES,
   MAX_LOOKUP_TABLES,
+  SOLANA_ACCOUNT_READ_BYTES,
   SOLANA_ADDRESS_LOOKUP_TABLE_OWNER,
   SOLANA_MAINNET_GENESIS_HASH,
   SOLANA_MAYAN_LOOKUP_TABLE,
@@ -40,6 +51,10 @@ interface SourceRpcResult {
   readonly evidence: MayanSwiftV2LocalSourceRpcEvidence
   readonly lookupTables: readonly LocalLookupTable[]
   readonly recentBlockhash: string | null
+  /** US dollars for one EURC, with eight decimals, when the build has to compare with it. */
+  readonly price?: bigint | undefined
+  /** What the wallet holds before a swap on Solana. */
+  readonly wallet?: WalletBefore | undefined
 }
 
 const sourceRpcError = (
@@ -47,6 +62,7 @@ const sourceRpcError = (
   error: unknown,
 ): never => {
   if (error instanceof Error && error.name === 'BridgeError') throw error
+  if (error instanceof Refusal) throw stepError(error, 'BRIDGE_LOCAL_BUILD_INVALID')
   if (error instanceof ErpcInvalidResponseError || error instanceof ErpcJsonRpcError) {
     return runtime.fail('BRIDGE_SOURCE_RPC_INVALID_RESPONSE')
   }
@@ -182,9 +198,28 @@ const decodeLookupTable = (
   return { address, addresses: addresses.slice(0, activeCount) }
 }
 
+/** The values of `getMultipleAccounts`, one for each address, and the slot they are from. */
+const accountValues = (
+  result: unknown,
+  addresses: readonly string[],
+  minimumSlot: number,
+): { readonly slot: number; readonly values: readonly unknown[] } => {
+  if (!isRecord(result) || !isRecord(result.context) || !Array.isArray(result.value)) throw new Error('accounts')
+  const { slot } = result.context
+  if (
+    typeof slot !== 'number' ||
+    !Number.isSafeInteger(slot) ||
+    slot < minimumSlot ||
+    result.value.length !== addresses.length
+  ) throw new Error('accounts')
+  return { slot, values: result.value }
+}
+
 export const fetchSourceRpc = async (
   route: BridgeCapability,
   plan: MayanSwiftV2SourceSwapPlan,
+  amountIn: bigint,
+  withPrice: boolean,
   runtime: MayanSwiftV2LocalRuntimeConfig,
   options: BridgeRequestOptions | undefined,
 ): Promise<SourceRpcResult> => {
@@ -203,7 +238,11 @@ export const fetchSourceRpc = async (
         if (typeof bytecode !== 'string' || !HEX_BYTES.test(bytecode) || bytecode === '0x') throw new Error('code')
         code.push({ address: normalizeEvmAddress(address), keccak256: `0x${keccakHex(hexToBytes(bytecode))}` })
       }
+      const price = withPrice && plan.sourceSwap.kind === 'evm-router'
+        ? readChainlinkPrice(await rpc.eth_call({ to: ETHEREUM_EURO_PRICE_FEED, data: '0xfeaf968c' }, 'latest').send(rpcOptions))
+        : undefined
       return {
+        price,
         evidence: { kind: 'evm', rpcChainId: '0x1', code },
         lookupTables: [],
         recentBlockhash: null,
@@ -238,21 +277,29 @@ export const fetchSourceRpc = async (
       altAddresses,
       { encoding: 'base64', commitment: 'confirmed', minContextSlot: blockhashSlot },
     ).send(rpcOptions)
-    if (!isRecord(accountsResult)) throw new Error('accounts')
-    const accountContext = accountsResult.context
-    const accountValues = accountsResult.value
-    if (!isRecord(accountContext) || !Array.isArray(accountValues)) throw new Error('accounts')
-    const accountSlot = accountContext.slot
-    if (
-      typeof accountSlot !== 'number' ||
-      !Number.isSafeInteger(accountSlot) ||
-      accountSlot < 0 ||
-      typeof blockhashSlot !== 'number' ||
-      accountSlot < blockhashSlot ||
-      accountValues.length !== altAddresses.length
-    ) throw new Error('accounts')
-    const lookupTables = altAddresses.map((address, index) => decodeLookupTable(address, parseRpcAccount(accountValues[index]), accountSlot))
+    const { slot: accountSlot, values: tableAccounts } = accountValues(accountsResult, altAddresses, blockhashSlot)
+    const lookupTables = altAddresses.map((address, index) => decodeLookupTable(address, parseRpcAccount(tableAccounts[index]), accountSlot))
+    let price: bigint | undefined
+    let wallet: WalletBefore | undefined
+    const swap = plan.sourceSwap.kind === 'solana-jupiter-v6' ? plan.sourceSwap.instructions.at(-1) : undefined
+    if (swap !== undefined) {
+      const addresses = swapReadAddresses(route, plan.swapperAddress, swap)
+      const swapResult: unknown = await rpc.getMultipleAccounts(
+        addresses,
+        {
+          encoding: 'base64',
+          commitment: 'confirmed',
+          dataSlice: { offset: 0, length: SOLANA_ACCOUNT_READ_BYTES },
+          minContextSlot: blockhashSlot,
+        },
+      ).send(rpcOptions)
+      const accounts = readAccountStarts(addresses, accountValues(swapResult, addresses, blockhashSlot).values)
+      wallet = readWallet(route, plan.swapperAddress, amountIn, accounts)
+      if (withPrice) price = readPythPrice(accounts)
+    }
     return {
+      price,
+      wallet,
       evidence: {
         kind: 'solana',
         genesisHash,
@@ -260,7 +307,7 @@ export const fetchSourceRpc = async (
         accountContextSlot: String(accountSlot),
         recentBlockhash,
         lastValidBlockHeight: String(lastValidBlockHeight),
-        lookupTables: lookupTables.map((table) => ({ address: table.address, dataSha256: sha256Hex(parseRpcAccount(accountValues[altAddresses.indexOf(table.address)]).data) })),
+        lookupTables: lookupTables.map((table) => ({ address: table.address, dataSha256: sha256Hex(parseRpcAccount(tableAccounts[altAddresses.indexOf(table.address)]).data) })),
       },
       lookupTables,
       recentBlockhash,

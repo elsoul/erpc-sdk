@@ -4,6 +4,7 @@ package erpc
 
 import (
 	"errors"
+	"math/big"
 	"strings"
 )
 
@@ -15,6 +16,22 @@ type localParsedQuote struct {
 	cancelFee                 uint64
 	refundFee                 uint64
 	submitFee                 uint64
+}
+
+// localCheckRefundFees bounds the fees that a refund takes out of the order. Beside 10 USDC, they
+// may take no larger share of it than the caller agreed to lose when the order is filled.
+func localCheckRefundFees(quote MayanSwiftV2Quote, minimumIntermediate string, cancelFee, refundFee uint64) error {
+	amountIn := localBigUint64(quote.AmountIn)
+	agreed := new(big.Int).Sub(amountIn, localBigUint64(quote.MinimumAmountOut))
+	if agreed.Sign() < 0 {
+		agreed.SetInt64(0)
+	}
+	fees := new(big.Int).Add(new(big.Int).SetUint64(cancelFee), new(big.Int).SetUint64(refundFee))
+	fees.Sub(fees, big.NewInt(localRefundFeeAllowance))
+	if fees.Mul(fees, amountIn).Cmp(agreed.Mul(agreed, localBigUint64(minimumIntermediate))) > 0 {
+		return localRefundFeesTooHigh
+	}
+	return nil
 }
 
 func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts bridgeDirection) (localParsedQuote, error) {
@@ -193,6 +210,13 @@ func localValidateRawQuote(root *bridgeJSONNode, quote MayanSwiftV2Quote, facts 
 	}
 	submitFee, err := localRawUint64(root, "submitRelayerFee64")
 	if err != nil {
+		return localParsedQuote{}, err
+	}
+	// The wallet submits its own order, and the Swift program on Solana then allows no fee for it.
+	if facts.sourceChainID == bridgeSolanaChainID && submitFee != 0 {
+		return localParsedQuote{}, errors.New("submit fee")
+	}
+	if err := localCheckRefundFees(quote, minimumIntermediate, cancelFee, refundFee); err != nil {
 		return localParsedQuote{}, err
 	}
 	return localParsedQuote{raw: root, rawFromTokenContract: rawFromTokenContract, minimumIntermediateAmount: minimumIntermediate, mode: uint8(modeValue), cancelFee: cancelFee, refundFee: refundFee, submitFee: submitFee}, nil

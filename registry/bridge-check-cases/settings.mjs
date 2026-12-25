@@ -58,11 +58,22 @@ const others = [
 ];
 
 const deadline = (seconds) => String(NOW_SECONDS + seconds);
+const secondsLeft = (seconds, request = {}) => ({
+  signedQuote: (text) => text.replace(/("deadline64": ?)"[0-9]+"/u, `$1"${deadline(seconds)}"`),
+  request: { "quote.deadline": deadline(seconds), ...request },
+});
+const withSecondsLeft = (base, seconds, options) =>
+  changed(base, `a quote with ${seconds} seconds left`, secondsLeft(seconds), options);
+const TOO_FAR = { reason: "deadline-too-far" };
 const deadlines = [
-  changed(PREPARE, "a signed quote with 60 seconds left", {
-    signedQuote: { deadline64: deadline(60) },
-    request: { "quote.deadline": deadline(60) },
-  }, PASSES),
+  withSecondsLeft(PREPARE, 60, PASSES),
+  // An order can lock the tokens until its deadline: at most a day.
+  withSecondsLeft(PREPARE, 86_400, PASSES),
+  withSecondsLeft(PREPARE, 86_401, TOO_FAR),
+  withSecondsLeft("local-build-usdc-solana-to-ethereum", 86_401, TOO_FAR),
+  // The quote itself comes before what the caller wants of it.
+  changed("local-build-usdc-solana-to-ethereum", "a quote with 86401 seconds left, and a minimum over it",
+    secondsLeft(86_401, { minimumSourceUsdcAmount: String(2n ** 64n - 1n) }), TOO_FAR),
   // The quote around it still says that there is time.
   changed(PREPARE, "a signed quote with 59 seconds left", {
     signedQuote: { deadline64: deadline(59) },

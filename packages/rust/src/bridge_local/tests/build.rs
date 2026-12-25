@@ -26,10 +26,8 @@ struct RpcResponder {
 impl Respond for RpcResponder {
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let body = String::from_utf8(request.body.clone()).expect("RPC request UTF-8");
-        let parsed = serde_json::from_str::<Value>(&body).expect("RPC request JSON");
-        let method = parsed["method"].as_str().expect("RPC method");
         ResponseTemplate::new(200)
-            .set_body_string(self.responses.get(method).expect("RPC response").clone())
+            .set_body_string(self.responses.get(&body).expect("RPC response").clone())
     }
 }
 
@@ -62,7 +60,7 @@ async fn local_prepare_uses_the_anonymous_source_swap_endpoint() {
         ),
     )
     .expect("local client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let plan = prepare_source_swap(&client, context, None)
         .await
         .expect("local plan");
@@ -89,7 +87,7 @@ async fn local_usdc_evm_build_matches_the_frozen_transaction() {
             .with_local_build(crate::bridge::MayanSwiftV2LocalBuildConfig::new()),
     )
     .expect("local client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let context = MayanSwiftV2LocalContext {
         quote: quote.clone(),
         swapper_address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
@@ -124,7 +122,7 @@ async fn local_usdc_evm_build_matches_the_frozen_transaction() {
         ),
     )
     .expect("local build client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let build = build_client
         .build_local_unsigned(MayanSwiftV2LocalBuildRequest {
             quote,
@@ -178,7 +176,7 @@ async fn local_solana_prepare_matches_the_frozen_plan() {
         ),
     )
     .expect("local client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let plan = prepare_source_swap(&client, context, None)
         .await
         .expect("Solana plan");
@@ -225,27 +223,19 @@ async fn local_solana_build_matches_the_frozen_transaction() {
         ),
     )
     .expect("prepare client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let plan = prepare_source_swap(&prepare_client, context.clone(), None)
         .await
         .expect("Solana plan");
     let rpc_server = MockServer::start().await;
-    let responses = [4_usize, 5, 6]
+    let responses = [4_usize, 5, 6, 17]
         .into_iter()
         .map(|index| {
-            let request = serde_json::from_str::<Value>(
-                fixture["rpcMocks"][index]["request"]["body"]
-                    .as_str()
-                    .expect("RPC request body"),
-            )
-            .expect("RPC request JSON");
-            (
-                request["method"].as_str().expect("RPC method").to_owned(),
-                fixture["rpcMocks"][index]["response"]["body"]
-                    .as_str()
-                    .expect("RPC response body")
-                    .to_owned(),
-            )
+            let body = |side: &str| {
+                let body = fixture["rpcMocks"][index][side]["body"].as_str();
+                body.expect("RPC body").to_owned()
+            };
+            (body("request"), body("response"))
         })
         .collect::<HashMap<_, _>>();
     Mock::given(method("POST"))
@@ -259,7 +249,7 @@ async fn local_solana_build_matches_the_frozen_transaction() {
         ),
     )
     .expect("build client")
-    .with_clock(|| 1_789_600_000);
+    .with_clock(1_789_600_000);
     let build = build_local_unsigned(
         &build_client,
         MayanSwiftV2LocalBuildRequest {
@@ -269,6 +259,7 @@ async fn local_solana_build_matches_the_frozen_transaction() {
             order_nonce: context.order_nonce,
             source_swap_plan: plan,
         },
+        None,
         None,
     )
     .await

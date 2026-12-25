@@ -37,7 +37,9 @@ orderNonce, sourceSwapPlan })`. Configure the source chain's `localBuild`
 endpoint explicitly. The builder performs read-only source RPC checks and
 constructs the unsigned envelope locally; the source RPC is separate from the
 anonymous Mayan source-swap request and from the ERPC broadcast transport.
-Direct native USDC has no source-swap request. These local methods and the native
+Direct native USDC has no source-swap request. An EURC order from Ethereum must be
+on chain within about five minutes after `prepareSourceSwap`, so prepare it right
+before the wallet signs. These local methods and the native
 USDC routes need version `0.9.0` or later. The hosted `buildUnsigned` keeps its
 separate Mayan key guard.
 

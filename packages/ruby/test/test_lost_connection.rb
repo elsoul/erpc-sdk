@@ -206,8 +206,10 @@ class LostConnectionTest < Minitest::Test
     assert_equal "ERPC WebSocket connection closed", wait_for(heard)
   end
 
+  # The server answers +close+ with a code. That is not why the connection has ended.
   def test_a_waiting_request_fails_when_the_client_is_closed
     open = Connection.new
+    open.define_singleton_method(:close) { @incoming << ERPC::TransportError.new("closed with code 1000", close_code: 1000) }
     connect_to(open)
     failed = failure_of_a_request_to(open)
     @transport.close

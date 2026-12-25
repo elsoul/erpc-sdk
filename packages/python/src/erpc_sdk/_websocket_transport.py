@@ -8,9 +8,11 @@ import itertools
 import json
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING, TypeVar, cast
 from weakref import ReferenceType
 
+from ._failure import connection_closed
 from ._http_request import _run_with_deadline
 from .config import hosted_redactions
 from .errors import (
@@ -107,6 +109,8 @@ class WebSocketJsonRpcTransport:
         self._pending: dict[JsonRpcId, asyncio.Future[object]] = {}
         self._subscription_calls: dict[JsonRpcId, _SubscriptionCall] = {}
         self._listeners: set[NotificationListener] = set()
+        # Makes the error of what ends with the last connection. It says why that was lost.
+        self._loss: Callable[[], ErpcTransportError] = connection_closed
         self._closed = False
 
     @property
@@ -239,7 +243,7 @@ class WebSocketJsonRpcTransport:
     async def _read(self, connection: ClientConnection) -> None:
         from ._websocket_connection import CONNECTION_ERRORS
 
-        error: ErpcTransportError | None = ErpcTransportError("ERPC WebSocket connection closed")
+        ended = True
         try:
             async for raw in connection:
                 try:
@@ -261,7 +265,7 @@ class WebSocketJsonRpcTransport:
                     for listener in tuple(self._listeners):
                         _notify(listener, notification)
         except asyncio.CancelledError:
-            error = None
+            ended = False
             raise
         except CONNECTION_ERRORS:
             pass
@@ -269,7 +273,11 @@ class WebSocketJsonRpcTransport:
             self._subscription_calls.clear()
             if self._connection is connection:
                 self._connection = None
-            if error is not None:
+            if ended:
+                # After `close`, the last frame of the server only answers that of the client.
+                frame = None if self._closed else connection.protocol.close_rcvd
+                self._loss = partial(connection_closed, frame, self._redactions)
+                error = self._loss()
                 for pending in tuple(self._pending.values()):
                     if not pending.done():
                         pending.set_exception(error)

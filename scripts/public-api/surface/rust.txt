@@ -505,6 +505,7 @@ erpc_sdk::BridgeError: impl core::marker::StructuralPartialEq
 erpc_sdk::BridgeError: struct (has private fields)
 erpc_sdk::BridgeError::code: #[must_use] const fn(&self) -> erpc_sdk::BridgeErrorCode
 erpc_sdk::BridgeError::code_string: #[must_use] const fn(&self) -> &'static str
+erpc_sdk::BridgeError::reason: #[must_use] const fn(&self) -> Option<&'static str>
 erpc_sdk::BridgeError::status: #[must_use] const fn(&self) -> Option<u16>
 erpc_sdk::BridgeErrorCode: auto Send, Sync, Unpin, UnwindSafe, RefUnwindSafe
 erpc_sdk::BridgeErrorCode: enum { InvalidArgument, UnsupportedRoute, ProviderAuthRequired, ProviderTransport, ProviderHttp, ProviderInvalidResponse, QuoteUnavailable, QuoteExpired, QuoteMismatch, BuildInvalid, StatusNotFound, Timeout, Aborted, LocalRpcRequired, SourceRpcTransport, SourceRpcInvalidResponse, LocalPlanInvalid, LocalBuildInvalid }
@@ -1055,6 +1056,7 @@ erpc_sdk::ErpcError::Timeout: variant
 erpc_sdk::ErpcError::Transport.0: String
 erpc_sdk::ErpcError::Transport: code() == ErpcErrorCode::Transport
 erpc_sdk::ErpcError::Transport: tuple variant
+erpc_sdk::ErpcError::close_code: #[must_use] fn(&self) -> Option<u16>
 erpc_sdk::ErpcError::code: #[must_use] const fn(&self) -> erpc_sdk::ErpcErrorCode
 erpc_sdk::ErpcError::http_status: #[must_use] fn(&self) -> Option<u16>
 erpc_sdk::ErpcError::missed_notifications: #[must_use] fn(&self) -> Option<usize>
@@ -1547,6 +1549,7 @@ erpc_sdk::MayanSwiftV2BridgeClient: impl Clone
 erpc_sdk::MayanSwiftV2BridgeClient: struct (has private fields)
 erpc_sdk::MayanSwiftV2BridgeClient::build_local_unsigned: async fn(&self, request: erpc_sdk::MayanSwiftV2LocalBuildRequest) -> Result<erpc_sdk::MayanSwiftV2LocalBuild, erpc_sdk::BridgeError>
 erpc_sdk::MayanSwiftV2BridgeClient::build_local_unsigned_with: async fn(&self, request: erpc_sdk::MayanSwiftV2LocalBuildRequest, cancellation: Option<&tokio_util::sync::cancellation_token::CancellationToken>) -> Result<erpc_sdk::MayanSwiftV2LocalBuild, erpc_sdk::BridgeError>
+erpc_sdk::MayanSwiftV2BridgeClient::build_local_unsigned_with_minimum: async fn(&self, request: erpc_sdk::MayanSwiftV2LocalBuildRequest, minimum_source_usdc_amount: &str, cancellation: Option<&tokio_util::sync::cancellation_token::CancellationToken>) -> Result<erpc_sdk::MayanSwiftV2LocalBuild, erpc_sdk::BridgeError>
 erpc_sdk::MayanSwiftV2BridgeClient::build_unsigned: async fn<R>(&self, request: R) -> Result<erpc_sdk::MayanSwiftV2Build, erpc_sdk::BridgeError> where R: core::borrow::Borrow<erpc_sdk::MayanSwiftV2BuildRequest>
 erpc_sdk::MayanSwiftV2BridgeClient::build_unsigned_with: async fn<R>(&self, request: R, cancellation: Option<&tokio_util::sync::cancellation_token::CancellationToken>) -> Result<erpc_sdk::MayanSwiftV2Build, erpc_sdk::BridgeError> where R: core::borrow::Borrow<erpc_sdk::MayanSwiftV2BuildRequest>
 erpc_sdk::MayanSwiftV2BridgeClient::builder_endpoint: #[must_use] fn(&self) -> String
@@ -2320,7 +2323,7 @@ erpc_sdk::OptimismRpcClient::trace_block: fn<P>(&self, params: P) -> Result<erpc
 erpc_sdk::OptimismRpcClient::trace_transaction: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<Option<serde_json::value::Value>>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
 erpc_sdk::OptimismRpcClient::web3_client_version: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<String>
 erpc_sdk::OptimismRpcClient::web3_sha3: fn<P>(&self, params: P) -> Result<erpc_sdk::PendingRpcRequest<String>, erpc_sdk::ErpcError> where P: serde::ser::Serialize
-erpc_sdk::POLYGON_RPC_METHODS: const &[&str] = ["debug_traceBlockByHash", "debug_traceBlockByNumber", "debug_traceCall", "debug_traceTransaction", "eth_blockNumber", "eth_call", "eth_chainId", "eth_estimateGas", "eth_feeHistory", "eth_gasPrice", "eth_getBalance", "eth_getBlockByHash", "eth_getBlockByNumber", "eth_getBlockReceipts", "eth_getBlockTransactionCountByHash", "eth_getBlockTransactionCountByNumber", "eth_getCode", "eth_getLogs", "eth_getProof", "eth_getStorageAt", "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas", "eth_sendRawTransaction", "eth_syncing", "net_listening", "net_peerCount", "net_version", "txpool_inspect", "txpool_status", "web3_clientVersion", "web3_sha3"]
+erpc_sdk::POLYGON_RPC_METHODS: const &[&str] = ["debug_traceBlockByHash", "debug_traceBlockByNumber", "debug_traceCall", "debug_traceTransaction", "eth_blockNumber", "eth_call", "eth_chainId", "eth_estimateGas", "eth_feeHistory", "eth_gasPrice", "eth_getBalance", "eth_getBlockByHash", "eth_getBlockByNumber", "eth_getBlockReceipts", "eth_getBlockTransactionCountByHash", "eth_getBlockTransactionCountByNumber", "eth_getCode", "eth_getLogs", "eth_getProof", "eth_getStorageAt", "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas", "eth_sendRawTransaction", "eth_syncing", "net_listening", "net_peerCount", "net_version", "txpool_content", "txpool_inspect", "txpool_status", "web3_clientVersion", "web3_sha3"]
 erpc_sdk::POOL_DEFINITIONS: const &[erpc_sdk::PoolDefinition]
 erpc_sdk::PendingRpcBatchRequest: #[must_use] struct (has private fields)
 erpc_sdk::PendingRpcBatchRequest: auto Send, Sync, Unpin, !UnwindSafe, !RefUnwindSafe
@@ -2405,6 +2408,7 @@ erpc_sdk::PolygonRpcClient::eth_syncing: #[must_use] fn(&self) -> erpc_sdk::Pend
 erpc_sdk::PolygonRpcClient::net_listening: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<bool>
 erpc_sdk::PolygonRpcClient::net_peer_count: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<String>
 erpc_sdk::PolygonRpcClient::net_version: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<String>
+erpc_sdk::PolygonRpcClient::txpool_content: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<serde_json::value::Value>
 erpc_sdk::PolygonRpcClient::txpool_inspect: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<serde_json::value::Value>
 erpc_sdk::PolygonRpcClient::txpool_status: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<serde_json::value::Value>
 erpc_sdk::PolygonRpcClient::web3_client_version: #[must_use] fn(&self) -> erpc_sdk::PendingRpcRequest<String>

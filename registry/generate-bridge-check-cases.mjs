@@ -12,6 +12,7 @@ import { planCases } from "./bridge-check-cases/plan.mjs";
 import { settingsCases } from "./bridge-check-cases/settings.mjs";
 import { sourceChainCases } from "./bridge-check-cases/source-chain.mjs";
 import { sourceSwapCases } from "./bridge-check-cases/source-swap.mjs";
+import { swapBoundsCases } from "./bridge-check-cases/swap-bounds.mjs";
 
 export const OUTPUT = fileURLToPath(new URL("fixtures/mayan-swift-v2-check-cases.json", import.meta.url));
 
@@ -35,6 +36,7 @@ export const FIXTURE = {
     ...sourceSwapCases,
     ...planCases,
     ...sourceChainCases,
+    ...swapBoundsCases,
   ],
 };
 

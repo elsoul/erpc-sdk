@@ -6,22 +6,15 @@ import { base64Decode } from '../shared/encoding'
 import { isRecord } from '../shared/values'
 import { associatedTokenAddress, canonicalSolanaAddress, uint64 } from './address'
 import { bytesToHex } from './encoding'
-import { rawAddressEquals } from './route'
 import {
   MAX_SOLANA_SWAP_ACCOUNTS,
   MAX_SOLANA_SWAP_DATA_BYTES,
   SOLANA_ANCHOR_EVENT_AUTHORITY,
   SOLANA_ASSOCIATED_TOKEN_PROGRAM,
   SOLANA_COMPUTE_BUDGET_PROGRAM,
-  SOLANA_RAYDIUM_CLMM_POOL,
-  SOLANA_RAYDIUM_CLMM_PROGRAM,
   SOLANA_ROUTE_V2_DISCRIMINATOR,
-  SOLANA_ROUTE_V2_RAYDIUM_TAIL,
-  SOLANA_ROUTE_V2_WHIRLPOOL_TAIL,
   SOLANA_SYSTEM_PROGRAM,
   SOLANA_TOKEN_PROGRAM,
-  SOLANA_WHIRLPOOL_POOL,
-  SOLANA_WHIRLPOOL_PROGRAM,
   type MayanSwiftV2LocalSourceSwapInstruction,
   type MayanSwiftV2LocalSourceSwapInstructionAccount,
 } from './types'
@@ -119,6 +112,11 @@ export const validateAtaSetup = (
   if (!owners.has(stateAddress)) throw new Error('setup')
 }
 
+/**
+ * Checks what an order depends on: who signs, how much EURC goes from which account, and where the
+ * USDC arrives. The pools between them are the provider's choice. The order's own minimum and the
+ * comparisons at the end of the transaction bound what a route can do.
+ */
 export const validateJupiterInstruction = (
   instruction: MayanSwiftV2LocalSourceSwapInstruction,
   route: BridgeCapability,
@@ -126,101 +124,31 @@ export const validateJupiterInstruction = (
   stateTokenAccount: string,
   swapperAddress: string,
   minimumIntermediateAmount: string,
-  sourceSwapRaw: Record<string, unknown>,
 ): void => {
-  if (instruction.programId !== SOLANA_JUPITER_V6 || instruction.accounts.length < 8 || instruction.accounts.length > MAX_SOLANA_SWAP_ACCOUNTS) throw new Error('jupiter')
-  const data = encodeInstructionData(instruction.dataBase64)
-  if (bytesToHex(data.slice(0, 8)) !== SOLANA_ROUTE_V2_DISCRIMINATOR) throw new Error('jupiter')
-  const quoteResponse = sourceSwapRaw.quoteResponse
-  if (!isRecord(quoteResponse)) throw new Error('jupiter')
-  const quoteResponseRaw = quoteResponse.raw
-  if (!isRecord(quoteResponseRaw)) throw new Error('jupiter')
-  const routePlan = quoteResponseRaw.routePlan
-  if (!Array.isArray(routePlan) || routePlan.length !== 1) throw new Error('jupiter')
-  const swapInfo = (routePlan[0] as Record<string, unknown> | undefined)?.swapInfo
-  if (!isRecord(swapInfo)) throw new Error('jupiter')
-  if (
-    !rawAddressEquals(quoteResponse.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(quoteResponse.outputMint, route.sourceUsdcAddress) ||
-    !rawAddressEquals(quoteResponseRaw.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(quoteResponseRaw.outputMint, route.sourceUsdcAddress) ||
-    !rawAddressEquals(swapInfo.inputMint, route.sourceTokenAddress) ||
-    !rawAddressEquals(swapInfo.outputMint, route.sourceUsdcAddress) ||
-    typeof swapInfo.inAmount !== 'string' ||
-    typeof swapInfo.outAmount !== 'string' ||
-    uint64(swapInfo.inAmount, true) !== uint64(quote.amountIn, true) ||
-    uint64(swapInfo.outAmount, true) < uint64(minimumIntermediateAmount, true)
-  ) throw new Error('jupiter')
-  const label = swapInfo.label
-  const expectedTail = label === 'Whirlpool'
-    ? SOLANA_ROUTE_V2_WHIRLPOOL_TAIL
-    : label === 'Raydium CLMM'
-      ? SOLANA_ROUTE_V2_RAYDIUM_TAIL
-      : null
-  if (expectedTail === null || data.length !== 28 + expectedTail.length / 2 || bytesToHex(data.slice(28)) !== expectedTail) throw new Error('jupiter')
-  const expectedAccountCount = label === 'Whirlpool' ? 22 : 25
-  const expectedAccounts: readonly (readonly [string, boolean, boolean])[] = label === 'Whirlpool'
-    ? [
-        [swapperAddress, true, false],
-        [associatedTokenAddress(swapperAddress, route.sourceTokenAddress, false), false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false), false, true],
-        [route.sourceTokenAddress, false, false],
-        [route.sourceUsdcAddress, false, false],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        [stateTokenAccount, false, true],
-        [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
-        [SOLANA_JUPITER_V6, false, false],
-        [SOLANA_WHIRLPOOL_PROGRAM, false, false],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        [swapperAddress, false, false],
-        [SOLANA_WHIRLPOOL_POOL, false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false), false, true],
-        ['6i68TM44UYSawGAS4Bx1vX31Af7QNZaRNBLUbc4r8exB', false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceTokenAddress, false), false, true],
-        ['8aq9zUXe37KLtXSaEYt7oq65oNAJiu1my2kRNMRPhTD5', false, true],
-        ['7qscKXFXCd1WQinZJvSDLsGLTTEwjmd88a871pz2V3Ja', false, true],
-        ['CaohZGaBaLmXyFQ4cLc83wGZTET7Mt9xMtUqR9EGaMHF', false, true],
-        ['7Mr4WYMiGPAXkyt9ePsHHmV6ust3U6dHwBmyfMRiHPA7', false, true],
-        ['9BjNZYSCZ3ac3XUYVKte4YYtmBGd7ATKfRshTGN99NxQ', false, false],
-      ]
-    : [
-        [swapperAddress, true, false],
-        [associatedTokenAddress(swapperAddress, route.sourceTokenAddress, false), false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false), false, true],
-        [route.sourceTokenAddress, false, false],
-        [route.sourceUsdcAddress, false, false],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        [stateTokenAccount, false, true],
-        [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
-        [SOLANA_JUPITER_V6, false, false],
-        [SOLANA_RAYDIUM_CLMM_PROGRAM, false, false],
-        [swapperAddress, false, false],
-        ['9iFER3bpjf1PTTCQCfTRu17EJgvsxo9pVyA9QWwEuX4x', false, false],
-        [SOLANA_RAYDIUM_CLMM_POOL, false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceTokenAddress, false), false, true],
-        [associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false), false, true],
-        ['GFwsANMCPK8W3WhqTnwVP8JiwHaAr3cNDe5TJqgHHSPe', false, true],
-        ['ECw2X1TYbsrqFgdiYApNpn2ggznbj8pL5tREpY9Fb8jY', false, true],
-        ['2UQncszfVU7igwDiGN3jq2sUKzziLxDZqNsJEXzEob5x', false, true],
-        [SOLANA_TOKEN_PROGRAM, false, false],
-        ['BVvv13QAQjPYKTWrpX7wQbhBAu3pbWwTb8P9SAqgRNKQ', false, true],
-        ['4HSR9WBSHgw7n5V8WGYYhLW8g92RPSrgnf2CHzbeQrrr', false, true],
-        ['HssFpWsQcNbJXBro1NVWCFAYEh8jp6NJV2nyFhE1zMGj', false, true],
-        ['DKcmVcrXuiF5FZre6h8GqurR2sKChUGBakxdTX7dSDw9', false, true],
-        [SOLANA_JUPITER_V6, false, false],
-      ]
-  const expectedPool = label === 'Whirlpool' ? SOLANA_WHIRLPOOL_POOL : SOLANA_RAYDIUM_CLMM_POOL
-  if (instruction.accounts.length !== expectedAccountCount || expectedAccounts.length !== instruction.accounts.length) throw new Error('jupiter')
-  for (const [index, [pubkey, isSigner, isWritable]] of expectedAccounts.entries()) {
+  if (instruction.programId !== SOLANA_JUPITER_V6) throw new Error('jupiter')
+  const head: readonly (readonly [string, boolean, boolean])[] = [
+    [swapperAddress, true, false],
+    [associatedTokenAddress(swapperAddress, route.sourceTokenAddress, false), false, true],
+    [associatedTokenAddress(swapperAddress, route.sourceUsdcAddress, false), false, true],
+    [route.sourceTokenAddress, false, false],
+    [route.sourceUsdcAddress, false, false],
+    [SOLANA_TOKEN_PROGRAM, false, false],
+    [SOLANA_TOKEN_PROGRAM, false, false],
+    [stateTokenAccount, false, true],
+    [SOLANA_ANCHOR_EVENT_AUTHORITY, false, false],
+    [SOLANA_JUPITER_V6, false, false],
+  ]
+  for (const [index, [pubkey, isSigner, isWritable]] of head.entries()) {
     assertAccount(accountAt(instruction, index), pubkey, isSigner, isWritable)
   }
-  if (typeof swapInfo.ammKey !== 'string' || swapInfo.ammKey !== expectedPool) throw new Error('jupiter')
+  if (instruction.accounts.slice(head.length).some((account) => account.isSigner)) throw new Error('jupiter')
+  const data = encodeInstructionData(instruction.dataBase64)
+  if (data.length < 34 || bytesToHex(data.slice(0, 8)) !== SOLANA_ROUTE_V2_DISCRIMINATOR) throw new Error('jupiter')
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const inputAmount = view.getBigUint64(8, true)
   const quotedOutput = view.getBigUint64(16, true)
   const slippageBps = view.getUint16(24, true)
-  const platformBps = view.getUint16(26, true)
-  if (inputAmount !== uint64(quote.amountIn, true) || quotedOutput < uint64(minimumIntermediateAmount, true) || platformBps !== 0 || slippageBps > 10_000) throw new Error('jupiter')
+  // Two fees, of two bytes each: of the platform, and on a better price than the quoted one.
+  const routeFees = view.getUint32(26, true)
+  if (inputAmount !== uint64(quote.amountIn, true) || quotedOutput < uint64(minimumIntermediateAmount, true) || routeFees !== 0 || slippageBps > 10_000) throw new Error('jupiter')
 }

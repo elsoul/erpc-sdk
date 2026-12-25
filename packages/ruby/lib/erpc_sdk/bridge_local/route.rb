@@ -118,7 +118,9 @@ module ERPC
         local_invalid! unless exact == uint64(amount_in, positive: true)
         return exact.to_s
       end
-      local_invalid! unless binary64_rounded_decimal_units(raw) == exact
+      # The provider's own code rounds at the seventh decimal and then cuts it off, which gives one
+      # unit more for 5 % of all numbers. The order asks for the lower of the two.
+      local_invalid! unless [exact, exact + 1].include?(binary64_rounded_decimal_units(raw))
       exact.to_s
     end
 

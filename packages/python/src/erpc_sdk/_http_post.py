@@ -1,4 +1,4 @@
-"""Send one body once, and read the answer within a deadline and a size limit.
+"""Send one body once, and read the answer within a deadline.
 
 The transports of Bitcoin, NEAR, TRON, Sui, and the EVM chains share it. The two classes at the
 end are the base of the transports of Bitcoin, NEAR, and Sui.
@@ -17,7 +17,6 @@ from ._exact_json import encode_exact_json
 from ._failure import http_error, transport_error
 from ._http_request import JSON_HEADERS, _ensure_open, _request_headers, _run_with_deadline
 from ._log_privacy import HTTP_LIBRARY_ERRORS, private_logs
-from .bitcoin_codec import BITCOIN_RESPONSE_LIMITS
 from .config import RpcEndpointConfig, direct_endpoint_redactions
 from .config._endpoints import _origin_url
 from .errors import (
@@ -74,7 +73,7 @@ def _with_api_key(value: str, api_key: str | None) -> str:
 async def _read_stream_text(
     response: httpx.Response,
     *,
-    max_bytes: int,
+    max_bytes: int | None,
 ) -> str:
     chunks: list[bytes] = []
     byte_count = 0
@@ -82,7 +81,7 @@ async def _read_stream_text(
     try:
         async for chunk in response.aiter_bytes():
             next_count = byte_count + len(chunk)
-            if next_count > max_bytes:
+            if max_bytes is not None and next_count > max_bytes:
                 invalid = True
                 break
             byte_count = next_count
@@ -149,6 +148,7 @@ async def _post_once(
     redactions: Iterable[str],
     *,
     rpc_key: bool,
+    max_bytes: int | None = None,
 ) -> str:
     """Send one JSON body, and return the text of the answer."""
     deadline = asyncio.get_running_loop().time() + timeout
@@ -156,9 +156,7 @@ async def _post_once(
     async def read(response: httpx.Response) -> str:
         if not response.is_success:
             raise await http_error(response, redactions, deadline, rpc_key=rpc_key)
-        return await _read_stream_text(
-            response, max_bytes=BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
-        )
+        return await _read_stream_text(response, max_bytes=max_bytes)
 
     return await _run_with_deadline(
         _send_and_read(http_client, url, headers, body, read), timeout, options
@@ -255,7 +253,9 @@ class _JsonRpcServiceTransport(_ServiceTransport):
         self._next_id = 1 if request_id >= 2_147_483_647 else request_id + 1
         return request_id
 
-    async def _post_text(self, body: object, options: RequestOptions) -> str:
+    async def _post_text(
+        self, body: object, options: RequestOptions, max_bytes: int | None = None
+    ) -> str:
         return await _post_once(
             self._http_client,
             self._target,
@@ -265,4 +265,5 @@ class _JsonRpcServiceTransport(_ServiceTransport):
             options,
             self._redactions,
             rpc_key=self._sends_rpc_key,
+            max_bytes=max_bytes,
         )

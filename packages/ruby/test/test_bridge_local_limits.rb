@@ -46,14 +46,13 @@ class BridgeLocalLimitsTest < Minitest::Test
     swap = swap_answer.fetch("swapInstruction")
     amount = order(SWAP).fetch("quote").fetch("amountIn").to_i
     minimum = prepare_swap({}).fetch("minimumIntermediateAmount").to_i
-    last = Base64.strict_decode64(swap["data"]).bytesize - 1
     assert_limits(
       PLAN_INVALID,
       pass: { "the least output" => [16, [minimum].pack("Q<")], "the most slippage" => [24, [10_000].pack("v")] },
       refuse: {
         "another method" => [0, "\0"], "more input" => [8, [amount + 1].pack("Q<")], "less input" => [8, [amount - 1].pack("Q<")],
         "too little output" => [16, [minimum - 1].pack("Q<")], "too much slippage" => [24, [10_001].pack("v")],
-        "a fee of the platform" => [26, [1].pack("v")], "another step" => [last, "\0"]
+        "a fee of the platform" => [26, [1].pack("v")]
       }
     ) { |(offset, bytes)| prepare_swap("swapInstruction" => instruction(swap, replaced(Base64.strict_decode64(swap["data"]), offset, bytes))) }
   end

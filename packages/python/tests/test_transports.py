@@ -260,21 +260,21 @@ async def test_closing_a_service_closes_only_an_http_client_of_its_own(name: str
 
 
 @pytest.mark.parametrize("name", ["base", "bitcoin", "near", "tron"])
-async def test_an_answer_may_be_as_long_as_the_limit(
+async def test_only_an_answer_of_bitcoin_has_a_limit(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     body = b'{"jsonrpc":"2.0","id":1,"result":null}'
     answer = httpx.MockTransport(lambda _: httpx.Response(200, content=body))
     for limit in (len(body), len(body) - 1):
         monkeypatch.setattr(
-            "erpc_sdk._http_post.BITCOIN_RESPONSE_LIMITS",
+            "erpc_sdk.bitcoin_transport.BITCOIN_RESPONSE_LIMITS",
             BitcoinResponseLimits(decoded_entity_bytes=limit),
         )
         async with httpx.AsyncClient(transport=answer) as http:
             service = SERVICES[name](
                 endpoint="https://node.example/", api_key="key", http_client=http
             )
-            if limit == len(body):
+            if limit == len(body) or name != "bitcoin":
                 await FIRST_CALL[name](service)
                 continue
             with pytest.raises(ErpcInvalidResponseError):

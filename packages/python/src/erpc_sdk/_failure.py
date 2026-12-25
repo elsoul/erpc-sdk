@@ -10,15 +10,21 @@ import re
 import socket
 import ssl
 from collections.abc import Iterable, Iterator
+from typing import TYPE_CHECKING
 
 import httpx
 
 from ._log_privacy import HTTP_LIBRARY_ERRORS
 from .errors import ErpcHttpError, ErpcTransportError, redact_text
 
+if TYPE_CHECKING:
+    from websockets.frames import Close
+
 BODY_LIMIT = 65_536
 BODY_WAIT_SECONDS = 1.0
 REASON_LIMIT = 300
+# They say how a connection has ended. A server cannot send them.
+NEVER_SENT = (1005, 1006, 1015)
 
 
 async def _read_body(response: httpx.Response, deadline: float) -> bytes:
@@ -48,6 +54,12 @@ def _reason_in(body: bytes) -> str | None:
     )
 
 
+def _clean(text: str, redactions: Iterable[str]) -> str:
+    """What the server says, in one line and without credentials."""
+    text = re.sub("^\u26a0\ufe0f?", "", redact_text(text, redactions))
+    return re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()[:REASON_LIMIT]
+
+
 def with_key_advice(text: str, status: int) -> str:
     """Only for a request that had an RPC key: a node of your own and the REST API have others."""
     return f"{text.rstrip('.')}; check the RPC key" if status == 401 else text
@@ -63,14 +75,13 @@ async def http_error(
     """Describe an answer whose status is not a success."""
     reason = ""
     try:
-        reason = redact_text(_reason_in(await _read_body(response, deadline)) or "", redactions)
+        reason = _clean(_reason_in(await _read_body(response, deadline)) or "", redactions)
     except (*HTTP_LIBRARY_ERRORS, httpx.StreamError, TimeoutError, RecursionError):
         pass
-    reason = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", re.sub("^\u26a0\ufe0f?", "", reason)).strip()
     retry_after = response.headers.get("retry-after", "")
     error = ErpcHttpError(
         response.status_code,
-        reason=reason[:REASON_LIMIT] or None,
+        reason=reason or None,
         retry_after=float(retry_after) if re.fullmatch("[0-9]{1,9}", retry_after) else None,
     )
     if rpc_key:
@@ -120,3 +131,17 @@ def transport_error(
     if known is None:
         return ErpcTransportError(message)
     return ErpcTransportError(f"{message}: {known[1]}", reason=known[0])
+
+
+def connection_closed(
+    frame: Close | None = None, redactions: Iterable[str] = ()
+) -> ErpcTransportError:
+    """The error of all that ends with a WebSocket. The server says why in its last frame."""
+    message = "ERPC WebSocket connection closed"
+    if frame is None or frame.code in NEVER_SENT:
+        return ErpcTransportError(message)
+    reason = _clean(frame.reason, redactions)
+    message = f"{message} with code {frame.code}"
+    error = ErpcTransportError(f"{message}: {reason}" if reason else message)
+    error.close_code = frame.code
+    return error

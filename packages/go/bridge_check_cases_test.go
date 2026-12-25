@@ -30,6 +30,7 @@ type goBridgeCheckCase struct {
 	Status   int
 	Untyped  bool
 	Expected string
+	Reason   string
 	Requests int
 }
 
@@ -61,8 +62,13 @@ func goBridgeCheckRead[T any](t *testing.T, text string) T {
 	return value
 }
 
-// run gives what the client says to the case, and after how many requests.
-func (c goBridgeCheckCase) run(t *testing.T, base goBridgeCheckBase, now int64) (string, int) {
+// goBridgeCheckAnswer is what the client says to a case, and after how many requests.
+type goBridgeCheckAnswer struct {
+	answer, reason string
+	requests       int
+}
+
+func (c goBridgeCheckCase) run(t *testing.T, base goBridgeCheckBase, now int64) goBridgeCheckAnswer {
 	t.Helper()
 	texts, requests := c.texts(t, base), 0
 	config := goBridgeCheckRead[MayanSwiftV2BridgeConfig](t, texts["config"])
@@ -82,10 +88,14 @@ func (c goBridgeCheckCase) run(t *testing.T, base goBridgeCheckBase, now int64) 
 		client.clock = func() int64 { return now }
 		err = goBridgeCheckCall(t, client, base.Method, texts["request"], texts["signedQuote"])
 	}
-	if err != nil {
-		return string(bridgeCode(err)), requests
+	if err == nil {
+		return goBridgeCheckAnswer{answer: "success", requests: requests}
 	}
-	return "success", requests
+	var refused *BridgeError
+	if !errors.As(err, &refused) {
+		return goBridgeCheckAnswer{answer: err.Error(), requests: requests}
+	}
+	return goBridgeCheckAnswer{string(refused.Code), refused.Reason, requests}
 }
 
 func goBridgeCheckCall(t *testing.T, client *MayanSwiftV2BridgeClient, method, text, signedQuote string) (err error) {
@@ -133,9 +143,9 @@ func TestEveryBridgeCheckCaseGetsTheSharedAnswer(t *testing.T) {
 			continue
 		}
 		t.Run(entry.CaseID, func(t *testing.T) {
-			answer, requests := entry.run(t, bases[entry.Base], fixture.NowSeconds)
-			if answer != entry.Expected || requests != entry.Requests {
-				t.Errorf("%s after %d requests, not %s after %d", answer, requests, entry.Expected, entry.Requests)
+			want := goBridgeCheckAnswer{entry.Expected, entry.Reason, entry.Requests}
+			if got := entry.run(t, bases[entry.Base], fixture.NowSeconds); got != want {
+				t.Errorf("got %+v, want %+v", got, want)
 			}
 		})
 	}

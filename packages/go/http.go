@@ -105,7 +105,7 @@ func cloneURL(endpoint *url.URL) *url.URL {
 // decodeResponse tells an answer that did not arrive in full from one that is
 // not JSON.
 func decodeResponse(ctx context.Context, body io.Reader, destination any) error {
-	reader := &errorReader{reader: io.LimitReader(body, 16<<20)}
+	reader := &errorReader{reader: body}
 	switch err := json.NewDecoder(reader).Decode(destination); {
 	case err == nil:
 		return nil
@@ -156,7 +156,7 @@ func readBody(ctx context.Context, response *http.Response, maximum int64) ([]by
 // fillBuffer reads into the free end of output until the body ends. It stops at
 // the limit and with the context.
 func fillBuffer(ctx context.Context, output *bytes.Buffer, response *http.Response, maximum int64) error {
-	announced := int(min(response.ContentLength, maximum))
+	announced := int(min(response.ContentLength, maximum, 64<<20)) // A server can announce more than it sends.
 	for ctx.Err() == nil {
 		if output.Available() == 0 {
 			output.Grow(nextRoom(output.Len(), announced))
@@ -184,7 +184,7 @@ func fillBuffer(ctx context.Context, output *bytes.Buffer, response *http.Respon
 // announced length.
 func nextRoom(length, announced int) int {
 	if length == 0 {
-		announced = min(announced, 1<<20) // A server can announce more than it sends.
+		announced = min(announced, 1<<20)
 	}
 	if rest := announced - length + 1; rest > 0 {
 		return rest // With room for the read that finds the end.

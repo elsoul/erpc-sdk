@@ -295,6 +295,30 @@ test('the publish job publishes the downloaded validated bytes and never builds'
   assert.match(publish, /--readback/)
 })
 
+test('the read-back waits for the provenance, which npm can serve later than the version', () => {
+  const [, step] = job('publish').match(/- name: Read back the registry[^\n]*\n[\s\S]*?run: \|\n((?: {10}.*\n|\n)+)/)
+  const directory = mkdtempSync(join(tmpdir(), 'swqos-readback-'))
+  const commands = {
+    curl: 'case "$*" in *--write-out*) printf 200 ;; esac',
+    sleep: 'exit 0',
+    // The provenance is there at the third question.
+    npm: `[ "$1" = audit ] || exit 0
+echo x >> "$RUNNER_TEMP/audits"
+[ "$(wc -l < "$RUNNER_TEMP/audits")" -ge 3 ] || { echo '{"error":{"code":"E404"}}'; exit 1; }
+echo '{"invalid":[],"missing":[]}'`,
+    node: 'cat "$AUDIT_FILE"',
+  }
+  try {
+    for (const [name, body] of Object.entries(commands)) writeFileSync(join(directory, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
+    const environment = { RUNNER_TEMP: directory, NPM_CONFIG_USERCONFIG: join(directory, 'npmrc'), RELEASE_USER_AGENT: 'test', EXPECTED_VERSION: '0.13.1' }
+    const run = spawnSync('bash', ['-c', step.replace(/^ {10}/gm, '')], { encoding: 'utf8', env: { PATH: `${directory}:${process.env.PATH}`, ...environment } })
+    assert.equal(run.status, 0, run.stderr)
+    assert.equal(run.stdout.trim().split('\n').at(-1), '{"invalid":[],"missing":[]}')
+  } finally {
+    rmSync(directory, { recursive: true })
+  }
+})
+
 test('the release build never enables the test entry', () => {
   assert.doesNotMatch(WORKFLOW, /test-entry|build:addon:test/)
   assert.match(job('build'), /cargo "\+\$TOOLCHAIN" (zig)?build --locked --release --target/)

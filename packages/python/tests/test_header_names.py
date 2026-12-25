@@ -129,7 +129,9 @@ async def test_one_header_of_each_name_is_sent(
     last = f"mine {len(cases) - 1}"
     sent = {name: request.headers.get_list(name) for name in names}
     assert sent == {name: [own.get(name, last)] for name in names}
-    assert getattr(caught.value, "reason", "no [REDACTED]") == "no [REDACTED]"
+    # The reason of a bridge error is never the text of a server.
+    refused = None if isinstance(caught.value, BridgeError) else "no [REDACTED]"
+    assert caught.value.reason == refused
 
 
 def test_an_error_for_a_key_that_http_cannot_carry_does_not_hold_it() -> None:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -60,6 +61,12 @@ func goLocalCase(t *testing.T, fixture goLocalFixture, caseID string) goLocalFix
 		t.Fatalf("no case %s", caseID)
 	}
 	return fixture.Cases[index]
+}
+
+// goLocalReadsSwapAccounts reports whether a mock answers the second read of accounts of a build
+// for EURC. A mutation is for the first one, of the lookup tables.
+func goLocalReadsSwapAccounts(mock goLocalMock) bool {
+	return strings.Contains(*mock.Request.Body, `"dataSlice"`)
 }
 
 func goBridgeAnswer(body io.ReadCloser) (*http.Response, error) {
@@ -126,13 +133,13 @@ func TestABridgeQuoteThatDiffersFromItsSignedQuoteIsNotSent(t *testing.T) {
 
 func TestALocalOrderIsRefusedWithTheCodeOfItsStep(t *testing.T) {
 	client, order := goBridgeCheckClient(t, 0, nil)
-	quote, facts, parsed, err := localValidateRouteQuote(order.Quote, 0, client.clock)
+	quote, facts, parsed, err := localValidateRouteQuote(order.Quote, 0, client.clock, BridgeLocalPlanInvalid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	order.Quote = quote
 	quote.RawSignedQuoteJSON = " " + quote.RawSignedQuoteJSON
-	if _, _, _, err := localValidateRouteQuote(quote, 0, client.clock); bridgeCode(err) != BridgeLocalPlanInvalid {
+	if _, _, _, err := localValidateRouteQuote(quote, 0, client.clock, BridgeLocalPlanInvalid); bridgeCode(err) != BridgeLocalPlanInvalid {
 		t.Errorf("a space before the signed quote: %v", err)
 	}
 	for name, change := range map[string]func(order *MayanSwiftV2LocalContext){
@@ -200,66 +207,30 @@ func TestALocalPlanSpellsAnEthereumAddressInLowerCase(t *testing.T) {
 	}
 }
 
-// The shared cases change some of the values that a swap provider returns. This
-// test changes the others, one at a time.
-func TestALocalPlanIsRefusedWhenItsSwapIsNotTheOneOfTheQuote(t *testing.T) {
-	fixture := loadGoLocalFixture(t)
-	quotes := goLocalBaseQuotes(t, fixture)
-	refuse := func(caseID, name, path string, value any) {
-		t.Helper()
-		entry := goLocalCase(t, fixture, caseID)
-		entry.Mutation = map[string]any{"kind": "source-swap-response-set", "path": path, "value": value}
-		if outcome, _, _ := goLocalRunCase(t, fixture, entry, quotes, nil); outcome["code"] != string(BridgeLocalPlanInvalid) {
-			t.Errorf("%s: %v", name, outcome)
+// A Chainlink word has 256 bits. The low 64 of these are a good price and a good time.
+func TestAPriceOfMoreThan64BitsIsNotCutOff(t *testing.T) {
+	const now, price = int64(1_789_600_000), int64(116_496_200)
+	answer := func(priceHigh, timeHigh int) string {
+		zero := strings.Repeat("0", 64)
+		return "0x" + zero + fmt.Sprintf("%048x%016x", priceHigh, price) + zero + fmt.Sprintf("%048x%016x", timeHigh, now) + zero
+	}
+	if got, err := localReadChainlinkPrice(answer(0, 0), now); got != price || err != nil {
+		t.Errorf("a price of 63 bits: %d, %v", got, err)
+	}
+	for _, high := range [][2]int{{1, 0}, {0, 1}} {
+		if got, err := localReadChainlinkPrice(answer(high[0], high[1]), now); err != localPriceUnavailable {
+			t.Errorf("bits over the 64th %v: %d, %v", high, got, err)
 		}
 	}
-	refuse("prepare-eurc-ethereum-to-solana", "unknown field beside the router", "extra", true)
+}
 
-	mock := fixture.SourceSwapMocks[slices.IndexFunc(fixture.SourceSwapMocks, func(mock goLocalMock) bool { return mock.MockID == "source-swap-eurc-solana-to-ethereum" })]
-	var answer struct {
-		SwapInstruction struct{ Data []byte }
-		QuoteResponse   struct{ Raw struct{ RoutePlan []any } }
-	}
-	if err := json.Unmarshal([]byte(*mock.Response.Body), &answer); err != nil {
-		t.Fatal(err)
-	}
-	data := func(offset int, value ...byte) []byte {
-		return slices.Replace(slices.Clone(answer.SwapInstruction.Data), offset, offset+len(value), value...)
-	}
-	step := answer.QuoteResponse.Raw.RoutePlan[0]
-	const info, other = "quoteResponse.raw.routePlan[0].swapInfo.", "11111111111111111111111111111111"
-	for _, change := range []struct {
-		name, path string
-		value      any
-	}{
-		{"input of the quote", "quoteResponse.inputMint", other},
-		{"output of the quote", "quoteResponse.outputMint", other},
-		{"input of the raw quote", "quoteResponse.raw.inputMint", other},
-		{"output of the raw quote", "quoteResponse.raw.outputMint", other},
-		{"input of the step", info + "inputMint", other},
-		{"output of the step", info + "outputMint", other},
-		{"pool of the step", info + "ammKey", other},
-		{"less than the minimum", info + "outAmount", "1"},
-		{"two steps", "quoteResponse.raw.routePlan", []any{step, step}},
-		{"another instruction", "swapInstruction.data", data(0, 0)},
-		{"input of the instruction", "swapInstruction.data", data(8, 1)},
-		{"output of the instruction", "swapInstruction.data", data(16, 1, 0, 0, 0, 0, 0, 0, 0)},
-		{"slippage above 100 %", "swapInstruction.data", data(24, 0xff, 0xff)},
-		{"fee of the provider", "swapInstruction.data", data(26, 1)},
-		{"route of the instruction", "swapInstruction.data", data(39, 0)},
-		{"unknown field of an instruction", "swapInstruction.extra", true},
-		{"unknown field of an account", "swapInstruction.accounts[0].extra", true},
-		{"compute units", "computeBudgetInstructions[0].data", []byte{2, 0xc1, 0x5c, 0x15, 0}},
-		{"compute price", "computeBudgetInstructions[1].data", []byte{3, 0xa1, 0x86, 1, 0, 0, 0, 0, 0}},
-		{"lookup table", "addressLookupTableAddresses[0]", "0"},
-		{"token ledger", "tokenLedgerInstruction", map[string]any{}},
-		{"clean-up", "cleanupInstruction", map[string]any{}},
-		{"other instructions", "otherInstructions", []any{map[string]any{}}},
-		{"failed simulation", "simulationError", "failed"},
-		{"a second transaction", "separateSwapTx", true},
-		{"a tip", "jito", true},
-	} {
-		refuse("prepare-eurc-solana-to-ethereum", change.name, change.path, change.value)
+// Both sides of the comparison have more than 64 bits, and here the higher one is lower in its last 64.
+func TestTheLeastUSDCIsComparedInFullWidth(t *testing.T) {
+	quote := MayanSwiftV2Quote{AmountIn: "100000000", SlippageBps: 50}
+	for minimum, want := range map[string]error{"18446744": localMinimumTooLow, "18446744073709551615": nil} {
+		if err := localCheckMinimum(quote, minimum, 116_496_200); err != want {
+			t.Errorf("least output %s: %v, want %v", minimum, err, want)
+		}
 	}
 }
 

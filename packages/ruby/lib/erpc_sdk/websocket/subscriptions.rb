@@ -3,8 +3,8 @@
 # Subscriptions, and the Ethereum and Solana calls that start them.
 
 module ERPC
-  # The last item of a subscription.
-  SubscriptionEnd = Struct.new(:lost)
+  # The last item of a subscription. +error+ says why the connection was lost, if that is known.
+  SubscriptionEnd = Struct.new(:lost, :error)
   private_constant :SubscriptionEnd
 
   class RpcSubscription
@@ -36,7 +36,8 @@ module ERPC
       return value unless value.is_a?(SubscriptionEnd)
 
       @queue << value
-      raise TransportError, "ERPC WebSocket connection closed" if value.lost
+      # A copy, so that each call has a backtrace of its own.
+      raise (value.error || Failure.closed).dup.tap { |copy| copy.set_backtrace(nil) } if value.lost
 
       raise StopIteration
     rescue ::Timeout::Error
@@ -102,6 +103,13 @@ module ERPC
       own_transport? ? @transport.__send__(:timeout) : DEFAULT_TIMEOUT
     end
 
+    # A transport of the caller does not say why it has ended.
+    def on_end(finish)
+      return @transport.on_end(&finish) unless own_transport?
+
+      @transport.__send__(:on_end_with_error) { |error| finish.call(!error.nil?, error) }
+    end
+
     def id?(value)
       value.is_a?(Integer) || value.is_a?(String)
     end
@@ -127,13 +135,13 @@ module ERPC
       removers = [-> { routes.remove(answered) }]
       # Without +lost+, the server has ended it, maybe together with an equal one. A program that did not
       # ask for that hears of it as of a lost connection.
-      finish = lambda do |lost = nil|
+      finish = lambda do |lost = nil, error = nil|
         @mutex.synchronize do
           lost = !leaving if lost.nil?
           equal = @open.fetch(place, {})
           equal.delete(queue)
           @open.delete(place) if equal.empty?
-          queue << (ended = SubscriptionEnd.new(lost)) unless ended
+          queue << (ended = SubscriptionEnd.new(lost, error)) unless ended
         end
         removers.each(&:call)
       end
@@ -165,7 +173,7 @@ module ERPC
         end
       end
       answered = proc do |result|
-        removers << @transport.on_end(&finish)
+        removers << on_end(finish)
         start.call(result)
       end
       # The server may send notifications before its answer.

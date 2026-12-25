@@ -643,11 +643,16 @@ jobs:
           python -m venv --system-site-packages "$OLDEST_PYTHON_VENV"
           "$OLDEST_PYTHON_VENV/bin/python" -m pip install --disable-pip-version-check httpx==0.27 websockets==13
           "$OLDEST_PYTHON_VENV/bin/python" -m pytest \
+            tests/test_batch_settled.py \
             tests/test_bridge_http.py \
             tests/test_client.py \
+            tests/test_defaults.py \
+            tests/test_documented_rpc.py \
             tests/test_failure.py \
+            tests/test_given_up_subscriptions.py \
             tests/test_header_names.py \
             tests/test_log_privacy.py \
+            tests/test_null_error.py \
             tests/test_rest.py \
             tests/test_service_rpc.py \
             tests/test_solana_subscriptions.py \

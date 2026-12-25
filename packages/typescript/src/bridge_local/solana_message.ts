@@ -11,6 +11,7 @@ import {
 } from './address'
 import { concatBytes, hexToBytes } from './encoding'
 import { swiftRandom, writeUint16Le, writeUint64Le, zero32 } from './order'
+import { Refusal } from './refusal'
 import { encodeInstructionData } from './source_swap_check'
 import {
   MAX_LOOKUP_TABLES,
@@ -288,7 +289,7 @@ export const compileSolanaV0 = (
     new Uint8Array(requiredSignatures * 64),
     message,
   )
-  if (transaction.length > MAX_SOLANA_TRANSACTION_BYTES) throw new Error('transaction size')
+  if (transaction.length > MAX_SOLANA_TRANSACTION_BYTES) throw new Refusal('transaction-too-large')
   return {
     transactionBase64: base64Encode(transaction),
     lookupTableLookups,

@@ -1,25 +1,26 @@
 //! Checks the fetched source swap and turns it into a plan entry.
 
-use std::collections::HashSet;
-
 use serde_json::Value;
 
 use super::{
     address::canonical_solana_address,
-    encoding::{bytes_to_hex, hex_to_bytes, local_error},
+    encoding::local_error,
     route::local_parse_integer_number,
     source_swap_check_instructions::{
         exact_object_keys, parse_instruction, validate_ata_setup, validate_compute_instructions,
     },
     source_swap_check_route::validate_jupiter_instruction,
     types::{
-        ETHEREUM_CHAIN_ID, EVM_SOURCE_SWAP_SELECTOR, MAX_LOOKUP_TABLES, MAX_ROUTER_CALLDATA_BYTES,
+        ETHEREUM_CHAIN_ID, MAX_LOOKUP_TABLES, MAX_ROUTER_CALLDATA_BYTES,
         MayanSwiftV2LocalSourceSwapPlan, UINT64_MAX,
     },
 };
-use crate::bridge::{
-    BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Quote,
-    normalize_evm_address,
+use crate::{
+    bridge::{
+        BridgeAsset, BridgeErrorCode, BridgeResult, DirectionFacts, MayanSwiftV2Quote,
+        normalize_evm_address,
+    },
+    shared::encoding::is_hex_bytes,
 };
 
 pub(super) fn validate_source_swap(
@@ -50,24 +51,26 @@ pub(super) fn validate_source_swap(
         {
             return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
         }
+        // A token as the router could take what the wallet once allowed the forwarder to spend.
+        if [facts.source_token_address, facts.source_usdc_address]
+            .contains(&router_address.as_str())
+        {
+            return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+        }
         let calldata = raw
             .as_object()
             .and_then(|value| value.get("swapRouterCalldata"))
             .and_then(Value::as_str)
             .ok_or_else(|| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-        let calldata_bytes =
-            hex_to_bytes(calldata).map_err(|_| local_error(BridgeErrorCode::LocalPlanInvalid))?;
-        if calldata_bytes.is_empty()
-            || !calldata
-                .to_ascii_lowercase()
-                .starts_with(EVM_SOURCE_SWAP_SELECTOR)
-            || calldata_bytes.len() > MAX_ROUTER_CALLDATA_BYTES
+        // `0x`, and two digits for each byte.
+        if !is_hex_bytes(calldata)
+            || !(4..=MAX_ROUTER_CALLDATA_BYTES).contains(&(calldata.len() / 2 - 1))
         {
             return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
         }
         return Ok(MayanSwiftV2LocalSourceSwapPlan::EvmRouter {
             router_address,
-            calldata: format!("0x{}", bytes_to_hex(&calldata_bytes)),
+            calldata: calldata.to_ascii_lowercase(),
             raw_response_sha256: String::new(),
             raw_provider_source_swap_json: String::new(),
         });
@@ -132,23 +135,7 @@ pub(super) fn validate_source_swap(
         state_token_account.ok_or_else(|| local_error(BridgeErrorCode::LocalPlanInvalid))?,
         swapper_address,
         minimum_intermediate_amount,
-        raw,
     )?;
-    let mut signer_keys = HashSet::new();
-    for instruction in compute
-        .iter()
-        .chain(setup.iter())
-        .chain(std::iter::once(&swap))
-    {
-        for account in &instruction.accounts {
-            if account.is_signer {
-                signer_keys.insert(account.pubkey.as_str());
-            }
-        }
-    }
-    if signer_keys.len() != 1 || !signer_keys.contains(swapper_address) {
-        return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
-    }
     let provider_alts = root
         .get("addressLookupTableAddresses")
         .and_then(Value::as_array)

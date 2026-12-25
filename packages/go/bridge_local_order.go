@@ -138,7 +138,8 @@ type localOrder struct {
 }
 
 // localReadOrder checks an order whose quote is already checked. It returns
-// code, unless the quote has expired since.
+// code, unless the quote has expired since. An order locks the tokens until its
+// deadline when nobody fills it, so a deadline can also be too far.
 func localReadOrder(context MayanSwiftV2LocalContext, facts bridgeDirection, parsed localParsedQuote, quoteValidity uint64, clock func() int64, code BridgeErrorCode) (localOrder, error) {
 	context, err := localNormalizeContextAddresses(context, facts)
 	if err != nil {
@@ -149,6 +150,9 @@ func localReadOrder(context MayanSwiftV2LocalContext, facts bridgeDirection, par
 	}
 	if err := bridgeQuoteDeadline(context.Quote.Deadline, quoteValidity, clock); err != nil {
 		return localOrder{}, err
+	}
+	if mustLocalUint64(context.Quote.Deadline) > uint64(clock())+localMaxOrderSeconds {
+		return localOrder{}, localStepError(localDeadlineTooFar, code)
 	}
 	rawQuoteSHA256 := localSHA256Hex([]byte(context.Quote.RawSignedQuoteJSON))
 	orderHash, err := localOrderHash(context.Quote, facts, context.SwapperAddress, context.DestinationAddress, context.OrderNonce, parsed.cancelFee, parsed.refundFee, parsed.mode)

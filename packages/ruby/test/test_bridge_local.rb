@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require "base64"
-require "digest"
 require "json"
 require "socket"
 
@@ -205,7 +204,7 @@ class BridgeLocalTest < Minitest::Test
   ROOT = File.expand_path("../../..", __dir__)
   FIXTURE_PATH = File.join(ROOT, "registry", "fixtures", "mayan-swift-v2-local-build-cases.json")
   FIXTURE = JSON.parse(File.read(FIXTURE_PATH)).freeze
-  FIXTURE_LOCAL_DIGEST = "4a9960ad4d0fcc0865f4afcd5e5403d81823f57a64bbc48039113e568b050c35"
+  FIXTURE_LOCAL_DIGEST = "5bfd62dadc404cd39079cb65b782ae74860aaec7ff368140613917907619528c"
 
   def self.native_capture_behavior
     runs, = new("native-capture").send(:replay_cases)
@@ -230,7 +229,7 @@ class BridgeLocalTest < Minitest::Test
       assert_equal entry.fetch("httpTrace"), http_trace, entry.fetch("caseId")
       assert_equal entry.fetch("rpcTrace"), rpc_trace, entry.fetch("caseId")
     end
-    assert_equal 7, plans.length
+    assert_equal 9, plans.length
   end
 
   def test_direct_usdc_preparation_performs_no_source_io
@@ -599,7 +598,7 @@ class BridgeLocalTest < Minitest::Test
     [{ "kind" => "success", "value" => value }, trace_for(adapter), rpc_trace_for(adapter)]
   rescue ERPC::BridgeError => error
     outcome = { "kind" => "sdk-error", "code" => error.code, "message" => error.message }
-    outcome["status"] = error.status unless error.status.nil?
+    outcome.merge!({ "status" => error.status, "reason" => error.reason }.compact)
     [outcome, trace_for(adapter), rpc_trace_for(adapter)]
   rescue StandardError
     [{ "kind" => "transport-error", "sourcePreserved" => true }, trace_for(adapter), rpc_trace_for(adapter)]
@@ -631,7 +630,8 @@ class BridgeLocalTest < Minitest::Test
   end
 
   def mutate_rpc_mock!(mock, mutation)
-    return if mutation.nil?
+    # A build for EURC reads accounts twice. A mutation is for the first read, of the lookup tables.
+    return if mutation.nil? || mock.fetch("request").fetch("body").include?('"dataSlice"')
     body = JSON.parse(mock.fetch("request").fetch("body"))
     response = JSON.parse(mock.fetch("response").fetch("body"))
     if mutation["kind"] == "boundary"

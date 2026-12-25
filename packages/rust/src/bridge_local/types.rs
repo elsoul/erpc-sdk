@@ -28,14 +28,36 @@ pub(super) const SOLANA_MAYAN_LOOKUP_TABLE: &str = "Ff3yi1meWQQ19VPZMzGg6H8JQQeR
 pub(super) const SOLANA_ADDRESS_LOOKUP_TABLE_OWNER: &str =
     "AddressLookupTab1e1111111111111111111111111";
 pub(super) const SOLANA_ROUTE_V2_DISCRIMINATOR: &str = "bb64facc31c4af14";
-pub(super) const SOLANA_ROUTE_V2_WHIRLPOOL_TAIL: &str = "000001000000110010270001";
-pub(super) const SOLANA_ROUTE_V2_RAYDIUM_TAIL: &str = "0000010000001a10270001";
-pub(super) const SOLANA_WHIRLPOOL_PROGRAM: &str = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
-pub(super) const SOLANA_WHIRLPOOL_POOL: &str = "ArisQNcbjXPJD7RgPRvysatX3xcfHPTbcTkfD8kDoZ9i";
-pub(super) const SOLANA_RAYDIUM_CLMM_PROGRAM: &str = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
-pub(super) const SOLANA_RAYDIUM_CLMM_POOL: &str = "2zVV22uNWdJNmkXpj5vCrMzwHGBoJdsyV7qACh29sK1w";
+/// The programs that a route may name. A program can call only the programs that its instruction
+/// names, so no exchange of a route can use the wallet's signature anywhere else.
+pub(super) const SOLANA_ROUTE_PROGRAMS: [&str; 4] = [
+    SOLANA_TOKEN_PROGRAM,
+    SOLANA_JUPITER_V6,
+    "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", // Orca Whirlpool
+    "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK", // Raydium CLMM
+];
+/// Compares accounts with given values, and writes nothing. Nobody can change this program.
+pub(super) const SOLANA_LIGHTHOUSE_PROGRAM: &str = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+/// How much of each account of a route is read. A token account has 165 bytes.
+pub(super) const SOLANA_ACCOUNT_READ_BYTES: usize = 1024;
+/// What an order may take of the wallet's SOL, for the rent of its accounts and the fees.
+pub(super) const SOLANA_LAMPORT_BUDGET: u64 = 10_000_000;
+/// Chainlink EUR / USD on Ethereum. A new value comes at least once a day.
+pub(super) const ETHEREUM_EURO_PRICE_FEED: &str = "0xb49f677943bc038e9857d61e7d053caa2c1734c1";
+pub(super) const ETHEREUM_PRICE_MAX_AGE_SECONDS: u64 = 90_000;
+/// Pyth EURC / USD on Solana. A new value comes about every minute.
+pub(super) const SOLANA_EURC_PRICE_ACCOUNT: &str = "HyBsZY1UiGttbQ3ppBmnFVss9rmDAEvEbtYxdfjNAqBZ";
+pub(super) const SOLANA_EURC_PRICE_FEED: &str =
+    "76fa85158bf14ede77087fe3ae472f66213f6ea2f5b411cb2de472794990fa5c";
+pub(super) const SOLANA_PYTH_RECEIVER_PROGRAM: &str = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
+pub(super) const SOLANA_PRICE_MAX_AGE_SECONDS: u64 = 3_600;
+/// How far below the price the least USDC may be, beside the slippage that the caller chose.
+pub(super) const PRICE_ALLOWANCE_BPS: u64 = 100;
+/// How long an order may lock the tokens. The provider's own orders last less than an hour.
+pub(super) const MAX_ORDER_SECONDS: u64 = 86_400;
+/// What a refund may cost beside the share that the caller already agreed to lose: 10 USDC.
+pub(super) const REFUND_FEE_ALLOWANCE: u128 = 10_000_000;
 pub(super) const SOLANA_INIT_ORDER_DISCRIMINATOR: &str = "204c290c27a284db";
-pub(super) const EVM_SOURCE_SWAP_SELECTOR: &str = "0x3f0bde25";
 pub(super) const MAX_ROUTER_CALLDATA_BYTES: usize = 16_384;
 pub(super) const MAX_SOLANA_SWAP_ACCOUNTS: usize = 64;
 pub(super) const MAX_SOLANA_SWAP_DATA_BYTES: usize = 4096;

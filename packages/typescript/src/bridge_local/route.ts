@@ -160,7 +160,10 @@ export const exactIntermediateAmount = (
     if (exact !== uint64(amountIn, true)) throw new Error('decimal')
     return exact.toString()
   }
-  if (binary64RoundedDecimalUnits(raw) !== exact) throw new Error('decimal')
+  // The provider's own code rounds at the seventh decimal and then cuts it off, which gives one
+  // unit more for 5 % of all numbers. The order asks for the lower of the two.
+  const rounded = binary64RoundedDecimalUnits(raw)
+  if (rounded !== exact && rounded !== exact + 1n) throw new Error('decimal')
   return exact.toString()
 }
 

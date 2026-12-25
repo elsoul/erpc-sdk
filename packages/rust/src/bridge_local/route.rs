@@ -182,8 +182,13 @@ pub(super) fn local_intermediate_amount(
         if exact != amount {
             return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
         }
-    } else if binary64_rounded_decimal_units(lexeme, BridgeErrorCode::LocalPlanInvalid)? != exact {
-        return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+    } else {
+        // The provider's own code rounds at the seventh decimal and then cuts it off, which gives
+        // one unit more for 5 % of all numbers. The order asks for the lower of the two.
+        let rounded = binary64_rounded_decimal_units(lexeme, BridgeErrorCode::LocalPlanInvalid)?;
+        if !matches!(rounded.checked_sub(exact), Some(0 | 1)) {
+            return Err(local_error(BridgeErrorCode::LocalPlanInvalid));
+        }
     }
     Ok(exact.to_string())
 }

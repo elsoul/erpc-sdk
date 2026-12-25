@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast
 
+from ..bridge._errors import BridgeErrorCode, _fail
 from ..bridge._request import ETHEREUM_CHAIN_ID, MAYAN_USDC_MINT, SOLANA_CHAIN_ID
 from ..bridge._strict_json import _MISSING, _JsonNode
 from ._address import _native_address_bytes, _uint64
@@ -35,7 +37,15 @@ from ._route import (
     _raw_uint64,
     _validate_destination_minimum_compatibility,
 )
-from ._types import EVM_ADDRESS_RE, EVM_SIGNATURE_RE, HEX_BYTES_RE, MAX_ROUTER_CALLDATA_BYTES
+from ._types import (
+    EVM_ADDRESS_RE,
+    EVM_SIGNATURE_RE,
+    HEX_BYTES_RE,
+    MAX_ORDER_SECONDS,
+    MAX_ROUTER_CALLDATA_BYTES,
+    REFUND_FEE_ALLOWANCE,
+    LocalRuntime,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +103,30 @@ def _validate_raw_token(
         or not _raw_integer_is(token.get("decimals"), 6)
     ):
         _local_invalid()
+
+
+def _check_deadline(quote: Mapping[str, object], runtime: LocalRuntime) -> None:
+    """An order locks the tokens until its deadline, when nobody fills it."""
+    left = _uint64(quote["deadline"], positive=True) - int(time.time())
+    if left < runtime.minimum_quote_validity_seconds:
+        _fail(BridgeErrorCode.QUOTE_EXPIRED)
+    if left > MAX_ORDER_SECONDS:
+        _local_invalid("deadline-too-far")
+
+
+def _check_refund_fees(
+    quote: Mapping[str, object], minimum_intermediate_amount: str, fees: int
+) -> None:
+    """A refund takes these fees out of the order.
+
+    Beside 10 USDC, they may take no larger share of it than the caller agreed to lose when the
+    order is filled.
+    """
+    amount_in = _uint64(quote["amountIn"], positive=True)
+    agreed = max(amount_in - _uint64(quote["minimumAmountOut"], positive=True), 0)
+    least_usdc = _uint64(minimum_intermediate_amount, positive=True)
+    if (fees - REFUND_FEE_ALLOWANCE) * amount_in > least_usdc * agreed:
+        _local_invalid("refund-fees-too-high")
 
 
 def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) -> _ParsedSourceQuote:
@@ -216,7 +250,7 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
             _local_invalid()
         if not math.isfinite(numeric) or numeric <= 0:
             _local_invalid()
-    return _ParsedSourceQuote(
+    parsed = _ParsedSourceQuote(
         raw=raw,
         root=root,
         minimum_intermediate_amount=minimum_intermediate_amount,
@@ -228,6 +262,11 @@ def _parse_source_quote(quote: Mapping[str, object], route: _LocalCapability) ->
             raw, "suggestedPriorityFee", 100_000
         ),
     )
+    # The wallet submits its own order, and the Swift program on Solana then allows no fee for it.
+    if route.source_chain_id == SOLANA_CHAIN_ID and parsed.submit_fee != 0:
+        _local_invalid()
+    _check_refund_fees(quote, minimum_intermediate_amount, parsed.cancel_fee + parsed.refund_fee)
+    return parsed
 
 
 def _swift_random(quote_id: str, order_nonce: str) -> bytes:

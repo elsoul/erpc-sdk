@@ -470,6 +470,12 @@ match erpc.solana.rpc.get_slot(json!([]))?.send().await {
   0.19.0 on, its message has the HTTP status when the endpoint refused the connection, such
   as `HTTP 401` for a wrong key, and the reason when there was no answer. `http_status()`,
   also new in 0.19.0, returns that status, and the one of an `ErpcError::Http`.
+- **A WebSocket that the server closes:** from 0.20.0 on, the error of its calls and its
+  subscriptions says why. The message has the code and the reason, such as `ERPC WebSocket
+  connection closed with code 1008: The API key is no longer valid, or no longer allowed from
+  this address or origin`, and `close_code()` returns the code. The code 1008 means that the
+  key, the account, or a limit does not allow the connection, so read the reason before you
+  subscribe again. `close_code()` is `None` when the connection was cut off.
 - **Quotes and swaps:** these return `SwapQuoteError` and `SwapExecutionError`, not
   `ErpcError`. `code_string()` says what is wrong, such as `SWAP_UNSUPPORTED_CHAIN`. It is
   `None` when a request failed, and then `upstream()` has the `ErpcError`. To compare codes in
@@ -1057,8 +1063,9 @@ subscription, call `raw_subscribe` with the names of its two methods, such as
 When a subscription has ended, `next` and `try_next` first return the notifications that have
 arrived. Then `try_next`, which is new in 0.19.0, returns `None` after `unsubscribe`, after
 `close`, and after the result of `signature_subscribe`. When the connection was lost, it
-returns `ErpcError::Transport` with the message `ERPC WebSocket notification stream closed`.
-From 0.19.0 on, `next` returns that error in all of these cases. Before, it waited forever.
+returns `ErpcError::Transport` with the message `ERPC WebSocket notification stream closed`,
+and from 0.20.0 on with the code and the reason after it, if the server has closed it. From
+0.19.0 on, `next` returns an error in all of these cases. Before, it waited forever.
 The client does not subscribe again by itself.
 
 You can still use a client after `close`: it sends HTTP calls as before, and the next
@@ -1392,10 +1399,29 @@ authorize; service API keys and RPC headers authenticate services and are not
 signer keys. See the [root wallets and signing guidance](https://github.com/elsoul/erpc-sdk/blob/main/README.md#wallets-and-signing)
 and the [TypeScript example](https://github.com/elsoul/erpc-sdk/blob/main/packages/typescript/docs/signing-and-broadcast.md) for signer and broadcast responsibility.
 
-The SDK takes an EURC source swap only with the reviewed router function (from Ethereum) or
-the reviewed accounts (from Solana). On 2026-12-24, Mayan answered with others in both
-directions, so each local EURC build was refused with `BRIDGE_LOCAL_PLAN_INVALID`. Local
-USDC builds worked in both directions.
+For an EURC order, Mayan first swaps the EURC into USDC on the source chain, by a route that
+it chooses. The SDK takes every route whose loss it can bound:
+
+- Exactly `amountIn` leaves your wallet, the USDC goes into the order, and nobody but your
+  wallet signs.
+- The build compares the least USDC of the swap with a price from the source chain:
+  Chainlink on Ethereum, Pyth on Solana. It may be below that price by the slippage of your
+  quote and one percent more. To set the limit yourself, call
+  `build_local_unsigned_with_minimum` with an amount in base units of USDC (6 decimals). No
+  price is read then.
+- A transaction from Solana fails as a whole when your wallet would hold less SOL, EURC, or
+  USDC after it than expected. So build again when you have moved funds in between.
+
+An EURC order from Ethereum must be on chain within about five minutes after
+`prepare_source_swap`, because its route has a deadline of its own. A local step also
+refuses a quote of any route that could lock your tokens for more than a day, or whose
+refund would take too much out of the order. An EURC order that nobody fills comes back as
+USDC, not as EURC, on the source chain.
+
+When a step refuses and you can do something about it, `error.reason()` says why, for
+example `minimum-too-low` or `insufficient-balance`. The
+[contract](https://github.com/elsoul/erpc-sdk/blob/main/registry/bridge-local-spec.md#error-and-boundary-contract)
+lists all the reasons and what helps.
 
 Quotes preserve the provider's signed JSON object, including unknown fields and
 numeric lexemes, for the builder. Build output is structurally checked and

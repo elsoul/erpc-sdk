@@ -29,7 +29,6 @@ from ._source_swap_check import (
     _validate_jupiter_instruction,
 )
 from ._types import (
-    EVM_SOURCE_SWAP_SELECTOR,
     HEX_BYTES_RE,
     MAX_LOOKUP_TABLES,
     MAX_ROUTER_CALLDATA_BYTES,
@@ -61,14 +60,13 @@ def _validate_source_swap_envelope(
             or source_swap.get("routerKind") != "provider-selected-evm"
         ):
             _local_invalid()
+        # A token as the router could take what the wallet once allowed the forwarder to spend.
+        if router_address in (route.source_token_address, route.source_usdc_address):
+            _local_invalid()
         calldata = raw.get("swapRouterCalldata")
         if not isinstance(calldata, str) or HEX_BYTES_RE.fullmatch(calldata) is None:
             _local_invalid()
-        if (
-            calldata == "0x"
-            or not calldata.lower().startswith(EVM_SOURCE_SWAP_SELECTOR)
-            or len(_hex_to_bytes(calldata)) > MAX_ROUTER_CALLDATA_BYTES
-        ):
+        if not 4 <= len(_hex_to_bytes(calldata)) <= MAX_ROUTER_CALLDATA_BYTES:
             _local_invalid()
         return {
             "kind": "evm-router",
@@ -119,16 +117,7 @@ def _validate_source_swap_envelope(
         state_token_account,
         swapper_address,
         minimum_intermediate_amount,
-        raw,
     )
-    signer_keys = {
-        account["pubkey"]
-        for instruction in (*compute, *setup, swap)
-        for account in instruction["accounts"]
-        if account["isSigner"]
-    }
-    if signer_keys != {swapper_address}:
-        _local_invalid()
     provider_alts = raw.get("addressLookupTableAddresses")
     if not isinstance(provider_alts, list) or len(provider_alts) > MAX_LOOKUP_TABLES:
         _local_invalid()

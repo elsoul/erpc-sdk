@@ -18,20 +18,20 @@ import {
   canonicalSolanaAddress,
   findProgramAddress,
   normalizeEvmAddress,
-  uint64,
 } from './address'
 import { cloneJson, hexToBytes, parseJsonObject, sha256Hex } from './encoding'
 import {
+  checkDeadline,
   hashOrder,
   parseSourceQuote,
   planHash,
   quoteBindingHash,
   writeUint16Le,
 } from './order'
+import { stepError } from './refusal'
 import {
   extractRawNumberLexeme,
   sourceIsUsdc,
-  validateDestinationMinimumCompatibility,
   validateLocalRoute,
 } from './route'
 import { endpointUrl, fetchSourceSwap, sourceSwapUrl } from './source_swap'
@@ -43,7 +43,6 @@ import {
 } from './source_swap_check'
 import {
   ETHEREUM_FORWARDER_PROVIDER,
-  EVM_SOURCE_SWAP_SELECTOR,
   MAX_LOOKUP_TABLES,
   MAX_ROUTER_CALLDATA_BYTES,
   MAYAN_ORACLE_SDK_VERSION,
@@ -70,7 +69,11 @@ const validateSourceSwapEnvelope = (
     if (Object.keys(raw).sort().join(',') !== 'swapRouterAddress,swapRouterCalldata') throw new Error('source swap')
     const routerAddress = normalizeEvmAddress(raw.swapRouterAddress)
     if (quote.sourceSwap.routerAddress !== routerAddress || quote.sourceSwap.routerKind !== 'provider-selected-evm') throw new Error('source swap')
-    if (typeof raw.swapRouterCalldata !== 'string' || !HEX_BYTES.test(raw.swapRouterCalldata) || raw.swapRouterCalldata === '0x' || !raw.swapRouterCalldata.toLowerCase().startsWith(EVM_SOURCE_SWAP_SELECTOR) || hexToBytes(raw.swapRouterCalldata).length > MAX_ROUTER_CALLDATA_BYTES) throw new Error('source swap')
+    // A token as the router could take what the wallet once allowed the forwarder to spend.
+    if (routerAddress === route.sourceTokenAddress || routerAddress === route.sourceUsdcAddress) throw new Error('source swap')
+    if (typeof raw.swapRouterCalldata !== 'string' || !HEX_BYTES.test(raw.swapRouterCalldata)) throw new Error('source swap')
+    const calldataBytes = hexToBytes(raw.swapRouterCalldata).length
+    if (calldataBytes < 4 || calldataBytes > MAX_ROUTER_CALLDATA_BYTES) throw new Error('source swap')
     return {
       kind: 'evm-router',
       routerAddress,
@@ -91,7 +94,7 @@ const validateSourceSwapEnvelope = (
   const swap = instructionFromRaw(raw.swapInstruction)
   validateComputeInstructions(compute)
   validateAtaSetup(setup, swapperAddress, stateAddress, route.sourceUsdcAddress)
-  validateJupiterInstruction(swap, route, quote, stateTokenAccount, swapperAddress, minimumIntermediateAmount, raw)
+  validateJupiterInstruction(swap, route, quote, stateTokenAccount, swapperAddress, minimumIntermediateAmount)
   const providerAlts = raw.addressLookupTableAddresses
   if (!Array.isArray(providerAlts) || providerAlts.length > MAX_LOOKUP_TABLES || providerAlts.some((address) => {
     try { canonicalSolanaAddress(address); return false } catch { return true }
@@ -148,11 +151,9 @@ export const preparePlan = (
       destinationAddress = route.destinationChainId === ETHEREUM_CHAIN_ID ? normalizeEvmAddress(context.destinationAddress) : canonicalSolanaAddress(context.destinationAddress)
       orderNonce = context.orderNonce
       if (typeof orderNonce !== 'string' || !NONCE.test(orderNonce)) throw new Error('nonce')
-      validateDestinationMinimumCompatibility(context.quote.rawSignedQuoteJson, context.quote.minimumAmountOut)
-      if (Math.floor(Date.now() / 1000) + runtime.minimumQuoteValiditySeconds > Number(uint64(context.quote.deadline, true))) runtime.fail('BRIDGE_QUOTE_EXPIRED')
+      checkDeadline(context.quote, runtime.minimumQuoteValiditySeconds)
     } catch (error) {
-      if (error instanceof Error && error.name === 'BridgeError') throw error
-      runtime.fail('BRIDGE_LOCAL_PLAN_INVALID')
+      throw stepError(error, 'BRIDGE_LOCAL_PLAN_INVALID')
     }
     const rawQuoteSha256 = sha256Hex(context.quote.rawSignedQuoteJson)
     const orderHash = hashOrder(context.quote, route, swapperAddress, destinationAddress, orderNonce, rawQuote.minimumIntermediateAmount, rawQuote.cancelFee, rawQuote.refundFee, rawQuote.mode)
@@ -209,8 +210,7 @@ export const preparePlan = (
           rawProviderSourceSwapJson: response.text,
         }
       } catch (error) {
-        if (error instanceof Error && error.name === 'BridgeError') throw error
-        runtime.fail('BRIDGE_LOCAL_PLAN_INVALID')
+        throw stepError(error, 'BRIDGE_LOCAL_PLAN_INVALID')
       }
     }
     const plan: MayanSwiftV2SourceSwapPlan = {
@@ -290,7 +290,13 @@ export const validatePlan = (
   return plan
 }
 
-export const localBuildDependencies = (route: BridgeCapability): readonly string[] => [
-  ...route.dependencies.filter((dependency) => dependency !== 'mayan-hosted-transaction-builder'),
-  route.sourceChainId === ETHEREUM_CHAIN_ID ? 'configured-ethereum-rpc' : 'configured-solana-rpc',
-]
+/** Whom a build relies on. `withPrice` says that it was compared with a price. */
+export const localBuildDependencies = (route: BridgeCapability, withPrice: boolean): readonly string[] => {
+  const fromEthereum = route.sourceChainId === ETHEREUM_CHAIN_ID
+  return [
+    ...route.dependencies.filter((dependency) => dependency !== 'mayan-hosted-transaction-builder'),
+    fromEthereum ? 'configured-ethereum-rpc' : 'configured-solana-rpc',
+    ...(withPrice ? [fromEthereum ? 'chainlink-eur-usd-price' : 'pyth-eurc-usd-price'] : []),
+    ...(fromEthereum || sourceIsUsdc(route) ? [] : ['lighthouse-assertions']),
+  ]
+}

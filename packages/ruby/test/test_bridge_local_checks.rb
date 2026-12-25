@@ -25,11 +25,11 @@ class BridgeLocalChecksTest < Minitest::Test
       toTokenPrice mintDecimals eta etaSeconds clientEta bridgeFee priceStat protocolFeeUsd referrerFeeUsd sourceSwapExpense
     ] + %w[fromToken toToken].product(%w[hasAuction symbol verified logoURI coingeckoId pythUsdPriceId supportsPermit peggedAsset]).map { |place| place.join(".") }
     passing = {
-      "root" => [:more], "swiftWrapAndLock" => [:missing], "refundRelayerFee64" => %i[next zero one], "cancelRelayerFee64" => %i[next zero one], "submitRelayerFee64" => %i[next one],
+      "root" => [:more], "swiftWrapAndLock" => [:missing], "refundRelayerFee64" => %i[next zero one], "cancelRelayerFee64" => %i[next zero one],
       "fromToken" => [:more], "toToken" => [:more], "gasDrop" => [:text], "referrerBps" => [:text], "protocolBps" => [:text], "suggestedPriorityFee" => %i[next missing]
     }
     {
-      "prepare-eurc-ethereum-to-solana" => { "swiftMayanContract" => [:upper], "swiftInputContract" => [:upper], "evmSwapRouterAddress" => [:upper], "evmSwapRouterCalldata" => %i[null other long short missing], "fromToken.contract" => [:upper], "fromToken.realOriginContractAddress" => [:upper] },
+      "prepare-eurc-ethereum-to-solana" => { "swiftMayanContract" => [:upper], "swiftInputContract" => [:upper], "evmSwapRouterAddress" => [:upper], "evmSwapRouterCalldata" => %i[null other long short missing], "fromToken.contract" => [:upper], "fromToken.realOriginContractAddress" => [:upper], "submitRelayerFee64" => %i[next one] },
       "prepare-usdc-solana-to-ethereum" => { "toToken.contract" => [:upper], "toToken.realOriginContractAddress" => [:upper] }
     }.each do |id, addresses|
       quote = order(id).fetch("quote")
@@ -47,7 +47,7 @@ class BridgeLocalChecksTest < Minitest::Test
         [{}, { "minAmountOut" => 99.0868064 }, { "evmSwapRouterCalldata" => "0x#{"00" * 16_384}" }] + extras.product([nil, false, ""]).map { |extra| [extra].to_h },
         extras.product([true, "text", 0]).map { |extra| [extra].to_h } + [
           { "memoHex" => nil }, { "swiftAuctionMode" => 1 }, { "swiftAuctionMode" => 3 }, { "evmSwapRouterCalldata" => "0x#{"00" * 16_385}" },
-          { "minMiddleAmount" => 114.99999999 }, { "minAmountOut" => 99.086807 }, { "minAmountOut" => 99.08680699 }
+          { "minAmountOut" => 99.086807 }, { "minAmountOut" => 99.08680699 }
         ]
       ],
       "prepare-usdc-ethereum-to-solana" => [
@@ -71,22 +71,19 @@ class BridgeLocalChecksTest < Minitest::Test
   def test_a_source_swap_on_solana
     id = "prepare-eurc-solana-to-ethereum"
     unread = %w[
-      prioritizationType simulationSlot dynamicSlippageReport addressesByLookupTableAddress blockhashWithMetadata timeTaken createAtaTimeTaken
-      quoteResponse.inAmount quoteResponse.outAmount quoteResponse.otherAmountThreshold quoteResponse.priceImpactPct quoteResponse.quoteService
-      quoteResponse.raw.inAmount quoteResponse.raw.outAmount quoteResponse.raw.otherAmountThreshold quoteResponse.raw.swapMode quoteResponse.raw.slippageBps
-      quoteResponse.raw.platformFee quoteResponse.raw.priceImpactPct quoteResponse.raw.contextSlot quoteResponse.raw.timeTaken quoteResponse.raw.swapUsdValue
-      quoteResponse.raw.mostReliableAmmsQuoteReport quoteResponse.raw.longtailMarketQuoteReport quoteResponse.raw.useIncurredSlippageForQuoting
-      quoteResponse.raw.useRewards quoteResponse.raw.otherRoutePlans quoteResponse.raw.loadedLongtailToken quoteResponse.raw.instructionVersion
-      quoteResponse.raw.routePlan.0.percent quoteResponse.raw.routePlan.0.bps quoteResponse.raw.routePlan.0.swapInfo.updateContextSlot
+      prioritizationType simulationSlot dynamicSlippageReport addressesByLookupTableAddress blockhashWithMetadata timeTaken createAtaTimeTaken quoteResponse
     ]
+    # The first ten accounts are fixed. Of the others, one stands for all.
+    accounts = answers(id).fetch(:swap).fetch("swapInstruction").fetch("accounts").first(11)
+    answer = with(answers(id).fetch(:swap), %w[swapInstruction accounts], accounts)
     passing = {
       "root" => [:more], "tokenLedgerInstruction" => [:missing], "cleanupInstruction" => [:missing], "simulationError" => [:missing], "computeBudgetInstructions.0" => [:missing],
-      "addressLookupTableAddresses" => [:more], "addressLookupTableAddresses.0" => %i[other short missing], "prioritizationFeeLamports" => %i[next missing], "computeUnitLimit" => [:missing],
-      "quoteResponse" => [:more], "quoteResponse.raw" => [:more], "quoteResponse.raw.routePlan.0" => [:more], "quoteResponse.raw.routePlan.0.swapInfo" => [:more], "quoteResponse.raw.routePlan.0.swapInfo.outAmount" => [:next]
+      "swapInstruction.accounts" => [:more], "swapInstruction.accounts.10.pubkey" => [:other], "swapInstruction.accounts.10.isWritable" => [:other],
+      "addressLookupTableAddresses" => [:more], "addressLookupTableAddresses.0" => %i[other short missing], "prioritizationFeeLamports" => %i[next missing], "computeUnitLimit" => [:missing]
     }
     assert_refuses_changes(
-      answers(id).fetch(:swap), "BRIDGE_LOCAL_PLAN_INVALID", unread: unread, passing: passing, codes: { "BRIDGE_PROVIDER_INVALID_RESPONSE" => ["root"] }
-    ) { |answer| client(id, swap: answer).prepare_source_swap(order(id)) }
+      answer, "BRIDGE_LOCAL_PLAN_INVALID", unread: unread, passing: passing, codes: { "BRIDGE_PROVIDER_INVALID_RESPONSE" => ["root"] }
+    ) { |changed| client(id, swap: changed).prepare_source_swap(order(id)) }
   end
 
   def test_a_plan

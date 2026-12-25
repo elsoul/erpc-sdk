@@ -1109,6 +1109,7 @@ POLYGON_RPC_METHODS: tuple[str, ...] = (
     "net_listening",
     "net_peerCount",
     "net_version",
+    "txpool_content",
     "txpool_inspect",
     "txpool_status",
     "web3_clientVersion",
@@ -1125,6 +1126,7 @@ class PolygonRpcClient(
     EvmDebugTraceMethods,
     EvmPeerMethods,
     EvmTxpoolMethods,
+    EvmTxpoolContentMethods,
 ):
     """Every documented Polygon method, plus ``request``, ``raw``, and ``batch``."""
 

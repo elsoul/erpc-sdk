@@ -3,8 +3,10 @@
 use reqwest::header::HeaderMap;
 use tokio::net::{TcpStream, lookup_host};
 use tokio_tungstenite::{
-    client_async_tls,
-    tungstenite::{Error, client::IntoClientRequest, error::ProtocolError},
+    client_async_tls_with_config,
+    tungstenite::{
+        Error, client::IntoClientRequest, error::ProtocolError, protocol::WebSocketConfig,
+    },
 };
 use url::Url;
 
@@ -13,6 +15,10 @@ use crate::{
     Result,
     error::{CLOSED, HOST_NOT_FOUND, HTTP_STATUS, connection_failed, transport_reason},
 };
+
+/// The largest message from the server, in one frame or in several. The library takes the memory
+/// that a frame announces before the frame has arrived, so there is a limit.
+const MAX_MESSAGE_BYTES: usize = 256 << 20;
 
 /// The library leaves out the user name and the password of the URL, so `login` has them. With
 /// `has_rpc_key`, the URL has an RPC key of ERPC.
@@ -33,7 +39,10 @@ pub(super) async fn connect(url: &Url, login: &HeaderMap, has_rpc_key: bool) -> 
     let opening = async {
         let mut request = url.as_str().into_client_request()?;
         request.headers_mut().extend(login.clone());
-        client_async_tls(request, stream).await
+        let limits = WebSocketConfig::default()
+            .max_message_size(Some(MAX_MESSAGE_BYTES))
+            .max_frame_size(Some(MAX_MESSAGE_BYTES));
+        client_async_tls_with_config(request, stream, Some(limits), None).await
     };
     match opening.await {
         Ok((socket, _)) => Ok(socket),

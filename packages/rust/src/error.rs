@@ -84,7 +84,8 @@ pub enum ErpcError {
         timeout_ms: u64,
     },
     /// Sanitized network or WebSocket failure, or notifications that a subscription has
-    /// missed: see [`missed_notifications`](Self::missed_notifications).
+    /// missed: see [`close_code`](Self::close_code) and
+    /// [`missed_notifications`](Self::missed_notifications).
     #[error("{0}")]
     Transport(String),
 }
@@ -118,6 +119,16 @@ impl ErpcError {
         }
     }
 
+    /// Returns the code with which the server closed a WebSocket connection, such as 1008 if
+    /// it does not allow the connection any more. The message has the reason that came with it.
+    #[must_use]
+    pub fn close_code(&self) -> Option<u16> {
+        match self {
+            Self::Transport(message) => number_after(message, CLOSE_CODE),
+            _ => None,
+        }
+    }
+
     /// Returns how many notifications a subscription has dropped, because the program did not
     /// read them in time. The subscription is still open then.
     ///
@@ -134,10 +145,14 @@ impl ErpcError {
 
 /// The words before the number in the message of an [`ErpcError::Transport`].
 pub(crate) const HTTP_STATUS: &str = "HTTP ";
+pub(crate) const CLOSE_CODE: &str = " closed with code ";
 pub(crate) const MISSED: &str = "ERPC WebSocket subscription missed ";
 
 fn number_after<N: FromStr>(message: &str, words: &str) -> Option<N> {
-    let (_, number) = message.split_once(words)?;
+    let (before, number) = message.split_once(words)?;
+    if before.contains(CLOSE_CODE) {
+        return None; // The server has written this part.
+    }
     let mut parts = number.split(|character: char| !character.is_ascii_digit());
     parts.next()?.parse().ok()
 }
@@ -251,7 +266,7 @@ fn encoded_variants(credential: &str) -> Vec<String> {
     values
 }
 
-fn redaction_variants(secrets: &[String]) -> Vec<String> {
+pub(crate) fn redaction_variants(secrets: &[String]) -> Vec<String> {
     let mut variants = secrets
         .iter()
         .flat_map(|secret| encoded_variants(secret))
@@ -261,7 +276,7 @@ fn redaction_variants(secrets: &[String]) -> Vec<String> {
     variants
 }
 
-fn redact_text_with_variants(value: &str, variants: &[String]) -> String {
+pub(crate) fn redact_text_with_variants(value: &str, variants: &[String]) -> String {
     // Escaped text such as `%3Dvalue` hides where a word starts.
     let whole_words = !value.contains(['%', '\\']);
     variants.iter().fold(value.to_owned(), |result, variant| {

@@ -24,8 +24,8 @@ from ._address import (
 from ._encoding import _clone_json, _hex_to_bytes, _local_invalid, _sha256_hex, _write_uint16_le
 from ._evidence import _fetch_source_rpc
 from ._evm_order import _build_evm_order_call
-from ._order import _hash_order, _parse_source_quote, _quote_binding_hash
-from ._plan import _context_mapping, _revalidate_local_quote, _validate_local_expiry
+from ._order import _check_deadline, _hash_order, _parse_source_quote, _quote_binding_hash
+from ._plan import _context_mapping, _revalidate_local_quote
 from ._plan_check import _validate_plan
 from ._route import (
     _LocalCapability,
@@ -40,6 +40,7 @@ from ._solana_message import (
     _make_swift_init_instruction,
     _wrap_in_cpi_proxy,
 )
+from ._swap_bounds import _check_minimum, _make_wallet_checks, _WalletBefore
 from ._types import (
     MAYAN_REFERENCE_COMMIT,
     NONCE_RE,
@@ -65,6 +66,7 @@ def _build_solana_instructions(
     mode: int,
     order_nonce: str,
     suggested_priority_fee: int | None,
+    wallet: _WalletBefore | None,
 ) -> list[MayanSwiftV2LocalSourceSwapInstruction]:
     order_hash = _hash_order(
         quote,
@@ -150,26 +152,34 @@ def _build_solana_instructions(
     swap_index = swap_indexes[0]
     setup = remainder[:swap_index]
     swap = remainder[swap_index]
-    if len(remainder[swap_index + 1 :]) != 0:
+    if len(remainder[swap_index + 1 :]) != 0 or wallet is None:
         _local_invalid()
+    checks = _make_wallet_checks(
+        route, swapper_address, wallet, _uint64(quote["amountIn"], positive=True)
+    )
     return [
         *compute,
         *(_wrap_in_cpi_proxy(instruction) for instruction in setup),
         swap,
         _wrap_in_cpi_proxy(init),
+        *(_wrap_in_cpi_proxy(check) for check in checks),
     ]
 
 
-def _local_build_dependencies(route: _LocalCapability) -> list[str]:
-    return [
+def _local_build_dependencies(route: _LocalCapability, with_price: bool) -> list[str]:
+    """Whom a build relies on. `with_price` says that it was compared with a price."""
+    from_ethereum = route.source_chain_id == ETHEREUM_CHAIN_ID
+    dependencies = [
         dependency
         for dependency in route.dependencies
         if dependency != "mayan-hosted-transaction-builder"
-    ] + [
-        "configured-ethereum-rpc"
-        if route.source_chain_id == ETHEREUM_CHAIN_ID
-        else "configured-solana-rpc"
     ]
+    dependencies.append("configured-ethereum-rpc" if from_ethereum else "configured-solana-rpc")
+    if with_price:
+        dependencies.append("chainlink-eur-usd-price" if from_ethereum else "pyth-eurc-usd-price")
+    if not from_ethereum and not route.is_usdc:
+        dependencies.append("lighthouse-assertions")
+    return dependencies
 
 
 async def build_local_unsigned(
@@ -194,7 +204,12 @@ async def build_local_unsigned(
         _validate_destination_minimum_compatibility(
             parsed_quote.root, quote["minimumAmountOut"]
         )
-        _validate_local_expiry(quote, runtime)
+        _check_deadline(quote, runtime)
+        own_minimum = value.get("minimumSourceUsdcAmount")
+        if own_minimum is not None and _uint64(
+            parsed_quote.minimum_intermediate_amount, positive=True
+        ) < _uint64(own_minimum, positive=True):
+            _local_invalid("minimum-too-low")
         raw_quote = quote["rawSignedQuoteJson"]
         raw_quote_sha256 = _sha256_hex(raw_quote)
         order_hash = _hash_order(
@@ -226,15 +241,18 @@ async def build_local_unsigned(
             swapper_address,
             destination_address,
         )
+        amount_in = _uint64(quote["amountIn"], positive=True)
     except BridgeError:
         raise
-    except _LocalValidationError:
-        _fail(BridgeErrorCode.LOCAL_BUILD_INVALID)
+    except _LocalValidationError as error:
+        _fail(BridgeErrorCode.LOCAL_BUILD_INVALID, reason=error.reason)
     except Exception:
         _fail(BridgeErrorCode.LOCAL_BUILD_INVALID)
 
-    rpc = await _fetch_source_rpc(route, plan, runtime, options)
+    rpc = await _fetch_source_rpc(route, plan, amount_in, own_minimum is None, runtime, options)
     try:
+        if rpc.price is not None:
+            _check_minimum(quote, parsed_quote.minimum_intermediate_amount, rpc.price)
         if route.source_chain_id == ETHEREUM_CHAIN_ID:
             transaction: MayanSwiftV2UnsignedTransaction = {
                 "kind": "evm-unsigned-transaction",
@@ -269,6 +287,7 @@ async def build_local_unsigned(
                 parsed_quote.mode,
                 order_nonce,
                 parsed_quote.suggested_priority_fee,
+                rpc.wallet,
             )
             if rpc.recent_blockhash is None:
                 _local_invalid()
@@ -312,7 +331,7 @@ async def build_local_unsigned(
                 "orderNonce": order_nonce,
                 "orderHash": order_hash,
                 "minimumIntermediateAmount": parsed_quote.minimum_intermediate_amount,
-                "effectiveDependencies": _local_build_dependencies(route),
+                "effectiveDependencies": _local_build_dependencies(route, rpc.price is not None),
                 "sourceRpcEvidence": rpc.evidence,
             },
             "validation": {
@@ -325,7 +344,7 @@ async def build_local_unsigned(
         }
     except BridgeError:
         raise
-    except _LocalValidationError:
-        _fail(BridgeErrorCode.LOCAL_BUILD_INVALID)
+    except _LocalValidationError as error:
+        _fail(BridgeErrorCode.LOCAL_BUILD_INVALID, reason=error.reason)
     except Exception:
         _fail(BridgeErrorCode.LOCAL_BUILD_INVALID)

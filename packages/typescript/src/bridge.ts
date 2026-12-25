@@ -1,4 +1,9 @@
-export { BRIDGE_ERROR_MESSAGES, BridgeError, type BridgeErrorCode } from './bridge/errors'
+export {
+  BRIDGE_ERROR_MESSAGES,
+  BridgeError,
+  type BridgeErrorCode,
+  type BridgeErrorReason,
+} from './bridge/errors'
 export type {
   BridgeRequestOptions,
   MayanEvmUnsignedTransaction,

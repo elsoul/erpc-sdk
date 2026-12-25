@@ -1,5 +1,6 @@
 //! WebSocket JSON-RPC: the transport of a chain and its subscriptions.
 
+mod closing;
 mod connect;
 mod connection;
 mod early;
@@ -16,9 +17,10 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use self::{
+    closing::{connection_closed, stream_closed},
     connect::connect,
-    connection::{Call, Connection, connection_closed, lock},
-    inbox::{Inbox, stream_closed},
+    connection::{Call, Connection, lock},
+    inbox::Inbox,
     routes::Effect,
 };
 use crate::{
@@ -154,7 +156,7 @@ impl WebSocketJsonRpcTransport {
         let opening = pin!(self.open(&session));
         match limited(self.timeout, Some(&session.closed), opening).await {
             Ok(result) => result,
-            Err(Interrupted::Aborted) => Err(connection_closed()),
+            Err(Interrupted::Aborted) => Err(connection_closed(&None)),
             Err(Interrupted::TimedOut(limit)) => Err(timeout(limit)),
         }
     }
@@ -245,7 +247,7 @@ impl RpcSubscription {
     /// [`ErpcError::Transport`]: crate::ErpcError::Transport
     /// [`missed_notifications`]: crate::ErpcError::missed_notifications
     pub async fn next<T: DeserializeOwned>(&self) -> Result<T> {
-        self.try_next().await?.ok_or_else(stream_closed)
+        self.try_next().await?.ok_or_else(|| stream_closed(&None))
     }
 
     /// Does what [`next`](Self::next) does, and returns `None` when the subscription has ended

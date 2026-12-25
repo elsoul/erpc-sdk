@@ -15,13 +15,27 @@ class LockTest < Minitest::Test
       "for a connection" => [value(adapter, :@erpc_connections, :@lock), -> { adapter.request(method: :get, url: URL, headers: {}) }],
       "for a WebSocket" => [value(websocket, :@connecting), -> { websocket.request("getSlot") }]
     }.each do |what, (lock, call)|
-      lock.lock
-      first, second = Array.new(2) { start(&call) }
+      first, second = lock.synchronize { Array.new(2) { start(&call) } }
       # The first one gets its turn, and is interrupted before it goes on.
-      lock.unlock
       first.raise(STOP)
       assert second.join(5), "a thread that waits #{what} waits for ever"
       assert_equal STOP, first.value
+    end
+  end
+
+  # As with a Mutex. The thread that waits must not keep the inner call waiting for the outer one.
+  def test_a_call_inside_an_attempt_to_connect_fails_also_when_another_thread_waits
+    other = websocket = nil
+    call = -> { websocket.request("getSlot") }
+    inside = lambda do |*|
+      other ||= start(&call)
+      call.call
+    end
+    websocket = ERPC::WebSocketJsonRpcTransport.new(URL.sub("http", "ws"), "", 1, connection_factory: inside)
+    first = start(&call)
+    [first, other].each do |thread|
+      assert thread.join(5), "a call inside an attempt to connect waits for ever"
+      assert_equal ThreadError, thread.value
     end
   end
 
@@ -40,7 +54,7 @@ class LockTest < Minitest::Test
   def start
     thread = Thread.new do
       yield
-    rescue ERPC::Error, STOP => error
+    rescue ERPC::Error, ThreadError, STOP => error
       error.class
     end
     Thread.pass until thread.stop?

@@ -284,7 +284,9 @@ def _exact_intermediate_amount(raw: str, direct: bool, amount_in: str) -> str:
         if exact != _uint64(amount_in, positive=True):
             _local_invalid()
         return str(exact)
-    if _binary64_rounded_decimal_units(raw) != exact:
+    # The provider's own code rounds at the seventh decimal and then cuts it off, which gives one
+    # unit more for 5 % of all numbers. The order asks for the lower of the two.
+    if _binary64_rounded_decimal_units(raw) not in (exact, exact + 1):
         _local_invalid()
     return str(exact)
 

@@ -3,16 +3,20 @@
 require_relative "test_helper"
 
 class WebSocketConnectionTest < Minitest::Test
+  KEY = "erpc-test-credential"
+
+  def accept(server)
+    server.accept.tap do |socket|
+      key = socket.gets("\r\n\r\n")[/^Sec-WebSocket-Key: (\S+)/, 1]
+      accept = Digest::SHA1.base64digest("#{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: #{accept}\r\n\r\n")
+    end
+  end
+
   # Accepts one connection, and yields what the client uses.
   def connect
     server = TCPServer.open("127.0.0.1", 0)
-    accepting = Thread.new do
-      server.accept.tap do |socket|
-        key = socket.gets("\r\n\r\n")[/^Sec-WebSocket-Key: (\S+)/, 1]
-        accept = Digest::SHA1.base64digest("#{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
-        socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: #{accept}\r\n\r\n")
-      end
-    end
+    accepting = Thread.new { accept(server) }
     connection = ERPC::WebSocketConnection.new("ws://127.0.0.1:#{server.addr[1]}/", 5)
     yield connection, accepting.value
   ensure
@@ -97,6 +101,77 @@ class WebSocketConnectionTest < Minitest::Test
       connection.close
       assert waiting.join(15), "it still waits"
     end
+  end
+
+  # A message over 16 MiB ended the connection.
+  def test_a_large_message_arrives_in_one_frame_or_in_several
+    half = "a" * ((8 << 20) + 1)
+    connect do |connection, server|
+      [[half * 2], [half, half]].each do |frames|
+        writing = Thread.new { frames.each_with_index { |text, index| write_large(server, text, index.zero?, index == frames.length - 1) } }
+        assert_equal half * 2, connection.read_message
+        writing.value
+      end
+    end
+  end
+
+  def test_a_frame_that_announces_more_than_it_has_takes_no_memory_for_that
+    connect do |connection, server|
+      server.write([0x81, 127, 1 << 40].pack("CCQ>"), "a")
+      server.close
+      error = assert_raises(ERPC::TransportError) { connection.read_message }
+      assert_equal "ERPC WebSocket connection closed", error.message
+    end
+  end
+
+  def write_large(server, text, first, last)
+    server.write([(first ? 1 : 0) | (last ? 0x80 : 0), 127, text.bytesize].pack("CCQ>"), text)
+  end
+
+  def test_the_error_says_why_the_server_has_closed_the_connection
+    reason = "Tokens used up:\n add some at https://erpc.example/?key=#{KEY}"
+    {
+      [1008].pack("n") + reason => [" with code 1008: Tokens used up: add some at https://erpc.example/?key=[REDACTED]", 1008],
+      [1013].pack("n") => [" with code 1013", 1013],
+      "" => ["", nil],
+      nil => ["", nil]
+    }.each do |frame, (text, code)|
+      errors = errors_when do |socket|
+        socket.write([0x88, frame.bytesize].pack("CC") + frame) if frame
+        socket.close
+      end
+      errors.each do |error|
+        assert_equal ["ERPC WebSocket connection closed#{text}", code], [error.message, error.close_code]
+      end
+    end
+  end
+
+  # A call has a time limit. A subscription has none, and ends when the server does not answer a ping either.
+  def test_only_a_call_times_out_when_the_server_goes_quiet
+    call, *ends = errors_when(0.2, &:read)
+    assert_instance_of ERPC::TimeoutError, call
+    assert_equal ["ERPC WebSocket connection closed"] * 2, ends.map(&:message)
+  end
+
+  # What a call and a subscription get when the server does this after the request of the call.
+  def errors_when(limit = 15)
+    server = TCPServer.open("127.0.0.1", 0)
+    transport = ERPC::WebSocketJsonRpcTransport.new("ws://127.0.0.1:#{server.addr[1]}/?api-key=#{KEY}", KEY, limit)
+    node = Thread.new do
+      socket = accept(server)
+      answer = JSON.generate({ "id" => JSON.parse(read_text(socket)).fetch("id"), "result" => 7 })
+      socket.write([0x81, answer.bytesize].pack("CC") + answer)
+      read_text(socket)
+      yield socket
+    end
+    subscriptions = ERPC::SolanaSubscriptions.new(transport)
+    open = subscriptions.slot_subscribe
+    calls = [-> { subscriptions.raw("getSlot") }, -> { open.next(timeout: 15) }, -> { open.next(timeout: 15) }]
+    calls.map { |call| assert_raises(ERPC::TransportError, &call) }
+  ensure
+    transport&.close
+    node&.join
+    server.close
   end
 
   # More than the network takes from this connection while the server does not read.

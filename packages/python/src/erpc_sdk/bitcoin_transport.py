@@ -204,7 +204,8 @@ class BitcoinHttpTransport(_JsonRpcServiceTransport):
         )
 
     async def _post(self, body: object, options: RequestOptions) -> object:
-        return parse_bitcoin_response(await self._post_text(body, options))
+        limit = BITCOIN_RESPONSE_LIMITS.decoded_entity_bytes
+        return parse_bitcoin_response(await self._post_text(body, options, limit))
 
 
 class BitcoinPendingRequest(PendingBatchableRequest[T]):
