@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.20.0
+## 0.20.0 — 2026-12-26
 
 - Ruby: a thread that calls again at once, after the WebSocket could not be opened or after
   `Timeout.timeout` has ended the call, no longer keeps other threads waiting. They get the error

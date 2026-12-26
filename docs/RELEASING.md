@@ -19,21 +19,18 @@ Package links:
 - Go: [`github.com/elsoul/erpc-sdk/packages/go`](https://pkg.go.dev/github.com/elsoul/erpc-sdk/packages/go)
 - RubyGems: [`erpc-sdk`](https://rubygems.org/gems/erpc-sdk)
 
-## 0.19.0 release
+## 0.20.0 release
 
-0.19.0 was published on 2026-12-24 from commit `3e55bce`:
+0.20.0 was published on 2026-12-26 from commit `897a0d9`:
 
 1. The Rust crate, first, by this
-   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51631521386).
+   [`release-rust.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51870379943).
 2. The TypeScript, Python, Ruby and Go packages, by this
-   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51632883230),
-   with the tags `non-rust-v0.19.0` and `packages/go/v0.19.0` and this
-   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.19.0).
+   [`release.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51871153920),
+   with the tags `non-rust-v0.20.0` and `packages/go/v0.20.0` and this
+   [GitHub Release](https://github.com/elsoul/erpc-sdk/releases/tag/non-rust-v0.20.0).
 3. The Node.js addon `@elsoul/erpc-sdk-swqos` under `latest`, by this
-   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51632887939).
-   Its read-back failed, because npm did not serve the provenance yet.
-   [Another run](https://github.com/elsoul/erpc-sdk/actions/runs/51634052484) with the
-   same inputs skipped the upload and passed the read-back.
+   [`release-typescript-swqos.yml` run](https://github.com/elsoul/erpc-sdk/actions/runs/51871157263).
 
 ## Publish the next version
 
@@ -167,7 +164,7 @@ may start together with that of the Rust crate, and its publish run together wit
 ### After the last run
 
 A documentation change names the published version in the root README, adds the date to
-the changelog, puts the new release in the place of "0.19.0 release" above, and brings the
+the changelog, puts the new release in the place of "0.20.0 release" above, and brings the
 examples in [verify-release.md](verify-release.md) to the new version.
 
 Save a copy of `release-set-plan.json` from the prepare run. The next release starts from
