@@ -2,11 +2,21 @@
 
 [![ERPC SDK: a crystal core in a gunmetal developer module](assets/erpc-sdk-hero.png)][erpc-sdk-home]
 
-**Build multichain applications in the language you use.**
+**The Multichain SDK for Developers and AI Agents.**
 
-ERPC SDK brings RPC access, token and DEX catalogs, and supported swap and bridge
-flows to TypeScript, Rust, Python, Go, and Ruby. Connect through ERPC or configure
-your own RPC endpoints, with explicit requests and language-specific APIs.
+Each chain you add to an app brings another endpoint, another client, and another set
+of types. When an AI agent writes the code, the same parts tend to be written again and
+again. ERPC SDK puts 18 chains behind one client, with the same RPC methods in
+TypeScript, Rust, Python, Go, and Ruby.
+
+- **One API key for 18 chains.** Solana, Ethereum, Base, Bitcoin, and 14 more. Your own
+  RPC URLs work too.
+- **Your wallet keys stay with you.** No package takes a wallet's private key or signs a
+  transaction.
+- **Ready for your AI agent.** [`llms.txt`](llms.txt) gives it the rules, the method names,
+  and a first call in each language.
+- **More than calls.** Token and DEX catalogs, swaps on Ethereum and Avalanche, and a
+  stablecoin bridge between Ethereum and Solana. Your own wallet signs.
 
 [Quick start](#quick-start) · [Choose your language](#choose-your-language) ·
 [Usage guide](#complete-usage-guide) · [Method reference](docs/METHODS.md)
